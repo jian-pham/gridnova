@@ -1057,6 +1057,7 @@ export class Grid<T = RowData> {
       'statusColumn',
       'rowEditActions',
       'defaultColumn',
+      'responsive',
     ].some((k) => k in options);
     const rowsChanged = 'treeData' in options || 'getRowId' in options;
     Object.assign(core.opts, options);
@@ -1094,6 +1095,11 @@ export class Grid<T = RowData> {
 
   getDensity(): Density {
     return this.core.opts.density ?? 'standard';
+  }
+
+  /** With `responsive`: ids of the columns hidden because they do not fit, in display order. */
+  getResponsiveHidden(): string[] {
+    return this.core.adaptive.hidden.map((c) => c.colId);
   }
 
   /**

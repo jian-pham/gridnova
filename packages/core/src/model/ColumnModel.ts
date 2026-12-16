@@ -3,7 +3,7 @@ import type { CellParams, ColumnDef, ColumnType, PinSide, RowData, SelectOption 
 import { getPath, setPath, toDate, toNumber } from '../utils/value';
 import { FormulaEngine, FormulaError, isErrorCode } from '../formula/formula';
 
-export type SpecialColumn = 'rownum' | 'status' | 'check' | 'actions';
+export type SpecialColumn = 'rownum' | 'status' | 'check' | 'actions' | 'expand';
 
 /** A leaf column, resolved from a ColumnDef. */
 export class Column<T = RowData> {
@@ -16,6 +16,11 @@ export class Column<T = RowData> {
   baseWidth: number;
   pinned: PinSide | undefined;
   hidden: boolean;
+  /**
+   * Hidden by the grid, not the user: a `responsive` column that does not fit, or the +
+   * column while nothing is hidden. Not part of the saved state.
+   */
+  autoHidden = false;
   readonly special?: SpecialColumn;
   /** Set by the layout: x offset inside its pane. */
   left = 0;
@@ -271,6 +276,14 @@ export interface PaneColumns<T> {
   right: Column<T>[];
 }
 
+function splitPanes<T>(cols: Column<T>[]): PaneColumns<T> {
+  return {
+    left: cols.filter((c) => c.pinned === 'left'),
+    center: cols.filter((c) => !c.pinned),
+    right: cols.filter((c) => c.pinned === 'right'),
+  };
+}
+
 /**
  * Holds the leaf columns in user order, and resolves pinning, visibility and widths.
  * Display order is left pinned, then center, then right pinned.
@@ -278,8 +291,13 @@ export interface PaneColumns<T> {
 export class ColumnModel<T = RowData> {
   /** All leaf columns, in user order (hidden included). */
   all: Column<T>[] = [];
-  /** Visible columns in display order. */
+  /** Columns on screen, in display order. */
   displayed: Column<T>[] = [];
+  /**
+   * Columns the user has visible, in display order: `displayed` before `responsive` hid the
+   * ones that do not fit. Exports and the quick filter use these.
+   */
+  shown: Column<T>[] = [];
   panes: PaneColumns<T> = { left: [], center: [], right: [] };
   widths = { left: 0, center: 0, right: 0 };
   /** Number of header rows taken by header groups and leaves. */
@@ -370,6 +388,16 @@ export class ColumnModel<T = RowData> {
         filter: false,
         align: 'center',
       },
+      expand: {
+        header: '',
+        width: 32,
+        pinned: 'left',
+        resizable: false,
+        sortable: false,
+        movable: false,
+        filter: false,
+        align: 'center',
+      },
       actions: {
         header: '',
         width: 116,
@@ -383,7 +411,10 @@ export class ColumnModel<T = RowData> {
     };
     for (const s of specials) {
       if (s === 'actions') continue; // last, after the data columns
-      out.push(new Column<T>(specialDefs[s], `__${s}`, [], s));
+      const col = new Column<T>(specialDefs[s], `__${s}`, [], s);
+      // the + column shows only once a column is hidden for lack of room
+      if (s === 'expand') col.autoHidden = true;
+      out.push(col);
       used.add(`__${s}`);
     }
 
@@ -429,11 +460,9 @@ export class ColumnModel<T = RowData> {
 
   refresh(): void {
     const vis = this.all.filter((c) => !c.hidden);
-    this.panes = {
-      left: vis.filter((c) => c.pinned === 'left'),
-      center: vis.filter((c) => !c.pinned),
-      right: vis.filter((c) => c.pinned === 'right'),
-    };
+    const shown = splitPanes(vis.filter((c) => c.special !== 'expand'));
+    this.shown = [...shown.left, ...shown.center, ...shown.right];
+    this.panes = splitPanes(vis.filter((c) => !c.autoHidden));
     this.displayed = [...this.panes.left, ...this.panes.center, ...this.panes.right];
     this.layout();
   }

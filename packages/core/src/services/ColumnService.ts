@@ -15,6 +15,7 @@ export class ColumnService<T> {
     if (opts.checkboxColumn) specials.push('check');
     if (opts.rowNumbers) specials.push('rownum');
     if (opts.statusColumn) specials.push('status');
+    if (opts.responsive) specials.push('expand');
     if (opts.rowEditActions) specials.push('actions');
     this.g.columns.setColumns(opts.columns, opts.defaultColumn, specials, this.g.registry.presets);
   }
@@ -30,7 +31,7 @@ export class ColumnService<T> {
 
   getColumns(): ColumnState<T>[] {
     const { columns } = this.g;
-    return [...columns.displayed, ...columns.all.filter((c) => c.hidden)]
+    return [...columns.shown, ...columns.all.filter((c) => c.hidden)]
       .filter((c) => c.isData)
       .map((c) => ({
         colId: c.colId,

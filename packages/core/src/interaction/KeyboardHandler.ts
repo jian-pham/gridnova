@@ -128,6 +128,8 @@ export class KeyboardHandler<T> {
       case 'Enter':
         e.preventDefault();
         if (node.group) return g.view.toggleNode(node);
+        // the + of `responsive` opens and closes like a button
+        if (detail && col.special === 'expand') return void g.details.set(node);
         // full-row editing opens the row, checkbox included
         if (col.type === 'boolean' && editable && g.opts.editType !== 'row')
           return void toggleBool();
@@ -137,6 +139,10 @@ export class KeyboardHandler<T> {
         if (g.selection.isMulti) go(f.rowIndex, f.colIndex);
         return;
       case ' ':
+        if (detail && col.special === 'expand') {
+          e.preventDefault();
+          return void g.details.set(node);
+        }
         if (col.special === 'check' || (g.opts.checkboxColumn && e.shiftKey)) {
           e.preventDefault();
           return g.select.selectNodes(node.group ? node.group.leaves : [node], undefined, true);

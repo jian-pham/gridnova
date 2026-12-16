@@ -224,6 +224,12 @@ export interface GridOptions<T = RowData> {
    * or `comfortable` (1.3 times). The toolbar's Density menu changes it. Default `standard`.
    */
   density?: Density;
+  /**
+   * Hides columns that do not fit the grid's width, lowest `hidingPriority` first (never the
+   * last data column), and shows their values in an expandable row detail opened from a +
+   * column. See [Responsive columns](#responsive-columns). Default false.
+   */
+  responsive?: boolean;
   /** Accessible name of the grid, read by screen readers ("Orders"). */
   ariaLabel?: string;
   /**

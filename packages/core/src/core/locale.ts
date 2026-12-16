@@ -204,6 +204,9 @@ export const DEFAULT_LOCALE_TEXT = {
   exportExcel: 'Download as Excel',
   exportPdf: 'Download as PDF',
   exportWord: 'Download as Word',
+  responsiveExpand: 'Show more',
+  responsiveCollapse: 'Show less',
+  responsiveDetailLabel: 'Hidden columns',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

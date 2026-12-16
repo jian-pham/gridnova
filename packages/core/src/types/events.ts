@@ -163,6 +163,8 @@ export interface GridEventPayloads<T = RowData> {
   // ---- layout
   /** The row density changed (`setDensity`, the toolbar's Density menu). */
   densityChanged: { density: Density };
+  /** With `responsive`: the columns hidden because they did not fit changed. */
+  responsiveColumnsChanged: { hidden: string[] };
 
   // ---- columns
   columnsChanged: { columns: Column<T>[] };

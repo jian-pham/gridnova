@@ -154,18 +154,24 @@ export class Frame<T> {
     return [Math.max(0, c0 - 2), Math.min(columns.panes.center.length, c1 + 2)];
   }
 
-  /** Sizes the content and panes to the current columns and rows. */
-  layout(): void {
-    const { columns } = this.g;
+  /**
+   * Sizes the content and panes to the current columns and rows. Returns true when the
+   * columns on screen changed (`responsive` hid or showed some): the header must be redrawn.
+   */
+  layout(): boolean {
+    const { columns, adaptive } = this.g;
     const width = this.scroller.clientWidth;
     const fit = this.g.opts.fitColumns;
+    let changed = adaptive.update(width);
     columns.applyFlex(width, fit);
     this.lastWidth = width;
     this.sizeBody();
     // a vertical scrollbar may have appeared and narrowed the viewport
-    if (this.scroller.clientWidth !== width) {
-      columns.applyFlex(this.scroller.clientWidth, fit);
-      this.lastWidth = this.scroller.clientWidth;
+    const narrower = this.scroller.clientWidth;
+    if (narrower !== width) {
+      if (adaptive.update(narrower)) changed = true;
+      columns.applyFlex(narrower, fit);
+      this.lastWidth = narrower;
     }
     const { left, center, right } = columns.widths;
     const total = left + center + right;
@@ -194,8 +200,9 @@ export class Frame<T> {
     this.footer.el.style.display = this.g.showFooter ? '' : 'none';
     this.updateAria();
     this.root.classList.toggle('gn-has-left', left > 0);
-    this.g.toolbar.fit();
     this.root.classList.toggle('gn-has-right', right > 0);
+    this.g.toolbar.fit();
+    return changed;
   }
 
   /**
@@ -302,13 +309,14 @@ export class Frame<T> {
     this.resizeObserver = new ResizeObserver(() => {
       if (this.g.destroyed) return;
       const widthChanged = this.scroller.clientWidth !== this.lastWidth;
+      const { opts, columns } = this.g;
       if (
         widthChanged &&
-        (this.g.opts.fitColumns || this.g.columns.displayed.some((c) => c.def.flex))
+        (opts.fitColumns || opts.responsive || columns.displayed.some((c) => c.def.flex))
       )
         this.g.renderer.redraw();
+      else if (this.layout()) this.g.renderer.redraw();
       else {
-        this.layout();
         this.g.body.render();
         this.g.renderer.paint();
       }

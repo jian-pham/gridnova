@@ -67,6 +67,7 @@ import { NoteService } from '../services/NoteService';
 import { NoteEditor } from '../ui/NoteEditor';
 import { FormatService } from '../services/FormatService';
 import { Toolbar } from '../ui/Toolbar';
+import { Adaptive } from '../ui/Adaptive';
 
 /** How much `density` scales row and header heights. */
 const DENSITY_SCALE: Record<Density, number> = { compact: 0.75, standard: 1, comfortable: 1.3 };
@@ -178,6 +179,8 @@ export class GridCore<T = RowData> {
   readonly formats: FormatService<T>;
   /** The bar above the grid (`toolbar`). */
   readonly toolbar: Toolbar<T>;
+  /** Columns hidden for lack of room (`responsive`). */
+  readonly adaptive: Adaptive<T>;
 
   private pluginCleanups: Array<() => void> = [];
 
@@ -224,6 +227,7 @@ export class GridCore<T = RowData> {
     this.noteEditor = new NoteEditor(this);
     this.formats = new FormatService(this);
     this.toolbar = new Toolbar(this);
+    this.adaptive = new Adaptive(this);
     this.frame.root.prepend(this.groupPanel.el);
     this.frame.root.prepend(this.toolbar.el);
     this.frame.root.appendChild(this.pager.el);

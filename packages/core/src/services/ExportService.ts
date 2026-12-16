@@ -15,7 +15,8 @@ export class ExportService<T> {
 
   private columns(o: ExportOptions): Column<T>[] {
     const { g } = this;
-    let cols = g.columns.displayed.filter((c) => c.isData);
+    // with the columns `responsive` hid for lack of room
+    let cols = g.columns.shown.filter((c) => c.isData);
     if (o.columns)
       cols = o.columns.map((id) => g.columns.get(id)).filter((c): c is Column<T> => !!c);
     const r = g.selection.range;

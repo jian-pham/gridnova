@@ -40,7 +40,8 @@ export class Renderer<T> {
   /** Redraws rows and footer but keeps the header (and the focus in a filter input). */
   redrawBody(): void {
     const { frame, body, footer } = this.g;
-    frame.layout();
+    // `responsive` changed the columns: the header follows
+    if (frame.layout()) return this.redraw();
     body.clear();
     body.render();
     this.g.pinned.render();

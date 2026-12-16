@@ -1,4 +1,4 @@
-import type { CellRendererResult, CellStyle, PresenceUser, RowNode } from '../types';
+import type { CellParams, CellRendererResult, CellStyle, PresenceUser, RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { RowEditAction } from '../editing/CellEditing';
@@ -100,23 +100,10 @@ export function fillCell<T>(
   }
 
   const value = params.value;
-  const name = typeof col.def.renderer === 'string' ? col.def.renderer : undefined;
-  const builtin = name && !g.registry.renderers.has(name) ? BUILTIN_RENDERERS[name] : undefined;
-  const renderer = builtin
-    ? (p: typeof params) => builtin(g, p)
-    : name
-      ? g.registry.renderers.get(name)
-      : (col.def.renderer as Exclude<typeof col.def.renderer, string>);
-  if (renderer) {
+  if (cellContent(g, target, params, cell)) {
     // elements and HTML have their own heights: center them with flexbox, not line-height
-    if (appendContent(g, target, renderer(params), cell)) {
-      if (target === cell) classes.push('gn-cell-rich');
-      else target.classList.add('gn-content-rich');
-    }
-  } else if (col.type === 'boolean' && !col.def.formatter) {
-    target.appendChild(checkbox(g, !!value, 'gn-bool'));
-  } else {
-    target.appendChild(document.createTextNode(col.format(value, params, g.opts.locale)));
+    if (target === cell) classes.push('gn-cell-rich');
+    else target.classList.add('gn-content-rich');
   }
 
   if (g.isEditable(node, col, rowIndex)) classes.push('gn-cell-editable');
@@ -156,6 +143,33 @@ export function fillCell<T>(
     typeof col.def.cellStyle === 'function' ? col.def.cellStyle(params) : col.def.cellStyle;
   if (style) applyStyle(cell, style);
   for (const hook of g.registry.cellHooks) hook(cell, params);
+}
+
+/**
+ * What a data cell shows, into `target`: the renderer's output, a check box for a boolean, or
+ * the formatted value. `owner` keeps the cleanup of mounted content. True for rich content.
+ */
+export function cellContent<T>(
+  g: GridCore<T>,
+  target: HTMLElement,
+  params: CellParams<T>,
+  owner: HTMLElement,
+): boolean {
+  const col = params.column;
+  const name = typeof col.def.renderer === 'string' ? col.def.renderer : undefined;
+  const builtin = name && !g.registry.renderers.has(name) ? BUILTIN_RENDERERS[name] : undefined;
+  const renderer = builtin
+    ? (p: CellParams<T>) => builtin(g, p)
+    : name
+      ? g.registry.renderers.get(name)
+      : (col.def.renderer as Exclude<typeof col.def.renderer, string>);
+  if (renderer) return appendContent(g, target, renderer(params), owner);
+  if (col.type === 'boolean' && !col.def.formatter) {
+    target.appendChild(checkbox(g, !!params.value, 'gn-bool'));
+    return false;
+  }
+  target.appendChild(document.createTextNode(col.format(params.value, params, g.opts.locale)));
+  return false;
 }
 
 /** Other people on this cell (outline and name) or on its row (tint), from `setPresence`. */
@@ -213,6 +227,18 @@ function fillSpecial<T>(
     if (node.group || node.state === 'normal') return;
     const badge = el('span', `gn-status gn-status-${node.state}`, cell);
     badge.textContent = STATUS_TEXT[node.state];
+  } else if (col.special === 'expand') {
+    // `responsive`: opens the values of the columns hidden for lack of room
+    if (node.pinned || !g.details.isMaster(node)) return;
+    const open = g.details.isOpen(node);
+    const toggle = el(
+      'span',
+      `gn-detail-toggle gn-expand-toggle ${open ? 'gn-open' : 'gn-closed'}`,
+      cell,
+    );
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.setAttribute('aria-label', g.text(open ? 'responsiveCollapse' : 'responsiveExpand'));
+    toggle.title = g.text(open ? 'responsiveCollapse' : 'responsiveExpand');
   } else if (col.special === 'actions') {
     if (node.group || node.loading || node.pinned) return;
     const editing = g.editing.rowSession?.node === node;

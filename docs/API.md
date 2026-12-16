@@ -36,6 +36,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `sidePanel`                                                 | `boolean                                                                                       | { panels, open, width }`           | `false`                                                                                                                                                                                                                                                                                                                       | Tabs at the right edge for Columns, Filters and (when listed) Pivot panels. See [Side panel](#side-panel).   |
 | `toolbar`                                                   | `boolean \| ToolbarItem[] \| { items, exportFormats, exportOptions, searchDelay }`             | `false`                            | A bar above the grid: quick search, Columns, Filters, Density and Export menus, print, undo / redo and items of your own. See [Toolbar](#toolbar).                                                                                                                                                                            |
 | `density`                                                   | `'compact' \| 'standard' \| 'comfortable'`                                                     | `'standard'`                       | Row and header height: `compact` is 0.75 times `rowHeight` / `headerHeight`, `comfortable` 1.3 times. `setDensity(d)`, `getDensity()`, event `densityChanged`.                                                                                                                                                                |
+| `responsive`                                                | `boolean`                                                                                      | `false`                            | Columns that do not fit the width hide (lowest `hidingPriority` first) and show in an expandable row detail. See [Responsive columns](#responsive-columns).                                                                                                                                                                   |
 | `pinnedTopRowData` / `pinnedBottomRowData`                  | `T[]`                                                                                          |                                    | Rows that stay under the header / above the footer: not sorted, filtered, paged or edited.                                                                                                                                                                                                                                    |
 | `ariaLabel`                                                 | `string`                                                                                       |                                    | Accessible name of the grid.                                                                                                                                                                                                                                                                                                  |
 | `editable`                                                  | `boolean`                                                                                      | `false`                            | Grid-wide default for `column.editable`.                                                                                                                                                                                                                                                                                      |
@@ -136,6 +137,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `autoHeight`                                 | `boolean`                                                                           | The row grows to fit this cell (wrapped text, rich content). Implies `wrapText`.                                                                                                                                                                                                                                                         |
 | `rowDrag`                                    | `boolean`                                                                           | A drag handle in the cell to move rows. See [Moving rows](#moving-rows).                                                                                                                                                                                                                                                                 |
 | `detailToggle`                               | `boolean`                                                                           | Puts the master–detail toggle in this column (default: the first data column).                                                                                                                                                                                                                                                           |
+| `hidingPriority`                             | `number`                                                                            | With `responsive`: columns that do not fit hide lowest priority first. See [Responsive columns](#responsive-columns).                                                                                                                                                                                                                    |
 | `colSpan`                                    | `(params) => number`                                                                | The cell spans this many columns to the right (within its pinned side). See [Column spans](#column-spans).                                                                                                                                                                                                                               |
 | `cellStyle`                                  | `style                                                                              | (params) => style`                                                                                                                                                                                                                                                                                                                       | Inline styles for the cell element (`{ color: 'red', '--my-var': '1' }`). Leave position and size to the grid. |
 
@@ -172,6 +174,8 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 **Side panel:** `openSidePanel(name?)`, `closeSidePanel()`, `getOpenSidePanel()`.
 
 **Toolbar and density:** `setDensity(density)`, `getDensity()` (see [Toolbar](#toolbar)).
+
+**Responsive columns:** `getResponsiveHidden()` (see [Responsive columns](#responsive-columns)).
 
 **Columns:** `setColumns(defs)`, `getColumns()`, `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`.
 
@@ -269,7 +273,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                                  |
 | View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`)                  |
 | Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`                                                                                                                                                                                                                                                                                                                                   |
-| Layout                  | `densityChanged` (`density`)                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Layout                  | `densityChanged` (`density`), `responsiveColumnsChanged` (`hidden`)                                                                                                                                                                                                                                                                                                                                                                     |
 | Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`)                                                                                                                                                                                                                                                                                         |
 
 Notes:
@@ -1048,6 +1052,46 @@ createGrid(el, {
 - Clicks and keys inside a panel belong to its content, not to the outer grid.
 - Open panels are part of the grid state (`details`), so `getState` / `persistState` keep them.
 - Style the panels with `.gn-detail` (padding is on `.gn-detail-inner`).
+
+## Responsive columns
+
+`responsive: true` fits the columns to narrow grids instead of scrolling sideways: when they do
+not fit, columns hide one by one, and a **+** column at the left opens a panel under the row with
+the hidden columns' names and values.
+
+```ts
+createGrid(el, {
+  responsive: true,
+  columns: [
+    { field: 'name', width: 200 },
+    { field: 'email', width: 220, hidingPriority: 2 },
+    { field: 'phone', width: 140, hidingPriority: 1 }, // hides first
+    { field: 'total', width: 100, type: 'number' }, // no priority: stays
+  ],
+});
+```
+
+- Columns are measured at the width they ask for (`width`, or the width set by hand), before
+  `fitColumns` grows the ones left to fill the grid.
+- With a `hidingPriority` on some column, only those columns hide, lowest first (on a tie, the
+  later column first). Without any, the scrolling (not pinned) data columns hide from the last
+  one.
+- The column with the tree or group toggles never hides, and one data column always stays.
+- It follows the grid's width: resizing the window shows columns again as room comes back.
+  Columns the user hid stay hidden; the grid's own hiding is not part of `getState()` and does
+  not change `getColumns()`.
+- Open with a click on +, or with the + cell focused: Enter, Space or →; close with Enter, Space
+  or ←. `rowDetailToggled` fires. The values show as the cells would (formatter, renderer,
+  check box) and follow edits; they are not edited there.
+- The quick filter and the exports (CSV, Excel, PDF, print) still include the hidden columns;
+  copy takes the cells on screen.
+- With `detailRenderer` too, the + opens both: the hidden values first, then the detail content
+  (at its `detailHeight`).
+- `grid.getResponsiveHidden()` → ids of the hidden columns; the `responsiveColumnsChanged` event
+  (`hidden`) fires when they change.
+- Texts: `localeText.responsiveExpand` / `responsiveCollapse` (the button's name) and
+  `responsiveDetailLabel` (the panel's). Restyle with `.gn-expand-toggle`, `.gn-responsive-detail`,
+  `.gn-responsive-label` and `.gn-responsive-value`.
 
 ## Find and replace
 

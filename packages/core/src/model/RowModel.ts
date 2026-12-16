@@ -539,7 +539,8 @@ export class RowModel<T = RowData> {
       .map(([colId, cond]) => ({ col: columns.get(colId), cond }))
       .filter((f): f is { col: Column<T>; cond: FilterModel[string] } => !!f.col && !!f.cond);
     const quick = input.quickFilter.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const quickCols = columns.displayed.filter((c) => c.isData);
+    // what the user sees, with columns `responsive` hid for lack of room
+    const quickCols = columns.shown.filter((c) => c.isData);
     const groupCols = this.tree
       ? []
       : input.groupBy
