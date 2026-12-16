@@ -60,3 +60,71 @@ export const HeaderWrap: StoryObj<{ wrapHeaderText: boolean; autoHeaderHeight: b
       });
     }),
 };
+
+export const CollapsibleColumnGroups: StoryObj = {
+  name: 'Collapsible column groups',
+  parameters: describe(
+    'Each year is a header group with a chevron: closed it shows the year total, open it shows the quarters (columnGroupShow). 2026 starts open (openByDefault). The open groups are part of getState(); the log shows columnGroupOpened.',
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const quarters = ['q1', 'q2', 'q3', 'q4'];
+      const yearGroup = (y: number): ColumnDef<Row> => ({
+        header: String(y),
+        groupId: `y${y}`,
+        openByDefault: y === 2026,
+        children: [
+          {
+            field: `t${y}`,
+            header: 'Year',
+            width: 110,
+            type: 'number',
+            numberFormat: money,
+            columnGroupShow: 'closed',
+          },
+          ...quarters.map((q): ColumnDef<Row> => ({
+            field: `${q}${y}`,
+            header: q.toUpperCase(),
+            width: 100,
+            type: 'number',
+            numberFormat: money,
+            columnGroupShow: 'open',
+          })),
+        ],
+      });
+      const rows = makeOrders(60).map((r): Row => {
+        const out: Row = { id: r.id, customer: r.customer, region: r.region };
+        for (const y of [2025, 2026]) {
+          let total = 0;
+          quarters.forEach((q, i) => {
+            const v = Math.round(r.price * (r.qty + i) * (y === 2026 ? 1.1 : 1));
+            out[`${q}${y}`] = v;
+            total += v;
+          });
+          out[`t${y}`] = total;
+        }
+        return out;
+      });
+      const grid = s.grid({
+        columns: [
+          { field: 'customer', header: 'Customer', width: 160, pinned: 'left' },
+          { field: 'region', header: 'Region', width: 100 },
+          yearGroup(2025),
+          yearGroup(2026),
+        ],
+        rowData: rows,
+        getRowId: (r) => r.id,
+        fitColumns: false,
+      });
+      s.button(bar, 'Open all', () => {
+        grid.setColumnGroupOpened('y2025', true);
+        grid.setColumnGroupOpened('y2026', true);
+      });
+      s.button(bar, 'Close all', () => {
+        grid.setColumnGroupOpened('y2025', false);
+        grid.setColumnGroupOpened('y2026', false);
+      });
+      grid.on('columnGroupOpened', (e) => s.log(`columnGroupOpened ${e.groupId} → ${e.opened}`));
+    }),
+};

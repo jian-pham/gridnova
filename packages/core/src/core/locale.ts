@@ -45,6 +45,8 @@ export const DEFAULT_LOCALE_TEXT = {
   menuHide: 'Hide column',
   menuHideGroup: 'Hide group',
   menuAutosizeGroup: 'Autosize group columns',
+  columnGroupExpand: 'Expand {group}',
+  columnGroupCollapse: 'Collapse {group}',
   menuColumns: 'Columns',
   menuShowAll: 'Show all columns',
   menuFilter: 'Filter…',

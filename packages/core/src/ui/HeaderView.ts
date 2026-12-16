@@ -160,10 +160,29 @@ export class HeaderView<T> {
         el('span', 'gn-header-label', cell).textContent = grp.header ?? '';
         if (grp.headerClass) cell.classList.add(grp.headerClass);
         this.wrapClasses(cell, grp);
+        if (this.g.columns.isCollapsible(grp)) this.groupToggle(cell, grp);
         this.groupCells.set(cell, grp);
         seg = { group: grp, width: col.width, cell };
       });
     }
+  }
+
+  /** The expand / collapse button of a collapsible header group. */
+  private groupToggle(cell: HTMLElement, grp: ColumnDef<T>): void {
+    const { g } = this;
+    const id = g.columns.groupIdOf(grp)!;
+    const open = !!g.columns.isGroupOpen(id);
+    cell.classList.add('gn-header-collapsible');
+    const btn = el('span', `gn-header-tool gn-group-expand${open ? ' gn-open' : ''}`, cell);
+    btn.dataset.groupId = id;
+    btn.setAttribute('role', 'button');
+    btn.setAttribute('aria-expanded', String(open));
+    const label = g.text(open ? 'columnGroupCollapse' : 'columnGroupExpand', {
+      group: grp.header ?? id,
+    });
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    addIcon(g, btn, 'toggle');
   }
 
   /** The group header under an event target, with the shown columns under it. */

@@ -13,6 +13,7 @@ import { pruneAdvanced } from '../model/filter';
 export const ALL_STATE_PARTS: GridStatePart[] = [
   'pivot',
   'columns',
+  'columnGroups',
   'sort',
   'filter',
   'quickFilter',
@@ -31,6 +32,7 @@ export const ALL_STATE_PARTS: GridStatePart[] = [
 export const DEFAULT_PERSIST_PARTS: GridStatePart[] = [
   'pivot',
   'columns',
+  'columnGroups',
   'sort',
   'filter',
   'quickFilter',
@@ -48,6 +50,7 @@ const STATE_EVENTS: GridEventName[] = [
   'columnMoved',
   'columnPinned',
   'columnVisible',
+  'columnGroupOpened',
   'sortChanged',
   'filterChanged',
   'groupByChanged',
@@ -151,6 +154,8 @@ export class StateService<T> {
           hidden: c.hidden,
           pinned: c.pinned ?? null,
         }));
+    if (want.has('columnGroups') && g.columns.hasCollapsibleGroups)
+      out.columnGroups = g.columns.openGroups();
     if (want.has('sort')) out.sort = g.view.getSort();
     if (want.has('filter')) out.filter = structuredCopy(g.state.filter);
     if (want.has('quickFilter')) out.quickFilter = g.state.quickFilter;
@@ -184,6 +189,9 @@ export class StateService<T> {
     if (state.pivot !== undefined) g.pivot.set(state.pivot as PivotConfig<T> | null, false);
     if (state.pivot) g.pivot.sync();
     if (state.columns) this.applyColumns(state.columns);
+    if (state.columnGroups)
+      for (const [id, open] of Object.entries(state.columnGroups))
+        g.columns.setGroupOpen(id, !!open);
     if (state.sort) g.state.sort = state.sort.filter((s) => g.columns.get(s.colId));
     if (state.filter) {
       g.state.filter = structuredCopy(state.filter);

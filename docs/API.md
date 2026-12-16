@@ -96,6 +96,9 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `colId`                                      | `string`                                                                            | Defaults to `field`.                                                                                                                                                                                                                                                                                                                     |
 | `header`                                     | `string`                                                                            |                                                                                                                                                                                                                                                                                                                                          |
 | `children`                                   | `ColumnDef[]`                                                                       | Makes the column a header group.                                                                                                                                                                                                                                                                                                         |
+| `groupId`                                    | `string`                                                                            | Id of a header group, for `setColumnGroupOpened` and the state. Default: the header (made unique).                                                                                                                                                                                                                                       |
+| `openByDefault`                              | `boolean`                                                                           | A collapsible header group starts open. See [Collapsible column groups](#collapsible-column-groups).                                                                                                                                                                                                                                     |
+| `columnGroupShow`                            | `'open' \| 'closed'`                                                                | Inside a header group: shown only while the group is open, or only while it is closed.                                                                                                                                                                                                                                                   |
 | `type`                                       | `'text' \| 'number' \| 'date' \| 'boolean' \| 'select'`                             | Picks the default sorting, filter, editor, alignment and export format.                                                                                                                                                                                                                                                                  |
 | `width`, `minWidth`, `maxWidth`, `flex`      | `number`                                                                            |                                                                                                                                                                                                                                                                                                                                          |
 | `pinned`                                     | `'left' \| 'right'`                                                                 |                                                                                                                                                                                                                                                                                                                                          |
@@ -171,7 +174,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Side panel:** `openSidePanel(name?)`, `closeSidePanel()`, `getOpenSidePanel()`.
 
-**Columns:** `setColumns(defs)`, `getColumns()`, `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`.
+**Columns:** `setColumns(defs)`, `getColumns()`, `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`, `setColumnGroupOpened(groupId, open)`, `isColumnGroupOpened(groupId)`.
 
 **Sort and filter:** `setSortModel([{ colId, dir }])`, `getSortModel()`, `setFilterModel({ colId: { op, value } })`, `getFilterModel()`, `setColumnFilter(id, cond | null)`, `setQuickFilter(text)`, `openFilterMenu(colId, at?)`, `closeFilterMenu()`, `setAdvancedFilter(model | null)`, `getAdvancedFilter()`, `openFilterBuilder()`, `closeFilterBuilder()` (see [Filter builder](#filter-builder)).
 
@@ -266,7 +269,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Saving and the row form | `beforeSave`, `saveStart`, `saveEnd`, `rowFormOpen` (`node`, null when adding), `rowFormClose` (`node`, `row`: null when cancelled)                                                                                                                                                                                                                                                                                                     |
 | Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                                  |
 | View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`)                  |
-| Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`                                                                                                                                                                                                                                                                                                                                   |
+| Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`, `columnGroupOpened`                                                                                                                                                                                                                                                                                                              |
 | Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`)                                                                                                                                                                                                                                                                                         |
 
 Notes:
@@ -440,6 +443,7 @@ createGrid(el, {
 | Part             | Holds                                                                                                    |
 | ---------------- | -------------------------------------------------------------------------------------------------------- |
 | `columns`        | `[{ colId, width, hidden, pinned }]` for data columns, in order. Columns not listed go last.             |
+| `columnGroups`   | Open state of the collapsible header groups by id (`{ '2026': true }`); only when there are such groups. |
 | `sort`           | As `getSortModel()`.                                                                                     |
 | `filter`         | As `getFilterModel()`, including filter-popup filters.                                                   |
 | `quickFilter`    | The quick filter text.                                                                                   |
@@ -453,7 +457,7 @@ createGrid(el, {
 | `pageSize`       | Rows per page.                                                                                           |
 | `scroll`         | `{ top, left }` in pixels.                                                                               |
 
-`persistState` keeps `columns`, `sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, `expanded` and `pageSize` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
+`persistState` keeps `columns`, `columnGroups`, `sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, `expanded` and `pageSize` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
 
 ## Transactions
 
@@ -1008,6 +1012,33 @@ A column is `width` pixels wide (default `120`), between `minWidth` (`40`) and `
 - **`flex`**: a share of the free width, like CSS `flex-grow`. When any column has `flex`, only the flex columns grow and `fitColumns` does nothing.
 - Pinned columns, special columns (row number, checkbox, status) and any column whose width was set by dragging, `setColumnWidth`, autosize or saved state keep that width; the other columns fit around them.
 - `getState()` saves the width a column asked for, not the width it grew to.
+
+## Collapsible column groups
+
+A header group whose children say when they show gets an expand / collapse button (a chevron) in its header, as in a pivot of years and quarters:
+
+```ts
+columns: [
+  {
+    header: '2026',
+    groupId: 'y2026',
+    openByDefault: false,
+    children: [
+      { field: 'total', header: 'Total', columnGroupShow: 'closed' }, // only while closed
+      { field: 'q1', header: 'Q1', columnGroupShow: 'open' }, // only while open
+      { field: 'q2', header: 'Q2', columnGroupShow: 'open' },
+      { field: 'target', header: 'Target' }, // always
+    ],
+  },
+];
+```
+
+- A group is closed at start unless it has `openByDefault: true`. Groups without `columnGroupShow` children are not collapsible and behave as before.
+- `grid.setColumnGroupOpened('y2026', true)` opens it, `isColumnGroupOpened(id)` reads it (undefined for an unknown or plain group). The id is `groupId`, else the header, with `_1`, `_2`… added when two groups share a header.
+- The `columnGroupOpened` event (`{ groupId, opened }`) fires on each change. The open state is part of the saved state (`columnGroups`) and is kept when the columns are set again.
+- Nested groups collapse level by level: a group can itself have `columnGroupShow`.
+- Columns of a closed group are left out like hidden columns (not drawn, not exported) but are not `hidden`: `getColumns()` lists them after the shown ones.
+- The button's label is `localeText.columnGroupExpand` / `columnGroupCollapse` (`{group}` is the header).
 
 ## Header height
 

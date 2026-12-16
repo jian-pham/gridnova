@@ -30,7 +30,9 @@ export class ColumnService<T> {
 
   getColumns(): ColumnState<T>[] {
     const { columns } = this.g;
-    return [...columns.displayed, ...columns.all.filter((c) => c.hidden)]
+    // hidden columns and columns of closed header groups after the shown ones
+    const shown = new Set(columns.displayed);
+    return [...columns.displayed, ...columns.all.filter((c) => !shown.has(c))]
       .filter((c) => c.isData)
       .map((c) => ({
         colId: c.colId,
@@ -52,6 +54,18 @@ export class ColumnService<T> {
     g.selection.clamp(g.display.rows.length, g.columns.displayed.length);
     g.renderer.redraw();
     g.events.emit('columnVisible', { colId, visible });
+  }
+
+  /** Opens or closes a collapsible header group (one with `columnGroupShow` children). */
+  setGroupOpened(groupId: string, open: boolean): void {
+    const { g } = this;
+    const now = g.columns.isGroupOpen(groupId);
+    if (now === undefined || now === open) return;
+    g.editing.commitQuietly();
+    g.columns.setGroupOpen(groupId, open);
+    g.selection.clamp(g.display.rows.length, g.columns.displayed.length);
+    g.renderer.redraw();
+    g.events.emit('columnGroupOpened', { groupId, opened: open });
   }
 
   setPinned(colId: string, pinned: PinSide | undefined | null): void {
@@ -98,7 +112,7 @@ export class ColumnService<T> {
     const target = beforeId === null ? -1 : rest.findIndex((c) => c.colId === beforeId);
     const order = [...rest];
     order.splice(target < 0 ? order.length : target, 0, col);
-    const toIndex = order.filter((c) => !c.hidden).indexOf(col);
+    const toIndex = order.filter((c) => !c.hidden && !c.groupCollapsed).indexOf(col);
     if (!g.events.ask('beforeColumnMove', { colId, toIndex })) return;
     g.editing.commitQuietly();
     all.splice(0, all.length, ...order);

@@ -31,6 +31,11 @@ export interface GridState {
   expanded?: string[];
   /** Ids of the rows whose detail panel is open (master–detail). */
   details?: string[];
+  /**
+   * Open state of the collapsible header groups, by group id. Only present when the columns
+   * have such groups.
+   */
+  columnGroups?: Record<string, boolean>;
   /** Ids of the selected rows. */
   selectedRows?: string[];
   focusedCell?: { rowId: string; colId: string } | null;
@@ -47,8 +52,8 @@ export interface StatePersistOptions {
   /** Storage key. */
   key: string;
   /**
-   * Parts to keep. Default: pivot, columns, sort, filter, quickFilter, advancedFilter,
-   * groupBy, expanded, details, pageSize.
+   * Parts to keep. Default: pivot, columns, columnGroups, sort, filter, quickFilter,
+   * advancedFilter, groupBy, expanded, details, pageSize.
    */
   parts?: GridStatePart[];
   /** Default `localStorage`. Any object with `getItem` / `setItem`, e.g. `sessionStorage`. */

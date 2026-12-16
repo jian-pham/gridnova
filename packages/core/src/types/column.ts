@@ -161,6 +161,22 @@ export interface ColumnDef<T = RowData> {
   header?: string;
   /** Child columns: makes this a header group. */
   children?: ColumnDef<T>[];
+  /**
+   * Id of a header group, for `setColumnGroupOpened` and the saved state. Default: the
+   * header, made unique with `_1`, `_2`… when two groups share it.
+   */
+  groupId?: string;
+  /**
+   * A collapsible header group (one whose children have `columnGroupShow`) starts open.
+   * Default false: it starts closed.
+   */
+  openByDefault?: boolean;
+  /**
+   * On a column or group inside a header group: shows it only while that group is `'open'`,
+   * or only while it is `'closed'` (a summary column). The group then gets an expand /
+   * collapse button. Unset: always shown.
+   */
+  columnGroupShow?: 'open' | 'closed';
   type?: ColumnType;
   width?: number;
   minWidth?: number;
