@@ -6,6 +6,7 @@ import type {
   GroupInfo,
   RowData,
   RowNode,
+  RowState,
   SaveRow,
   SortItem,
   TreeDataOptions,
@@ -261,12 +262,15 @@ export class RowModel<T = RowData> {
     return node.parent ? (node.parent.children ??= []) : this.roots;
   }
 
-  /** Adds rows as `added`. Without `index` they go to the end of the parent's children. */
-  add(rows: T[], index?: number, parentId?: string): RowNode<T>[] {
+  /**
+   * Adds rows as `added` (or `state`: `normal` for rows the server sent). Without `index`
+   * they go to the end of the parent's children.
+   */
+  add(rows: T[], index?: number, parentId?: string, state: RowState = 'added'): RowNode<T>[] {
     this.version++;
     const parent = parentId ? this.byId.get(parentId) : undefined;
     const level = parent ? parent.level + 1 : 0;
-    const nodes = this.build(rows, 'added');
+    const nodes = this.build(rows, state);
     const setParent = (list: RowNode<T>[], lvl: number, p?: RowNode<T>) => {
       for (const n of list) {
         n.parent = p;
@@ -279,7 +283,8 @@ export class RowModel<T = RowData> {
     const at = index === undefined || index < 0 || index > list.length ? list.length : index;
     list.splice(at, 0, ...nodes);
     if (parent) {
-      parent.expanded = true;
+      // the user's new rows show; the server's do not open the user's tree
+      if (state === 'added') parent.expanded = true;
       this.syncTreeData(parent);
     }
     if (this.tree?.parentIdField && parent) {
@@ -455,6 +460,11 @@ export class RowModel<T = RowData> {
       node.state = 'changed';
     }
     col.setValue(node.data, value);
+    if (node.conflicts) {
+      // the user wrote the cell again: their new value settles it
+      delete node.conflicts[col.colId];
+      if (!Object.keys(node.conflicts).length) node.conflicts = undefined;
+    }
     if (node.state === 'changed' && node.original && rowsEqual(node.data, node.original)) {
       node.state = 'normal';
       node.original = undefined;
@@ -494,6 +504,7 @@ export class RowModel<T = RowData> {
       n.original = undefined;
       n.stateBeforeDelete = undefined;
       n.errors = undefined;
+      n.conflicts = undefined;
     }
   }
 
@@ -513,6 +524,7 @@ export class RowModel<T = RowData> {
       n.original = undefined;
       n.stateBeforeDelete = undefined;
       n.errors = undefined;
+      n.conflicts = undefined;
     }
   }
 
@@ -815,7 +827,7 @@ export class RowModel<T = RowData> {
   }
 }
 
-function rowsEqual(a: any, b: any): boolean {
+export function rowsEqual(a: any, b: any): boolean {
   if (valuesEqual(a, b)) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   if (a instanceof Date || b instanceof Date) return false;

@@ -29,6 +29,7 @@ import { ViewService } from '../services/ViewService';
 import { SelectionService } from '../services/SelectionService';
 import { EditService } from '../services/EditService';
 import { DataService } from '../services/DataService';
+import { TransactionService } from '../services/TransactionService';
 import { ColumnService } from '../services/ColumnService';
 import { ClipboardService } from '../services/ClipboardService';
 import { ExportService } from '../services/ExportService';
@@ -132,6 +133,8 @@ export class GridCore<T = RowData> {
   readonly select: SelectionService<T>;
   readonly edits: EditService<T>;
   readonly data: DataService<T>;
+  /** Server data pushed with `applyTransaction`. */
+  readonly transactions: TransactionService<T>;
   readonly cols: ColumnService<T>;
   readonly clipboard: ClipboardService<T>;
   readonly exporter: ExportService<T>;
@@ -172,6 +175,7 @@ export class GridCore<T = RowData> {
     this.select = new SelectionService(this);
     this.edits = new EditService(this);
     this.data = new DataService(this);
+    this.transactions = new TransactionService(this);
     this.cols = new ColumnService(this);
     this.clipboard = new ClipboardService(this);
     this.exporter = new ExportService(this);

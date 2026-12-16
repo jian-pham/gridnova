@@ -93,7 +93,7 @@ export class CellFlash<T> {
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
-function kindOf(before: unknown, after: unknown): FlashKind {
+export function kindOf(before: unknown, after: unknown): FlashKind {
   const a = typeof before === 'number' ? before : toNumber(before);
   const b = typeof after === 'number' ? after : toNumber(after);
   if (a === null || b === null || a === b) return 'change';

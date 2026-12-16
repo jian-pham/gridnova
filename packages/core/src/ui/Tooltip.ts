@@ -93,6 +93,16 @@ export class Tooltip<T> {
     if (!node || !col || col.special) return null;
     const err = node.errors?.[col.colId];
     if (err) return { text: err, error: true };
+    const conflict = node.conflicts?.[col.colId];
+    if (conflict) {
+      const params = g.cellParams(node, col, hit.rowIndex);
+      const server = col.format(
+        conflict.server,
+        { ...params, value: conflict.server },
+        g.opts.locale,
+      );
+      return { text: g.text('cellConflict', { value: server }), error: false };
+    }
     const how = col.def.tooltip;
     if (!how || node.group) return null;
     const params = g.cellParams(node, col, hit.rowIndex);

@@ -97,6 +97,14 @@ export class AsyncValidation<T> {
     this.g.renderer.invalidateRows([node]);
   }
 
+  /** Drops every running check of a row (the row is gone). */
+  drop(node: RowNode<T>): void {
+    const checks = this.running.get(node);
+    if (!checks) return;
+    for (const c of checks.values()) c.controller.abort();
+    this.running.delete(node);
+  }
+
   /** Resolves once no check is running, including checks started while waiting. */
   async settle(): Promise<void> {
     while (this.running.size) {

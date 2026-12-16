@@ -29,6 +29,9 @@ import type {
   PinSide,
   RowData,
   RowNode,
+  RowTransaction,
+  TransactionOptions,
+  TransactionResult,
   PivotConfig,
   PivotResult,
   SaveHandler,
@@ -317,6 +320,17 @@ export class Grid<T = RowData> {
   /** Changes several fields of a row as one undo step. */
   updateRow(rowId: string | number, values: Partial<T>): void {
     this.core.data.updateRow(rowId, values);
+  }
+
+  /**
+   * Applies data pushed by the server: rows to add, partial rows to update (found by
+   * `getRowId`), rows to remove. Not the user's work: row states, the undo history and the
+   * changes to save stay as they were, and no `cellValueChanged` fires. Fields the user changed
+   * keep the local value; when the server changed one to another value the cell is marked as
+   * a conflict (`cellConflict`). Sorting, filters, groups and totals follow.
+   */
+  applyTransaction(tx: RowTransaction<T>, options?: TransactionOptions): TransactionResult<T> {
+    return this.core.transactions.apply(tx, options);
   }
 
   /** Redraws cells without recomputing rows: use after changing row objects in place. */

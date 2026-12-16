@@ -95,6 +95,12 @@ export interface GridEventPayloads<T = RowData> {
   beforeRowsDelete: { nodes: RowNode<T>[] };
   rowsDeleted: { nodes: RowNode<T>[] };
   rowsRestored: { nodes: RowNode<T>[] };
+  /** Rows a transaction took out (`applyTransaction({ remove })`), whatever their state. */
+  rowsRemoved: { nodes: RowNode<T>[] };
+  /** A transaction brought a server value for a cell the user changed to another value. */
+  cellConflict: { node: RowNode<T>; colId: string; localValue: any; serverValue: any };
+  /** After `applyTransaction`. */
+  transactionApplied: { added: RowNode<T>[]; updated: RowNode<T>[]; removed: RowNode<T>[] };
   /** Cancelable. Before rows are moved by dragging or `grid.moveRows`. */
   beforeRowMove: { nodes: RowNode<T>[]; target: RowNode<T>; position: RowDropPosition };
   /** A row's detail panel was opened or closed. */
@@ -244,6 +250,9 @@ export const GRID_EVENTS = [
   'beforeRowsDelete',
   'rowsDeleted',
   'rowsRestored',
+  'rowsRemoved',
+  'cellConflict',
+  'transactionApplied',
   'beforeRowMove',
   'rowsMoved',
   'rowDetailToggled',

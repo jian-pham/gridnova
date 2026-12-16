@@ -793,6 +793,17 @@
   box-shadow: inset 0 -2px 0 var(--gn-invalid);
 }
 
+/* the server changed a cell the user changed too, to another value (applyTransaction) */
+.gn-cell-conflict {
+  box-shadow: inset 0 0 0 2px var(--gn-conflict, #d97706);
+}
+
+.gn-cell-conflict.gn-cell-invalid {
+  box-shadow:
+    inset 0 0 0 2px var(--gn-conflict, #d97706),
+    inset 0 -2px 0 var(--gn-invalid);
+}
+
 /* an asyncValidator is still waiting for its answer */
 .gn-cell-validating {
   background-image: linear-gradient(90deg, transparent, var(--gn-accent-soft), transparent);

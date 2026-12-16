@@ -122,6 +122,7 @@ export function fillCell<T>(
     classes.push('gn-cell-validating');
     cell.setAttribute('aria-busy', 'true');
   } else cell.removeAttribute('aria-busy');
+  if (node.conflicts?.[col.colId]) classes.push('gn-cell-conflict');
   const err = node.errors?.[col.colId];
   if (err) {
     classes.push('gn-cell-invalid');

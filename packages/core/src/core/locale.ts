@@ -111,6 +111,7 @@ export const DEFAULT_LOCALE_TEXT = {
   rowStateAdded: 'Added, not saved yet',
   rowStateChanged: 'Changed, not saved yet',
   rowStateDeleted: 'Deleted, removed on save',
+  cellConflict: 'Changed on the server to "{value}" while you edited it',
   chartTitle: 'Chart',
   chartBar: 'Bar',
   chartLine: 'Line',

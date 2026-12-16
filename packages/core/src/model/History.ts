@@ -53,6 +53,36 @@ export class History {
     return this.redoStack.length > 0;
   }
 
+  /** Drops what refers to rows that are gone (taken out by a transaction). */
+  forget(gone: Set<RowNode<any>>): void {
+    const keep = (e: HistoryEntry): HistoryEntry | null => {
+      switch (e.kind) {
+        case 'cells': {
+          const changes = e.changes.filter((c) => !gone.has(c.node));
+          return changes.length ? { ...e, changes } : null;
+        }
+        case 'add': {
+          const entries = e.entries.filter((x) => !gone.has(x.node));
+          return entries.length ? { ...e, entries } : null;
+        }
+        case 'move': {
+          const from = e.from.filter((p) => !gone.has(p.node));
+          const to = e.to.filter((p) => !gone.has(p.node));
+          return from.length ? { ...e, from, to } : null;
+        }
+        case 'delete': {
+          const marked = e.marked.filter((n) => !gone.has(n));
+          const removed = e.removed.filter((x) => !gone.has(x.node));
+          return marked.length || removed.length ? { ...e, marked, removed } : null;
+        }
+      }
+    };
+    const clean = (list: HistoryEntry[]) =>
+      list.map(keep).filter((e): e is HistoryEntry => e !== null);
+    this.undoStack = clean(this.undoStack);
+    this.redoStack = clean(this.redoStack);
+  }
+
   clear(): void {
     this.undoStack = [];
     this.redoStack = [];
