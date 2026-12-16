@@ -436,6 +436,27 @@ export interface PdfOptions extends Omit<PrintOptions, 'fontSize' | 'orientation
   compress?: boolean;
 }
 
+/** `getWordBytes()` / `exportWord()`: the print options, plus paper and font. */
+export interface WordOptions extends Omit<PrintOptions, 'fontSize' | 'orientation'> {
+  /** Download name; `.docx` is added when missing. Default `export.docx`. */
+  fileName?: string;
+  /** Paper size. Default `'a4'`. */
+  pageSize?: 'a4' | 'letter';
+  /**
+   * Page orientation. Default: portrait, or landscape when the columns at their grid widths
+   * would not fit a portrait page.
+   */
+  orientation?: 'portrait' | 'landscape';
+  /** Text size in points. Default 9. */
+  fontSize?: number;
+  /** Page margin in points. Default 34 (12 mm). */
+  margin?: number;
+  /** Font family; Word substitutes a similar font when the reader does not have it. Default `'Calibri'`. */
+  fontFamily?: string;
+  /** "Page x of y" in the footer (`localeText.pdfPageNumber`). Default true. */
+  pageNumbers?: boolean;
+}
+
 export interface ExportOptions {
   fileName?: string;
   /** Only the selected range. */

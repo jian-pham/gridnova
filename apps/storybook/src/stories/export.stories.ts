@@ -38,11 +38,11 @@ interface ExportArgs {
 }
 
 export const ExportAndPrint: StoryObj<ExportArgs> = {
-  name: 'CSV, Excel, PDF and print',
+  name: 'CSV, Excel, PDF, Word and print',
   args: { onlySelected: false, grouped: true, orientation: 'landscape' },
   argTypes: { orientation: { control: 'inline-radio', options: ['portrait', 'landscape'] } },
   parameters: describe(
-    'Each button downloads a file (or opens the print dialog) of the displayed rows: header groups, group rows, totals, number and date formats, notes and cell formats in Excel. Select cells and turn on onlySelected to export just those. "Preview CSV" logs the text instead.',
+    'Each button downloads a file (or opens the print dialog) of the displayed rows: header groups, group rows, totals, number and date formats, notes and cell formats in Excel, cell formats and page numbers in Word. Select cells and turn on onlySelected to export just those. "Preview CSV" logs the text instead.',
   ),
   render: (args, ctx) =>
     mount(ctx, (s) => {
@@ -61,6 +61,9 @@ export const ExportAndPrint: StoryObj<ExportArgs> = {
       s.button(bar, 'Excel', () => grid.exportExcel({ ...opts, sheetName: 'Orders' }));
       s.button(bar, 'PDF', () =>
         grid.exportPdf({ ...opts, title: 'Orders', orientation: args.orientation }),
+      );
+      s.button(bar, 'Word', () =>
+        grid.exportWord({ ...opts, title: 'Orders', orientation: args.orientation }),
       );
       s.button(
         bar,

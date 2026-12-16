@@ -1,3 +1,5 @@
+import type { CellFormat } from '../../types';
+
 /** Horizontal alignment of a column's cells. */
 export type PrintAlign = 'left' | 'right' | 'center';
 
@@ -5,6 +7,8 @@ export type PrintAlign = 'left' | 'right' | 'center';
 export interface PrintCell {
   text: string;
   indent?: number;
+  /** The cell's format (`setCellFormat`), only when the export asks for formats (Word). */
+  format?: CellFormat;
 }
 
 /** A body row: plain data, a group row (bold) or the totals row (bold, rule above). */

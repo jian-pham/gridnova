@@ -8,6 +8,7 @@ import type {
   PdfOptions,
   PrintOptions,
   RangeSummary,
+  WordOptions,
   RowDropPosition,
   RowDropTargetOptions,
   SidePanelName,
@@ -1042,6 +1043,19 @@ export class Grid<T = RowData> {
   /** Downloads `getPdfBytes(options)` as `options.fileName` (default `export.pdf`). */
   exportPdf(options: PdfOptions = {}): void {
     this.core.exporter.downloadPdf(options);
+  }
+
+  /**
+   * Word (.docx) bytes of the table `print()` prints: header rows repeated on each page,
+   * header groups, group and total rows, cell formats, page numbers in the footer.
+   */
+  getWordBytes(options: WordOptions = {}): Uint8Array {
+    return this.core.exporter.word(options);
+  }
+
+  /** Downloads `getWordBytes(options)` as `options.fileName` (default `export.docx`). */
+  exportWord(options: WordOptions = {}): void {
+    this.core.exporter.downloadWord(options);
   }
 
   // ================================================================ options and lifecycle

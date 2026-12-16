@@ -1,4 +1,8 @@
-/** Minimal ZIP writer (stored, no compression). Enough for an .xlsx package. */
+/**
+ * Minimal ZIP writer. Entries are stored by default (the .xlsx export); `compress` deflates
+ * them with the own deflate (the .docx export), keeping an entry stored when that is smaller.
+ */
+import { deflateRaw } from './deflate';
 
 const crcTable = (() => {
   const t = new Uint32Array(256);
@@ -21,11 +25,20 @@ export interface ZipEntry {
   data: Uint8Array | string;
 }
 
-export function zip(entries: ZipEntry[]): Uint8Array {
+export function zip(entries: ZipEntry[], options: { compress?: boolean } = {}): Uint8Array {
   const enc = new TextEncoder();
   const files = entries.map((e) => {
-    const data = typeof e.data === 'string' ? enc.encode(e.data) : e.data;
-    return { name: enc.encode(e.name), data, crc: crc32(data) };
+    const raw = typeof e.data === 'string' ? enc.encode(e.data) : e.data;
+    let data = raw;
+    let method = 0;
+    if (options.compress && raw.length > 0) {
+      const packed = deflateRaw(raw);
+      if (packed.length < raw.length) {
+        data = packed;
+        method = 8;
+      }
+    }
+    return { name: enc.encode(e.name), data, size: raw.length, method, crc: crc32(raw) };
   });
 
   const localSize = files.reduce((s, f) => s + 30 + f.name.length + f.data.length, 0);
@@ -44,12 +57,12 @@ export function zip(entries: ZipEntry[]): Uint8Array {
     view.setUint32(p, 0x04034b50, true);
     view.setUint16(p + 4, 20, true); // version needed
     view.setUint16(p + 6, 0x0800, true); // UTF-8 names
-    view.setUint16(p + 8, 0, true); // stored
+    view.setUint16(p + 8, f.method, true); // 0 stored, 8 deflated
     view.setUint16(p + 10, time, true);
     view.setUint16(p + 12, date, true);
     view.setUint32(p + 14, f.crc, true);
     view.setUint32(p + 18, f.data.length, true);
-    view.setUint32(p + 22, f.data.length, true);
+    view.setUint32(p + 22, f.size, true);
     view.setUint16(p + 26, f.name.length, true);
     view.setUint16(p + 28, 0, true);
     out.set(f.name, p + 30);
@@ -63,12 +76,12 @@ export function zip(entries: ZipEntry[]): Uint8Array {
     view.setUint16(p + 4, 20, true); // version made by
     view.setUint16(p + 6, 20, true);
     view.setUint16(p + 8, 0x0800, true);
-    view.setUint16(p + 10, 0, true);
+    view.setUint16(p + 10, f.method, true);
     view.setUint16(p + 12, time, true);
     view.setUint16(p + 14, date, true);
     view.setUint32(p + 16, f.crc, true);
     view.setUint32(p + 20, f.data.length, true);
-    view.setUint32(p + 24, f.data.length, true);
+    view.setUint32(p + 24, f.size, true);
     view.setUint16(p + 28, f.name.length, true);
     view.setUint16(p + 30, 0, true); // extra
     view.setUint16(p + 32, 0, true); // comment

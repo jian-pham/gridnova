@@ -195,6 +195,8 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **PDF:** `getPdfBytes(opts)` → `Uint8Array`, `exportPdf(opts)` (downloads `export.pdf`). The print options plus `fileName`, `pageSize`, `margin` and `fonts`. See [PDF export](#pdf-export).
 
+**Word:** `getWordBytes(opts)` → `Uint8Array`, `exportWord(opts)` (downloads `export.docx`). The print options plus `fileName`, `pageSize`, `margin`, `fontFamily` and `pageNumbers`. See [Word export](#word-export).
+
 **Import:** `importFile(file, opts)`, `importRows(table, opts)`, `openImportDialog(opts)`. See [Importing files](#importing-files).
 
 **Find and replace:** `openFind(query?, { replace })`, `closeFind()`, `find(query, { matchCase, wholeCell })` → `{ rowId, colId }[]`, `findNext(1 | -1)`, `replace(text, { all })` → cells changed. See [Find and replace](#find-and-replace).
@@ -1172,6 +1174,41 @@ const bytes = grid.getPdfBytes({ title: 'Đơn hàng', fonts: { regular, bold } 
   to-left shaping, ligatures and kerning, cell colours and conditional formats, images.
 - The font's embedding permissions (OS/2 `fsType`) are not checked: make sure its licence
   allows embedding (Noto and Roboto do).
+
+## Word export
+
+`grid.getWordBytes()` returns a Word document (`.docx`) of the same table `print()` prints,
+built by the grid's own writer (no dependency); `grid.exportWord()` downloads it. Word,
+LibreOffice and Google Docs open it as an editable table.
+
+```ts
+grid.exportWord({ fileName: 'orders', title: 'Đơn hàng tháng Năm', orientation: 'landscape' });
+const bytes = grid.getWordBytes({ columns: ['code', 'qty'], fontFamily: 'Arial' }); // upload it
+```
+
+| Option                                        | Default     | Meaning                                                                          |
+| --------------------------------------------- | ----------- | -------------------------------------------------------------------------------- |
+| `title`                                       |             | Heading above the table, and the document title.                                 |
+| `pageSize`                                    | `'a4'`      | `'a4'` or `'letter'`.                                                            |
+| `orientation`                                 | auto        | Portrait, unless the columns at their grid widths would not fit; then landscape. |
+| `fontSize`                                    | `9`         | In points.                                                                       |
+| `margin`                                      | `34`        | Page margin in points (12 mm).                                                   |
+| `fontFamily`                                  | `'Calibri'` | The document font; Word substitutes a similar one when the reader lacks it.      |
+| `pageNumbers`                                 | `true`      | "Page x of y" in the footer (`localeText.pdfPageNumber`), as Word fields.        |
+| `includeCellFormats`                          | `true`      | [Cell formats](#cell-formats): bold, italic, underline, text color, fill, align. |
+| `fileName`                                    | `'export'`  | `exportWord` only; `.docx` is added.                                             |
+| `onlySelected`, `columns`, `includeGroupRows` |             | As for `print()` and the other exports.                                          |
+
+- The column headers (header groups spanning their columns) are marked as header rows, so
+  Word repeats them at the top of each page; rows do not break across pages. Columns keep
+  their relative grid widths, scaled to the page width.
+- Numbers are right-aligned as in the grid (a column's `align` or a cell format wins); group
+  rows are shaded and bold, tree levels indented, the totals row bold under a rule.
+- Unlike the PDF, text wraps inside its cell, and any Unicode text works without a font file:
+  the reader's Word draws it.
+- Colors go into the file when they are `#rgb`, `#rrggbb` or `rgb()`, as in the Excel export.
+- The parts are compressed with the grid's own deflate. Not exported: notes, conditional
+  formats, `cellStyle`, cell renderers and images.
 
 ## Side panel
 

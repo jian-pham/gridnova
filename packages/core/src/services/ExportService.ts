@@ -1,8 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { ColumnDef, ExportOptions, PdfOptions, PrintOptions, RowNode } from '../types';
+import type {
+  ColumnDef,
+  ExportOptions,
+  PdfOptions,
+  PrintOptions,
+  RowNode,
+  WordOptions,
+} from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { toDelimited } from '../export/delimited';
+import { buildDocx, DOCX_MIME, type DocxLayout } from '../export/docx';
 import { buildPdf, loadFonts } from '../export/pdf/pdf';
 import type { PrintAlign, PrintRow, PrintTable } from '../export/pdf/table';
 import { buildXlsx, XLSX_MIME, type XlsxCell, type XlsxSheet } from '../export/xlsx';
@@ -158,7 +166,7 @@ export class ExportService<T> {
    * What `print()` and the PDF show: header rows, then data, group and total rows as
    * formatted text, with each column's alignment and width. One builder, so both match.
    */
-  printTable(o: PrintOptions = {}, check = '\u2713'): PrintTable {
+  printTable(o: PrintOptions = {}, check = '\u2713', withFormats = false): PrintTable {
     const { g } = this;
     const cols = this.columns(o);
     const tree = g.treeColumn;
@@ -190,7 +198,10 @@ export class ExportService<T> {
             const v = c.valueOf(node);
             const text =
               c.type === 'boolean' && !c.def.formatter ? (v ? check : '') : this.format(c, v, node);
-            return { text, indent: indent(node, c) };
+            const format = withFormats ? g.formats.of(node, c.colId) : undefined;
+            return format
+              ? { text, indent: indent(node, c), format }
+              : { text, indent: indent(node, c) };
           }),
         });
       }
@@ -320,6 +331,31 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
       compress: o.compress !== false,
       pageLabel: (page, pages) => this.g.text('pdfPageNumber', { page, pages }),
     });
+  }
+
+  /** .docx bytes of the same table `print()` prints, with cell formats and page numbers. */
+  word(o: WordOptions = {}): Uint8Array {
+    // the page label with Word fields where {page} and {pages} stand
+    const marked = this.g.text('pdfPageNumber', { page: '\ue000', pages: '\ue001' });
+    const pageLabel: NonNullable<DocxLayout['pageLabel']> = [];
+    for (const part of marked.split(/(\ue000|\ue001)/))
+      if (part === '\ue000') pageLabel.push({ field: 'PAGE' });
+      else if (part === '\ue001') pageLabel.push({ field: 'NUMPAGES' });
+      else if (part) pageLabel.push(part);
+    return buildDocx(this.printTable(o, '\u2713', o.includeCellFormats !== false), {
+      title: o.title,
+      pageSize: o.pageSize,
+      orientation: o.orientation,
+      fontSize: o.fontSize,
+      margin: o.margin,
+      fontFamily: o.fontFamily,
+      pageLabel: o.pageNumbers === false ? undefined : pageLabel,
+    });
+  }
+
+  downloadWord(o: WordOptions = {}): void {
+    const blob = new Blob([this.word(o) as BlobPart], { type: DOCX_MIME });
+    downloadBlob(blob, withExt(o.fileName ?? 'export', 'docx'));
   }
 
   downloadPdf(o: PdfOptions = {}): void {
