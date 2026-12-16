@@ -9,6 +9,31 @@ import type { FilterCondition } from './filter';
 export type AggregateName = 'sum' | 'avg' | 'min' | 'max' | 'count';
 export type AggregateFn<T = RowData> = (values: any[], rows: T[]) => any;
 
+/** How a `compare` rule relates the cell to the other column. */
+export type CompareOperator = '=' | '!=' | '<' | '<=' | '>' | '>=';
+
+/**
+ * One built-in check of a column's `rules`. `message` replaces the default text; it may use
+ * `{column}` and `{value}` (and `{other}`, `{op}` in `compare`).
+ *
+ * `min`, `max` and `compare` compare as the column's `type` says: numbers for `number`,
+ * dates for `date`, text otherwise. A value that cannot be read as that type fails them.
+ */
+export type ValidationRule<T = RowData> =
+  /** At least `value`; more than `value` with `exclusive`. */
+  | { type: 'min'; value: number | string | Date; exclusive?: boolean; message?: string }
+  /** At most `value`; less than `value` with `exclusive`. */
+  | { type: 'max'; value: number | string | Date; exclusive?: boolean; message?: string }
+  /** Text length, in characters. */
+  | { type: 'minLength'; value: number; message?: string }
+  | { type: 'maxLength'; value: number; message?: string }
+  /** The value, as text, matches the expression. */
+  | { type: 'pattern'; value: RegExp; message?: string }
+  /** Compares with another column of the same row, by column id. Skipped when that one is blank. */
+  | { type: 'compare'; column: string; op: CompareOperator; message?: string }
+  /** Your own check: return true when the value is valid. */
+  | { type: 'custom'; fn: (value: any, row: T) => boolean; message: string };
+
 /** What renderers, formatters and callbacks receive about a cell. */
 export interface CellParams<T = RowData> {
   value: any;
@@ -206,6 +231,12 @@ export interface ColumnDef<T = RowData> {
   editor?: BuiltinEditor | (string & {}) | EditorFactory<T>;
   /** Choices for `select` columns. */
   options?: Array<SelectOption | string | number>;
+  /**
+   * Built-in checks, run in order after `required` and before `validator`; the first one
+   * that fails gives the cell's message. Skipped when the value is blank: use `required`
+   * to reject blanks.
+   */
+  rules?: ValidationRule<T>[];
   /** Return `true`/`undefined` when valid, or an error message. */
   validator?: (value: any, row: T) => true | string | undefined | void;
   comparator?: (a: any, b: any, rowA: T, rowB: T) => number;

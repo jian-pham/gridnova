@@ -8,6 +8,7 @@ import type { CellChange, HistoryEntry } from '../model/History';
 import type { RowPlace } from '../model/RowModel';
 import { isBlank, isSame } from '../utils/value';
 import { fillValues } from '../model/fill';
+import { checkRules } from '../editing/rules';
 
 export interface CellUpdate<T> {
   node: RowNode<T>;
@@ -19,12 +20,21 @@ export interface CellUpdate<T> {
 export class EditService<T> {
   constructor(private readonly g: GridCore<T>) {}
 
-  /** Checks one value against the column's `required` and `validator`. */
+  /**
+   * Checks one value against the column's `required`, `rules` and `validator`, in that
+   * order. Returns the first failure's message.
+   */
   validateValue(row: T, col: Column<T>, value: any): string | null {
     // rules apply to what a typed formula gives
     if (col.isFormulaText(value)) value = col.evaluate(value.slice(1), row);
-    if (col.def.required && isBlank(value)) {
+    const blank = isBlank(value);
+    if (col.def.required && blank) {
       return this.g.text('required', { column: col.header });
+    }
+    // a blank is `required`'s business: an optional empty cell passes every rule
+    if (!blank && col.def.rules?.length) {
+      const message = checkRules(this.g, col, row, value);
+      if (message) return message;
     }
     if (col.def.validator) {
       const out = col.def.validator(value, row);
@@ -40,7 +50,8 @@ export class EditService<T> {
   validateRow(row: T): Record<string, string> {
     const errors: Record<string, string> = {};
     for (const col of this.g.columns.all) {
-      if (!col.isData || !(col.def.required || col.def.validator)) continue;
+      const { required, rules, validator } = col.def;
+      if (!col.isData || !(required || rules?.length || validator)) continue;
       const message = this.validateValue(row, col, col.getValue(row));
       if (message) errors[col.colId] = message;
     }
@@ -194,7 +205,7 @@ export class EditService<T> {
     this.apply(items, 'clear');
   }
 
-  /** Checks `required` and `validator` on every row that is not deleted, and marks invalid cells. */
+  /** Checks `required`, `rules` and `validator` on every row that is not deleted, and marks invalid cells. */
   validateAll(options: { onlyChanged?: boolean; focus?: boolean }): ValidationError[] {
     const { g } = this;
     g.editing.commitQuietly();

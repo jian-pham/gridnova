@@ -77,6 +77,7 @@
 | `hidden`, `sortable`, `resizable`, `movable` | `boolean`                                                                           |                                                                                                                                                                                                                                                                                                                                          |
 | `editable`                                   | `boolean \| (params) => boolean`                                                    |                                                                                                                                                                                                                                                                                                                                          |
 | `required`                                   | `boolean`                                                                           |                                                                                                                                                                                                                                                                                                                                          |
+| `rules`                                      | `ValidationRule[]`                                                                  | Built-in checks: `min`, `max`, `minLength`, `maxLength`, `pattern`, `compare`, `custom`. Run after `required`, before `validator`; skipped on a blank cell. See [Validation rules](#validation-rules).                                                                                                                                   |
 | `validator`                                  | `(value, row) => true \| string`                                                    | Return an error message to reject a value.                                                                                                                                                                                                                                                                                               |
 | `valueGetter` / `valueSetter`                | functions                                                                           | Computed or custom-stored values.                                                                                                                                                                                                                                                                                                        |
 | `formula` / `formulas`                       | string / boolean                                                                    | A computed column (`'qty * price'`), or cells that accept typed formulas (`=qty*price`). See [Formulas](#formulas).                                                                                                                                                                                                                      |
@@ -410,6 +411,38 @@ const result = await grid.save();
 - A thrown error keeps the changes: `result.reason` is `'exception'`, with `result.error`.
 - A `beforeSave` handler that calls `cancel()` stops the save: `result.reason` is `'cancelled'`.
 - A status chip shows while saving, and the `saveStart` and `saveEnd` events fire around it.
+
+### Validation rules
+
+Each cell is checked in this order, and the first failure gives its message: `required`, then each of `rules`, then `validator`. Typing in a cell keeps the editor open while the value is invalid; `save()` checks every changed row.
+
+```ts
+{
+  field: 'qty',
+  header: 'Qty',
+  type: 'number',
+  required: true, // not blank
+  rules: [
+    { type: 'min', value: 3, exclusive: true }, // greater than 3
+    { type: 'max', value: 10 }, // at most 10
+    { type: 'custom', fn: (v) => v % 2 === 0, message: '{column} must be even' },
+  ],
+}
+```
+
+| Rule                                                            | Passes when                                                                                             |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `{ type: 'min', value, exclusive? }`                            | value ≥ `value` (> with `exclusive`)                                                                    |
+| `{ type: 'max', value, exclusive? }`                            | value ≤ `value` (< with `exclusive`)                                                                    |
+| `{ type: 'minLength', value }` / `{ type: 'maxLength', value }` | the text has at least / at most `value` characters                                                      |
+| `{ type: 'pattern', value: /regex/ }`                           | the text matches                                                                                        |
+| `{ type: 'compare', column, op }`                               | value `op` the other column's value, `op` one of `= != < <= > >=`; skipped when the other cell is blank |
+| `{ type: 'custom', fn, message }`                               | `fn(value, row)` returns true                                                                           |
+
+- `min`, `max` and `compare` follow the column's `type`: numbers, dates, or text. A value that cannot be read as that type fails them.
+- Rules skip blank cells, so an optional cell may stay empty; add `required: true` to reject blanks. `validator` still runs on blanks, as before.
+- Every rule takes a `message` with `{column}` and `{value}` (`compare` adds `{other}` and `{op}`). The default texts are the `localeText` keys `ruleMin`, `ruleMinExclusive`, `ruleMax`, `ruleMaxExclusive`, `ruleMinLength`, `ruleMaxLength`, `rulePattern` and `ruleCompare`.
+- A rule only runs when its own cell is checked: changing `start` does not recheck an `end` that compares with it until `end` is edited or the row is saved.
 
 ## Custom content and icons
 

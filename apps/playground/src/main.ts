@@ -123,7 +123,11 @@ const orderColumns: ColumnDef<Row>[] = [
         type: 'number',
         aggregate: 'sum',
         renderer: 'bar',
-        validator: (v) => (v == null || v < 1 ? 'Qty must be at least 1' : true),
+        required: true,
+        rules: [
+          { type: 'min', value: 1 },
+          { type: 'max', value: 100 },
+        ],
       },
       { field: 'price', header: 'Price', width: 110, preset: 'money', aggregate: 'avg' },
       {
