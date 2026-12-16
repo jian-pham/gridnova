@@ -69,6 +69,7 @@ export class ColumnService<T> {
     const col = this.g.columns.get(colId);
     if (!col) return;
     col.width = Math.max(col.minWidth, Math.min(col.maxWidth, width));
+    col.flexLocked = true; // neither flex nor fitColumns override a width set in code
     this.g.columns.layout();
     this.g.renderer.redraw();
     this.g.events.emit('columnResized', { colId, width: col.width });
@@ -125,7 +126,10 @@ export class ColumnService<T> {
           : col.format(col.getValue(node.data), g.cellParams(node, col, -1), g.opts.locale);
         w = Math.max(w, measure.offsetWidth + 24 + (indented ? (node.level + 1) * TREE_INDENT : 0));
       }
-      if (w > 24) col.width = Math.max(col.minWidth, Math.min(col.maxWidth, Math.ceil(w)));
+      if (w > 24) {
+        col.width = Math.max(col.minWidth, Math.min(col.maxWidth, Math.ceil(w)));
+        col.flexLocked = true;
+      }
     }
     measure.remove();
     g.columns.layout();

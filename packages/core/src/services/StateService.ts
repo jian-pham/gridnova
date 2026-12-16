@@ -146,7 +146,8 @@ export class StateService<T> {
         .filter((c) => c.isData)
         .map((c) => ({
           colId: c.colId,
-          width: c.width,
+          // a column fitColumns grew is saved at the width it asked for
+          width: c.def.flex || c.flexLocked ? c.width : c.baseWidth,
           hidden: c.hidden,
           pinned: c.pinned ?? null,
         }));
@@ -251,6 +252,7 @@ export class StateService<T> {
       listed.push(col);
       if (item.width !== undefined) {
         col.width = Math.max(col.minWidth, Math.min(col.maxWidth, item.width));
+        col.baseWidth = col.width;
         if (col.def.flex) col.flexLocked = true; // a saved flex width stays as saved
       }
       if (item.hidden !== undefined) col.hidden = item.hidden;

@@ -12,12 +12,17 @@ export class Column<T = RowData> {
   /** Header groups this column sits under, outermost first. */
   readonly groups: ColumnDef<T>[];
   width: number;
+  /** The width the column asks for, before `fitColumns` grows it to fill the grid. */
+  baseWidth: number;
   pinned: PinSide | undefined;
   hidden: boolean;
   readonly special?: SpecialColumn;
   /** Set by the layout: x offset inside its pane. */
   left = 0;
-  /** Set once the user resized a `flex` column: it keeps its width from then on. */
+  /**
+   * Set once the width was chosen (resized by hand, `setColumnWidth`, autosize, saved state):
+   * neither `flex` nor `fitColumns` change it from then on.
+   */
   flexLocked = false;
   /** The model this column belongs to: formulas look up other columns there. */
   model?: ColumnModel<T>;
@@ -27,7 +32,7 @@ export class Column<T = RowData> {
     this.colId = colId;
     this.groups = groups;
     this.special = special;
-    this.width = def.width ?? 120;
+    this.width = this.baseWidth = def.width ?? 120;
     this.pinned = def.pinned;
     this.hidden = !!def.hidden;
   }
@@ -399,6 +404,7 @@ export class ColumnModel<T = RowData> {
         const prev = previous.get(id);
         if (prev && raw.width === undefined) {
           col.width = prev.width;
+          col.baseWidth = prev.baseWidth;
           col.flexLocked = prev.flexLocked;
         }
         out.push(col);
@@ -432,11 +438,15 @@ export class ColumnModel<T = RowData> {
     this.layout();
   }
 
-  /** Grows `flex` columns to fill `available` pixels, then sets x offsets. */
-  applyFlex(available: number): boolean {
+  /**
+   * Grows `flex` columns to fill `available` pixels, then sets x offsets. Without flex columns
+   * and with `fit`, the scrolling data columns grow instead, in proportion to their widths.
+   */
+  applyFlex(available: number, fit = false): boolean {
     const isFlex = (c: Column<T>) => !!c.def.flex && !c.flexLocked;
     const flexCols = this.displayed.filter(isFlex);
-    if (!flexCols.length || available <= 0) return false;
+    if (available <= 0) return false;
+    if (!flexCols.length) return fit ? this.fit(available) : false;
     const fixed = this.displayed.filter((c) => !isFlex(c)).reduce((s, c) => s + c.width, 0);
     const totalFlex = flexCols.reduce((s, c) => s + (c.def.flex ?? 0), 0);
     const remaining = Math.max(0, available - fixed);
@@ -449,6 +459,33 @@ export class ColumnModel<T = RowData> {
     }
     this.layout();
     return changed;
+  }
+
+  /** Grows the free scrolling data columns so all columns fill `available`; never shrinks them. */
+  private fit(available: number): boolean {
+    const free = this.panes.center.filter((c) => c.isData && !c.flexLocked && !c.def.flex);
+    if (!free.length) return false;
+    const before = free.map((c) => c.width);
+    for (const c of free) c.width = Math.max(c.minWidth, Math.min(c.maxWidth, c.baseWidth));
+    let extra = available - this.displayed.reduce((s, c) => s + c.width, 0);
+    // a few passes: a column held back by maxWidth passes its share to the others
+    let open = free.filter((c) => c.width < c.maxWidth);
+    while (extra >= 1 && open.length) {
+      const weight = open.reduce((s, c) => s + c.width, 0);
+      let given = 0;
+      open.forEach((c, i) => {
+        const share =
+          i === open.length - 1 ? extra - given : Math.floor((extra * c.width) / weight);
+        const w = Math.min(c.maxWidth, c.width + share);
+        given += w - c.width;
+        c.width = w;
+      });
+      extra -= given;
+      if (given === 0) break;
+      open = open.filter((c) => c.width < c.maxWidth);
+    }
+    this.layout();
+    return free.some((c, i) => c.width !== before[i]);
   }
 
   layout(): void {

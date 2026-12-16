@@ -106,6 +106,12 @@ export interface GridOptions<T = RowData> {
   rowHeight?: number;
   headerHeight?: number;
   /**
+   * Columns grow to fill the grid's width when they are narrower than it, in proportion to their
+   * widths (default `true`). They never shrink below their width: a wider set scrolls. Columns
+   * with `flex`, pinned columns and columns whose width was set by hand are left alone.
+   */
+  fitColumns?: boolean;
+  /**
    * Height of a row, when rows differ. Return nothing for the default `rowHeight`.
    * Called again when the data changes.
    */

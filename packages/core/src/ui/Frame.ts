@@ -156,12 +156,13 @@ export class Frame<T> {
   layout(): void {
     const { columns } = this.g;
     const width = this.scroller.clientWidth;
-    columns.applyFlex(width);
+    const fit = this.g.opts.fitColumns;
+    columns.applyFlex(width, fit);
     this.lastWidth = width;
     this.sizeBody();
     // a vertical scrollbar may have appeared and narrowed the viewport
     if (this.scroller.clientWidth !== width) {
-      columns.applyFlex(this.scroller.clientWidth);
+      columns.applyFlex(this.scroller.clientWidth, fit);
       this.lastWidth = this.scroller.clientWidth;
     }
     const { left, center, right } = columns.widths;
@@ -298,7 +299,10 @@ export class Frame<T> {
     this.resizeObserver = new ResizeObserver(() => {
       if (this.g.destroyed) return;
       const widthChanged = this.scroller.clientWidth !== this.lastWidth;
-      if (widthChanged && this.g.columns.displayed.some((c) => c.def.flex))
+      if (
+        widthChanged &&
+        (this.g.opts.fitColumns || this.g.columns.displayed.some((c) => c.def.flex))
+      )
         this.g.renderer.redraw();
       else {
         this.layout();

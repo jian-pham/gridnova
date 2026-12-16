@@ -372,7 +372,8 @@ export class GridCore<T = RowData> {
     const r = this.selection.range;
     if (!r) return null;
     const first = this.firstDataCol();
-    const whole = first > 0 && r.startCol === first && r.endCol === this.columns.displayed.length - 1;
+    const whole =
+      first > 0 && r.startCol === first && r.endCol === this.columns.displayed.length - 1;
     return whole ? { ...r, startCol: 0 } : r;
   }
 

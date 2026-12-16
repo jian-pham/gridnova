@@ -13,6 +13,7 @@ export const DEFAULT_OPTIONS = {
   undoLimit: 100,
   enableRangeSelection: true,
   enableClipboard: true,
+  fitColumns: true,
 };
 
 /** Options with every default filled in. */
