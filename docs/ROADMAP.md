@@ -203,26 +203,34 @@ opt-in) except where an item says otherwise.
 
 ## Status (round 2)
 
-| #   | Item                                               | Group | Status  | Docs (API.md)               |
-| --- | -------------------------------------------------- | ----- | ------- | --------------------------- |
-| 13  | Browser tests with Playwright                      | A     | planned | CONTRIBUTING.md             |
-| 14  | Header text wrap and auto header height            | B     | planned | Column definition, Header   |
-| 15  | Sticky group rows                                  | B     | planned | Grouping                    |
-| 16  | Row animation                                      | B     | planned | Grid options                |
-| 17  | Responsive columns (hiding priority, row details)  | C     | planned | Responsive columns          |
-| 18  | Built-in translations (vi, ja, zh, ko, fr, de, es) | C     | planned | Translations                |
-| 19  | Row spans (`rowSpan`, editable)                    | D     | planned | Row spans                   |
-| 20  | Aligned grids                                      | D     | planned | Aligned grids               |
-| 21  | Combined column filters (multi-filter)             | E     | planned | Filter popup                |
-| 22  | Lazy tree children from the server                 | E     | planned | Tree data, Server-side data |
-| 23  | More formula functions and A1 references           | F     | planned | Formulas                    |
-| 24  | Richer charts (combo, second axis, pivot charts)   | F     | planned | Range charts                |
-| 25  | Natural-language query hook                        | G     | planned | Natural-language queries    |
-| 26  | Performance pass on 1,000,000 rows                 | G     | planned | Performance                 |
-| 27  | PDF font subsetting and compression                | G     | planned | PDF export                  |
-| 28  | Word (.docx) export                                | G     | planned | Word export                 |
-| 29  | Leftover gaps of round 1                           | H     | planned | (each feature's section)    |
-| 30  | Release readiness: docs site, packaging checks     | H     | planned | CONTRIBUTING.md, README.md  |
+| #   | Item                                                   | Group | Status  | Docs (API.md)               |
+| --- | ------------------------------------------------------ | ----- | ------- | --------------------------- |
+| 13  | Browser tests with Playwright                          | A     | planned | CONTRIBUTING.md             |
+| 14  | Header text wrap and auto header height                | B     | planned | Column definition, Header   |
+| 15  | Sticky group rows                                      | B     | planned | Grouping                    |
+| 16  | Row animation                                          | B     | planned | Grid options                |
+| 17  | Responsive columns (hiding priority, row details)      | C     | planned | Responsive columns          |
+| 18  | Built-in translations (vi, ja, zh, ko, fr, de, es)     | C     | planned | Translations                |
+| 19  | Row spans (`rowSpan`, editable)                        | D     | planned | Row spans                   |
+| 20  | Aligned grids                                          | D     | planned | Aligned grids               |
+| 21  | Combined column filters (multi-filter)                 | E     | planned | Filter popup                |
+| 22  | Lazy tree children from the server                     | E     | planned | Tree data, Server-side data |
+| 23  | More formula functions and A1 references               | F     | planned | Formulas                    |
+| 24  | Richer charts (combo, second axis, pivot charts)       | F     | planned | Range charts                |
+| 25  | Natural-language query hook                            | G     | planned | Natural-language queries    |
+| 26  | Performance pass on 1,000,000 rows                     | G     | planned | Performance                 |
+| 27  | PDF font subsetting and compression                    | G     | planned | PDF export                  |
+| 28  | Word (.docx) export                                    | G     | planned | Word export                 |
+| 29  | Leftover gaps of round 1                               | H     | planned | (each feature's section)    |
+| 30  | Release readiness: docs site, packaging checks         | H     | planned | CONTRIBUTING.md, README.md  |
+| 31  | Collapsible column groups                              | B     | planned | Column definition           |
+| 32  | Live viewport data (push updates for rows in view)     | E     | planned | Live viewport data          |
+| 33  | Group footers and a pinned grand total                 | E     | planned | Grouping                    |
+| 34  | List view for narrow screens                           | C     | planned | List view                   |
+| 35  | Built-in toolbar (search, density, export, columns)    | C     | planned | Toolbar                     |
+| 36  | Server block cache, purge and refresh strategies       | E     | planned | Server-side data            |
+| 37  | Spreadsheet mode: A/B/C headers, name box, formula bar | F     | planned | Spreadsheet mode            |
+| 38  | Cell data type inference and hidden rows               | H     | planned | Column definition, Methods  |
 
 ## 13. Browser tests with Playwright
 
@@ -336,6 +344,54 @@ components in Svelte and Angular.
 A GitHub Pages workflow that publishes the Storybook and the API docs (not triggered here),
 `pnpm pack` checks that each package's tarball has its types, CSS and README, and an npm publish
 dry run in CI. Publishing itself is left to the owner.
+
+## 31. Collapsible column groups
+
+A header group with `openByDefault` and child columns marked `columnGroupShow: 'open' | 'closed'`
+gets an expand/collapse chevron; `setColumnGroupOpened(groupId, open)`, event
+`columnGroupOpened`, saved in the state. (AG Grid, Handsontable.)
+
+## 32. Live viewport data
+
+`viewportSource: { subscribe(range, push) => unsubscribe }`: the grid tells the server which rows
+are in view and the server pushes values for only those rows (stock tickers, monitoring). Works
+with flash. (AG Grid viewport row model.)
+
+## 33. Group footers and grand total
+
+`groupTotalRow: 'top' | 'bottom'` puts each group's totals in a footer row under the group, and
+`grandTotalRow: 'top' | 'bottom' | 'pinnedBottom'` adds an overall total. (AG Grid, MUI X,
+DevExtreme.) Existing footer totals keep working.
+
+## 34. List view
+
+`listView: { renderer, breakpoint }`: below a width (or always) rows render as cards from a
+renderer instead of a table, keeping sort, filter, selection and virtualization. (MUI X.)
+
+## 35. Toolbar
+
+`toolbar: true | ToolbarItem[]`: a bar above the grid with quick search, density (compact /
+standard / comfortable via a new `density` option), column chooser, filter builder, export
+(CSV, Excel, PDF, Word), print, undo/redo and custom items. (MUI X, DevExtreme, Syncfusion.)
+
+## 36. Server cache
+
+Server blocks kept in an LRU cache (`cacheBlockCount`), `refreshServerRows({ purge })` and
+`applyServerTransaction` to update loaded blocks without a reload, and keeping the scroll
+position and open groups after a refresh. (AG Grid SSRM.)
+
+## 37. Spreadsheet mode
+
+`spreadsheet: true`: column letters (A, B, C…) over the headers, row numbers, a name box showing
+the active cell (and accepting `B12` to jump) and a formula bar that edits the raw value or
+formula of the active cell. Pairs with item 23. (Handsontable.)
+
+## 38. Data type inference and hidden rows
+
+Without `type`, a column infers number, date, boolean or text from the first rows (opt-in
+`inferTypes: true`) and gets the matching editor, filter and format. `hideRows(ids)` /
+`showRows(ids)` hide rows without filtering them (kept in exports only when asked).
+(AG Grid cell data types, Handsontable hidden rows.)
 
 ## Rejected in round 2
 
