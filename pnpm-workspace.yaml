@@ -3,3 +3,5 @@ packages:
   - 'apps/*'
 allowBuilds:
   esbuild: true
+  # native file watcher of ng-packagr's watch mode; builds here do not watch
+  '@parcel/watcher': false
