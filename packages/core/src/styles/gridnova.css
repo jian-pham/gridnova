@@ -3090,11 +3090,6 @@
   display: none;
 }
 
-.gn-root.gn-has-group-panel .gn-scroller,
-.gn-root.gn-has-group-panel .gn-drop-marker {
-  top: var(--gn-group-panel-height, 38px);
-}
-
 .gn-root.gn-has-side .gn-group-panel {
   right: var(--gn-side-tabs-width, 28px);
 }
@@ -3686,20 +3681,6 @@
   user-select: none;
 }
 
-.gn-root.gn-has-sheet-bar .gn-scroller,
-.gn-root.gn-has-sheet-bar .gn-drop-marker {
-  top: var(--gn-sheet-bar-height, 34px);
-}
-
-.gn-root.gn-has-sheet-bar .gn-group-panel {
-  top: var(--gn-sheet-bar-height, 34px);
-}
-
-.gn-root.gn-has-sheet-bar.gn-has-group-panel .gn-scroller,
-.gn-root.gn-has-sheet-bar.gn-has-group-panel .gn-drop-marker {
-  top: calc(var(--gn-sheet-bar-height, 34px) + var(--gn-group-panel-height, 38px));
-}
-
 .gn-root.gn-has-side .gn-sheet-bar {
   right: var(--gn-side-tabs-width, 28px);
 }
@@ -3789,18 +3770,6 @@
 
 .gn-toolbar[hidden] {
   display: none;
-}
-
-.gn-root.gn-has-toolbar .gn-scroller,
-.gn-root.gn-has-toolbar .gn-drop-marker,
-.gn-root.gn-has-toolbar .gn-group-panel,
-.gn-root.gn-has-toolbar .gn-side {
-  top: var(--gn-toolbar-height, 44px);
-}
-
-.gn-root.gn-has-toolbar.gn-has-group-panel .gn-scroller,
-.gn-root.gn-has-toolbar.gn-has-group-panel .gn-drop-marker {
-  top: calc(var(--gn-toolbar-height, 44px) + var(--gn-group-panel-height, 38px));
 }
 
 .gn-toolbar-button {
@@ -4078,4 +4047,37 @@
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* ---------- bars above the body: toolbar, then sheet bar, then group panel ---------- */
+.gn-root {
+  --gn-bar-toolbar: 0px;
+  --gn-bar-sheet: 0px;
+  --gn-bar-group: 0px;
+}
+
+.gn-root.gn-has-toolbar {
+  --gn-bar-toolbar: var(--gn-toolbar-height, 44px);
+}
+
+.gn-root.gn-has-sheet-bar {
+  --gn-bar-sheet: var(--gn-sheet-bar-height, 34px);
+}
+
+.gn-root.gn-has-group-panel {
+  --gn-bar-group: var(--gn-group-panel-height, 38px);
+}
+
+.gn-root .gn-sheet-bar {
+  top: var(--gn-bar-toolbar);
+}
+
+.gn-root .gn-group-panel,
+.gn-root .gn-side {
+  top: calc(var(--gn-bar-toolbar) + var(--gn-bar-sheet));
+}
+
+.gn-root .gn-scroller,
+.gn-root .gn-drop-marker {
+  top: calc(var(--gn-bar-toolbar) + var(--gn-bar-sheet) + var(--gn-bar-group));
 }
