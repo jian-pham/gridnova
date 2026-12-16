@@ -1,6 +1,6 @@
 import type { Column } from '../model/ColumnModel';
 import type { RowData } from './common';
-import type { ColumnDef } from './column';
+import type { CellParams, ColumnDef } from './column';
 import type { IconSpec } from './options';
 
 /** One entry of a grid menu, or `'separator'` for a divider line. */
@@ -39,3 +39,15 @@ export interface HeaderMenuParams<T = RowData> {
   /** The built-in items for this column. Return them changed, filtered or extended. */
   items: MenuItem[];
 }
+
+/** What a `cellMenu` function gets: the cell, the event, and the grid's own items. */
+export type CellMenuParams<T = RowData> = CellParams<T> & {
+  /** The right click (or long press) that opens the menu. */
+  event: MouseEvent;
+  /**
+   * The built-in items for this cell (notes, cell formats). Empty when neither `notes` nor
+   * `userFormatting` is on, and on group, pinned and special cells. Return them changed,
+   * filtered or extended.
+   */
+  items: MenuItem[];
+};

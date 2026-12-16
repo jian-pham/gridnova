@@ -3,3 +3,4 @@ coverage
 pnpm-lock.yaml
 .svelte-kit
 storybook-static
+site

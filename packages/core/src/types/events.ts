@@ -112,6 +112,8 @@ export interface GridEventPayloads<T = RowData> {
   rowDetailToggled: { node: RowNode<T>; open: boolean };
   rowsMoved: { nodes: RowNode<T>[]; target: RowNode<T>; position: RowDropPosition };
   rowDataChanged: { rowCount: number };
+  /** `hideRows` / `showRows` changed which rows are hidden; `rowIds`: every hidden row now. */
+  hiddenRowsChanged: { rowIds: string[] };
   /** Pivot mode turned on, changed or (with `pivot: null`) off. */
   pivotChanged: { pivot: PivotConfig<T> | null };
   changesCommitted: Record<string, never>;
@@ -298,6 +300,7 @@ export const GRID_EVENTS = [
   'rowsMoved',
   'rowDetailToggled',
   'rowDataChanged',
+  'hiddenRowsChanged',
   'pivotChanged',
   'changesCommitted',
   'changesReverted',

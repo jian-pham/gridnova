@@ -1,6 +1,6 @@
 import type { RowData } from './common';
 import type { CellRendererResult, CellStyle, ColumnDef, ValidationMode } from './column';
-import type { HeaderGroupMenuParams, HeaderMenuParams, MenuItem } from './menu';
+import type { CellMenuParams, HeaderGroupMenuParams, HeaderMenuParams, MenuItem } from './menu';
 import type { ChangeSet, GroupInfo, RowNode, SaveRow } from './row';
 import type { GridState, StatePersistOptions } from './state';
 import type { DataSource } from './server';
@@ -242,6 +242,14 @@ export interface GridOptions<T = RowData> {
   animateRows?: boolean;
   /** Hide rows marked deleted instead of showing them struck through. */
   hideDeletedRows?: boolean;
+  /**
+   * Columns without `type` take one from their values: number, date (`Date` objects or ISO
+   * date strings), boolean, else text, so they get the matching editor, filter, alignment and
+   * format. `true` looks at the first 20 rows, a number at that many. Worked out again when
+   * the rows or columns are replaced. Columns with `options`, `lookup`, `formula` or
+   * `formulas` are left alone. Default false.
+   */
+  inferTypes?: boolean | number;
   undoLimit?: number;
   /** Extra class on the root, e.g. `gn-theme-dark`. */
   theme?: string;
@@ -249,7 +257,7 @@ export interface GridOptions<T = RowData> {
   locale?: string;
   /**
    * Replaces the grid's own icons, from any icon set. See `IconSpec`.
-   * The React and Vue wrappers also take icon components here.
+   * The React, Vue, Svelte and Angular wrappers also take icon components here.
    */
   icons?: Partial<Record<GridIconName, IconSpec>>;
   /**
@@ -264,6 +272,14 @@ export interface GridOptions<T = RowData> {
    * Off as well when `headerMenu` is false. Default true.
    */
   headerGroupMenu?: boolean | ((params: HeaderGroupMenuParams<T>) => MenuItem[]);
+  /**
+   * The right-click menu of body cells. `false` turns the built-in one off; a function gets
+   * the built-in items (notes, cell formats: often none) and returns the items to show, so an
+   * app adds its own next to them. An empty list leaves the browser's menu. The function runs
+   * for every cell, group and special cells included. A `cellContextMenu` handler that calls
+   * `event.preventDefault()` skips it. Default true.
+   */
+  cellMenu?: boolean | ((params: CellMenuParams<T>) => MenuItem[]);
   /**
    * Turns whatever a cell or header renderer returned into something the grid can show.
    * Used by the React and Vue wrappers to accept components; rarely needed directly.
@@ -466,4 +482,9 @@ export interface ExportOptions {
   includeNotes?: boolean;
   /** Excel: cell formats (`setCellFormat`, `userFormatting`) as cell styles. Default true. */
   includeCellFormats?: boolean;
+  /**
+   * Rows hidden by `hideRows` are exported too, in their place. The footer totals stay those
+   * of the rows shown. Default false.
+   */
+  includeHiddenRows?: boolean;
 }

@@ -9,6 +9,7 @@
     type RowData,
   } from 'gridnova';
   import { isCell, type GridNovaProps } from './types';
+  import { convertIcons } from './icons';
 
   let {
     api = $bindable(null),
@@ -25,6 +26,8 @@
   function pickOptions(props: Record<string, unknown>): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(props)) if (!isEventProp(k)) out[k] = v;
+    // Svelte components as icons: drawn once into markup the core can copy
+    if (out.icons) out.icons = convertIcons(out.icons as GridNovaProps<T>['icons']);
     return out;
   }
 

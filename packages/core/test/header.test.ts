@@ -82,14 +82,25 @@ describe('row-number header', () => {
     expect(corner.textContent).toBe('#');
     corner.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
     // the range holds the data columns only, so copy and fill never touch the special ones
-    expect(grid.getSelectedRange()).toMatchObject({ startRow: 0, endRow: 2, startCol: 3, endCol: 4 });
+    expect(grid.getSelectedRange()).toMatchObject({
+      startRow: 0,
+      endRow: 2,
+      startCol: 3,
+      endCol: 4,
+    });
     for (const special of ['check', 'rownum', 'status']) {
       const cells = [...host.querySelectorAll(`.gn-cell-${special}`)];
       expect(cells.length).toBe(3);
       expect(cells.every((c) => c.matches('.gn-cell-range, .gn-cell-range-active'))).toBe(true);
     }
     const active = [...host.querySelectorAll<HTMLElement>('.gn-header-leaf.gn-header-active')];
-    expect(active.map((h) => h.dataset.colId)).toEqual(['__check', '__rownum', '__status', 'a', 'b']);
+    expect(active.map((h) => h.dataset.colId)).toEqual([
+      '__check',
+      '__rownum',
+      '__status',
+      'a',
+      'b',
+    ]);
   });
 });
 

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "gridnova",
+  "entryPoints": ["packages/core/src/index.ts"],
+  "tsconfig": "packages/core/tsconfig.json",
+  "out": "site/api",
+  "readme": "docs/API.md",
+  "projectDocuments": ["docs/ROADMAP.md", "CONTRIBUTING.md"],
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "skipErrorChecking": true,
+  "treatWarningsAsErrors": false,
+  "validation": { "notExported": false, "invalidLink": false },
+  "githubPages": true,
+  "navigationLinks": {
+    "Storybook": "../storybook/",
+    "GitHub": "https://github.com/jian-pham/gridnova"
+  }
+}

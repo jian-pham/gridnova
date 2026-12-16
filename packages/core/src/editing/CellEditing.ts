@@ -4,6 +4,7 @@ import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { cloneRow, isSame } from '../utils/value';
 import { editorFor } from './editors';
+import { runShortcut } from '../interaction/keys';
 
 export interface EditSession<T> {
   node: RowNode<T>;
@@ -124,7 +125,7 @@ export class CellEditing<T> {
 
   private onKey(e: KeyboardEvent, session: EditSession<T>): void {
     e.stopPropagation();
-    if (e.isComposing) return;
+    if (e.isComposing || runShortcut(this.g, e, true)) return;
     const { rowIndex, colIndex } = session;
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -287,7 +288,7 @@ export class CellEditing<T> {
 
   private onRowKey(e: KeyboardEvent, row: RowEditSession<T>, s: EditSession<T>): void {
     e.stopPropagation();
-    if (e.isComposing || this.row !== row) return;
+    if (e.isComposing || this.row !== row || runShortcut(this.g, e, true)) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       this.stopRow(true);

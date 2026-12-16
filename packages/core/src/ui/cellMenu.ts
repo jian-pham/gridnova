@@ -18,6 +18,24 @@ export function cellMenuItems<T>(g: GridCore<T>, node: RowNode<T>, col: Column<T
   return items;
 }
 
+/**
+ * The items for a right click on a cell: built-in, then passed through the `cellMenu`
+ * option.
+ */
+export function resolveCellMenu<T>(
+  g: GridCore<T>,
+  node: RowNode<T>,
+  col: Column<T>,
+  rowIndex: number,
+  event: MouseEvent,
+): MenuItem[] {
+  const option = g.opts.cellMenu;
+  if (option === false) return [];
+  const items = cellMenuItems(g, node, col);
+  if (typeof option !== 'function') return items;
+  return option({ ...g.cellParams(node, col, rowIndex), event, items }) ?? [];
+}
+
 const TEXT_COLORS = [
   '#000000',
   '#dc2626',

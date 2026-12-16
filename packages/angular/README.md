@@ -74,6 +74,18 @@ The grid API (`save`, `getChanges`, `openRowForm`, `setSortModel`, …) is `api`
 
 Return `ngCell(Component, inputs)` from a `renderer`, `headerRenderer` or `detailRenderer`. Inputs are set with `setInput`, and the component gets its dependencies from where `<gn-grid>` sits in your app (providers of parent components included). It is created when the cell is drawn and destroyed when the cell leaves (scrolling, sorting, new data). Renderers can still return text, DOM nodes or `{ html }`.
 
+## Icons
+
+`options.icons` takes what the core takes (SVG or HTML strings, elements, `() => Node`) and also Angular components; `ngCell(IconComponent, { size: 14 })` sets their inputs.
+
+```ts
+options: NgGridOptions<Order> = {
+  icons: { sort: ArrowUpIconComponent, filter: ngCell(FilterIconComponent, { size: 14 }) },
+};
+```
+
+Each component is created once (with the DI of `<gn-grid>`), rendered, and its markup kept; the grid copies that markup wherever it shows the icon, and an SVG becomes a mask that takes the text color like the built-in icons. The icon is static: bindings inside it are not updated later. Keep the `icons` object the same between changes so the components are not rendered again.
+
 ## Change detection and SSR
 
 - The grid is created outside Angular's zone, so scrolling and pointer moves do not run change detection. Outputs are emitted inside the zone, and only for outputs that have a listener. Zoneless apps work the same way.

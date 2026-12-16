@@ -3,6 +3,7 @@ import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { CellUpdate } from '../services/EditService';
 import { el } from './elements';
+import { runShortcut } from '../interaction/keys';
 
 /** One cell whose text matches. */
 export interface FindMatch {
@@ -193,6 +194,7 @@ export class FindBar<T> {
     this.input.addEventListener('input', () => this.scheduleSearch(true));
     bar.addEventListener('keydown', (e) => {
       e.stopPropagation(); // typing here is not for the grid
+      if (runShortcut(this.g, e, true)) return; // `registerShortcut(…, { inEditors: true })`
       if (e.key === 'Escape') {
         e.preventDefault();
         this.close();

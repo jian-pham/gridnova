@@ -25,6 +25,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm test
+      - run: pnpm check:packs
       # Opens a "Version packages" PR while there are changesets; publishes to npm when that PR is merged.
       - uses: changesets/action@v1
         with:

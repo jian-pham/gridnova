@@ -32,6 +32,12 @@ export interface PipelineInput<T> {
   /** With group by, keeps only the groups this returns true for. */
   groupFilter?: (group: GroupInfo<T>, level: number) => boolean;
   hideDeleted: boolean;
+  /**
+   * Ids of rows hidden by `hideRows`: left out like filtered rows (with their tree children),
+   * but not a filter. `hiddenVersion` changes whenever the set does.
+   */
+  hidden?: ReadonlySet<string>;
+  hiddenVersion?: number;
   /** Named aggregates (built-in and registered). */
   aggregates?: Record<string, AggregateFn<any>>;
   /** Text of a cell, as shown to the user. Used for text filters. */
@@ -555,8 +561,10 @@ export class RowModel<T = RowData> {
     // the advanced filter always tests rows (WHERE), also with groupAggFiltering
     const advanced = pruneAdvanced(input.advancedFilter, (c) => !!columns.get(c.colId));
 
+    const hidden = input.hidden?.size ? input.hidden : null;
     const passes = (n: RowNode<T>): boolean => {
       if (input.hideDeleted && n.state === 'deleted') return false;
+      if (hidden?.has(n.id)) return false;
       for (const { col, cond } of rowFilters) {
         if (!matches(col, col.getValue(n.data), cond, () => input.textOf(col, n))) return false;
       }
@@ -595,6 +603,7 @@ export class RowModel<T = RowData> {
       // a node is shown if it or one of its descendants passes; matching branches open up
       const visible = new Map<RowNode<T>, RowNode<T>[]>();
       const keep = (n: RowNode<T>): boolean => {
+        if (hidden?.has(n.id)) return false; // a hidden parent hides its children too
         const kids = (n.children ?? []).filter(keep);
         const self = passes(n);
         if (self || kids.length) {
@@ -649,6 +658,7 @@ export class RowModel<T = RowData> {
       const key = [
         this.version,
         input.hideDeleted,
+        hidden ? (input.hiddenVersion ?? -1) : 0,
         JSON.stringify(input.filter),
         advanced ? JSON.stringify(advanced) : '',
         quickCols.map((c) => c.colId).join(','),

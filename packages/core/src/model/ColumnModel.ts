@@ -31,6 +31,8 @@ export class Column<T = RowData> {
    * column shows only while it is closed (`columnGroupShow`), or the other way round.
    */
   groupCollapsed = false;
+  /** Set by `inferTypes` for a column without `type`. */
+  inferredType?: ColumnType;
 
   constructor(def: ColumnDef<T>, colId: string, groups: ColumnDef<T>[], special?: SpecialColumn) {
     this.def = def;
@@ -49,7 +51,7 @@ export class Column<T = RowData> {
     return this.def.header ?? this.def.field ?? '';
   }
   get type(): ColumnType {
-    return this.def.type ?? 'text';
+    return this.def.type ?? this.inferredType ?? 'text';
   }
   get minWidth(): number {
     return this.def.minWidth ?? 40;

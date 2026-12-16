@@ -10,3 +10,6 @@ storybook-static
 test-results
 playwright-report
 blob-report
+
+# docs site (pnpm site)
+site/

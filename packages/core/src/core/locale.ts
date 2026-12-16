@@ -28,6 +28,8 @@ export const DEFAULT_LOCALE_TEXT = {
   formEditTitle: 'Edit row',
   formSave: 'Save',
   formCancel: 'Cancel',
+  formLookupNoResults: 'No matches',
+  formLookupNoMatch: 'Pick one of the suggestions',
   rowEditEdit: 'Edit',
   rowEditSave: 'Save',
   rowEditCancel: 'Cancel',

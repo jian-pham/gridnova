@@ -15,6 +15,8 @@ export class DataService<T> {
     g.rows.setData(rows);
     // notes and formats of rows that are still there stay (same ids: reloaded data)
     g.forgetGoneRows();
+    g.view.pruneHiddenRows();
+    g.cols.inferTypes();
     g.history.clear();
     g.selection.clear();
     g.frame.scroller.scrollTop = 0;

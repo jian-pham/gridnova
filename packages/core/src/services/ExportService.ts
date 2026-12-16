@@ -34,6 +34,12 @@ export class ExportService<T> {
     let rows = this.g.pipeline.rows;
     const r = this.g.selection.range;
     if (o.onlySelected && r) rows = this.g.display.rows.slice(r.startRow, r.endRow + 1);
+    else if (o.includeHiddenRows && this.g.view.hiddenRows.size && !this.g.server.active) {
+      const { g } = this;
+      rows = g.viewRows.compute(g.view.pipelineInput(true)).rows;
+      // the pass above wrote group and parent totals with the hidden rows: put back the view's
+      g.viewRows.compute(g.view.pipelineInput());
+    }
     if (o.includeGroupRows === false) rows = rows.filter((n) => !n.group);
     if (this.g.server.active) rows = rows.filter((n) => !n.loading); // only loaded rows
     return rows;

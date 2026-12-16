@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>gridnova-element from a script tag</title>
+    <!--
+      One file: gridnova, <gridnova-grid> and the CSS. From a CDN:
+        <script src="https://cdn.jsdelivr.net/npm/gridnova-element/dist/gridnova-element.global.js"></script>
+        <script src="https://unpkg.com/gridnova-element"></script>
+      This example loads the local build (pnpm --filter gridnova-element build).
+    -->
+    <script src="../dist/gridnova-element.global.js"></script>
+    <style>
+      body {
+        margin: 24px;
+        font-family: system-ui, sans-serif;
+      }
+      .bar {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Orders</h1>
+    <div class="bar">
+      <button id="add">Add row</button>
+      <button id="csv">Export CSV</button>
+      <span id="status"></span>
+    </div>
+    <gridnova-grid
+      id="orders"
+      row-numbers
+      editable
+      status-bar
+      style="height: 360px"
+    ></gridnova-grid>
+
+    <script>
+      const grid = document.getElementById('orders');
+      grid.columns = [
+        { field: 'code', header: 'Order', pinned: 'left', width: 110 },
+        { field: 'customer', header: 'Customer', flex: 1 },
+        { field: 'qty', header: 'Qty', type: 'number', aggregate: 'sum' },
+        {
+          field: 'price',
+          header: 'Price',
+          type: 'number',
+          numberFormat: { style: 'currency', currency: 'USD' },
+        },
+        { field: 'eta', header: 'ETA', type: 'date' },
+        { field: 'paid', header: 'Paid', type: 'boolean' },
+      ];
+      grid.rowData = Array.from({ length: 200 }, (_, i) => ({
+        id: i + 1,
+        code: 'SO-' + String(i + 1).padStart(4, '0'),
+        customer: ['Acme', 'Bolt Logistics', 'Cargo One', 'Delta Freight'][i % 4],
+        qty: ((i * 7) % 23) + 1,
+        price: Math.round(((i * 37) % 500) + 20),
+        eta: new Date(2025, i % 12, (i % 27) + 1),
+        paid: i % 3 === 0,
+      }));
+      grid.options = { getRowId: (r) => r.id };
+
+      const status = document.getElementById('status');
+      grid.addEventListener('gn-cell-value-changed', (e) => {
+        status.textContent = e.detail.colId + ' → ' + e.detail.newValue;
+      });
+      document.getElementById('add').onclick = () => grid.api.addRows([{ id: Date.now() }]);
+      document.getElementById('csv').onclick = () => grid.api.exportCsv({ fileName: 'orders.csv' });
+      // the whole core API is on window.GridNova as well
+      console.log('gridnova', typeof GridNova.createGrid);
+    </script>
+  </body>
+</html>

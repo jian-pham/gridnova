@@ -1560,6 +1560,74 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--gn-invalid) 25%, transparent);
 }
 
+/* row form: a `lookup` column searches the server as the user types */
+.gn-lookup {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.gn-lookup-list {
+  position: fixed;
+  z-index: 2;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--gn-border);
+  border-radius: var(--gn-radius);
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  box-shadow: var(--gn-shadow-lg);
+}
+
+.gn-lookup-list[hidden] {
+  display: none;
+}
+
+.gn-lookup-option,
+.gn-lookup-empty {
+  padding: 6px 10px;
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gn-lookup-option {
+  cursor: pointer;
+}
+
+.gn-lookup-option:hover,
+.gn-lookup-option.gn-active {
+  background: var(--gn-accent-soft);
+}
+
+.gn-lookup-option.gn-current {
+  font-weight: 600;
+}
+
+.gn-lookup-empty {
+  color: var(--gn-fg-muted);
+}
+
+.gn-lookup.gn-lookup-searching .gn-lookup-input {
+  padding-inline-end: 30px;
+}
+
+.gn-lookup.gn-lookup-searching::after {
+  content: '';
+  position: absolute;
+  top: 18px;
+  inset-inline-end: 11px;
+  width: 10px;
+  height: 10px;
+  margin-top: -7px;
+  border: 2px solid var(--gn-accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: gn-spin 0.7s linear infinite;
+}
+
 .gn-field-error {
   min-height: 0;
   color: var(--gn-invalid);
