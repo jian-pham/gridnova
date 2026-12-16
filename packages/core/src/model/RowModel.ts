@@ -100,6 +100,13 @@ export class RowModel<T = RowData> {
   private lastFilter: { key: string; quick: string[]; passed: RowNode<T>[] } | null = null;
   /** The last flat sorted list, reused while rows, filters and sort are unchanged (e.g. ungrouping). */
   private lastSorted: { key: string; source: RowNode<T>[]; data: RowNode<T>[] } | null = null;
+  /** The last flat totals: a new sort of the same rows keeps them. */
+  private lastTotals: {
+    key: string;
+    cols: Column<T>[];
+    aggregates: unknown;
+    totals: Record<string, any>;
+  } | null = null;
 
   /** Changes whenever rows or values change; lets views cache work per data state. */
   get dataVersion(): number {
@@ -586,8 +593,11 @@ export class RowModel<T = RowData> {
     const sortList = (list: RowNode<T>[]) => sortNodes(list, sorters);
     const filterActive = filters.length > 0 || quick.length > 0 || !!advanced;
 
-    const rows: RowNode<T>[] = [];
-    const leaves: RowNode<T>[] = [];
+    let rows: RowNode<T>[] = [];
+    let leaves: RowNode<T>[] = [];
+    // set by the flat path, which knows them without reading every row again
+    let rowNumbers: number[] | null = null;
+    let totals: Record<string, any> | null = null;
     // totals do not depend on order; reading rows in data order is much faster than sorted order
     let totalSource: RowNode<T>[] | null = null;
 
@@ -657,7 +667,11 @@ export class RowModel<T = RowData> {
       const prev = this.lastFilter;
       const narrow =
         !!prev && prev.key === key && prev.quick.every((o) => quick.some((q) => q.includes(o)));
-      const filtered = (narrow ? prev!.passed : this.roots).filter(passes);
+      // nothing to test: a copy is much cheaper than calling `passes` a million times
+      const filtered =
+        !filterActive && !input.hideDeleted && !groupFilters.length
+          ? this.roots.slice()
+          : (narrow ? prev!.passed : this.roots).filter(passes);
       this.lastFilter = { key, quick, passed: filtered };
       if (groupCols.length) {
         // Group the rows in data order and sort only the rows of open groups: reading
@@ -677,19 +691,58 @@ export class RowModel<T = RowData> {
             ? cached.data
             : sortList(filtered);
         this.lastSorted = { key: sortKey, source: filtered, data };
-        for (const n of data) if (n.state !== 'deleted') leaves.push(n);
-        totalSource = data === filtered ? leaves : filtered.filter((n) => n.state !== 'deleted');
-        for (const n of data) rows.push(n); // no push(...data): too many arguments for 100k+ rows
+        // Rows in sorted order are scattered in memory: reading a field of each is slow at a
+        // million rows. Count the deleted ones in data order and skip the per-row reads when
+        // there are none, which is the usual case.
+        let deleted = 0;
+        for (let i = 0; i < filtered.length; i++) if (filtered[i].state === 'deleted') deleted++;
+        if (deleted) {
+          for (const n of data) if (n.state !== 'deleted') leaves.push(n);
+          totalSource = filtered.filter((n) => n.state !== 'deleted');
+        } else {
+          leaves = data.slice();
+          totalSource = filtered;
+        }
+        rows = data.slice();
+        const numbers = new Array<number>(rows.length);
+        for (let i = 0; i < numbers.length; i++) numbers[i] = i + 1;
+        rowNumbers = numbers;
+        // totals do not depend on the order: a new sort keeps them
+        const aggCols = columns.all.filter((c) => c.def.aggregate);
+        const totalsKey = `${key}|${quick.join(' ')}`;
+        const last = this.lastTotals;
+        if (
+          last &&
+          last.key === totalsKey &&
+          last.aggregates === input.aggregates &&
+          last.cols.length === aggCols.length &&
+          last.cols.every((c, i) => c === aggCols[i])
+        )
+          totals = { ...last.totals };
+        else {
+          totals = {};
+          if (aggCols.length) computeAggregates(aggCols, totalSource, input.aggregates, totals);
+          this.lastTotals = {
+            key: totalsKey,
+            cols: aggCols,
+            aggregates: input.aggregates,
+            totals: { ...totals },
+          };
+        }
       }
     }
 
-    const rowNumbers: number[] = [];
-    let no = 0;
-    for (const r of rows) rowNumbers.push(r.group ? 0 : ++no);
-
-    const totals: Record<string, any> = {};
-    const aggCols = columns.all.filter((c) => c.def.aggregate);
-    if (aggCols.length) computeAggregates(aggCols, totalSource ?? leaves, input.aggregates, totals);
+    if (!rowNumbers) {
+      rowNumbers = [];
+      let no = 0;
+      for (const r of rows) rowNumbers.push(r.group ? 0 : ++no);
+    }
+    if (!totals) {
+      totals = {};
+      const aggCols = columns.all.filter((c) => c.def.aggregate);
+      if (aggCols.length)
+        computeAggregates(aggCols, totalSource ?? leaves, input.aggregates, totals);
+    }
     return { rows, rowNumbers, leaves, totals };
   }
 
@@ -708,8 +761,9 @@ export class RowModel<T = RowData> {
     const visit = (list: RowNode<T>[], depth: number): RowNode<T>[] => {
       const col = groupCols[depth];
       const buckets = new Map<unknown, { key: any; nodes: RowNode<T>[] }>();
+      const read = col.read;
       for (const n of list) {
-        const key = col.getValue(n.data);
+        const key = read(n.data);
         const k = isBlank(key) ? undefined : typeof key === 'string' ? key : String(key);
         let b = buckets.get(k);
         if (!b) buckets.set(k, (b = { key, nodes: [] }));
@@ -761,8 +815,9 @@ export class RowModel<T = RowData> {
     const build = (list: RowNode<T>[], depth: number, path: string, parent?: RowNode<T>) => {
       const col = groupCols[depth];
       const buckets = new Map<string, { key: any; nodes: RowNode<T>[] }>();
+      const read = col.read;
       for (const n of list) {
-        const key = col.getValue(n.data);
+        const key = read(n.data);
         const k = isBlank(key) ? '\u0000' : typeof key === 'string' ? key : String(key);
         let b = buckets.get(k);
         if (!b) buckets.set(k, (b = { key, nodes: [] }));
@@ -822,8 +877,9 @@ export class RowModel<T = RowData> {
       const col = groupCols[depth];
       // bucket by value first, then build one id per bucket (not one string per row)
       const seen = new Map<string, RowNode<T>[]>();
+      const read = col.read;
       for (const n of list) {
-        const key = col.getValue(n.data);
+        const key = read(n.data);
         const k = isBlank(key) ? '' : typeof key === 'string' ? key : String(key);
         const bucket = seen.get(k);
         if (bucket) bucket.push(n);

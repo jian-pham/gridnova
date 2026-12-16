@@ -28,6 +28,8 @@ export class ViewService<T> {
   /** Lower-cased row text for the quick filter, built once per row and reused while typing. */
   private quickText = new WeakMap<RowNode<T>, string>();
   private quickKey = '';
+  private quickCols: Column<T>[] | null = null;
+  private quickLocale: string | undefined;
   /** Lookups for incremental totals, rebuilt lazily for each new `g.display`. */
   private index: {
     display: PipelineResult<T>;
@@ -175,11 +177,16 @@ export class ViewService<T> {
 
   /** All searchable text of a row, lower-cased. Cached until the row or the columns change. */
   quickTextOf(node: RowNode<T>, cols: Column<T>[]): string {
-    const key = `${this.g.opts.locale ?? ''}|${cols.map((c) => c.colId).join(',')}`;
-    if (key !== this.quickKey) {
-      this.quickKey = key;
-      this.quickText = new WeakMap();
-      this.g.rows.touch(); // text changed, so earlier filter results are stale
+    // one filter pass passes the same column list for every row: check the key once per list
+    if (cols !== this.quickCols || this.g.opts.locale !== this.quickLocale) {
+      this.quickCols = cols;
+      this.quickLocale = this.g.opts.locale;
+      const key = `${this.g.opts.locale ?? ''}|${cols.map((c) => c.colId).join(',')}`;
+      if (key !== this.quickKey) {
+        this.quickKey = key;
+        this.quickText = new WeakMap();
+        this.g.rows.touch(); // text changed, so earlier filter results are stale
+      }
     }
     let text = this.quickText.get(node);
     if (text === undefined) {
@@ -260,6 +267,56 @@ export class ViewService<T> {
         }
       }
     }
+  }
+
+  /**
+   * Tree parent totals after an edit, moved by the difference along the edited rows'
+   * ancestors instead of working the whole tree out again (seconds at a million rows).
+   * Returns the parents it changed, or null when only a full pass is right: a sort or
+   * filter may move rows, a parent itself was edited, or a total cannot be adjusted.
+   */
+  updateParentTotals(snap: AggregateSnapshot<T> | null): RowNode<T>[] | null {
+    const { g } = this;
+    if (!snap) return [];
+    const st = g.state;
+    if (
+      st.sort.length ||
+      Object.keys(st.filter).length ||
+      st.quickFilter.trim() ||
+      st.advancedFilter ||
+      g.opts.hideDeletedRows
+    )
+      return null;
+    const touched = new Set<RowNode<T>>();
+    for (const [node, before] of snap.before) {
+      if (node.state === 'deleted' || node.children?.length) return null;
+      const parents: RowNode<T>[] = [];
+      for (let p = node.parent; p; p = p.parent) {
+        if (!p.aggregates) return null;
+        parents.push(p);
+      }
+      const records = [g.display.totals, ...parents.map((p) => p.aggregates!)];
+      for (let i = 0; i < snap.cols.length; i++) {
+        const col = snap.cols[i];
+        const after = col.getValue(node.data);
+        if (isSame(before[i], after)) continue;
+        for (const rec of records) {
+          const count = avgCounts.get(rec)?.[col.colId];
+          const res = adjustAggregate(
+            col.def.aggregate,
+            g.registry.aggregates,
+            rec[col.colId],
+            before[i],
+            after,
+            count,
+          );
+          if (!res.ok) return null;
+          rec[col.colId] = res.value;
+        }
+        for (const p of parents) touched.add(p);
+      }
+    }
+    return [...touched];
   }
 
   private lookups(): NonNullable<ViewService<T>['index']> {

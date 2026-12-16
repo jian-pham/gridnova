@@ -86,4 +86,30 @@ describe('tree parent totals', () => {
     const names = grid.getDisplayedRows().map((r) => r.name);
     expect(names.indexOf('Design')).toBeLessThan(names.indexOf('Build'));
   });
+
+  it('follow edits without working the tree out again', () => {
+    grid = make();
+    const before = grid.getDisplayedRows();
+    grid.setValue(3, 'hours', 12); // a max that rises moves along
+    expect(text(1, 2)).toBe('12');
+    expect(text(0, 2)).toBe('12');
+    expect(grid.getDisplayedRows()).toEqual(before);
+    grid.setValue(3, 'hours', 1); // a max that falls needs the other rows again
+    expect(text(1, 2)).toBe('2');
+    expect(text(0, 2)).toBe('10');
+    grid.undo();
+    grid.undo();
+    expect(text(1, 2)).toBe('4');
+    expect(text(0, 2)).toBe('10');
+    expect(host.querySelector('.gn-footer')!.textContent).toContain('450');
+  });
+
+  it('follow edits while sorted', () => {
+    grid = make();
+    grid.setSortModel([{ colId: 'cost', dir: 'asc' }]);
+    grid.setValue(3, 'cost', 500); // Design (550) now comes after Build (300)
+    const names = grid.getDisplayedRows().map((r) => r.name);
+    expect(names.indexOf('Design')).toBeGreaterThan(names.indexOf('Build'));
+    expect(grid.getCsv()).toContain('Project,850,10');
+  });
 });

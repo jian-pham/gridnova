@@ -78,7 +78,20 @@ describe(`gridnova perf, ${N.toLocaleString()} rows`, () => {
         grid.setSortModel([{ colId, dir: flip ? 'asc' : 'desc' }]);
       });
     }
+    let flip = false;
+    measure('sort region, then customer', () => {
+      flip = !flip;
+      grid.setSortModel([
+        { colId: 'region', dir: 'asc' },
+        { colId: 'customer', dir: flip ? 'asc' : 'desc' },
+      ]);
+    });
     grid.setSortModel([]);
+  });
+
+  it('load', () => {
+    // replacing all rows: ids, nodes, totals and the first paint
+    measure('setRowData', () => grid.setRowData(data), 3);
   });
 
   it('filter', () => {

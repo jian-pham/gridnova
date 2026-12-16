@@ -261,13 +261,18 @@ export class EditService<T> {
     snap: AggregateSnapshot<T> | null,
   ): void {
     const { g } = this;
-    // parent totals depend on every row below them: work the view out again
-    if (g.rows.parentTotals) g.view.compute();
-    else g.view.updateAggregates(snap);
-    g.view.forgetText(changes.map((c) => c.node as RowNode<T>));
+    // parent totals depend on every row below them: move them along the ancestors, or
+    // work the view out again when rows may move
+    let parents: RowNode<T>[] = [];
+    if (g.rows.parentTotals) {
+      const moved = g.view.updateParentTotals(snap);
+      if (moved) parents = moved;
+      else g.view.compute();
+    } else g.view.updateAggregates(snap);
+    g.view.forgetText([...changes.map((c) => c.node as RowNode<T>), ...parents]);
     // data bars and color scales of a column depend on all its values: redraw every row
     if (changes.some((c) => usesColumnRange(g.dataColumn(c.colId)))) g.renderer.invalidate();
-    else g.renderer.invalidateRows(changes.map((c) => c.node as RowNode<T>));
+    else g.renderer.invalidateRows([...changes.map((c) => c.node as RowNode<T>), ...parents]);
     const list = toEventChanges<T>(changes, source === 'undo');
     for (const c of list) g.events.emit('cellValueChanged', { ...c, source });
     g.events.emit('cellValuesChanged', { changes: list, source });

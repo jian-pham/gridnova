@@ -1555,6 +1555,40 @@ The grid follows the ARIA grid pattern:
 - Selected cells and rows carry `aria-selected`. Sorted columns carry `aria-sort`. Tree and group rows carry `aria-level` and `aria-expanded`.
 - Pinned columns split a row over three elements, each a `row` with the same `aria-rowindex`; the `aria-colindex` of each cell keeps the column order.
 
+## Performance
+
+`pnpm --filter gridnova bench` runs the benchmark in `packages/core/bench` (100,000 rows; set `ROWS=1000000` for a million). Median milliseconds at 1,000,000 rows and six columns, Node 20 with jsdom on one laptop, before and after the performance pass:
+
+| Case                                   | Before | After |
+| -------------------------------------- | -----: | ----: |
+| create grid                            |  1,507 | 1,026 |
+| sort text (customer)                   |  1,633 |   253 |
+| sort select (region)                   |  1,036 |   184 |
+| sort whole numbers (qty)               |  1,102 |   152 |
+| sort computed decimals (amount)        |  1,500 |   678 |
+| sort date                              |  1,285 |   207 |
+| quick filter, first key                |  6,095 | 3,249 |
+| quick filter, next keys                |    319 |   107 |
+| column filter on + off                 |  1,001 |   459 |
+| setValue one cell while sorted         |  1,937 |   633 |
+| group by region + ungroup              |  2,726 |   551 |
+| sort formula column                    |  5,597 | 1,798 |
+| filter formula column on + off         |  9,765 | 3,657 |
+| computePivot region × qty              |  5,503 | 4,412 |
+| getCsv                                 | 18,773 | 7,750 |
+| getExcelBytes                          | 17,330 | 7,714 |
+| create tree grid, parent totals        |  4,196 | 2,859 |
+| setValue under a parent, parent totals |  3,076 |     3 |
+
+What changed, none of it visible in the API:
+
+- Sorting without a custom `comparator` reads every value once, turns it into a number (text through one shared collator), ranks the numbers and orders the rows with counting sorts, one per sorted column: no comparison callback. A `comparator` keeps the comparison sort.
+- Built-in totals (`sum`, `avg`, `min`, `max`) are worked out in one pass over the rows; footer totals are kept while only the order changes.
+- Number and date formatting reuses one `Intl` formatter per column and remembers recent results; Excel export looks styles up once per column; the zip CRC reads four bytes at a time.
+- Editing under `treeData: { aggregateParents: true }` moves the totals of the edited row's parents instead of working the whole tree out again, unless a sort or filter is active (rows may then move).
+
+Not measured here: scroll frame time in a real browser. Rendering only draws the visible rows, so it does not grow with the row count.
+
 ## Theming
 
 Built-in variants: `gn-theme-dark`, `gn-theme-striped` and `gn-theme-borderless`. Combine them in `theme`, separated by spaces. Override the CSS variables on `.gn-root` (or your own class passed as `theme`):

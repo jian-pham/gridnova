@@ -38,51 +38,63 @@ export function computeAggregates<T>(
   registry: Record<string, AggregateFn<any>> = aggregates,
   out: Record<string, any> = {},
 ): number {
-  let liveCount = 0;
-  for (const n of nodes) if (n.state !== 'deleted') liveCount++;
   let live: T[] | null = null;
   let counts: Record<string, { n: number }> | null = null;
+  // built-in aggregates of every column in one pass over the rows: at a million rows each
+  // pass costs more in memory reads than in arithmetic
+  const fast: Array<{ col: Column<T>; agg: AggregateName; read: (row: T) => any }> = [];
   for (const c of cols) {
     const agg = c.def.aggregate!;
     const builtin =
       typeof agg === 'string' &&
       agg in aggregates &&
       registry[agg] === aggregates[agg as AggregateName];
-    if (!builtin) {
-      live ??= nodes.filter((n) => n.state !== 'deleted').map((n) => n.data);
-      out[c.colId] = runAggregate(
-        agg,
-        live.map((r) => c.getValue(r)),
-        live,
-        registry,
-      );
+    if (builtin) {
+      if (agg !== 'count') fast.push({ col: c, agg: agg as AggregateName, read: c.read });
       continue;
     }
-    if (agg === 'count') {
-      out[c.colId] = liveCount;
-      continue;
-    }
-    let sum = 0;
-    let n = 0;
-    let min = Infinity;
-    let max = -Infinity;
-    for (const node of nodes) {
-      if (node.state === 'deleted') continue;
-      const v = toNumber(c.getValue(node.data));
+    live ??= nodes.filter((n) => n.state !== 'deleted').map((n) => n.data);
+    out[c.colId] = runAggregate(
+      agg,
+      live.map((r) => c.getValue(r)),
+      live,
+      registry,
+    );
+  }
+  const k = fast.length;
+  const sum = new Float64Array(k);
+  const num = new Float64Array(k);
+  const min = new Float64Array(k).fill(Infinity);
+  const max = new Float64Array(k).fill(-Infinity);
+  const reads = fast.map((f) => f.read);
+  let liveCount = 0;
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    if (node.state === 'deleted') continue;
+    liveCount++;
+    const data = node.data;
+    for (let j = 0; j < k; j++) {
+      const raw = reads[j](data);
+      const v = typeof raw === 'number' ? (raw === raw ? raw : null) : toNumber(raw);
       if (v === null) continue;
-      sum += v;
-      n++;
-      if (v < min) min = v;
-      if (v > max) max = v;
-    }
-    if (agg === 'sum') out[c.colId] = sum;
-    else if (agg === 'min') out[c.colId] = n ? min : null;
-    else if (agg === 'max') out[c.colId] = n ? max : null;
-    else {
-      out[c.colId] = n ? sum / n : null;
-      (counts ??= {})[c.colId] = { n };
+      sum[j] += v;
+      num[j]++;
+      if (v < min[j]) min[j] = v;
+      if (v > max[j]) max[j] = v;
     }
   }
+  for (const c of cols)
+    if (c.def.aggregate === 'count' && !(c.colId in out)) out[c.colId] = liveCount;
+  fast.forEach(({ col, agg }, j) => {
+    const n = num[j];
+    if (agg === 'sum') out[col.colId] = sum[j];
+    else if (agg === 'min') out[col.colId] = n ? min[j] : null;
+    else if (agg === 'max') out[col.colId] = n ? max[j] : null;
+    else {
+      out[col.colId] = n ? sum[j] / n : null;
+      (counts ??= {})[col.colId] = { n };
+    }
+  });
   if (counts) avgCounts.set(out, counts);
   return liveCount;
 }
