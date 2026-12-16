@@ -12,6 +12,7 @@ export const DEFAULT_LOCALE_TEXT = {
   ruleMaxLength: '{column} must have at most {value} characters',
   rulePattern: '{column} is not in the right format',
   ruleCompare: '{column} must be {op} {other}',
+  ruleInOptions: '{column} must be one of the listed values',
   asyncValidationFailed: 'Could not check {column}',
   asyncValidationTimedOut: 'Checking {column} took too long',
   filterPlaceholder: 'Filter…',

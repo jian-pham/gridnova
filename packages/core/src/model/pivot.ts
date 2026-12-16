@@ -170,7 +170,12 @@ export function buildPivot<T = RowData>(
     width: Math.max(c.width, 120),
     pinned: 'left',
     editable: false,
-    options: c.def.options,
+    // pivot rows are not rows of the data: row-dependent options give the labels seen
+    options: Array.isArray(c.def.options)
+      ? c.def.options
+      : c.dynamicOptions
+        ? c.optionsFor()
+        : undefined,
     numberFormat: c.def.numberFormat,
     dateFormat: c.def.dateFormat,
     formatter: c.def.formatter as any,

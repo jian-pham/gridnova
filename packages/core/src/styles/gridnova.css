@@ -2236,6 +2236,25 @@
   display: none;
 }
 
+/* a `lookup` search on its way */
+.gn-editor-combo.gn-combo-searching .gn-editor-combo-input {
+  padding-inline-end: 28px;
+}
+
+.gn-editor-combo.gn-combo-searching::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 8px;
+  width: 10px;
+  height: 10px;
+  margin-top: -7px;
+  border: 2px solid var(--gn-accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: gn-spin 0.7s linear infinite;
+}
+
 .gn-combo-option {
   padding: 6px 10px;
   border-radius: 4px;

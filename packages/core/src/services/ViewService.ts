@@ -156,7 +156,7 @@ export class ViewService<T> {
     if (col.def.formatter)
       return col.format(v, this.g.cellParams(node, col, -1), this.g.opts.locale);
     if (v === null || v === undefined) return '';
-    if (col.type === 'select') return col.options.find((o) => o.value === v)?.label ?? String(v);
+    if (col.labelled) return col.labelOf(v, node.data);
     return String(v);
   }
 

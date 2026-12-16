@@ -39,7 +39,33 @@ export type ValidationRule<T = RowData> =
   /** Compares with another column of the same row, by column id. Skipped when that one is blank. */
   | { type: 'compare'; column: string; op: CompareOperator; message?: string }
   /** Your own check: return true when the value is valid. */
-  | { type: 'custom'; fn: (value: any, row: T) => boolean; message: string };
+  | { type: 'custom'; fn: (value: any, row: T) => boolean; message: string }
+  /**
+   * The value is one of the row's `options` (with an `options` function, the list for this
+   * row). Values are compared as they are (`1` is not `'1'`).
+   */
+  | { type: 'inOptions'; message?: string };
+
+/** Choices of a `select` or `combo` column: options, or plain values shown as they are. */
+export type OptionList = ReadonlyArray<SelectOption | string | number>;
+
+/**
+ * Server search for a `combo` column (`lookup`). Typing calls `search` after `delay` ms once
+ * the text has `minLength` characters; a newer search aborts the older one through `signal`.
+ */
+export interface ColumnLookup<T = RowData> {
+  search(text: string, row: T, context: { signal: AbortSignal }): Promise<OptionList> | OptionList;
+  /** Characters to type before searching. Default 1. */
+  minLength?: number;
+  /** Milliseconds to wait after the last key before searching. Default 250. */
+  delay?: number;
+  /**
+   * Text of a value, for cells whose value was not picked in this session (loaded with the
+   * rows). `row` is undefined where there is no row, as in the filter list. Return nothing to
+   * fall back to a label seen before, else the value itself.
+   */
+  label?(value: any, row: T | undefined): string | null | undefined;
+}
 
 /** What renderers, formatters and callbacks receive about a cell. */
 export interface CellParams<T = RowData> {
@@ -236,8 +262,18 @@ export interface ColumnDef<T = RowData> {
   headerClass?: string;
   /** A built-in editor, the name of a registered one, or a factory. */
   editor?: BuiltinEditor | (string & {}) | EditorFactory<T>;
-  /** Choices for `select` columns. */
-  options?: Array<SelectOption | string | number>;
+  /**
+   * Choices for `select` and `combo` columns: a list, or a function of the row for lists that
+   * depend on other cells (country → port; list those cells in `dependsOn`). The function
+   * should return the same array for the same choices: labels are worked out once per array.
+   * A value outside the list is accepted unless the column has the `inOptions` rule.
+   */
+  options?: Array<SelectOption | string | number> | ((row: T) => OptionList | null | undefined);
+  /**
+   * Turns the `combo` editor into a search on the server for long lists (customers,
+   * products). Implies `editor: 'combo'`. See `ColumnLookup`.
+   */
+  lookup?: ColumnLookup<T>;
   /**
    * Built-in checks, run in order after `required` and before `validator`; the first one
    * that fails gives the cell's message. Skipped when the value is blank: use `required`

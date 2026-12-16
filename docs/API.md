@@ -81,7 +81,7 @@
 | `hidden`, `sortable`, `resizable`, `movable` | `boolean`                                                                           |                                                                                                                                                                                                                                                                                                                                          |
 | `editable`                                   | `boolean \| (params) => boolean`                                                    |                                                                                                                                                                                                                                                                                                                                          |
 | `required`                                   | `boolean`                                                                           |                                                                                                                                                                                                                                                                                                                                          |
-| `rules`                                      | `ValidationRule[]`                                                                  | Built-in checks: `min`, `max`, `minLength`, `maxLength`, `pattern`, `compare`, `custom`. Run after `required`, before `validator`; skipped on a blank cell. See [Validation rules](#validation-rules).                                                                                                                                   |
+| `rules`                                      | `ValidationRule[]`                                                                  | Built-in checks: `min`, `max`, `minLength`, `maxLength`, `pattern`, `compare`, `inOptions`, `custom`. Run after `required`, before `validator`; skipped on a blank cell. See [Validation rules](#validation-rules).                                                                                                                      |
 | `dependsOn`                                  | `string[]`                                                                          | Column ids whose changes recheck this column on the same row. `compare` rules add theirs.                                                                                                                                                                                                                                                |
 | `validationMode`                             | `'blocking' \| 'highlight'`                                                         | Overrides the grid's `validationMode` for this column.                                                                                                                                                                                                                                                                                   |
 | `validator`                                  | `(value, row) => true \| string`                                                    | Return an error message to reject a value.                                                                                                                                                                                                                                                                                               |
@@ -97,7 +97,8 @@
 | `preset`                                     | `string`                                                                            | Name of a registered preset (a partial column definition merged under this one).                                                                                                                                                                                                                                                         |
 | `form`                                       | `false \| { span?: 1 \| 2, placeholder? }`                                          | Row-form field settings. `false` leaves the column out of the form.                                                                                                                                                                                                                                                                      |
 | `editor`                                     | `'text' \| 'number' \| 'date' \| 'select' \| 'checkbox' \| string \| EditorFactory` | Built-in or registered name, or a factory.                                                                                                                                                                                                                                                                                               |
-| `options`                                    | `Array<{ value, label } \| string \| number>`                                       | For `select`.                                                                                                                                                                                                                                                                                                                            |
+| `options`                                    | `Array<{ value, label } \| string \| number> \| (row) => that list`                 | For `select` and `combo`. A function gives each row its own list (country → port). See [Dependent options](#dependent-options).                                                                                                                                                                                                          |
+| `lookup`                                     | `{ search(text, row, { signal }), minLength?, delay?, label?(value, row) }`         | Turns the `combo` editor (the default with a lookup) into a server search. See [Server lookups](#server-lookups).                                                                                                                                                                                                                        |
 | `filter`                                     | `'text' \| 'number' \| 'date' \| 'select' \| false`                                 | Filter-row input kind.                                                                                                                                                                                                                                                                                                                   |
 | `filterMenu`                                 | `boolean`                                                                           | `false` hides the column's filter button and popup. `filter: false` hides them too.                                                                                                                                                                                                                                                      |
 | `filterValues`                               | `unknown[]`                                                                         | Values for the filter popup's list. With `dataSource` the list shows only when this is set.                                                                                                                                                                                                                                              |
@@ -437,18 +438,19 @@ Each cell is checked in this order, and the first failure gives its message: `re
 }
 ```
 
-| Rule                                                            | Passes when                                                                                             |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `{ type: 'min', value, exclusive? }`                            | value ≥ `value` (> with `exclusive`)                                                                    |
-| `{ type: 'max', value, exclusive? }`                            | value ≤ `value` (< with `exclusive`)                                                                    |
-| `{ type: 'minLength', value }` / `{ type: 'maxLength', value }` | the text has at least / at most `value` characters                                                      |
-| `{ type: 'pattern', value: /regex/ }`                           | the text matches                                                                                        |
-| `{ type: 'compare', column, op }`                               | value `op` the other column's value, `op` one of `= != < <= > >=`; skipped when the other cell is blank |
-| `{ type: 'custom', fn, message }`                               | `fn(value, row)` returns true                                                                           |
+| Rule                                                            | Passes when                                                                                                                 |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `{ type: 'min', value, exclusive? }`                            | value ≥ `value` (> with `exclusive`)                                                                                        |
+| `{ type: 'max', value, exclusive? }`                            | value ≤ `value` (< with `exclusive`)                                                                                        |
+| `{ type: 'minLength', value }` / `{ type: 'maxLength', value }` | the text has at least / at most `value` characters                                                                          |
+| `{ type: 'pattern', value: /regex/ }`                           | the text matches                                                                                                            |
+| `{ type: 'compare', column, op }`                               | value `op` the other column's value, `op` one of `= != < <= > >=`; skipped when the other cell is blank                     |
+| `{ type: 'custom', fn, message }`                               | `fn(value, row)` returns true                                                                                               |
+| `{ type: 'inOptions' }`                                         | the value is one of the row's `options` (see [Dependent options](#dependent-options)); passes on a column without `options` |
 
 - `min`, `max` and `compare` follow the column's `type`: numbers, dates, or text. A value that cannot be read as that type fails them.
 - Rules skip blank cells, so an optional cell may stay empty; add `required: true` to reject blanks. `validator` still runs on blanks, as before.
-- Every rule takes a `message` with `{column}` and `{value}` (`compare` adds `{other}` and `{op}`). The default texts are the `localeText` keys `ruleMin`, `ruleMinExclusive`, `ruleMax`, `ruleMaxExclusive`, `ruleMinLength`, `ruleMaxLength`, `rulePattern` and `ruleCompare`.
+- Every rule takes a `message` with `{column}` and `{value}` (`compare` adds `{other}` and `{op}`). The default texts are the `localeText` keys `ruleMin`, `ruleMinExclusive`, `ruleMax`, `ruleMaxExclusive`, `ruleMinLength`, `ruleMaxLength`, `rulePattern`, `ruleCompare` and `ruleInOptions`.
 - A change rechecks the changed cells and, on the same row, the columns that depend on them: those with a `compare` rule against a changed column, and those that list it in `dependsOn` (for a `validator` that reads other fields). Undo and redo recheck the same way.
 - `rowValidator` runs on `save()`, `validate()` and the row form. Set `validateRowOnEdit: true` to run it, with every column check, after each change to a row.
 - `validationMode` sets what happens to a value that fails, for every way a value is written (typing, paste, fill, Delete, find and replace, import, `setValue`):
@@ -483,6 +485,62 @@ Use `asyncValidator` for a check that needs the server, such as a code that must
 - A check that takes longer than `asyncValidationTimeout` (default 15 s; `0` for no limit) is aborted through `signal` (its reason is a `TimeoutError`) and marks the cell with `localeText.asyncValidationTimedOut`, so `save()` never waits forever for a server that does not answer. A late answer is ignored. Like a failed check, the result is remembered for that value until the cell or a column in `dependsOn` changes.
 - `save()` starts the checks it is missing, waits for every running one (the grid shows as busy), then refuses the save if any answer is an error. `validateAsync()` does the same without saving; `isValidating` says whether a check is still running.
 - The row form checks only the synchronous rules before it closes; its async answers mark the row afterwards, like any other write.
+
+## Dependent options
+
+`options` can be a function of the row, for a list that depends on other cells:
+
+```ts
+const PORTS = {
+  VN: [
+    { value: 'HPH', label: 'Hai Phong' },
+    { value: 'SGN', label: 'Ho Chi Minh' },
+  ],
+  SG: [{ value: 'SIN', label: 'Singapore' }],
+};
+
+columns: [
+  { field: 'country', type: 'select', options: ['VN', 'SG'] },
+  {
+    field: 'port',
+    type: 'select',
+    options: (row) => PORTS[row.country],
+    dependsOn: ['country'], // a new country rechecks the port
+    rules: [{ type: 'inOptions' }], // and marks it when the new list lacks it
+  },
+];
+```
+
+- Every place that has a row uses that row's list: the cell text, the `select` and `combo` editors, paste, find and replace, copy, export and the row form (whose list follows the other fields as you change them).
+- Places without a row use the labels seen so far: the filter popup and the filter row list each value with the label from its own row, and the row headers of a pivot show the labels seen (for a `select` column).
+- Return the same array for the same choices (`PORTS[row.country]`, not a new array per call): labels are worked out once per array.
+- A value outside the list is still accepted, as with a fixed list. Add the rule `{ type: 'inOptions' }` to mark it (`localeText.ruleInOptions`); with `dependsOn` a change upstream rechecks it.
+
+### Server lookups
+
+For a list too long to load (customers, products), give the column a `lookup`. The `combo` editor (the default with a lookup) then asks the server as you type:
+
+```ts
+{
+  field: 'customerId',
+  header: 'Customer',
+  lookup: {
+    search: async (text, row, { signal }) => {
+      const res = await fetch(`/api/customers?q=${encodeURIComponent(text)}`, { signal });
+      return (await res.json()).map((c) => ({ value: c.id, label: c.name }));
+    },
+    minLength: 2, // default 1
+    delay: 300, // ms after the last key, default 250
+    label: (id, row) => row?.customerName, // text of values loaded with the rows
+  },
+}
+```
+
+- `search` runs once typing pauses for `delay` ms and the text has `minLength` characters. A newer search, or closing the editor, aborts the older one through `signal`; its answer is ignored. While it runs the editor shows a spinner (`gn-combo-searching`, `aria-busy`). A failed search lists nothing.
+- Arrows and Enter or a click pick from the answer. Text that names no option keeps the old value.
+- The cell shows `formatter` if there is one, else `lookup.label(value, row)`, else the label of an option seen in an answer, else the value itself. `label` gets `row` undefined where there is no row (the filter list). Copy and export use the same text; a pasted label that was seen turns back into its value.
+- A column may have both: `options` for the labels known up front, `lookup` for the search.
+- Not done: the row form does not search. It shows a lookup column's label in a text field and turns it back into a value only for labels already seen.
 
 ## Custom content and icons
 

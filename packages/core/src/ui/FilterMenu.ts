@@ -331,8 +331,8 @@ export class FilterMenu<T> {
           ? g.text('filterBlanks')
           : col.type === 'boolean'
             ? g.text(value ? 'yes' : 'no')
-            : col.type === 'select'
-              ? (col.options.find((o) => o.value === value)?.label ?? String(value))
+            : col.labelled
+              ? col.labelOf(value)
               : col.format(value, { value } as never, g.opts.locale) || String(value);
       out.push({ key, value, label, count: 0 });
     }
@@ -374,9 +374,7 @@ export class FilterMenu<T> {
     const rest = out
       .filter((e) => e.key !== BLANK_KEY)
       .sort((a, b) =>
-        col.type === 'select'
-          ? a.label.localeCompare(b.label)
-          : compareValues(a.value, b.value, col.type),
+        col.labelled ? a.label.localeCompare(b.label) : compareValues(a.value, b.value, col.type),
       );
     return [...rest, ...blanks].map(({ key, value, label, count }) => ({
       key,

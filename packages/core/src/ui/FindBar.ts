@@ -319,7 +319,9 @@ export class FindBar<T> {
       const pattern = new RegExp(this.query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
       next = text.replace(pattern, () => replacement);
     }
-    return col.type === 'text' && !col.def.formatter ? next : col.parse(next);
+    return col.type === 'text' && !col.def.formatter && !col.labelled
+      ? next
+      : col.parse(next, node.data);
   }
 
   /** Replaces the current match, then moves on to the next one. */
