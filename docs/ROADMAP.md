@@ -1,7 +1,7 @@
 # gridnova roadmap: closing the gaps with other grids
 
 Status of the work that brings gridnova level with the commercial grids (AG Grid, DevExtreme,
-Syncfusion, MUI X, Handsontable), after the validation work of 1.1.0. Each item lists what it
+Syncfusion, MUI X, Handsontable), after the validation work, all shipped in 1.0.0. Each item lists what it
 adds, the decisions taken, and where it is documented once done.
 
 How to use a feature: see [API.md](API.md). This file says what is planned and why.
