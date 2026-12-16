@@ -11,6 +11,7 @@ packages/svelte   gridnova-svelte (built with svelte-package)
 packages/element  gridnova-element (custom element)
 apps/playground   Vite demo that runs the core from source
 apps/storybook    Storybook with a story for every documented feature
+apps/e2e          Playwright browser tests run against the Storybook build
 docs/             API reference
 ```
 
@@ -26,6 +27,7 @@ pnpm test
 pnpm lint
 pnpm typecheck
 pnpm build
+pnpm e2e       # browser tests (see below; not part of pnpm test)
 pnpm --filter gridnova bench   # timings on 100k rows (ROWS=500000 to change)
 ```
 
@@ -72,6 +74,40 @@ export const MyFeature: StoryObj<{ pageSize: number }> = {
 register other cleanups (timers, channels, listeners) with `s.onCleanup` or `s.every`. Keep
 stories self-contained: data from `src/support.ts`, no imports from the playground. A new
 feature in `docs/API.md` should get a story.
+
+## Browser tests
+
+jsdom does no layout: a grid of height 0, a merged cell that is never drawn or a pinned column
+that scrolls away passes every unit test. `apps/e2e` (package `gridnova-e2e`) drives the
+Storybook stories in a real Chromium with [Playwright](https://playwright.dev):
+
+- `tests/stories.spec.ts`: every story in `storybook-static/index.json` renders a grid larger
+  than 200 × 50 px with cells, and logs no page error or `console.error`.
+- `tests/interaction.spec.ts`: the core flows with the mouse and keyboard: scroll virtualization,
+  fitColumns and viewport resizing, column resize, sort, filter row and popup, cell editing and
+  validation, range select with copy and paste, fill handle, row drag, pinned columns, merged
+  cells, tooltips, right to left and arrow keys.
+
+Tests assert geometry and the DOM (boxes, classes, text), never screenshots, so they do not
+depend on the fonts of the machine. Scrollbars are shown, as on a desktop.
+
+```bash
+pnpm --filter gridnova-e2e exec playwright install chromium   # once (add --with-deps on Linux)
+pnpm e2e                                    # builds Storybook, then runs the tests
+pnpm --filter gridnova-e2e e2e              # runs again against the existing build
+pnpm --filter gridnova-e2e e2e --ui         # Playwright's UI, to watch a test step by step
+```
+
+The tests open `iframe.html?id=<story id>` on a small static server
+(`apps/e2e/serve.mjs`, port 6107, or `E2E_PORT`) that Playwright starts itself, so it does not
+clash with Storybook (6006) or the playground (5173). They are not part of `pnpm test`; CI
+runs them in their own job and keeps the report and traces of a failed run. A failing test
+leaves a trace in `apps/e2e/test-results`: `pnpm --filter gridnova-e2e exec playwright
+show-trace <file>`. When a story changes, rebuild before rerunning (`pnpm e2e` does).
+
+A new story is covered by the render test at once; add an interaction test in
+`tests/interaction.spec.ts` when the story is about mouse or keyboard behaviour. Pass story args
+as `openStory(page, id, { arg: value })`.
 
 ## Pull requests
 
