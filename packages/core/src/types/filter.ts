@@ -18,7 +18,12 @@ export type FilterOperator =
   /** every condition in `conditions` must match */
   | 'and'
   /** at least one condition in `conditions` must match */
-  | 'or';
+  | 'or'
+  /**
+   * A combined column filter (`filter: 'multi'`): every part in `filters` that is set must
+   * match. Parts line up with the column's `filterParts`.
+   */
+  | 'multi';
 
 export interface FilterCondition {
   op: FilterOperator;
@@ -27,7 +32,15 @@ export interface FilterCondition {
   values?: any[];
   /** Nested conditions for `and` / `or`. */
   conditions?: FilterCondition[];
+  /**
+   * The parts of a `multi` filter, one per entry of the column's `filterParts`, in order;
+   * `null` for a part that does not filter.
+   */
+  filters?: Array<FilterCondition | null>;
 }
+
+/** One part of a combined column filter (`filter: 'multi'`). */
+export type FilterPart = 'text' | 'number' | 'date' | 'values';
 
 /** Filters keyed by column id. */
 export type FilterModel = Record<string, FilterCondition>;

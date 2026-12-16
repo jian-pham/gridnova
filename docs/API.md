@@ -120,7 +120,8 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `editor`                                     | `'text' \| 'number' \| 'date' \| 'select' \| 'checkbox' \| string \| EditorFactory` | Built-in or registered name, or a factory.                                                                                                                                                                                                                                                                                               |
 | `options`                                    | `Array<{ value, label } \| string \| number> \| (row) => that list`                 | For `select` and `combo`. A function gives each row its own list (country → port). See [Dependent options](#dependent-options).                                                                                                                                                                                                          |
 | `lookup`                                     | `{ search(text, row, { signal }), minLength?, delay?, label?(value, row) }`         | Turns the `combo` editor (the default with a lookup) into a server search. See [Server lookups](#server-lookups).                                                                                                                                                                                                                        |
-| `filter`                                     | `'text' \| 'number' \| 'date' \| 'select' \| false`                                 | Filter-row input kind.                                                                                                                                                                                                                                                                                                                   |
+| `filter`                                     | `'text' \| 'number' \| 'date' \| 'select' \| 'multi' \| false`                      | Filter-row input kind. `'multi'` combines several filters in the popup; see [Combined filters](#combined-filters).                                                                                                                                                                                                                       |
+| `filterParts`                                | `Array<'text' \| 'number' \| 'date' \| 'values'>`                                   | The parts of a `'multi'` filter, in order. Default: the type's conditions, then the values.                                                                                                                                                                                                                                              |
 | `filterMenu`                                 | `boolean`                                                                           | `false` hides the column's filter button and popup. `filter: false` hides them too.                                                                                                                                                                                                                                                      |
 | `filterValues`                               | `unknown[]`                                                                         | Values for the filter popup's list. With `dataSource` the list shows only when this is set.                                                                                                                                                                                                                                              |
 | `comparator`                                 | `(a, b, rowA, rowB) => number`                                                      |                                                                                                                                                                                                                                                                                                                                          |
@@ -287,6 +288,30 @@ Each header has a filter button (shown on hover, and always while the column is 
 The header menu has the same popup under **Filter…**. Ticking values gives an `in` filter; with conditions as well, the result is `{ op: 'and', conditions: [condition, { op: 'in', values }] }`, so `getFilterModel()` / `setFilterModel()` save and restore it, and the popup reads it back when it opens again. The filter row and the popup edit the same filter.
 
 Turn it off with `filterMenu: false` on the grid or a column. Open it from code with `openFilterMenu(colId, at?)`, where `at` is a `{ x, y }` point or an element to place it under. Texts are in `localeText` (`filterSelectAll`, `filterBlanks`, `opContains`, …).
+
+### Combined filters
+
+`filter: 'multi'` gives a column several filters in one popup, each under its own heading, joined by **and**. `filterParts` says which and in what order: `'text'`, `'number'` and `'date'` are up to two conditions that test the cell as that kind, `'values'` is the list of values to tick. Without it a column gets its type's conditions, then the values (`select` and `boolean` columns: the values only).
+
+```ts
+columns: [
+  { field: 'customer', filter: 'multi' }, // text conditions + values
+  // search order numbers as text ("starts with 12") and as numbers (> 1000), or tick them
+  { field: 'code', type: 'number', filter: 'multi', filterParts: ['text', 'number', 'values'] },
+];
+
+grid.setColumnFilter('code', {
+  op: 'multi',
+  filters: [{ op: 'startsWith', value: '12' }, null, { op: 'in', values: [120, 125] }],
+});
+```
+
+- The model is `{ op: 'multi', filters }`: one entry per part, in the order of `filterParts`, `null` for a part that does not filter. A popup with nothing set in any part clears the filter. A `'text'` part on a number or date column matches the shown (formatted) text.
+- The value list shows the values left by the other columns' filters **and** the column's own condition parts, as they were applied when the popup opened.
+- The filter row edits the first condition part (or the values, when there is none) and keeps the others.
+- A plain filter set by code on such a column (`{ op: 'in', … }`, a condition) shows in the values part or the first condition part.
+- It is saved in the state like any column filter, works in an advanced filter condition, and a `dataSource` gets it as it is in `filter`: test each non-null part with the kind of its `filterParts` entry.
+- Headings are `filterPartText`, `filterPartNumber`, `filterPartDate` and `filterPartValues` in `localeText`; each part is a `role="group"` labelled by its heading, class `gn-fm-part gn-fm-part-<kind>`.
 
 ## Filter builder
 

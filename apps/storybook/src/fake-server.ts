@@ -15,6 +15,8 @@ function matches(value: unknown, c: FilterCondition): boolean {
       return (c.conditions ?? []).every((x) => matches(value, x));
     case 'or':
       return (c.conditions ?? []).some((x) => matches(value, x));
+    case 'multi':
+      return (c.filters ?? []).every((x) => !x || matches(value, x));
     case 'contains':
       return text.includes(arg);
     case 'notContains':

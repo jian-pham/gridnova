@@ -186,6 +186,10 @@ export const DEFAULT_LOCALE_TEXT = {
   menuAlignRight: 'Right',
   menuAlignDefault: 'Column default',
   menuClearFormats: 'Clear formats',
+  filterPartText: 'Text filter',
+  filterPartNumber: 'Number filter',
+  filterPartDate: 'Date filter',
+  filterPartValues: 'Values',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

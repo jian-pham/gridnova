@@ -1776,6 +1776,26 @@
   font-size: 12px;
 }
 
+/* a multi filter (filter: 'multi'): one titled part per filter */
+.gn-fm-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.gn-fm-part-values {
+  flex: 1 1 auto;
+}
+
+.gn-fm-part-title {
+  color: var(--gn-fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
 /* ------------------------------------------------------------ page bar (pagination) */
 
 .gn-root.gn-paged .gn-scroller {
