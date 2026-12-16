@@ -86,14 +86,17 @@ describe('multi filter', () => {
     // the value list shows what the text part leaves
     grid.openFilterMenu('name');
     expect(labels()).toEqual(['Ann', 'Anna']);
-    const anna = [...popup().querySelectorAll<HTMLElement>('.gn-fm-list .gn-fm-item')].find(
-      (i) => i.textContent?.startsWith('Anna'),
+    const anna = [...popup().querySelectorAll<HTMLElement>('.gn-fm-list .gn-fm-item')].find((i) =>
+      i.textContent?.startsWith('Anna'),
     )!;
     anna.querySelector('input')!.click();
     popup().querySelector<HTMLElement>('.gn-fm-apply')!.click();
     expect(grid.getFilterModel().name).toEqual({
       op: 'multi',
-      filters: [{ op: 'startsWith', value: 'an' }, { op: 'in', values: ['Ann'] }],
+      filters: [
+        { op: 'startsWith', value: 'an' },
+        { op: 'in', values: ['Ann'] },
+      ],
     });
     expect(ids()).toEqual([1]);
   });
@@ -121,7 +124,10 @@ describe('multi filter', () => {
     await new Promise((r) => setTimeout(r, 250));
     expect(grid.getFilterModel().name).toEqual({
       op: 'multi',
-      filters: [{ op: 'contains', value: 'b' }, { op: 'in', values: ['Ann', 'Bob'] }],
+      filters: [
+        { op: 'contains', value: 'b' },
+        { op: 'in', values: ['Ann', 'Bob'] },
+      ],
     });
     expect(ids()).toEqual([2]);
   });
@@ -156,7 +162,10 @@ describe('multi filter', () => {
         },
       },
     });
-    const model = { op: 'multi' as const, filters: [{ op: 'contains' as const, value: 'a' }, null] };
+    const model = {
+      op: 'multi' as const,
+      filters: [{ op: 'contains' as const, value: 'a' }, null],
+    };
     grid.setColumnFilter('name', model);
     await new Promise((r) => setTimeout(r, 10));
     expect(asked.at(-1)!.filter.name).toEqual(model);
