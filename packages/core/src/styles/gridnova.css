@@ -367,6 +367,27 @@
   text-overflow: ellipsis;
 }
 
+/* wrapHeaderText: the label wraps; autoHeaderHeight measures the cell at height: auto */
+.gn-header-wrap {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.gn-header-wrap .gn-header-label {
+  overflow-wrap: break-word;
+  text-overflow: clip;
+}
+
+.gn-header-group.gn-header-wrap .gn-header-label {
+  text-align: center;
+}
+
+.gn-header-leaf.gn-align-right.gn-header-wrap .gn-header-label {
+  text-align: right;
+}
+
 .gn-header-leaf.gn-align-right {
   justify-content: flex-end;
 }

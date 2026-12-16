@@ -130,6 +130,8 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `cellClass` / `headerClass`                  | `string \| (params) => string`                                                      |                                                                                                                                                                                                                                                                                                                                          |
 | `tooltip`                                    | `boolean \| 'overflow' \| (params) => string \| null`                               | Cell tooltip: `'overflow'` shows the text when it is cut off, `true` always, a function returns the text.                                                                                                                                                                                                                                |
 | `headerTooltip`                              | `string`                                                                            | Header tooltip. Without it, the header text shows when it is cut off.                                                                                                                                                                                                                                                                    |
+| `wrapHeaderText`                             | `boolean`                                                                           | Long header text wraps onto more lines instead of ending in an ellipsis. Also on a header group. See [Header height](#header-height).                                                                                                                                                                                                    |
+| `autoHeaderHeight`                           | `boolean`                                                                           | The header row grows to fit this header's wrapped text (implies `wrapHeaderText`); on a group, that group row grows. See [Header height](#header-height).                                                                                                                                                                                |
 | `wrapText`                                   | `boolean`                                                                           | Long text wraps onto more lines instead of being cut off.                                                                                                                                                                                                                                                                                |
 | `autoHeight`                                 | `boolean`                                                                           | The row grows to fit this cell (wrapped text, rich content). Implies `wrapText`.                                                                                                                                                                                                                                                         |
 | `rowDrag`                                    | `boolean`                                                                           | A drag handle in the cell to move rows. See [Moving rows](#moving-rows).                                                                                                                                                                                                                                                                 |
@@ -1006,6 +1008,22 @@ A column is `width` pixels wide (default `120`), between `minWidth` (`40`) and `
 - **`flex`**: a share of the free width, like CSS `flex-grow`. When any column has `flex`, only the flex columns grow and `fitColumns` does nothing.
 - Pinned columns, special columns (row number, checkbox, status) and any column whose width was set by dragging, `setColumnWidth`, autosize or saved state keep that width; the other columns fit around them.
 - `getState()` saves the width a column asked for, not the width it grew to.
+
+## Header height
+
+Each header row (every level of header groups, then the column headers) is `headerHeight` tall (default `38`) and its text stays on one line, cut off with an ellipsis.
+
+- `wrapHeaderText: true` on a column or a group lets its text wrap onto more lines inside that height.
+- `autoHeaderHeight: true` (implies `wrapHeaderText`) grows the row to fit: a group row fits its tallest such group, the column header row fits its tallest such column, and every header in the row takes the row's height. A row never gets shorter than `headerHeight`. Heights are measured again when columns are resized, shown or hidden.
+- Set either in `defaultColumn` to apply it to every column and every group.
+- The filter row, pinned rows and the body move down with the header.
+
+```ts
+columns: [
+  { header: 'Shipment', autoHeaderHeight: true, children: [{ field: 'code' }, { field: 'eta' }] },
+  { field: 'weight', header: 'Gross weight in kilograms', width: 110, autoHeaderHeight: true },
+];
+```
 
 ## Row heights
 

@@ -103,9 +103,9 @@ export class Frame<T> {
 
   // ------------------------------------------------------------ geometry
 
+  /** Header rows (taller with `autoHeaderHeight`) and the filter row. */
   get headerHeight(): number {
-    const { opts, columns } = this.g;
-    return columns.headerDepth * opts.headerHeight + (opts.filterRow ? opts.headerHeight : 0);
+    return this.g.header.height;
   }
 
   /** From the top of the grid to the first scrolling row: header and top pinned rows. */
