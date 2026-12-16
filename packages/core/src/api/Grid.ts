@@ -16,6 +16,7 @@ import type {
   CellFormatEntry,
   CellFormatPatch,
   CellRef,
+  Density,
 } from '../types';
 import { summarize } from '../ui/StatusBar';
 import type {
@@ -1151,6 +1152,8 @@ export class Grid<T = RowData> {
       'statusColumn',
       'rowEditActions',
       'defaultColumn',
+      'responsive',
+      'listView',
     ].some((k) => k in options);
     const rowsChanged = 'treeData' in options || 'getRowId' in options;
     Object.assign(core.opts, options);
@@ -1193,6 +1196,28 @@ export class Grid<T = RowData> {
 
   getOptions(): Readonly<GridOptions<T>> {
     return this.core.opts;
+  }
+
+  /**
+   * Row and header height: `compact` (0.75 times `rowHeight` / `headerHeight`), `standard`
+   * or `comfortable` (1.3 times). Fires `densityChanged`.
+   */
+  setDensity(density: Density): void {
+    this.core.setDensity(density);
+  }
+
+  getDensity(): Density {
+    return this.core.opts.density ?? 'standard';
+  }
+
+  /** With `listView`: true while rows show as cards. */
+  isListView(): boolean {
+    return this.core.columns.listMode;
+  }
+
+  /** With `responsive`: ids of the columns hidden because they do not fit, in display order. */
+  getResponsiveHidden(): string[] {
+    return this.core.adaptive.hidden.map((c) => c.colId);
   }
 
   /**

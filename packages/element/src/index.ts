@@ -28,6 +28,7 @@ const ATTRIBUTES: Record<string, [option: string, type: AttrType]> = {
   'row-selection': ['rowSelection', 'string'],
   'new-row-position': ['newRowPosition', 'string'],
   'validation-mode': ['validationMode', 'string'],
+  density: ['density', 'string'],
   editable: ['editable', 'boolean'],
   pagination: ['pagination', 'boolean'],
   'row-numbers': ['rowNumbers', 'boolean'],
@@ -37,6 +38,7 @@ const ATTRIBUTES: Record<string, [option: string, type: AttrType]> = {
   'group-panel': ['groupPanel', 'boolean'],
   'side-panel': ['sidePanel', 'boolean'],
   'status-bar': ['statusBar', 'boolean'],
+  toolbar: ['toolbar', 'boolean'],
   'flash-changes': ['flashChanges', 'boolean'],
   rtl: ['rtl', 'boolean'],
 };

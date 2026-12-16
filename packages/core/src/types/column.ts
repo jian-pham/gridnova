@@ -260,6 +260,12 @@ export interface ColumnDef<T = RowData> {
   rowSpan?: (params: CellParams<T>) => number;
   /** Puts the master–detail toggle in this column (default: the first data column). */
   detailToggle?: boolean;
+  /**
+   * With `responsive`: when the columns do not fit the grid, the columns with the lowest
+   * priority hide first and show in the row's details instead. Columns without a priority stay,
+   * unless no column has one: then the scrolling columns hide from the last one.
+   */
+  hidingPriority?: number;
   /** Wraps long text onto more lines instead of cutting it off. */
   wrapText?: boolean;
   /**

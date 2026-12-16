@@ -26,6 +26,7 @@ export class Renderer<T> {
     const { frame, header, body, footer } = this.g;
     // the side panel takes its width first: the columns lay out in what is left
     this.g.side.render();
+    this.g.toolbar.render();
     this.g.groupPanel.render();
     this.g.sheetBar.render();
     frame.layout();
@@ -45,7 +46,8 @@ export class Renderer<T> {
   /** Redraws rows and footer but keeps the header (and the focus in a filter input). */
   redrawBody(): void {
     const { frame, body, footer } = this.g;
-    frame.layout();
+    // `responsive` changed the columns: the header follows
+    if (frame.layout()) return this.redraw();
     body.clear();
     this.g.stickyRows.invalidate();
     body.render();

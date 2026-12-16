@@ -133,7 +133,7 @@ export class ImportService<T> {
     const data = columns.all.filter((c) => c.isData && (c.def.field || c.def.valueSetter));
     if (!headers) {
       // no header row: the shown columns, in order
-      return columns.displayed.filter((c) => data.includes(c));
+      return columns.shown.filter((c) => data.includes(c));
     }
     return headers.map((h) => {
       const name = norm(h);

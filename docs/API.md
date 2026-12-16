@@ -34,6 +34,10 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `findBar`                                                   | `boolean`                                                                                      | `true`                             | Ctrl+F opens the find bar, Ctrl+H find and replace.                                                                                                                                                                                                                                                                           |
 | `statusBar`                                                 | `boolean                                                                                       | { rows, aggregates }`              | `false`                                                                                                                                                                                                                                                                                                                       | A bar with the row count and the count / sum / average of the selected range. See [Status bar](#status-bar). |
 | `sidePanel`                                                 | `boolean                                                                                       | { panels, open, width }`           | `false`                                                                                                                                                                                                                                                                                                                       | Tabs at the right edge for Columns, Filters and (when listed) Pivot panels. See [Side panel](#side-panel).   |
+| `toolbar`                                                   | `boolean \| ToolbarItem[] \| { items, exportFormats, exportOptions, searchDelay }`             | `false`                            | A bar above the grid: quick search, Columns, Filters, Density and Export menus, print, undo / redo and items of your own. See [Toolbar](#toolbar).                                                                                                                                                                            |
+| `density`                                                   | `'compact' \| 'standard' \| 'comfortable'`                                                     | `'standard'`                       | Row and header height: `compact` is 0.75 times `rowHeight` / `headerHeight`, `comfortable` 1.3 times. `setDensity(d)`, `getDensity()`, event `densityChanged`.                                                                                                                                                                |
+| `responsive`                                                | `boolean`                                                                                      | `false`                            | Columns that do not fit the width hide (lowest `hidingPriority` first) and show in an expandable row detail. See [Responsive columns](#responsive-columns).                                                                                                                                                                   |
+| `listView`                                                  | `{ renderer, breakpoint, rowHeight }`                                                          |                                    | Rows as cards drawn by `renderer`, below `breakpoint` px or always. See [List view](#list-view).                                                                                                                                                                                                                              |
 | `pinnedTopRowData` / `pinnedBottomRowData`                  | `T[]`                                                                                          |                                    | Rows that stay under the header / above the footer: not sorted, filtered, paged or edited.                                                                                                                                                                                                                                    |
 | `ariaLabel`                                                 | `string`                                                                                       |                                    | Accessible name of the grid.                                                                                                                                                                                                                                                                                                  |
 | `editable`                                                  | `boolean`                                                                                      | `false`                            | Grid-wide default for `column.editable`.                                                                                                                                                                                                                                                                                      |
@@ -82,7 +86,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `userFormatting`                                            | `boolean \| { textColors?, fillColors? }`                                                      | `false`                            | Lets the user format cells: Ctrl+B / I / U, and bold, italic, underline, colors and alignment in the cell menu. See [Cell formats](#cell-formats).                                                                                                                                                                            |
 | `cellFormats`                                               | `{ rowId, colId, format }[]`                                                                   |                                    | Cell formats to start with.                                                                                                                                                                                                                                                                                                   |
 | `rowClass`                                                  | `(node) => string`                                                                             |                                    | Extra class on a row.                                                                                                                                                                                                                                                                                                         |
-| `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more.                                                                                                                                                                  |
+| `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more. Seven translations ship as `gridnova/locales/<code>`: see [Translations](#translations).                                                                         |
 | `loading`                                                   | `boolean \| string`                                                                            | `false`                            | A spinner over the body and `aria-busy` on the grid; a string replaces `localeText.loading`. See [Loading overlay](#loading-overlay).                                                                                                                                                                                         |
 | `plugins`                                                   | `GridPlugin[]`                                                                                 |                                    | Run at creation. See [Extending](#extending).                                                                                                                                                                                                                                                                                 |
 | `rowValidator`                                              | `(row) => Record<colId, message> \| void`                                                      |                                    | Cross-field checks, run together with the column validators.                                                                                                                                                                                                                                                                  |
@@ -145,6 +149,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `autoHeight`                                 | `boolean`                                                                           | The row grows to fit this cell (wrapped text, rich content). Implies `wrapText`.                                                                                                                                                                                                                                                         |
 | `rowDrag`                                    | `boolean`                                                                           | A drag handle in the cell to move rows. See [Moving rows](#moving-rows).                                                                                                                                                                                                                                                                 |
 | `detailToggle`                               | `boolean`                                                                           | Puts the master–detail toggle in this column (default: the first data column).                                                                                                                                                                                                                                                           |
+| `hidingPriority`                             | `number`                                                                            | With `responsive`: columns that do not fit hide lowest priority first. See [Responsive columns](#responsive-columns).                                                                                                                                                                                                                    |
 | `colSpan`                                    | `(params) => number`                                                                | The cell spans this many columns to the right (within its pinned side). See [Column spans](#column-spans).                                                                                                                                                                                                                               |
 | `rowSpan`                                    | `(params) => number`                                                                | The cell spans this many rows down: one real, editable cell (unlike `merge`). See [Row spans](#row-spans).                                                                                                                                                                                                                               |
 | `cellStyle`                                  | `style                                                                              | (params) => style`                                                                                                                                                                                                                                                                                                                       | Inline styles for the cell element (`{ color: 'red', '--my-var': '1' }`). Leave position and size to the grid. |
@@ -184,6 +189,10 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 **Side panel:** `openSidePanel(name?)`, `closeSidePanel()`, `getOpenSidePanel()`.
 
 **Columns:** `setColumns(defs)`, `getColumns()`, `getColumnType(id)` (the `type`, else the inferred one, else `text`), `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`, `setAlignedGrids(grids)`, `getAlignedGrids()`, `setColumnGroupOpened(groupId, open)`, `isColumnGroupOpened(groupId)` (see [Aligned grids](#aligned-grids)).
+
+**Toolbar and density:** `setDensity(density)`, `getDensity()` (see [Toolbar](#toolbar)).
+
+**Responsive columns and list view:** `getResponsiveHidden()` (see [Responsive columns](#responsive-columns)), `isListView()` (see [List view](#list-view)).
 
 **Sort and filter:** `setSortModel([{ colId, dir }])`, `getSortModel()`, `setFilterModel({ colId: { op, value } })`, `getFilterModel()`, `setColumnFilter(id, cond | null)`, `setQuickFilter(text)`, `openFilterMenu(colId, at?)`, `closeFilterMenu()`, `setAdvancedFilter(model | null)`, `getAdvancedFilter()`, `openFilterBuilder()`, `closeFilterBuilder()` (see [Filter builder](#filter-builder)).
 
@@ -282,6 +291,7 @@ grid.on('beforeRowsDelete', (e) => {
 | View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`)                                                  |
 | Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`, `columnGroupOpened`                                                                                                                                                                                                                                                                                                                                              |
 | Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`)                                                                                                                                                                                                                                                                                                                         |
+| Layout                  | `densityChanged` (`density`), `responsiveColumnsChanged` (`hidden`), `listViewChanged` (`active`)                                                                                                                                                                                                                                                                                                                                                                       |
 
 Notes:
 
@@ -1173,6 +1183,82 @@ createGrid(el, {
 - Open panels are part of the grid state (`details`), so `getState` / `persistState` keep them.
 - Style the panels with `.gn-detail` (padding is on `.gn-detail-inner`).
 
+## Responsive columns
+
+`responsive: true` fits the columns to narrow grids instead of scrolling sideways: when they do
+not fit, columns hide one by one, and a **+** column at the left opens a panel under the row with
+the hidden columns' names and values.
+
+```ts
+createGrid(el, {
+  responsive: true,
+  columns: [
+    { field: 'name', width: 200 },
+    { field: 'email', width: 220, hidingPriority: 2 },
+    { field: 'phone', width: 140, hidingPriority: 1 }, // hides first
+    { field: 'total', width: 100, type: 'number' }, // no priority: stays
+  ],
+});
+```
+
+- Columns are measured at the width they ask for (`width`, or the width set by hand), before
+  `fitColumns` grows the ones left to fill the grid.
+- With a `hidingPriority` on some column, only those columns hide, lowest first (on a tie, the
+  later column first). Without any, the scrolling (not pinned) data columns hide from the last
+  one.
+- The column with the tree or group toggles never hides, and one data column always stays.
+- It follows the grid's width: resizing the window shows columns again as room comes back.
+  Columns the user hid stay hidden; the grid's own hiding is not part of `getState()` and does
+  not change `getColumns()`.
+- Open with a click on +, or with the + cell focused: Enter, Space or →; close with Enter, Space
+  or ←. `rowDetailToggled` fires. The values show as the cells would (formatter, renderer,
+  check box) and follow edits; they are not edited there.
+- The quick filter and the exports (CSV, Excel, PDF, print) still include the hidden columns;
+  copy takes the cells on screen.
+- With `detailRenderer` too, the + opens both: the hidden values first, then the detail content
+  (at its `detailHeight`).
+- `grid.getResponsiveHidden()` → ids of the hidden columns; the `responsiveColumnsChanged` event
+  (`hidden`) fires when they change.
+- Texts: `localeText.responsiveExpand` / `responsiveCollapse` (the button's name) and
+  `responsiveDetailLabel` (the panel's). Restyle with `.gn-expand-toggle`, `.gn-responsive-detail`,
+  `.gn-responsive-label` and `.gn-responsive-value`.
+
+## List view
+
+`listView` shows each row as a card drawn by your renderer instead of a row of cells, for phones
+and narrow panels (MUI X calls it list view). The grid keeps everything else: sort, filters, the
+quick filter, grouping and tree data (group rows keep their toggle), selection (click, the
+checkbox column, Shift and Ctrl), the keyboard (↑ ↓ move between cards), pagination and virtual
+scrolling.
+
+```ts
+createGrid(el, {
+  columns,
+  rowData: orders,
+  toolbar: ['search', 'spacer', 'columns', 'export'], // the header is gone: sort and filter here
+  listView: {
+    breakpoint: 600, // cards below 600 px, the table from 600 px; leave out for cards always
+    rowHeight: 88, // or 'auto' to fit each card
+    renderer: ({ data }) => ({
+      html: `<b>${escape(data.customer)}</b><br>${escape(data.code)} · ${data.qty} pcs`,
+    }),
+  },
+});
+```
+
+- `renderer({ data, node, rowIndex, api })` returns an element, `{ html }`, `{ mount }` (a
+  framework component; React and Vue wrappers take components) or text. `{ html }` is not
+  sanitized.
+- `rowHeight` defaults to three table rows (102 px at the default `rowHeight`); `'auto'` measures
+  each card as it comes into view. Group rows keep the table's row height.
+- The breakpoint is compared with the grid's own width, so a grid in a narrow side panel switches
+  too. The `listViewChanged` event (`active`) and `grid.isListView()` tell which is shown.
+- The header, filter row and footer are hidden while cards show; the checkbox column stays. Use
+  the [toolbar](#toolbar), the side panel or the API for sort and filters. Cells are not edited
+  in a card (use `openRowForm`).
+- Exports, the quick filter and `getColumns()` still work on the columns.
+- Restyle with `.gn-list-view` (on the root) and `.gn-cell-list` (each card's cell).
+
 ## Find and replace
 
 Ctrl+F opens a find bar over the grid, Ctrl+H the same with a replace field. Matching cells are highlighted and the current one is focused; Enter and Shift+Enter move between matches, Esc closes. The search covers every displayed row (all pages), by the text the cells show. Turn it off with `findBar: false`.
@@ -1710,6 +1796,48 @@ statusBar: { aggregates: ['count', 'sum', 'avg', 'min', 'max'], rows: true },
 
 The labels are in `localeText` (`statusRows`, `statusSum`, …). `grid.getRangeSummary()` gives the same numbers for your own display.
 
+## Toolbar
+
+`toolbar: true` adds a bar above the grid (and above the group panel) with:
+
+- a **search** box: the quick filter over every shown column, applied 250 ms after the last key
+  (`searchDelay`); Escape clears it, ↓ moves on to the rows;
+- **Columns**: a menu to show and hide columns;
+- **Filters**: opens the [filter builder](#filter-builder) (marked while a cross-column filter is on);
+- **Density**: compact, standard or comfortable rows (the `density` option);
+- **Export**: CSV, Excel, PDF and print, and Word when the grid has `exportWord`.
+
+Pick the items and their order with a list, or an object for the export menu too:
+
+```ts
+toolbar: ['search', 'spacer', 'undo', 'redo', 'separator', 'columns', 'export'],
+
+toolbar: {
+  items: ['search', 'spacer', 'export', { id: 'refresh', label: 'Refresh', onClick: (api) => reload(api) }],
+  exportFormats: ['excel', 'pdf'],
+  exportOptions: { excel: { fileName: 'orders' }, pdf: { fonts: { regular: notoSans } } },
+},
+```
+
+Built-in items: `search`, `columns`, `filterBuilder`, `density`, `export`, `print`, `undo`, `redo`
+(disabled when there is nothing to undo or redo), `separator` and `spacer` (pushes the items after
+it to the far end). An item of your own is `{ id, label, icon, title, disabled, onClick(api) }`,
+`{ id, label, items }` for a button with a menu (`MenuItem[]` or a function returning them), or
+`{ id, render(api) }` for any content (an element, `{ html }`, `{ mount }`).
+
+The bar is a WAI-ARIA toolbar (`aria-label` from `localeText.toolbarLabel`): one tab stop, ←
+and → move between the items, Home and End go to the first and last, ↓ opens a menu. Under
+560 px the buttons show their icons only; their names stay for screen readers and tooltips.
+Texts are in `localeText` (`toolbarSearch`, `toolbarColumns`, `densityCompact`, `exportCsv`, …).
+Restyle with the `.gn-toolbar*` classes and `--gn-toolbar-height` (44px).
+
+**Density.** `density: 'compact' | 'standard' | 'comfortable'` scales `rowHeight` and
+`headerHeight` (0.75, 1, 1.3: 34 px rows become 26 or 44 px) and adds the class
+`gn-density-compact` / `gn-density-comfortable` to the root (cells get less or more padding).
+`grid.setDensity(d)` and the toolbar's menu change it and fire `densityChanged`;
+`grid.getDensity()` reads it. `setOptions({ density })` works too, without the event. The density
+is not part of `getState()`.
+
 ## Touch
 
 On phones and tablets the grid follows the usual touch gestures:
@@ -1731,6 +1859,34 @@ The grid follows the ARIA grid pattern:
 - The keyboard focus stays on the grid; `aria-activedescendant` points at the focused cell, so screen readers read each cell as the arrows move.
 - Selected cells and rows carry `aria-selected`. Sorted columns carry `aria-sort`. Tree and group rows carry `aria-level` and `aria-expanded`.
 - Pinned columns split a row over three elements, each a `row` with the same `aria-rowindex`; the `aria-colindex` of each cell keeps the column order.
+
+## Translations
+
+The grid's own texts are in English. Seven translations ship with the package, each as its own entry point, so an app loads only the language it imports:
+
+| Import                | Language             | `locale` |
+| --------------------- | -------------------- | -------- |
+| `gridnova/locales/vi` | Vietnamese           | `vi-VN`  |
+| `gridnova/locales/ja` | Japanese             | `ja-JP`  |
+| `gridnova/locales/zh` | Chinese (simplified) | `zh-CN`  |
+| `gridnova/locales/ko` | Korean               | `ko-KR`  |
+| `gridnova/locales/fr` | French               | `fr-FR`  |
+| `gridnova/locales/de` | German               | `de-DE`  |
+| `gridnova/locales/es` | Spanish              | `es-ES`  |
+
+Each module exports the texts under the language code and a `locale` for numbers and dates:
+
+```ts
+import { createGrid } from 'gridnova';
+import { vi, locale } from 'gridnova/locales/vi';
+
+createGrid(el, { columns, rowData, localeText: vi, locale });
+```
+
+- A translation is a full `LocaleText`. Change a few texts by spreading it: `localeText: { ...vi, noRows: 'Chưa có đơn hàng' }`.
+- Switch language at run time with `setOptions({ localeText, locale })`.
+- Texts with `{placeholders}` keep the same names in every language. The package's tests check that each translation has exactly the English keys and the same placeholders, so a new English text cannot ship without its translations.
+- Column headers, options and messages of your own are your texts: the grid does not translate them.
 
 ## Theming
 

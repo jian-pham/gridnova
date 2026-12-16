@@ -62,6 +62,12 @@ function columnsItem<T>(g: GridCore<T>, t: (k: TextKey) => string): MenuItem {
   };
 }
 
+/** The items of the "Columns" submenu, for a menu of their own (the toolbar's Columns). */
+export function columnChooserItems<T>(g: GridCore<T>): MenuItem[] {
+  const item = columnsItem(g, (key) => g.text(key));
+  return item === 'separator' ? [] : (item.items ?? []);
+}
+
 /** Hides `cols`, unless that would hide every visible column. */
 function hideItem<T>(g: GridCore<T>, cols: Column<T>[], label: string): MenuItem {
   const visible = g.columns.all.filter((c) => c.isData && !c.hidden);

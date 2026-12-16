@@ -2,7 +2,18 @@ import { defineConfig } from 'tsup';
 
 export default defineConfig([
   {
-    entry: ['src/index.ts'],
+    // Each translation is its own entry point, so an app pays only for
+    // the language it imports: gridnova/locales/<code>.
+    entry: {
+      index: 'src/index.ts',
+      'locales/vi': 'src/locales/vi.ts',
+      'locales/ja': 'src/locales/ja.ts',
+      'locales/zh': 'src/locales/zh.ts',
+      'locales/ko': 'src/locales/ko.ts',
+      'locales/fr': 'src/locales/fr.ts',
+      'locales/de': 'src/locales/de.ts',
+      'locales/es': 'src/locales/es.ts',
+    },
     format: ['esm', 'cjs'],
     dts: true,
     sourcemap: true,

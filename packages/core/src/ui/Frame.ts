@@ -95,9 +95,10 @@ export class Frame<T> {
 
   applyRootStyle(): void {
     const o = this.g.opts;
-    this.root.className = `gn-root${o.rtl ? ' gn-rtl' : ''}${o.theme ? ` ${o.theme}` : ''}${this.g.align?.grids.length ? ' gn-aligned' : ''}`;
-    this.root.style.setProperty('--gn-row-height', `${o.rowHeight}px`);
-    this.root.style.setProperty('--gn-header-height', `${o.headerHeight}px`);
+    const density = o.density && o.density !== 'standard' ? ` gn-density-${o.density}` : '';
+    this.root.className = `gn-root${o.rtl ? ' gn-rtl' : ''}${density}${o.theme ? ` ${o.theme}` : ''}${this.g.align?.grids.length ? ' gn-aligned' : ''}`;
+    this.root.style.setProperty('--gn-row-height', `${this.g.rowHeight}px`);
+    this.root.style.setProperty('--gn-header-height', `${this.g.headerHeight}px`);
     for (const [name, prop] of Object.entries(ICON_VARS)) {
       const icon = o.icons?.[name as GridIconName];
       if (icon && isMaskIcon(icon)) {
@@ -112,13 +113,14 @@ export class Frame<T> {
 
   /** Header rows (taller with `autoHeaderHeight`) and the filter row. */
   get headerHeight(): number {
+    if (this.g.columns.listMode) return 0; // cards have no header
     return this.lettersHeight + this.g.header.height;
   }
 
   /** The row of column letters over the headers in spreadsheet mode, else 0. */
   get lettersHeight(): number {
     if (!this.g.sheetBar?.options?.columnLetters) return 0;
-    return Math.max(20, Math.round(this.g.opts.headerHeight * 0.6));
+    return Math.max(20, Math.round(this.g.headerHeight * 0.6));
   }
 
   /** From the top of the grid to the first scrolling row: header and top pinned rows. */
@@ -132,14 +134,14 @@ export class Frame<T> {
   }
 
   get footerHeight(): number {
-    return this.g.showFooter ? this.g.opts.rowHeight : 0;
+    return this.g.showFooter ? this.g.rowHeight : 0;
   }
 
   /** Height available to rows between header and footer. */
   get bodyViewportHeight(): number {
     const h = this.scroller.clientHeight - this.bodyTop - this.bodyBottom;
     // without layout (tests, hidden containers) render a sensible amount
-    return h > 0 ? h : this.g.opts.rowHeight * 30;
+    return h > 0 ? h : this.g.rowHeight * 30;
   }
 
   /** Rows to render: [first, end). */
@@ -165,18 +167,24 @@ export class Frame<T> {
     return [Math.max(0, c0 - 2), Math.min(columns.panes.center.length, c1 + 2)];
   }
 
-  /** Sizes the content and panes to the current columns and rows. */
-  layout(): void {
-    const { columns } = this.g;
+  /**
+   * Sizes the content and panes to the current columns and rows. Returns true when the
+   * columns on screen changed (`responsive` hid or showed some): the header must be redrawn.
+   */
+  layout(): boolean {
+    const { columns, adaptive } = this.g;
     const width = this.scroller.clientWidth;
     const fit = this.g.opts.fitColumns;
+    let changed = adaptive.update(width);
     columns.applyFlex(width, fit);
     this.lastWidth = width;
     this.sizeBody();
     // a vertical scrollbar may have appeared and narrowed the viewport
-    if (this.scroller.clientWidth !== width) {
-      columns.applyFlex(this.scroller.clientWidth, fit);
-      this.lastWidth = this.scroller.clientWidth;
+    const narrower = this.scroller.clientWidth;
+    if (narrower !== width) {
+      if (adaptive.update(narrower)) changed = true;
+      columns.applyFlex(narrower, fit);
+      this.lastWidth = narrower;
     }
     const { left, center, right } = columns.widths;
     const total = left + center + right;
@@ -191,6 +199,8 @@ export class Frame<T> {
       set.right.style.display = right ? '' : 'none';
     }
     this.header.el.style.height = `${this.headerHeight}px`;
+    this.header.el.style.display = columns.listMode ? 'none' : '';
+    this.root.classList.toggle('gn-list-view', columns.listMode);
     this.footer.el.style.height = `${this.footerHeight}px`;
     // pinned rows stick under the header and above the footer
     for (const [set, side] of [
@@ -207,6 +217,8 @@ export class Frame<T> {
     this.updateAria();
     this.root.classList.toggle('gn-has-left', left > 0);
     this.root.classList.toggle('gn-has-right', right > 0);
+    this.g.toolbar.fit();
+    return changed;
   }
 
   /**
@@ -315,13 +327,17 @@ export class Frame<T> {
     this.resizeObserver = new ResizeObserver(() => {
       if (this.g.destroyed) return;
       const widthChanged = this.scroller.clientWidth !== this.lastWidth;
+      const { opts, columns } = this.g;
       if (
         widthChanged &&
-        (this.g.opts.fitColumns || this.g.columns.displayed.some((c) => c.def.flex))
+        (opts.fitColumns ||
+          opts.responsive ||
+          opts.listView ||
+          columns.displayed.some((c) => c.def.flex))
       )
         this.g.renderer.redraw();
+      else if (this.layout()) this.g.renderer.redraw();
       else {
-        this.layout();
         this.g.body.render();
         this.g.renderer.paint();
       }

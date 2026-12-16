@@ -38,7 +38,7 @@ export class PinnedRows<T> {
   }
 
   height(side: PinnedSide): number {
-    return this.nodes[side].length * this.g.opts.rowHeight;
+    return this.nodes[side].length * this.g.rowHeight;
   }
 
   render(): void {
@@ -49,7 +49,7 @@ export class PinnedRows<T> {
   private renderSide(side: PinnedSide, set: PaneSet): void {
     const { g } = this;
     const nodes = this.nodes[side];
-    const rh = g.opts.rowHeight;
+    const rh = g.rowHeight;
     // after the header row and, at the bottom, after the scrolling rows
     const first = side === 'top' ? 2 : 2 + this.count('top') + g.pipeline.rows.length;
     let offset = 0;

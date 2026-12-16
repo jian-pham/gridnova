@@ -1,7 +1,7 @@
 import type { RowNode, CellRange } from '../types';
 import type { GridCore } from '../core/GridCore';
 import { PANES, type Pane } from './Frame';
-import { appendContent, applyStyle, createCell } from './CellView';
+import { appendContent, applyStyle, cellContent, createCell } from './CellView';
 import { closest, el } from './elements';
 import { isBlank, isSame } from '../utils/value';
 import { rowSpanRuns } from '../model/rowspan';
@@ -347,12 +347,26 @@ export class BodyView<T> {
       gutter += c.width;
     }
     const fresh: RowNode<T>[] = [];
+    const key = this.responsiveKey();
     for (const [node, idx] of wanted) {
       let panel = this.details.get(node);
+      // responsive details came or went: build the panel again
+      if (panel && !!this.panelKeys.get(panel) !== !!key) {
+        this.removeDetail(node, panel);
+        panel = undefined;
+      }
       if (!panel) {
-        panel = this.createDetail(node);
+        panel = this.createDetail(node, idx);
+        fresh.push(node);
+      } else if (key && this.panelKeys.get(panel) !== key) {
+        // other columns hidden, or values changed: only the list of values is redrawn
+        const list = panel.querySelector<HTMLElement>(
+          ':scope > .gn-detail-inner > .gn-responsive-detail',
+        );
+        if (list) this.fillResponsive(list, node, idx);
         fresh.push(node);
       }
+      this.panelKeys.set(panel, key);
       const top = `translateY(${heights.bottom(idx)}px)`;
       const height = `${g.details.height(node)}px`;
       panel.style.transform = top;
@@ -376,7 +390,7 @@ export class BodyView<T> {
         side.style.width = `${gutter}px`;
       }
     }
-    if (g.opts.detailHeight === 'auto' && fresh.length) {
+    if (g.details.autoHeight && fresh.length) {
       let changed = false;
       for (const node of fresh) {
         const inner = this.details.get(node)!.firstElementChild as HTMLElement;
@@ -393,14 +407,48 @@ export class BodyView<T> {
     }
   }
 
-  private createDetail(node: RowNode<T>): HTMLElement {
+  /** What the responsive details of open panels show: hidden columns and data version. */
+  private responsiveKey(): string {
+    const { g } = this;
+    if (!g.adaptive.active) return '';
+    return `${g.adaptive.hidden.map((c) => c.colId).join(',')}|${g.rows.dataVersion}`;
+  }
+
+  private panelKeys = new WeakMap<HTMLElement, string>();
+
+  /** The values of the columns `responsive` hid, as a list of names and values. */
+  private fillResponsive(list: HTMLElement, node: RowNode<T>, rowIndex: number): void {
+    const { g } = this;
+    g.mounts.dispose(list);
+    list.replaceChildren();
+    for (const col of g.adaptive.hidden) {
+      const item = el('div', 'gn-responsive-item', list);
+      item.dataset.colId = col.colId;
+      el('dt', 'gn-responsive-label', item).textContent = col.header;
+      const value = el('dd', 'gn-responsive-value', item);
+      cellContent(g, value, g.cellParams(node, col, rowIndex), list);
+    }
+  }
+
+  private createDetail(node: RowNode<T>, rowIndex: number): HTMLElement {
     const { g } = this;
     const panel = el('div', 'gn-detail', this.detailLayer!);
     panel.setAttribute('role', 'region');
     const inner = el('div', 'gn-detail-inner', panel);
-    appendContent(g, inner, g.opts.detailRenderer!({ data: node.data, node }), panel);
+    if (g.adaptive.active) {
+      panel.classList.add('gn-detail-responsive');
+      panel.setAttribute('aria-label', g.text('responsiveDetailLabel'));
+      this.fillResponsive(el('dl', 'gn-responsive-detail', inner), node, rowIndex);
+      if (g.details.hasContent(node)) {
+        // the app's own content keeps its height under the values
+        const content = el('div', 'gn-detail-content', inner);
+        if (g.opts.detailHeight !== 'auto')
+          content.style.height = `${g.details.contentHeight(node)}px`;
+        appendContent(g, content, g.opts.detailRenderer!({ data: node.data, node }), panel);
+      }
+    } else appendContent(g, inner, g.opts.detailRenderer!({ data: node.data, node }), panel);
     this.details.set(node, panel);
-    if (g.opts.detailHeight === 'auto' && typeof ResizeObserver !== 'undefined') {
+    if (g.details.autoHeight && typeof ResizeObserver !== 'undefined') {
       // content that settles later (images, framework components) changes the height
       this.detailObserver ??= new ResizeObserver((entries) => {
         if (g.destroyed) return;
@@ -421,7 +469,7 @@ export class BodyView<T> {
   private removeDetail(node: RowNode<T>, panel: HTMLElement): void {
     const inner = panel.firstElementChild;
     if (inner) this.detailObserver?.unobserve(inner);
-    this.g.mounts.dispose(panel);
+    this.g.mounts.disposeWithin(panel);
     panel.remove();
     this.details.delete(node);
     this.gutters.get(node)?.remove();

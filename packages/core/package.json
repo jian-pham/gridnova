@@ -38,6 +38,76 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./locales/vi": {
+      "import": {
+        "types": "./dist/locales/vi.d.ts",
+        "default": "./dist/locales/vi.js"
+      },
+      "require": {
+        "types": "./dist/locales/vi.d.cts",
+        "default": "./dist/locales/vi.cjs"
+      }
+    },
+    "./locales/ja": {
+      "import": {
+        "types": "./dist/locales/ja.d.ts",
+        "default": "./dist/locales/ja.js"
+      },
+      "require": {
+        "types": "./dist/locales/ja.d.cts",
+        "default": "./dist/locales/ja.cjs"
+      }
+    },
+    "./locales/zh": {
+      "import": {
+        "types": "./dist/locales/zh.d.ts",
+        "default": "./dist/locales/zh.js"
+      },
+      "require": {
+        "types": "./dist/locales/zh.d.cts",
+        "default": "./dist/locales/zh.cjs"
+      }
+    },
+    "./locales/ko": {
+      "import": {
+        "types": "./dist/locales/ko.d.ts",
+        "default": "./dist/locales/ko.js"
+      },
+      "require": {
+        "types": "./dist/locales/ko.d.cts",
+        "default": "./dist/locales/ko.cjs"
+      }
+    },
+    "./locales/fr": {
+      "import": {
+        "types": "./dist/locales/fr.d.ts",
+        "default": "./dist/locales/fr.js"
+      },
+      "require": {
+        "types": "./dist/locales/fr.d.cts",
+        "default": "./dist/locales/fr.cjs"
+      }
+    },
+    "./locales/de": {
+      "import": {
+        "types": "./dist/locales/de.d.ts",
+        "default": "./dist/locales/de.js"
+      },
+      "require": {
+        "types": "./dist/locales/de.d.cts",
+        "default": "./dist/locales/de.cjs"
+      }
+    },
+    "./locales/es": {
+      "import": {
+        "types": "./dist/locales/es.d.ts",
+        "default": "./dist/locales/es.js"
+      },
+      "require": {
+        "types": "./dist/locales/es.d.cts",
+        "default": "./dist/locales/es.cjs"
+      }
+    },
     "./style.css": "./dist/gridnova.css",
     "./gridnova.css": "./dist/gridnova.css",
     "./package.json": "./package.json"

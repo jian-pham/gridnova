@@ -25,15 +25,15 @@ export class HeaderView<T> {
 
   /** Heights of the header rows, outermost group first. */
   levelHeights(): number[] {
-    const { opts, columns } = this.g;
+    const { columns } = this.g;
     const depth = columns.headerDepth;
     if (this.levels.length === depth) return this.levels;
-    return new Array<number>(depth).fill(opts.headerHeight);
+    return new Array<number>(depth).fill(this.g.headerHeight);
   }
 
   /** Height of the whole header: its rows and the filter row. */
   get height(): number {
-    const filter = this.g.opts.filterRow ? this.g.opts.headerHeight : 0;
+    const filter = this.g.opts.filterRow ? this.g.headerHeight : 0;
     return sum(this.levelHeights(), 0, this.g.columns.headerDepth) + filter;
   }
 
@@ -96,7 +96,7 @@ export class HeaderView<T> {
   private measure(): number[] {
     const { g } = this;
     const depth = g.columns.headerDepth;
-    const next = new Array<number>(depth).fill(g.opts.headerHeight);
+    const next = new Array<number>(depth).fill(g.headerHeight);
     const root = g.frame.header.el;
     const groups = [...root.querySelectorAll<HTMLElement>('.gn-header-group.gn-header-autoheight')];
     const leaves = [...root.querySelectorAll<HTMLElement>('.gn-header-leaf.gn-header-autoheight')];
@@ -280,7 +280,7 @@ export class HeaderView<T> {
     fc.style.left = `${col.left}px`;
     fc.style.width = `${col.width}px`;
     fc.style.top = `${this.g.frame.lettersHeight + sum(levels, 0, levels.length)}px`;
-    fc.style.height = `${this.g.opts.headerHeight}px`;
+    fc.style.height = `${this.g.headerHeight}px`;
     if (col.isData && col.def.filter !== false) fc.appendChild(this.filterInput(col));
     return fc;
   }

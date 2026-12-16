@@ -83,3 +83,37 @@
 .sb-negative {
   color: #dc2626;
 }
+.sb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+}
+.sb-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sb-card-meta {
+  color: #64748b;
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sb-card-status {
+  padding: 0 8px;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 11px;
+  line-height: 18px;
+}
+.sb-status-cancelled {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.sb-status-shipped {
+  background: #f0fdf4;
+  color: #15803d;
+}

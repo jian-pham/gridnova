@@ -14,6 +14,7 @@ export default defineMain({
     config.resolve ??= {};
     const alias = {
       'gridnova/style.css': core('src/styles/gridnova.css'),
+      'gridnova/locales': core('src/locales'),
       gridnova: core('src/index.ts'),
     };
     const existing = config.resolve.alias;

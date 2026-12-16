@@ -6,7 +6,7 @@ import type { AdvancedFilter, FilterModel, SortItem } from './filter';
 import type { MenuEntry } from './menu';
 import type { RowNode } from './row';
 import type { Column } from '../model/ColumnModel';
-import type { SavePayload, SaveResult } from './options';
+import type { Density, SavePayload, SaveResult } from './options';
 import type { GridState } from './state';
 import type { ImportResult } from './import';
 import type { PivotConfig } from './pivot';
@@ -161,6 +161,14 @@ export interface GridEventPayloads<T = RowData> {
   scroll: { top: number; left: number };
   /** The rows in view changed (from scrolling, resizing or new rows). Indexes are inclusive. */
   viewportChanged: { firstRow: number; lastRow: number; rowCount: number };
+
+  // ---- layout
+  /** The row density changed (`setDensity`, the toolbar's Density menu). */
+  densityChanged: { density: Density };
+  /** With `responsive`: the columns hidden because they did not fit changed. */
+  responsiveColumnsChanged: { hidden: string[] };
+  /** With `listView`: the grid switched between cards (`active`) and the table. */
+  listViewChanged: { active: boolean };
 
   // ---- columns
   columnsChanged: { columns: Column<T>[] };

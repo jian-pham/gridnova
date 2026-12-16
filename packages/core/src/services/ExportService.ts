@@ -16,7 +16,8 @@ export class ExportService<T> {
 
   private columns(o: ExportOptions): Column<T>[] {
     const { g } = this;
-    let cols = g.columns.displayed.filter((c) => c.isData);
+    // with the columns `responsive` hid for lack of room
+    let cols = g.columns.shown.filter((c) => c.isData);
     if (o.columns)
       cols = o.columns.map((id) => g.columns.get(id)).filter((c): c is Column<T> => !!c);
     const r = g.selection.range;
@@ -69,7 +70,7 @@ export class ExportService<T> {
   csv(o: ExportOptions = {}): string {
     const cols = this.columns(o);
     const formatted = o.formatted ?? true;
-    const tree = this.g.treeColumn;
+    const tree = this.g.dataTreeColumn;
     const lines: string[][] = [cols.map((c) => c.header)];
     const rows = this.rows(o);
     const spans = this.rowSpans(cols, rows);
@@ -109,7 +110,7 @@ export class ExportService<T> {
     const { g } = this;
     const cols = this.columns(o);
     const formatted = o.formatted ?? false;
-    const tree = g.treeColumn;
+    const tree = g.dataTreeColumn;
 
     const value = (c: Column<T>, v: any, node?: RowNode<T>): XlsxCell => {
       if (v === null || v === undefined) return null;
@@ -202,7 +203,7 @@ export class ExportService<T> {
   printTable(o: PrintOptions = {}, check = '\u2713'): PrintTable {
     const { g } = this;
     const cols = this.columns(o);
-    const tree = g.treeColumn;
+    const tree = g.dataTreeColumn;
     const align = (c: Column<T>): PrintAlign =>
       c.def.align ?? (c.type === 'number' ? 'right' : c.type === 'boolean' ? 'center' : 'left');
     const indent = (node: RowNode<T>, c: Column<T>) =>

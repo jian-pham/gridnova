@@ -24,9 +24,17 @@ export class RowHeights<T> {
 
   constructor(private readonly g: GridCore<T>) {}
 
-  /** Default row height. */
+  /** Default row height: in list view, the cards' height. */
   get base(): number {
-    return this.g.opts.rowHeight;
+    const { g } = this;
+    if (!g.columns.listMode) return g.rowHeight;
+    const h = g.opts.listView?.rowHeight;
+    return typeof h === 'number' && h > 0 ? Math.round(h) : g.rowHeight * 3;
+  }
+
+  /** `getRowHeight`, which sizes table rows, not cards. */
+  private get rowHeightFn() {
+    return this.g.columns.listMode ? undefined : this.g.opts.getRowHeight;
   }
 
   /** True when any column grows rows to fit its content. */
@@ -36,7 +44,19 @@ export class RowHeights<T> {
 
   /** True when rows may differ in height. */
   get variable(): boolean {
-    return !!this.g.opts.getRowHeight || this.fixed.size > 0 || this.auto || this.g.details.anyOpen;
+    return (
+      !!this.rowHeightFn ||
+      this.fixed.size > 0 ||
+      this.auto ||
+      this.g.details.anyOpen ||
+      this.listGroups
+    );
+  }
+
+  /** List view of grouped rows: group rows keep the table's row height, not a card's. */
+  private get listGroups(): boolean {
+    const { g } = this;
+    return g.columns.listMode && g.hierarchical && !g.rows.isTree;
   }
 
   /** Sets (or with null clears) a row's own height. */
@@ -70,7 +90,8 @@ export class RowHeights<T> {
   private wanted(node: RowNode<T>): number {
     const own = this.fixed.get(node);
     if (own !== undefined) return own;
-    const fn = this.g.opts.getRowHeight;
+    if (node.group && this.g.columns.listMode) return this.g.rowHeight;
+    const fn = this.rowHeightFn;
     const h = fn && !node.loading ? fn({ data: node.data, node }) : undefined;
     return h && h > 0 ? Math.round(h) : this.base;
   }
