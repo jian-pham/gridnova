@@ -6,13 +6,16 @@ Thanks for helping. This is a pnpm monorepo:
 packages/core     gridnova (vanilla TS core, CSS theme)
 packages/react    gridnova-react
 packages/vue      gridnova-vue
+packages/angular  gridnova-angular (built with ng-packagr)
+packages/svelte   gridnova-svelte (built with svelte-package)
+packages/element  gridnova-element (custom element)
 apps/playground   Vite demo that runs the core from source
 docs/             API reference
 ```
 
 ## Setup
 
-Node 20+ and pnpm.
+Node 22.22+ (24 recommended) and pnpm. The Angular package's build (ng-packagr) needs it.
 
 ```bash
 pnpm install

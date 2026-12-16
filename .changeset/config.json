@@ -2,7 +2,16 @@
   "$schema": "https://unpkg.com/@changesets/config@3.0.0/schema.json",
   "changelog": "@changesets/cli/changelog",
   "commit": false,
-  "fixed": [["gridnova", "gridnova-react", "gridnova-vue", "gridnova-element", "gridnova-svelte"]],
+  "fixed": [
+    [
+      "gridnova",
+      "gridnova-react",
+      "gridnova-vue",
+      "gridnova-element",
+      "gridnova-svelte",
+      "gridnova-angular"
+    ]
+  ],
   "linked": [],
   "access": "public",
   "baseBranch": "main",
