@@ -110,6 +110,7 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
   @Output() rowsMoved = new EventEmitter<GridEvents<T>['rowsMoved']>();
   @Output() rowDetailToggled = new EventEmitter<GridEvents<T>['rowDetailToggled']>();
   @Output() rowDataChanged = new EventEmitter<GridEvents<T>['rowDataChanged']>();
+  @Output() hiddenRowsChanged = new EventEmitter<GridEvents<T>['hiddenRowsChanged']>();
   @Output() pivotChanged = new EventEmitter<GridEvents<T>['pivotChanged']>();
   @Output() changesCommitted = new EventEmitter<GridEvents<T>['changesCommitted']>();
   @Output() changesReverted = new EventEmitter<GridEvents<T>['changesReverted']>();

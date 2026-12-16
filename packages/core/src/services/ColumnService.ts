@@ -3,6 +3,7 @@ import type { SpecialColumn } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { TREE_INDENT } from '../ui/CellView';
 import { el } from '../ui/elements';
+import { INFER_SAMPLE, inferType } from '../model/infer';
 
 /** Column definitions, visibility, pinning, width and order. */
 export class ColumnService<T> {
@@ -17,6 +18,45 @@ export class ColumnService<T> {
     if (opts.statusColumn) specials.push('status');
     if (opts.rowEditActions) specials.push('actions');
     this.g.columns.setColumns(opts.columns, opts.defaultColumn, specials, this.g.registry.presets);
+    this.inferTypes();
+  }
+
+  /**
+   * `inferTypes`: gives columns without `type` the type their values fit, from the first rows.
+   * Returns whether a column's type changed.
+   */
+  inferTypes(): boolean {
+    const { g } = this;
+    const option = g.opts.inferTypes;
+    const sample =
+      typeof option === 'number' ? Math.max(1, Math.floor(option)) : option ? INFER_SAMPLE : 0;
+    const rows: T[] = [];
+    if (sample) {
+      // the top rows are enough: no walk over a whole tree of a million rows
+      for (const n of g.rows.roots) {
+        if (n.group || n.loading) continue;
+        rows.push(n.data);
+        if (rows.length >= sample) break;
+      }
+    }
+    let changed = false;
+    for (const col of g.columns.all) {
+      const d = col.def;
+      const skip =
+        !sample ||
+        !col.isData ||
+        d.type !== undefined ||
+        d.options !== undefined ||
+        !!d.lookup ||
+        d.formula !== undefined ||
+        !!d.formulas;
+      const next = skip ? undefined : inferType(rows.map((r) => col.getRaw(r)));
+      if (col.inferredType !== next) {
+        col.inferredType = next;
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   setColumns(columns: ColumnDef<T>[]): void {

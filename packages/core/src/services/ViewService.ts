@@ -1,7 +1,7 @@
 import type { AdvancedFilter, FilterCondition, FilterModel, RowNode, SortItem } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
-import type { PipelineResult } from '../model/RowModel';
+import type { PipelineInput, PipelineResult } from '../model/RowModel';
 import { adjustAggregate, avgCounts, computeAggregates } from '../model/aggregate';
 import { isSame } from '../utils/value';
 import { pruneAdvanced } from '../model/filter';
@@ -28,6 +28,9 @@ export class ViewService<T> {
   /** Lower-cased row text for the quick filter, built once per row and reused while typing. */
   private quickText = new WeakMap<RowNode<T>, string>();
   private quickKey = '';
+  /** Rows hidden by `hideRows`, by id. */
+  readonly hiddenRows = new Set<string>();
+  private hiddenVersion = 0;
   /** Lookups for incremental totals, rebuilt lazily for each new `g.display`. */
   private index: {
     display: PipelineResult<T>;
@@ -52,7 +55,14 @@ export class ViewService<T> {
       return;
     }
     g.pivot.sync();
-    g.pipeline = g.viewRows.compute({
+    g.pipeline = g.viewRows.compute(this.pipelineInput());
+    this.slice();
+  }
+
+  /** What the row pipeline needs; `withHidden` leaves the `hideRows` rows in (exports). */
+  pipelineInput(withHidden = false): PipelineInput<T> {
+    const { g } = this;
+    return {
       columns: g.columns,
       sort: g.state.sort,
       filter: g.state.filter,
@@ -66,8 +76,53 @@ export class ViewService<T> {
       aggregates: g.registry.aggregates,
       textOf: (col, node) => this.textOf(col, node),
       quickTextOf: (node, cols) => this.quickTextOf(node, cols),
-    });
-    this.slice();
+      hidden: withHidden ? undefined : this.hiddenRows,
+      hiddenVersion: this.hiddenVersion,
+    };
+  }
+
+  // ------------------------------------------------------------ hidden rows
+
+  /**
+   * Hides (`hide`) or shows rows by id without filtering them. Unknown ids are skipped.
+   * `ids` undefined with `hide` false shows every hidden row. Returns whether anything changed.
+   */
+  setRowsHidden(ids: Array<string | number> | undefined, hide: boolean): boolean {
+    const { g } = this;
+    const set = this.hiddenRows;
+    let changed = false;
+    if (ids === undefined) {
+      if (hide || !set.size) return false;
+      set.clear();
+      changed = true;
+    } else {
+      for (const raw of ids) {
+        const id = String(raw);
+        if (hide) {
+          if (set.has(id) || !g.rows.get(id)) continue;
+          set.add(id);
+          changed = true;
+        } else if (set.delete(id)) changed = true;
+      }
+    }
+    if (!changed) return false;
+    this.hiddenVersion++;
+    g.editing.commitQuietly();
+    g.renderer.refresh();
+    g.events.emit('hiddenRowsChanged', { rowIds: [...set] });
+    return true;
+  }
+
+  /** Forgets hidden ids of rows that are gone (after `setRowData`). */
+  pruneHiddenRows(): void {
+    const { g } = this;
+    let changed = false;
+    for (const id of this.hiddenRows) {
+      if (g.rows.get(id)) continue;
+      this.hiddenRows.delete(id);
+      changed = true;
+    }
+    if (changed) this.hiddenVersion++;
   }
 
   // ------------------------------------------------------------ pages

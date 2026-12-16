@@ -236,6 +236,7 @@ export class GridCore<T = RowData> {
     this.rows.configure(this.opts.getRowId, this.opts.treeData);
     this.cols.setup();
     this.rows.setData(this.opts.dataSource ? [] : (this.opts.rowData ?? []));
+    this.cols.inferTypes();
     if (this.opts.pivot) this.pivot.set(this.opts.pivot, false);
     const initial = this.stateSvc.restoreInitial();
 

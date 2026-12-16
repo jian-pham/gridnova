@@ -221,6 +221,14 @@ export interface GridOptions<T = RowData> {
   treeData?: TreeDataOptions | boolean;
   /** Hide rows marked deleted instead of showing them struck through. */
   hideDeletedRows?: boolean;
+  /**
+   * Columns without `type` take one from their values: number, date (`Date` objects or ISO
+   * date strings), boolean, else text, so they get the matching editor, filter, alignment and
+   * format. `true` looks at the first 20 rows, a number at that many. Worked out again when
+   * the rows or columns are replaced. Columns with `options`, `lookup`, `formula` or
+   * `formulas` are left alone. Default false.
+   */
+  inferTypes?: boolean | number;
   undoLimit?: number;
   /** Extra class on the root, e.g. `gn-theme-dark`. */
   theme?: string;
@@ -453,4 +461,9 @@ export interface ExportOptions {
   includeNotes?: boolean;
   /** Excel: cell formats (`setCellFormat`, `userFormatting`) as cell styles. Default true. */
   includeCellFormats?: boolean;
+  /**
+   * Rows hidden by `hideRows` are exported too, in their place. The footer totals stay those
+   * of the rows shown. Default false.
+   */
+  includeHiddenRows?: boolean;
 }

@@ -26,6 +26,7 @@ import type {
   ChangeSet,
   ColumnDef,
   ColumnState,
+  ColumnType,
   EditorFactory,
   ExportOptions,
   AdvancedFilter,
@@ -267,6 +268,30 @@ export class Grid<T = RowData> {
 
   getDisplayedRowCount(): number {
     return this.core.pipeline.rows.length;
+  }
+
+  /**
+   * Hides rows by id without filtering them: they leave the view (with their tree children)
+   * but stay in the data, in `getRowData()` and in the changes, and the filter state is not
+   * touched. Exports leave them out unless `includeHiddenRows`. Not saved in `getState()`.
+   * Unknown ids are skipped. Client-side rows only (not with a `dataSource`).
+   */
+  hideRows(ids: Array<string | number>): void {
+    this.core.view.setRowsHidden(ids, true);
+  }
+
+  /** Shows rows hidden by `hideRows`; without ids, every hidden row. */
+  showRows(ids?: Array<string | number>): void {
+    this.core.view.setRowsHidden(ids, false);
+  }
+
+  /** Ids of the rows hidden by `hideRows`. */
+  getHiddenRows(): string[] {
+    return [...this.core.view.hiddenRows];
+  }
+
+  isRowHidden(id: string | number): boolean {
+    return this.core.view.hiddenRows.has(String(id));
   }
 
   getNode(id: string | number): RowNode<T> | undefined {
@@ -802,6 +827,14 @@ export class Grid<T = RowData> {
     return this.core.cols.getColumns();
   }
 
+  /**
+   * The type a column works with: its `type`, else the one `inferTypes` found, else
+   * `'text'`. Undefined for an unknown column.
+   */
+  getColumnType(colId: string): ColumnType | undefined {
+    return this.core.columns.get(colId)?.type;
+  }
+
   setColumnVisible(colId: string, visible: boolean): void {
     this.core.cols.setVisible(colId, visible);
   }
@@ -1079,6 +1112,7 @@ export class Grid<T = RowData> {
       core.rows.setData(data);
     }
     if (structural) core.cols.setup();
+    else if ('inferTypes' in options || rowsChanged) core.cols.inferTypes();
     if ('pinnedTopRowData' in options) core.pinned.set('top', options.pinnedTopRowData);
     if ('pinnedBottomRowData' in options) core.pinned.set('bottom', options.pinnedBottomRowData);
     if (options.pageSize) core.state.pageSize = Math.max(1, Math.floor(options.pageSize));

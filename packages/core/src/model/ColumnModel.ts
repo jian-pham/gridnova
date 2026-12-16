@@ -26,6 +26,8 @@ export class Column<T = RowData> {
   flexLocked = false;
   /** The model this column belongs to: formulas look up other columns there. */
   model?: ColumnModel<T>;
+  /** Set by `inferTypes` for a column without `type`. */
+  inferredType?: ColumnType;
 
   constructor(def: ColumnDef<T>, colId: string, groups: ColumnDef<T>[], special?: SpecialColumn) {
     this.def = def;
@@ -44,7 +46,7 @@ export class Column<T = RowData> {
     return this.def.header ?? this.def.field ?? '';
   }
   get type(): ColumnType {
-    return this.def.type ?? 'text';
+    return this.def.type ?? this.inferredType ?? 'text';
   }
   get minWidth(): number {
     return this.def.minWidth ?? 40;
