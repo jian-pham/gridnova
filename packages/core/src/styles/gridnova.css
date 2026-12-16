@@ -299,6 +299,36 @@
   transition: opacity 0.15s;
 }
 
+/* loading overlay: covers the body only, so the header stays usable */
+.gn-loading {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  background: color-mix(in srgb, var(--gn-bg) 70%, transparent);
+  color: var(--gn-fg-muted);
+  font-size: 13px;
+}
+
+.gn-loading[hidden] {
+  display: none;
+}
+
+.gn-loading-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--gn-accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: gn-spin 0.7s linear infinite;
+}
+
 @keyframes gn-spin {
   to {
     transform: rotate(360deg);
@@ -2832,7 +2862,8 @@
 .gn-rtl .gn-group-panel,
 .gn-rtl .gn-statusbar,
 .gn-rtl .gn-pager,
-.gn-rtl .gn-overlay {
+.gn-rtl .gn-overlay,
+.gn-rtl .gn-loading {
   direction: rtl;
 }
 

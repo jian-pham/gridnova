@@ -424,6 +424,20 @@ export class Grid<T = RowData> {
     return this.core.saver.isSaving;
   }
 
+  /**
+   * Shows a spinner over the body, with `localeText.loading` or the text given, and marks the
+   * grid `aria-busy`; `false` hides it. The header stays usable. Same as the `loading` option.
+   */
+  setLoading(on: boolean | string): void {
+    this.core.opts.loading = on;
+    this.core.frame.setLoading(on);
+  }
+
+  /** Whether the loading overlay shows. */
+  get isLoading(): boolean {
+    return this.core.frame.isLoading;
+  }
+
   /** Rows added, changed and deleted since the last commit. */
   getChanges(): ChangeSet<T> {
     return this.core.rows.getChanges();
@@ -868,6 +882,7 @@ export class Grid<T = RowData> {
       core.rows.setData(options.dataSource ? [] : (core.opts.rowData ?? []));
       core.server.forget();
     }
+    if ('loading' in options) core.frame.setLoading(core.opts.loading);
     core.renderer.refresh();
   }
 

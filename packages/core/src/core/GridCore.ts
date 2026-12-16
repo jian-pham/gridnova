@@ -224,6 +224,7 @@ export class GridCore<T = RowData> {
     this.tooltip.attach();
     this.frame.observeResize();
 
+    if (this.opts.loading) this.frame.setLoading(this.opts.loading);
     this.started = true;
     this.renderer.refresh();
     this.stateSvc.applyAfterRender(initial);

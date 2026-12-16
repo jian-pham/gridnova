@@ -1,6 +1,7 @@
 /** Every text the grid shows. Override any of them with the `localeText` option. */
 export const DEFAULT_LOCALE_TEXT = {
   noRows: 'No rows to show',
+  loading: 'Loading…',
   total: 'Total',
   required: '{column} is required',
   ruleMin: '{column} must be at least {value}',

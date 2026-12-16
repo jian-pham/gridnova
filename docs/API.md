@@ -56,6 +56,7 @@
 | `tooltipDelay`                                              | `number`                                                                                       | `500`                              | Milliseconds of hover before a tooltip shows. See [Tooltips](#tooltips).                                                                                                                                                                                                                                                      |
 | `rowClass`                                                  | `(node) => string`                                                                             |                                    | Extra class on a row.                                                                                                                                                                                                                                                                                                         |
 | `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more.                                                                                                                                                                  |
+| `loading`                                                   | `boolean \| string`                                                                            | `false`                            | A spinner over the body and `aria-busy` on the grid; a string replaces `localeText.loading`. See [Loading overlay](#loading-overlay).                                                                                                                                                                                         |
 | `plugins`                                                   | `GridPlugin[]`                                                                                 |                                    | Run at creation. See [Extending](#extending).                                                                                                                                                                                                                                                                                 |
 | `rowValidator`                                              | `(row) => Record<colId, message> \| void`                                                      |                                    | Cross-field checks, run together with the column validators.                                                                                                                                                                                                                                                                  |
 | `validateRowOnEdit`                                         | `boolean`                                                                                      | `false`                            | Check the whole row, `rowValidator` included, after each change to it.                                                                                                                                                                                                                                                        |
@@ -176,7 +177,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **State:** `getState(parts?)`, `setState(state)`. See [Saving the state](#saving-the-state).
 
-**Other:** `setOptions(partial)`, `getOptions()`, `scrollToRow(i)`, `ensureVisible(row, col)`, `focus()`, `refresh()`, `destroy()`, `on(event, fn)` (returns an unsubscribe function), `off(event, fn)`.
+**Other:** `setOptions(partial)`, `getOptions()`, `setLoading(on | text)`, `isLoading` (see [Loading overlay](#loading-overlay)), `scrollToRow(i)`, `ensureVisible(row, col)`, `focus()`, `refresh()`, `destroy()`, `on(event, fn)` (returns an unsubscribe function), `off(event, fn)`.
 
 ## Events
 
@@ -673,6 +674,23 @@ grid.flashCells({ rows: [7], columns: ['price'] }); // flash on demand
 ```
 
 A cell that scrolls out and back while it flashes continues where it was. Colors are `--gn-flash-up`, `--gn-flash-down` and `--gn-flash-change`.
+
+## Loading overlay
+
+Show that rows are on their way while your own code fetches them:
+
+```ts
+const grid = createGrid(el, { columns, rowData: [], loading: true });
+grid.setRowData(await fetchOrders());
+grid.setLoading(false);
+
+grid.setLoading('Refreshing prices…'); // a text of its own instead of `localeText.loading`
+```
+
+- The overlay covers the body only, so the header (sort, resize, filter) stays usable. It takes the mouse over the body; the keyboard still works.
+- The grid gets `aria-busy="true"` and the text is a `role="status"` region, so screen readers announce it. The "No rows to show" message waits until loading is off.
+- `setOptions({ loading })` does the same as `setLoading`; `isLoading` says whether it shows. With a `dataSource` the grid shows its own loading rows; this overlay is for data you load yourself.
+- Style it with `.gn-loading`, `.gn-loading-spinner` and `.gn-loading-text`.
 
 ## Moving rows
 

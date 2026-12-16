@@ -225,6 +225,11 @@ export interface GridOptions<T = RowData> {
   adaptContent?: (out: unknown) => CellRendererResult;
   /** Overrides for the texts the grid shows (translations). */
   localeText?: Partial<LocaleText>;
+  /**
+   * Shows a spinner over the body and marks the grid `aria-busy`; a string replaces
+   * `localeText.loading`. The header stays usable. See also `grid.setLoading`. Default false.
+   */
+  loading?: boolean | string;
   /** Select the whole sheet range with Ctrl+A. Default true. */
   enableRangeSelection?: boolean;
   /**
