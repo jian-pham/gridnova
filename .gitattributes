@@ -1,0 +1,12 @@
+# LF in every working copy, also on Windows with core.autocrlf=true: prettier --check
+# expects LF and failed on CRLF checkouts (release.yml among others).
+* text=auto eol=lf
+*.png binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.xlsx binary
+*.pdf binary
+*.ico binary
+*.jpg binary
