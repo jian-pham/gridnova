@@ -1,5 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CellRange, CellValueChange, RowNode, ValidationError, ValueSource } from '../types';
+import type {
+  CellRange,
+  CellValueChange,
+  RowNode,
+  ValidationError,
+  ValidationMode,
+  ValueSource,
+} from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { AggregateSnapshot } from './ViewService';
@@ -139,6 +146,7 @@ export class EditService<T> {
       if (!g.events.ask('beforeCellValueChange', ask)) pending = [];
       else pending = ask.changes.filter((c) => !isSame(c.oldValue, c.newValue));
     }
+    pending = this.screen(pending);
     if (!pending.length) {
       g.renderer.invalidateRows(items.map((x) => x.node));
       return [];
@@ -156,6 +164,39 @@ export class EditService<T> {
     g.history.push({ kind: 'cells', changes });
     this.afterChange(changes, source, snap);
     return changes;
+  }
+
+  /** The column's `validationMode`, else the grid's; undefined when neither is set. */
+  modeOf(col: Column<T>): ValidationMode | undefined {
+    return col.def.validationMode ?? this.g.opts.validationMode;
+  }
+
+  /**
+   * Checks values about to be written, as `validationMode` says: drops the ones a blocking
+   * column rejects and reports the ones a highlighting column will mark. Without a mode
+   * nothing is reported, as before modes existed.
+   */
+  private screen(pending: CellValueChange<T>[]): CellValueChange<T>[] {
+    const { g } = this;
+    const kept: CellValueChange<T>[] = [];
+    for (const change of pending) {
+      const col = g.dataColumn(change.colId);
+      const mode = col && this.modeOf(col);
+      const message = mode && this.validateValue(change.node.data, col, change.newValue);
+      if (message) {
+        const rejected = mode === 'blocking';
+        g.events.emit('validationError', {
+          node: change.node,
+          colId: change.colId,
+          message,
+          value: change.newValue,
+          rejected,
+        });
+        if (rejected) continue;
+      }
+      kept.push(change);
+    }
+    return kept;
   }
 
   private markError(node: RowNode<T>, col: Column<T>, value: any): void {

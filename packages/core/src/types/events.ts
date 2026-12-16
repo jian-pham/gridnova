@@ -64,7 +64,14 @@ export interface GridEventPayloads<T = RowData> {
   beforeEdit: CellParams<T>;
   editStart: { node: RowNode<T>; colId: string };
   editStop: { node: RowNode<T>; colId: string; cancelled: boolean };
-  validationError: { node: RowNode<T>; colId: string; message: string; value: any };
+  /** A value failed its checks. `rejected`: it was not written (blocking); otherwise it was, and the cell is marked. */
+  validationError: {
+    node: RowNode<T>;
+    colId: string;
+    message: string;
+    value: any;
+    rejected: boolean;
+  };
 
   // ---- clipboard and fill
   /** After a copy or cut put the range on the clipboard. */

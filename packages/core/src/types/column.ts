@@ -9,6 +9,13 @@ import type { FilterCondition } from './filter';
 export type AggregateName = 'sum' | 'avg' | 'min' | 'max' | 'count';
 export type AggregateFn<T = RowData> = (values: any[], rows: T[]) => any;
 
+/**
+ * What happens to a value that fails its checks. `blocking`: it is not written (the editor
+ * stays open, a paste or fill skips that cell). `highlight`: it is written and the cell is
+ * marked. Unset: the editor blocks and every other write highlights.
+ */
+export type ValidationMode = 'blocking' | 'highlight';
+
 /** How a `compare` rule relates the cell to the other column. */
 export type CompareOperator = '=' | '!=' | '<' | '<=' | '>' | '>=';
 
@@ -242,6 +249,8 @@ export interface ColumnDef<T = RowData> {
    * after `start`. A `compare` rule adds its column without being listed here.
    */
   dependsOn?: string[];
+  /** Overrides the grid's `validationMode` for this column. */
+  validationMode?: ValidationMode;
   /** Return `true`/`undefined` when valid, or an error message. */
   validator?: (value: any, row: T) => true | string | undefined | void;
   comparator?: (a: any, b: any, rowA: T, rowB: T) => number;

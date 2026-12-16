@@ -1,5 +1,5 @@
 import type { RowData } from './common';
-import type { CellRendererResult, CellStyle, ColumnDef } from './column';
+import type { CellRendererResult, CellStyle, ColumnDef, ValidationMode } from './column';
 import type { HeaderGroupMenuParams, HeaderMenuParams, MenuItem } from './menu';
 import type { ChangeSet, GroupInfo, RowNode, SaveRow } from './row';
 import type { GridState, StatePersistOptions } from './state';
@@ -289,6 +289,11 @@ export interface GridOptions<T = RowData> {
    * of only the changed cells and the columns that depend on them. Default false.
    */
   validateRowOnEdit?: boolean;
+  /**
+   * What happens to a value that fails its checks: `blocking` rejects it, `highlight` writes it
+   * and marks the cell. Unset: the cell editor blocks, pastes, fills and API writes highlight.
+   */
+  validationMode?: ValidationMode;
   /** Default handler for `grid.save()`: send the changes to your API. */
   onSave?: SaveHandler<T>;
   /** Asked before `grid.confirmDeleteRows()` deletes. Default: the browser `confirm()`. */

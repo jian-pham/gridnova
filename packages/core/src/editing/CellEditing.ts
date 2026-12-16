@@ -100,11 +100,19 @@ export class CellEditing<T> {
     const { node, col, editor } = s;
     if (!cancel) {
       const value = editor.getValue();
-      const message = g.edits.validateValue(node.data, col, value);
+      // in highlight mode the value goes in and `apply` marks the cell and reports it
+      const message =
+        g.edits.modeOf(col) !== 'highlight' && g.edits.validateValue(node.data, col, value);
       if (message) {
         editor.el.classList.add('gn-editor-invalid');
         editor.el.title = message;
-        g.events.emit('validationError', { node, colId: col.colId, message, value });
+        g.events.emit('validationError', {
+          node,
+          colId: col.colId,
+          message,
+          value,
+          rejected: true,
+        });
         editor.focus();
         return false;
       }
