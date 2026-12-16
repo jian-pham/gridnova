@@ -73,6 +73,8 @@ export class History {
 
   /** Drops what refers to rows that are gone (taken out by a transaction). */
   forget(gone: Set<RowNode<any>>): void {
+    // notes and formats are kept by row id, not by node
+    const goneIds = new Set([...gone].map((n) => n.id));
     const keep = (e: HistoryEntry): HistoryEntry | null => {
       switch (e.kind) {
         case 'cells': {
@@ -92,6 +94,14 @@ export class History {
           const marked = e.marked.filter((n) => !gone.has(n));
           const removed = e.removed.filter((x) => !gone.has(x.node));
           return marked.length || removed.length ? { ...e, marked, removed } : null;
+        }
+        case 'notes': {
+          const changes = e.changes.filter((c) => !goneIds.has(c.rowId));
+          return changes.length ? { ...e, changes } : null;
+        }
+        case 'formats': {
+          const changes = e.changes.filter((c) => !goneIds.has(c.rowId));
+          return changes.length ? { ...e, changes } : null;
         }
       }
     };

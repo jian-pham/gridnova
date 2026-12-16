@@ -215,3 +215,16 @@ describe('applyTransaction', () => {
     expect(node(2).errors).toBeUndefined();
   });
 });
+
+describe('transactions with notes and formats', () => {
+  it('drops the undo steps of notes and formats on rows a transaction removed', () => {
+    make();
+    grid.setNote(3, 'name', 'call back');
+    grid.setCellFormat([{ rowId: 3, colId: 'qty' }], { bold: true });
+    grid.setNote(1, 'name', 'vip');
+    grid.applyTransaction({ remove: [3] });
+    grid.undo(); // the note on row 1
+    expect(grid.getNote(1, 'name')).toBeNull();
+    expect(grid.canUndo).toBe(false); // row 3's steps are gone with it
+  });
+});
