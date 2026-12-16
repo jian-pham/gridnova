@@ -20,8 +20,13 @@ export interface RowNode<T = RowData> {
   children?: RowNode<T>[];
   expanded: boolean;
   selected: boolean;
-  /** Present on group rows created by `groupBy`. */
+  /** Present on group rows created by `groupBy`, and on total rows (with `total`). */
   group?: GroupInfo<T>;
+  /**
+   * A total row (`groupTotalRow: 'bottom'`, `grandTotalRow`): `'group'` under the rows of
+   * the group in `group`, `'grand'` for every row. Not a data row: read-only, not selected.
+   */
+  total?: 'group' | 'grand';
   /** Validation errors keyed by column id. */
   errors?: Record<string, string>;
   /** A row of a `dataSource` that has not loaded yet. */

@@ -52,7 +52,7 @@ export class ExportService<T> {
       lines.push(
         cols.map((c) => {
           if (node.group) {
-            if (c === tree) return `${node.group.label} (${node.group.leafCount})`;
+            if (c === tree) return groupText(node);
             const v = node.group.aggregates[c.colId];
             if (v === undefined || v === null) return '';
             return formatted ? this.format(c, v) : String(v);
@@ -116,9 +116,7 @@ export class ExportService<T> {
         const grp = node.group;
         bold.push(rows.length);
         rows.push(
-          cols.map((c) =>
-            c === tree ? `${grp.label} (${grp.leafCount})` : value(c, grp.aggregates[c.colId]),
-          ),
+          cols.map((c) => (c === tree ? groupText(node) : value(c, grp.aggregates[c.colId]))),
         );
       } else {
         rows.push(cols.map((c) => value(c, c.valueOf(node), node)));
@@ -172,11 +170,11 @@ export class ExportService<T> {
       if (node.group) {
         const grp = node.group;
         rows.push({
-          kind: 'group',
+          kind: node.total ? 'total' : 'group',
           cells: cols.map((c) => {
             if (c === tree)
               return {
-                text: grp.leafCount >= 0 ? `${grp.label} (${grp.leafCount})` : grp.label,
+                text: groupText(node),
                 indent: indent(node, c),
               };
             const v = grp.aggregates[c.colId];
@@ -375,4 +373,10 @@ function excelNumFmt(col: Column<any>): string | undefined {
   const base = f.useGrouping === false ? '0' : '#,##0';
   const frac = decimals ? `.${'0'.repeat(decimals)}` : '';
   return f.style === 'percent' ? `0${frac}%` : `${base}${frac}`;
+}
+
+/** The label of a group row with its row count; a total row's label alone. */
+function groupText<T>(node: RowNode<T>): string {
+  const grp = node.group!;
+  return node.total || grp.leafCount < 0 ? grp.label : `${grp.label} (${grp.leafCount})`;
 }

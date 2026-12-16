@@ -674,6 +674,27 @@
   font-weight: 600;
 }
 
+/* total rows: groupTotalRow 'bottom' and grandTotalRow 'top' / 'bottom' */
+.gn-row-total {
+  background: var(--gn-footer-bg);
+}
+
+.gn-row-total .gn-cell {
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-row-group-total .gn-cell {
+  border-bottom-color: var(--gn-border-strong, var(--gn-border));
+}
+
+.gn-row-grand-total .gn-cell {
+  border-top: 1px solid var(--gn-border-strong, var(--gn-border));
+}
+
+.gn-row-total .gn-group-label {
+  color: var(--gn-fg-muted);
+}
+
 .gn-row-added {
   background-color: var(--gn-added-bg);
 }

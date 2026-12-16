@@ -190,6 +190,8 @@ export const DEFAULT_LOCALE_TEXT = {
   filterPartNumber: 'Number filter',
   filterPartDate: 'Date filter',
   filterPartValues: 'Values',
+  groupTotal: 'Total {group}',
+  grandTotal: 'Grand total',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

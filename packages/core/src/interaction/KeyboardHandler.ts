@@ -55,7 +55,10 @@ export class KeyboardHandler<T> {
     if (this.runShortcut(e)) return;
     const editable = g.isEditable(node, col, f.rowIndex);
     const canToggle =
-      g.hierarchical && col === g.treeColumn && !!(node.group || node.children?.length);
+      g.hierarchical &&
+      col === g.treeColumn &&
+      !node.total &&
+      !!(node.group || node.children?.length);
     // the master–detail toggle opens with → and closes with ←, like a tree row
     const detail = !canToggle && col === g.details.toggleColumn && g.details.isMaster(node);
 

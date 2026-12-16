@@ -535,6 +535,7 @@ export class BodyView<T> {
     };
     let cls = `gn-row ${index % 2 ? 'gn-row-odd' : 'gn-row-even'}`;
     if (node.group) cls += ` gn-row-group gn-level-${node.level}`;
+    if (node.total) cls += ` gn-row-total gn-row-${node.total}-total`;
     if (node.state !== 'normal') cls += ` gn-row-${node.state}`;
     if (node.selected) cls += ' gn-row-selected';
     if (g.editing.rowSession?.node === node) cls += ' gn-row-editing';
@@ -562,7 +563,7 @@ export class BodyView<T> {
       row.setAttribute('aria-rowindex', String(ariaIndex));
       if (g.hierarchical) {
         row.setAttribute('aria-level', String(node.level + 1));
-        if (node.group || node.children?.length)
+        if ((node.group && !node.total) || node.children?.length)
           row.setAttribute('aria-expanded', String(node.expanded));
       }
       if (rowStyle) applyStyle(row, rowStyle);

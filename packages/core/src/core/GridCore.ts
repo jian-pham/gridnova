@@ -292,6 +292,14 @@ export class GridCore<T = RowData> {
     return shown.find((c) => c.def.tree) ?? shown.find((c) => c.isData);
   }
 
+  /** Where a totals row puts its label: the tree column, else the first column without a total. */
+  get totalLabelColumn(): Column<T> | undefined {
+    const treeCol = this.treeColumn;
+    return treeCol && !treeCol.def.aggregate
+      ? treeCol
+      : this.columns.displayed.find((c) => c.isData && !c.def.aggregate);
+  }
+
   /** True when rows have levels (tree data or grouping). */
   /** Right-to-left layout (`rtl`). */
   get rtl(): boolean {
@@ -315,7 +323,10 @@ export class GridCore<T = RowData> {
   }
 
   get showFooter(): boolean {
-    return this.opts.footer ?? this.columns.all.some((c) => !!c.def.aggregate);
+    const grand = this.opts.grandTotalRow;
+    if (this.opts.footer !== undefined) return this.opts.footer;
+    if (grand) return grand === 'pinnedBottom';
+    return this.columns.all.some((c) => !!c.def.aggregate);
   }
 
   cellParams(node: RowNode<T>, col: Column<T>, rowIndex: number): CellParams<T> {

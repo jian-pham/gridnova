@@ -48,6 +48,8 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `filterMenu`                                                | `boolean`                                                                                      | `true`                             | A filter button in each header that opens the Excel-style filter popup. See [Filter popup](#filter-popup).                                                                                                                                                                                                                    |
 | `filterBuilder`                                             | `boolean`                                                                                      | `false`                            | Adds **Filter builder…** to the header menu and the side panel's filters panel. See [Filter builder](#filter-builder). The API works without it.                                                                                                                                                                              |
 | `footer`                                                    | `boolean`                                                                                      | auto                               | Totals row. On when a column has `aggregate`.                                                                                                                                                                                                                                                                                 |
+| `groupTotalRow`                                             | `'top' \| 'bottom'`                                                                            | `'top'`                            | With group by: `'bottom'` puts each open group's totals in a row under its rows. See [Total rows](#total-rows).                                                                                                                                                                                                               |
+| `grandTotalRow`                                             | `'top' \| 'bottom' \| 'pinnedBottom'`                                                          |                                    | A row with the totals of every row: first or last in the list, or the footer. See [Total rows](#total-rows).                                                                                                                                                                                                                  |
 | `groupBy`                                                   | `string[]`                                                                                     | `[]`                               | Column ids or fields to group by.                                                                                                                                                                                                                                                                                             |
 | `groupPanel`                                                | `boolean`                                                                                      | `false`                            | A bar above the header to group rows by dragging headers onto it. See [Group panel](#group-panel).                                                                                                                                                                                                                            |
 | `flashChanges` / `flashDuration`                            | `boolean` / `number`                                                                           | `false` / `1000`                   | Cells light up when their value changes. See [Cell flash](#cell-flash).                                                                                                                                                                                                                                                       |
@@ -957,6 +959,31 @@ createGrid(el, {
 - Only leaf rows that pass the filters count; the footer totals the leaf rows once.
 - Those parent cells are read-only and styled like totals (`.gn-cell-aggregate`). Editing a leaf updates every parent above it.
 - Sorting, copy, export and the status bar use the totals; `node.aggregates` holds them.
+
+## Total rows
+
+The footer (`footer`, on when a column has `aggregate`) totals every row that passes the filters and stays above the bottom edge; group rows show their group's totals. Two options put totals in rows of their own instead:
+
+```ts
+createGrid(el, {
+  columns: [
+    { field: 'region' },
+    { field: 'product' },
+    { field: 'amount', type: 'number', aggregate: 'sum' },
+  ],
+  rowData,
+  groupBy: ['region'],
+  groupTotalRow: 'bottom', // "Total North" under North's rows
+  grandTotalRow: 'bottom', // "Grand total" as the last row
+});
+```
+
+- `groupTotalRow: 'bottom'`: each open group gets a total row after its rows (after its subgroups when groups nest), labelled `localeText.groupTotal` (`'Total {group}'`). While a group is open its own row leaves the total cells empty; closed, it shows them again and has no total row. `'top'`, the default, keeps the totals in the group row only.
+- `grandTotalRow: 'top' | 'bottom'`: one row with the totals of every row that passes the filters, first or last in the list, scrolling with the rows, labelled `localeText.grandTotal`. `'pinnedBottom'` is the footer. Unless `footer` is set as well, the footer shows only for `'pinnedBottom'`.
+- Total rows are not data rows: `node.total` is `'group'` or `'grand'`, `node.group` holds the label and the totals (`node.parent` is the group of a group total), and they cannot be edited, selected, opened or dragged. They are left out of `getDisplayedRows()`, but are rows on screen (`getNodeAt`, keyboard, pages).
+- They follow edits, filters and transactions like the footer. Export (CSV, Excel, print, PDF) writes them with their labels and totals; copy gives their label, as for group rows.
+- With a `dataSource`, `grandTotalRow` shows the server's `totals`; group total rows are not drawn (the server's group rows carry the totals).
+- Classes: `gn-row-total` with `gn-row-group-total` or `gn-row-grand-total`, and `gn-cell-total` on their cells.
 
 ## Group panel
 

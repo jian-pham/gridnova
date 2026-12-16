@@ -85,12 +85,16 @@ export function fillCell<T>(
 
   if (node.group) {
     const grp = node.group;
-    if (isTreeCol) {
+    if (node.total) classes.push('gn-cell-total');
+    // with total rows under the groups, an open group leaves its totals to that row
+    const totalsBelow =
+      !node.total && node.expanded && g.opts.groupTotalRow === 'bottom' && !g.server.active;
+    if (isTreeCol || (node.total && !g.hierarchical && col === g.totalLabelColumn)) {
       el('span', 'gn-group-label', target).textContent = grp.label;
       // a data source may not say how many rows a group has
-      if (grp.leafCount >= 0)
+      if (grp.leafCount >= 0 && !node.total)
         el('span', 'gn-group-count', target).textContent = String(grp.leafCount);
-    } else if (col.def.aggregate && grp.aggregates[col.colId] !== undefined) {
+    } else if (col.def.aggregate && grp.aggregates[col.colId] !== undefined && !totalsBelow) {
       const v = grp.aggregates[col.colId];
       target.textContent = col.format(v, { ...params, value: v }, g.opts.locale);
       classes.push('gn-cell-aggregate');
@@ -203,7 +207,7 @@ function fillSpecial<T>(
 ): void {
   classes.push(`gn-cell-${col.special}`);
   if (col.special === 'check') {
-    if (g.opts.rowSelection === 'none') return;
+    if (g.opts.rowSelection === 'none' || node.total) return;
     const on = node.group ? node.group.leaves.every((n) => n.selected) : node.selected;
     cell.appendChild(checkbox(g, on));
   } else if (col.special === 'rownum') {
@@ -239,7 +243,7 @@ function addTreeParts<T>(
   classes.push('gn-cell-tree');
   const indent = el('span', 'gn-indent', cell);
   indent.style.width = `${node.level * INDENT}px`;
-  const hasKids = node.group ? true : !!node.children?.length;
+  const hasKids = node.total ? false : node.group ? true : !!node.children?.length;
   const toggle = el('span', `gn-toggle${hasKids ? '' : ' gn-toggle-leaf'}`, cell);
   if (hasKids) {
     toggle.classList.add(node.expanded ? 'gn-open' : 'gn-closed');

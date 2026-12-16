@@ -189,6 +189,19 @@ export interface GridOptions<T = RowData> {
   filterBuilder?: boolean;
   /** Shows the aggregate footer. Defaults to true when a column has `aggregate`. */
   footer?: boolean;
+  /**
+   * With group by: where a group shows its totals. `'top'` (the default) in the group row;
+   * `'bottom'` in a total row under the group's rows while it is open (the open group row
+   * then leaves its total cells empty; a closed one still shows them).
+   */
+  groupTotalRow?: 'top' | 'bottom';
+  /**
+   * A row with the totals of every row that passes the filters. `'top'` / `'bottom'`: the
+   * first / last row of the list, scrolling with the rows. `'pinnedBottom'`: the footer,
+   * which stays above the bottom edge. Unless `footer` is set, the footer then shows only
+   * for `'pinnedBottom'`. Default: none (the footer as `footer` says).
+   */
+  grandTotalRow?: 'top' | 'bottom' | 'pinnedBottom';
   groupBy?: string[];
   /**
    * A bar above the header: drag a column header onto it to group rows by that column;
