@@ -147,7 +147,14 @@
 
 /* =============================================================== frame */
 
+/*
+ * Rows, panes and scroll positions are laid out left to right whatever the page's direction:
+ * `rtl: true` mirrors the scroller (see "right to left"). Inheriting `dir="rtl"` from the page
+ * flipped the panes a second time, put left-pinned columns on the wrong side and let them
+ * scroll away, and made `scrollLeft` negative.
+ */
 .gn-scroller {
+  direction: ltr;
   position: absolute;
   inset: 0;
   overflow: auto;
