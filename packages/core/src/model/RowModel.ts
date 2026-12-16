@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
+  AdvancedFilter,
   AggregateFn,
   ChangeSet,
   FilterModel,
@@ -12,7 +13,7 @@ import type {
 } from '../types';
 import type { Column, ColumnModel } from './ColumnModel';
 import { computeAggregates } from './aggregate';
-import { matches } from './filter';
+import { matches, matchesAdvanced, pruneAdvanced } from './filter';
 import { cloneRow, compareValues, isBlank, valuesEqual } from '../utils/value';
 import { sortNodes } from './sort';
 
@@ -21,6 +22,8 @@ export interface PipelineInput<T> {
   sort: SortItem[];
   filter: FilterModel;
   quickFilter: string;
+  /** Cross-column filter: rows must pass it too. Conditions on unknown columns are ignored. */
+  advancedFilter?: AdvancedFilter | null;
   groupBy: string[];
   groupDefaultExpanded: boolean | number;
   /** With group by, filters on aggregated columns test each group's aggregate. */
@@ -537,12 +540,22 @@ export class RowModel<T = RowData> {
     const rowFilters = groupFilters.length
       ? filters.filter((f) => !groupFilters.includes(f))
       : filters;
+    // the advanced filter always tests rows (WHERE), also with groupAggFiltering
+    const advanced = pruneAdvanced(input.advancedFilter, (c) => !!columns.get(c.colId));
 
     const passes = (n: RowNode<T>): boolean => {
       if (input.hideDeleted && n.state === 'deleted') return false;
       for (const { col, cond } of rowFilters) {
         if (!matches(col, col.getValue(n.data), cond, () => input.textOf(col, n))) return false;
       }
+      if (
+        advanced &&
+        !matchesAdvanced(advanced, (c) => {
+          const col = columns.get(c.colId)!;
+          return matches(col, col.getValue(n.data), c, () => input.textOf(col, n));
+        })
+      )
+        return false;
       if (quick.length) {
         const text = input.quickTextOf
           ? input.quickTextOf(n, quickCols)
@@ -559,7 +572,7 @@ export class RowModel<T = RowData> {
       .map((s) => ({ col: columns.get(s.colId), dir: s.dir === 'desc' ? -1 : 1 }))
       .filter((s): s is { col: Column<T>; dir: number } => !!s.col);
     const sortList = (list: RowNode<T>[]) => sortNodes(list, sorters);
-    const filterActive = filters.length > 0 || quick.length > 0;
+    const filterActive = filters.length > 0 || quick.length > 0 || !!advanced;
 
     const rows: RowNode<T>[] = [];
     const leaves: RowNode<T>[] = [];
@@ -625,6 +638,7 @@ export class RowModel<T = RowData> {
         this.version,
         input.hideDeleted,
         JSON.stringify(input.filter),
+        advanced ? JSON.stringify(advanced) : '',
         quickCols.map((c) => c.colId).join(','),
         groupFilters.map((f) => f.col.colId).join(','),
       ].join('|');

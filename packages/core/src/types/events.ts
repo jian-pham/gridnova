@@ -2,7 +2,7 @@
 import type { GridApi } from '../api/Grid';
 import type { CellPosition, CellRange, PinSide, RowData } from './common';
 import type { CellParams, ColumnDef } from './column';
-import type { FilterModel, SortItem } from './filter';
+import type { AdvancedFilter, FilterModel, SortItem } from './filter';
 import type { MenuEntry } from './menu';
 import type { RowNode } from './row';
 import type { Column } from '../model/ColumnModel';
@@ -125,9 +125,21 @@ export interface GridEventPayloads<T = RowData> {
   /** Cancelable. Edit `sort` to sort differently. */
   beforeSort: { sort: SortItem[] };
   sortChanged: { sort: SortItem[] };
-  /** Cancelable. Edit `filter` / `quickFilter` to filter differently. */
-  beforeFilter: { filter: FilterModel; quickFilter: string };
-  filterChanged: { filter: FilterModel; quickFilter: string };
+  /**
+   * Cancelable. Edit `filter` / `quickFilter` / `advancedFilter` to filter differently.
+   * Fires for column filters, the quick filter and the advanced filter alike.
+   */
+  beforeFilter: {
+    filter: FilterModel;
+    quickFilter: string;
+    /** The cross-column filter (`setAdvancedFilter`, filter builder), or null. */
+    advancedFilter: AdvancedFilter | null;
+  };
+  filterChanged: {
+    filter: FilterModel;
+    quickFilter: string;
+    advancedFilter: AdvancedFilter | null;
+  };
   groupByChanged: { groupBy: string[] };
   rowToggled: { node: RowNode<T>; expanded: boolean };
   /** `expandAll()` / `collapseAll()`. */

@@ -1,9 +1,21 @@
-import type { FilterCondition, FilterModel, RowNode, SortItem } from '../types';
+import type { AdvancedFilter, FilterCondition, FilterModel, RowNode, SortItem } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { PipelineResult } from '../model/RowModel';
 import { adjustAggregate, avgCounts, computeAggregates } from '../model/aggregate';
 import { isSame } from '../utils/value';
+import { pruneAdvanced } from '../model/filter';
+
+type FilterAsk = {
+  filter: FilterModel;
+  quickFilter: string;
+  advancedFilter: AdvancedFilter | null;
+};
+
+/** A deep copy of a filter model (values may be dates). */
+function copy<V>(value: V): V {
+  return structuredClone(value);
+}
 
 /** Aggregate column values of some rows, read before an edit. */
 export interface AggregateSnapshot<T> {
@@ -45,6 +57,7 @@ export class ViewService<T> {
       sort: g.state.sort,
       filter: g.state.filter,
       quickFilter: g.state.quickFilter,
+      advancedFilter: g.state.advancedFilter,
       groupBy: g.opts.groupBy,
       groupDefaultExpanded: g.opts.groupDefaultExpanded,
       groupAggFiltering: g.opts.groupAggFiltering,
@@ -314,8 +327,7 @@ export class ViewService<T> {
   setFilter(filter: FilterModel): void {
     const ask = this.askFilter({ ...filter }, this.g.state.quickFilter);
     if (!ask) return;
-    this.g.state.filter = ask.filter;
-    this.g.state.quickFilter = ask.quickFilter;
+    this.keep(ask);
     this.g.state.filterText = {};
     this.g.state.page = 0;
     this.g.renderer.refresh();
@@ -334,8 +346,7 @@ export class ViewService<T> {
     else delete next[colId];
     const ask = this.askFilter(next, g.state.quickFilter);
     if (!ask) return;
-    g.state.filter = ask.filter;
-    g.state.quickFilter = ask.quickFilter;
+    this.keep(ask);
     g.state.page = 0;
     if (!fromInput) delete g.state.filterText[colId];
     g.editing.commitQuietly();
@@ -348,26 +359,54 @@ export class ViewService<T> {
   setQuickFilter(text: string): void {
     const ask = this.askFilter({ ...this.g.state.filter }, text);
     if (!ask) return;
-    this.g.state.filter = ask.filter;
-    this.g.state.quickFilter = ask.quickFilter;
+    this.keep(ask);
     this.g.state.page = 0;
     this.g.renderer.refresh();
     this.emitFilter();
+  }
+
+  /** Sets or clears (`null`) the cross-column filter. Groups left empty are dropped. */
+  setAdvancedFilter(model: AdvancedFilter | null): void {
+    const { g } = this;
+    const next = pruneAdvanced(model ? copy(model) : null);
+    const ask = this.askFilter({ ...g.state.filter }, g.state.quickFilter, next);
+    if (!ask) return;
+    this.keep(ask);
+    g.state.page = 0;
+    g.editing.commitQuietly();
+    g.renderer.refresh();
+    this.emitFilter();
+  }
+
+  getAdvancedFilter(): AdvancedFilter | null {
+    const f = this.g.state.advancedFilter;
+    return f ? copy(f) : null;
   }
 
   /** Lets `beforeFilter` handlers change or cancel a filter. Null when cancelled. */
   private askFilter(
     filter: FilterModel,
     quickFilter: string,
-  ): { filter: FilterModel; quickFilter: string } | null {
-    const ask = { filter, quickFilter };
+    advancedFilter = this.getAdvancedFilter(),
+  ): FilterAsk | null {
+    const ask: FilterAsk = { filter, quickFilter, advancedFilter };
     return this.g.events.ask('beforeFilter', ask) ? ask : null;
+  }
+
+  /** Stores what `beforeFilter` handlers let through. */
+  private keep(ask: FilterAsk): void {
+    const { state } = this.g;
+    state.filter = ask.filter;
+    state.quickFilter = ask.quickFilter;
+    // a handler may have put an empty group back
+    state.advancedFilter = pruneAdvanced(ask.advancedFilter);
   }
 
   private emitFilter(): void {
     this.g.events.emit('filterChanged', {
       filter: this.getFilter(),
       quickFilter: this.g.state.quickFilter,
+      advancedFilter: this.getAdvancedFilter(),
     });
   }
 

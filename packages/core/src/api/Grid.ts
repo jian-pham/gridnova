@@ -22,6 +22,7 @@ import type {
   ColumnState,
   EditorFactory,
   ExportOptions,
+  AdvancedFilter,
   FilterCondition,
   FilterModel,
   GridEvents,
@@ -680,6 +681,20 @@ export class Grid<T = RowData> {
   setQuickFilter(text: string): void {
     this.core.view.setQuickFilter(text);
   }
+
+  /**
+   * Sets or clears (`null`) the cross-column filter: conditions on any columns joined by
+   * `and` / `or`, with nested groups. Rows must pass it and the column filters.
+   */
+  setAdvancedFilter(model: AdvancedFilter | null): void {
+    this.core.view.setAdvancedFilter(model);
+  }
+
+  /** The cross-column filter, or null. A copy: change it and pass it to `setAdvancedFilter`. */
+  getAdvancedFilter(): AdvancedFilter | null {
+    return this.core.view.getAdvancedFilter();
+  }
+
 
   /**
    * Lights cells up for a moment, as `flashChanges` does after a change: every cell of the

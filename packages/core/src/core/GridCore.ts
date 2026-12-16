@@ -1,5 +1,6 @@
 import type {
   CellParams,
+  AdvancedFilter,
   FilterModel,
   GridEventPayloads,
   GridEvents,
@@ -65,6 +66,8 @@ export interface ViewState {
   /** Raw text typed in filter-row inputs, kept while the header redraws. */
   filterText: Record<string, string>;
   quickFilter: string;
+  /** Cross-column filter (`setAdvancedFilter`), applied with the column filters. */
+  advancedFilter: AdvancedFilter | null;
   /** Current page, from 0, and rows per page (`pagination`). */
   page: number;
   pageSize: number;
@@ -102,6 +105,7 @@ export class GridCore<T = RowData> {
     filter: {},
     filterText: {},
     quickFilter: '',
+    advancedFilter: null,
     page: 0,
     pageSize: 100,
   };
