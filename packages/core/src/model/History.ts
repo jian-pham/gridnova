@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CellFormat, RowNode } from '../types';
+import type { CellFormat, GridQuery, RowNode } from '../types';
 import type { RowPlace } from './RowModel';
 
 export interface CellChange {
@@ -31,6 +31,8 @@ export type HistoryEntry =
   | { kind: 'move'; from: RowPlace<any>[]; to: RowPlace<any>[] }
   | { kind: 'notes'; changes: NoteChange[] }
   | { kind: 'formats'; changes: FormatChange[] }
+  /** A view applied by `grid.ask`: sort, filters, grouping and pivot before and after. */
+  | { kind: 'view'; before: GridQuery; after: GridQuery }
   | {
       kind: 'delete';
       marked: RowNode<any>[];
@@ -61,6 +63,11 @@ export class History {
     const e = this.redoStack.pop();
     if (e) this.undoStack.push(e);
     return e;
+  }
+
+  /** The entry `popUndo` would return, left in place. */
+  peekUndo(): HistoryEntry | undefined {
+    return this.undoStack[this.undoStack.length - 1];
   }
 
   get canUndo(): boolean {
@@ -103,6 +110,8 @@ export class History {
           const changes = e.changes.filter((c) => !goneIds.has(c.rowId));
           return changes.length ? { ...e, changes } : null;
         }
+        case 'view':
+          return e;
       }
     };
     const clean = (list: HistoryEntry[]) =>

@@ -65,6 +65,7 @@ import { CellFlash } from '../ui/CellFlash';
 import { NoteService } from '../services/NoteService';
 import { NoteEditor } from '../ui/NoteEditor';
 import { FormatService } from '../services/FormatService';
+import { QueryService } from '../services/QueryService';
 
 /** Sort, filter and quick filter currently applied. */
 export interface ViewState {
@@ -171,6 +172,7 @@ export class GridCore<T = RowData> {
   readonly noteEditor: NoteEditor<T>;
   /** Cell formats set by the user or by code. */
   readonly formats: FormatService<T>;
+  readonly query: QueryService<T>;
 
   private pluginCleanups: Array<() => void> = [];
 
@@ -216,6 +218,7 @@ export class GridCore<T = RowData> {
     this.notes = new NoteService(this);
     this.noteEditor = new NoteEditor(this);
     this.formats = new FormatService(this);
+    this.query = new QueryService(this);
     this.frame.root.prepend(this.groupPanel.el);
     this.frame.root.appendChild(this.pager.el);
     this.frame.root.appendChild(this.statusBar.el);
@@ -396,6 +399,7 @@ export class GridCore<T = RowData> {
     this.mounts.disposeAll();
     this.renderer.dispose();
     this.statusBar.dispose();
+    this.query.dispose();
     this.flash.destroy();
     this.header.dispose();
     this.frame.dispose();

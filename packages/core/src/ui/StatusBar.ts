@@ -78,7 +78,9 @@ export class StatusBar<T> {
 
   /** Shows or hides the bar; its numbers follow on the next frame. */
   render(): void {
-    const on = !!this.options;
+    // the question input (`queryAssistant`) lives in this bar too
+    const on = !!this.options || this.g.query.barEnabled;
+    this.g.query.render();
     this.el.hidden = !on;
     this.g.root.classList.toggle('gn-has-statusbar', on);
     if (on) this.schedule();

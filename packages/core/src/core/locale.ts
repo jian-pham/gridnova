@@ -186,6 +186,19 @@ export const DEFAULT_LOCALE_TEXT = {
   menuAlignRight: 'Right',
   menuAlignDefault: 'Column default',
   menuClearFormats: 'Clear formats',
+  askLabel: 'Ask about the data',
+  askPlaceholder: 'Ask about the data…',
+  askButton: 'Ask',
+  askUndo: 'Undo',
+  askWorking: 'Working…',
+  askApplied: 'Done.',
+  askFailed: 'Could not apply the answer: {reason}',
+  askCancelled: 'Cancelled.',
+  askNoAssistant: 'No queryAssistant is set.',
+  askUnknownColumn: 'unknown column "{column}"',
+  askBadOperator: 'unknown operator "{operator}"',
+  askBadPart: '"{part}" is not valid',
+  askNotAllowed: '"{column}" cannot be sorted or filtered',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

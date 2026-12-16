@@ -13,3 +13,4 @@ export * from './pivot';
 export * from './cells';
 export * from './collab';
 export * from './keys';
+export * from './query';

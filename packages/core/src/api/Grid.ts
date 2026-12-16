@@ -9,6 +9,8 @@ import type {
   PrintOptions,
   RangeSummary,
   WordOptions,
+  AskResult,
+  GridQuery,
   RowDropPosition,
   RowDropTargetOptions,
   SidePanelName,
@@ -1051,6 +1053,32 @@ export class Grid<T = RowData> {
    */
   getWordBytes(options: WordOptions = {}): Uint8Array {
     return this.core.exporter.word(options);
+  }
+
+  // ================================================================ natural-language queries
+
+  /**
+   * Asks `queryAssistant` a question and shows its answer: the sort, filters, grouping and
+   * pivot it returns are checked (unknown columns or operators reject the whole answer) and
+   * applied as one undo step. Resolves with what happened; emits `queryAnswered`.
+   */
+  ask(question: string): Promise<AskResult> {
+    return this.core.query.ask(question, 'api');
+  }
+
+  /**
+   * Checks and applies a view in the shape `queryAssistant` returns, without asking: for an
+   * answer obtained elsewhere. Returns the problems found; nothing is applied when there are any.
+   */
+  applyQuery(query: GridQuery): string[] {
+    const errors = this.core.query.validate(query);
+    if (!errors.length) this.core.query.apply(this.core.query.normalize(query));
+    return errors;
+  }
+
+  /** The current view in the shape `queryAssistant` returns (what the assistant gets). */
+  getQuery(): Required<Omit<GridQuery, 'message'>> {
+    return this.core.query.current();
   }
 
   /** Downloads `getWordBytes(options)` as `options.fileName` (default `export.docx`). */

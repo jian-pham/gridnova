@@ -9,6 +9,7 @@ import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
 import type { LocaleText } from '../core/locale';
 import type { KeyBindings } from './keys';
+import type { QueryAssistant } from './query';
 
 export interface TreeDataOptions {
   /** Field that holds child rows (nested data). Default `children`. */
@@ -145,6 +146,15 @@ export interface GridOptions<T = RowData> {
    * average, as in a spreadsheet. Default false.
    */
   statusBar?: boolean | StatusBarOptions;
+  /**
+   * Natural-language queries: turns a question ("orders over 1,000 in Hanoi, newest first")
+   * into a view (sort, filters, grouping, pivot) that the grid checks and applies as one undo
+   * step. Typically calls the app's own language model; the grid has no provider or network.
+   * Used by `grid.ask()` and by an input in the status bar. See `QueryAssistant`.
+   */
+  queryAssistant?: QueryAssistant;
+  /** With `queryAssistant`: show the question input in the status bar. Default true. */
+  queryBar?: boolean;
   /** Extra rows rendered above and below the viewport. */
   rowBuffer?: number;
   /** Grid-wide default for `editable`. */

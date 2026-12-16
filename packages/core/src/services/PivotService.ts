@@ -61,6 +61,11 @@ export class PivotService<T> {
     for (const name of DATA_EVENTS) g.events.on(name, changed);
   }
 
+  /** The grid's own sort, filters and grouping, kept aside while the pivot shows. */
+  get savedView(): Pick<Saved<T>, 'sort' | 'filter' | 'advancedFilter' | 'groupBy'> | null {
+    return this.saved;
+  }
+
   get active(): boolean {
     return !!this.config;
   }
