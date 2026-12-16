@@ -1122,6 +1122,7 @@ export class Grid<T = RowData> {
       core.server.forget();
     }
     if ('loading' in options) core.frame.setLoading(core.opts.loading);
+    if ('viewportSource' in options) core.live.reset();
     core.renderer.refresh();
   }
 

@@ -47,9 +47,14 @@ export class TransactionService<T> {
     options: TransactionOptions = {},
     /** Rows a server transaction already put in or took out of the loaded blocks. */
     server?: Pick<TransactionResult<T>, 'added' | 'removed' | 'notFound'>,
+    /**
+     * Live values (`viewportSource`): updates only, to rows without an open editor. Redraws
+     * just those rows and moves the totals; sort and filters catch up on the next refresh.
+     */
+    light = false,
   ): TransactionResult<T> {
     const { g } = this;
-    g.editing.commitQuietly();
+    if (!light) g.editing.commitQuietly();
     const result: TransactionResult<T> = {
       added: server ? [...server.added] : [],
       updated: [],
@@ -71,6 +76,11 @@ export class TransactionService<T> {
       else adds.push(row);
     }
     const updated = new Set<RowNode<T>>();
+    const snap = light
+      ? g.view.snapshotAggregates(
+          updates.map((row) => this.find(row)).filter((n): n is RowNode<T> => !!n),
+        )
+      : null;
     for (const row of updates) {
       const node = this.find(row);
       if (!node) {
@@ -85,7 +95,10 @@ export class TransactionService<T> {
 
     g.rows.touch();
     g.view.forgetText(result.updated);
-    g.renderer.refresh();
+    if (light && !result.added.length && !result.removed.length) {
+      g.view.updateAggregates(snap);
+      g.renderer.invalidateRows(result.updated);
+    } else g.renderer.refresh();
     this.flash(options, written, result.added);
     if (result.removed.length) g.events.emit('rowsRemoved', { nodes: result.removed });
     for (const c of conflicts) g.events.emit('cellConflict', c);

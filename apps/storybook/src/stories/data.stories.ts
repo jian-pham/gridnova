@@ -106,6 +106,57 @@ export const ServerCache: StoryObj<{ latency: number; serverMaxBlocks: number }>
     }),
 };
 
+export const LiveViewport: StoryObj<{ tickMs: number; rows: number }> = {
+  name: 'Live viewport data',
+  args: { tickMs: 250, rows: 10000 },
+  argTypes: { tickMs: { control: { type: 'range', min: 50, max: 2000, step: 50 } } },
+  parameters: describe(
+    'viewportSource: the grid subscribes for the rows on screen and a pretend price feed pushes new prices for those rows only. Scroll: the log shows each new subscription and the feed never sends values for rows out of view. Prices flash green or red.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const rnd = seeded(11);
+      const rows = Array.from({ length: args.rows }, (_, i) => ({
+        id: i + 1,
+        symbol: `T${String(i + 1).padStart(5, '0')}`,
+        price: Math.round((20 + rnd() * 180) * 100) / 100,
+        change: 0,
+        volume: Math.floor(rnd() * 100000),
+      }));
+      const feed = new Map<number, number>();
+      s.grid<Row>({
+        columns: [
+          { field: 'symbol', header: 'Symbol', width: 120 },
+          { field: 'price', header: 'Price', width: 110, type: 'number', numberFormat: money },
+          { field: 'change', header: 'Change', width: 100, type: 'number', numberFormat: money },
+          { field: 'volume', header: 'Volume', width: 120, type: 'number', aggregate: 'sum' },
+        ],
+        rowData: rows,
+        getRowId: (r) => r.id,
+        flashChanges: true,
+        viewportSource: {
+          subscribe({ firstRow, lastRow, rows: inView }, push) {
+            s.log(`subscribe rows ${firstRow}–${lastRow} (${inView.length})`);
+            const id = setInterval(() => {
+              const picked = inView.filter(() => rnd() < 0.3);
+              push(
+                // the feed's own copy of each price: the grid's rows change only through push
+                picked.map((r) => {
+                  const change = Math.round((rnd() - 0.5) * 200) / 100;
+                  const before = feed.get(r.id) ?? r.price;
+                  const price = Math.max(1, Math.round((before + change) * 100) / 100);
+                  feed.set(r.id, price);
+                  return { id: r.id, price, change, volume: r.volume + 10 };
+                }),
+              );
+            }, args.tickMs);
+            return () => clearInterval(id);
+          },
+        },
+      });
+    }),
+};
+
 const folderColumns: ColumnDef<FolderRow>[] = [
   { field: 'name', header: 'Name', width: 280, tree: true },
   { field: 'kind', header: 'Kind', width: 90 },

@@ -3,7 +3,7 @@ import type { CellRendererResult, CellStyle, ColumnDef, ValidationMode } from '.
 import type { HeaderGroupMenuParams, HeaderMenuParams, MenuItem } from './menu';
 import type { ChangeSet, GroupInfo, RowNode, SaveRow } from './row';
 import type { GridState, StatePersistOptions } from './state';
-import type { DataSource } from './server';
+import type { DataSource, ViewportSource } from './server';
 import type { PivotConfig } from './pivot';
 import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
@@ -200,6 +200,14 @@ export interface GridOptions<T = RowData> {
    * groups. The API works without this option. Default false.
    */
   filterBuilder?: boolean;
+  /**
+   * Live values for the rows in view: the grid subscribes for the rows on screen and applies
+   * what the source pushes, as `applyTransaction` updates. Needs `getRowId`. Works with
+   * `rowData` and with a `dataSource`; cells flash as `flashChanges` and `flash` say.
+   */
+  viewportSource?: ViewportSource<T>;
+  /** Milliseconds the rows in view must stay the same before the grid subscribes. Default 100. */
+  viewportDebounce?: number;
   /** Shows the aggregate footer. Defaults to true when a column has `aggregate`. */
   footer?: boolean;
   /**

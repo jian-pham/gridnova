@@ -68,6 +68,34 @@ export interface DataSourceResult<T> {
   pivotKeys?: unknown[][];
 }
 
+/** The rows a `viewportSource` subscription is for: the rows on screen, with a few around. */
+export interface ViewportRange<T> {
+  /** Display index of the first row (counting earlier pages). */
+  firstRow: number;
+  /** Display index of the last row, inclusive. */
+  lastRow: number;
+  /** Ids (`getRowId`) of the data rows in it, in display order. Group and loading rows are left out. */
+  rowIds: string[];
+  /** Those rows. */
+  rows: T[];
+}
+
+/**
+ * Live values for the rows in view (`viewportSource`), like a ticker: the grid says which
+ * rows are on screen and the source pushes new values for those rows only.
+ */
+export interface ViewportSource<T> {
+  /**
+   * Called when the rows in view change (after scrolling settles). Push partial rows (the id
+   * and the fields that changed) for these rows until the returned function is called; the
+   * grid calls it before the next `subscribe`, and on destroy. Pushes after that are ignored.
+   */
+  subscribe(
+    range: ViewportRange<T>,
+    push: (changes: Array<Partial<T>>) => void,
+  ): (() => void) | void;
+}
+
 /** Rows that live on a server: the grid asks for blocks as they scroll into view. */
 export interface DataSource<T> {
   getRows(params: DataSourceParams): Promise<DataSourceResult<T>> | DataSourceResult<T>;

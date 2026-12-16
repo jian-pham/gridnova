@@ -59,6 +59,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { ServerRows } from '../services/ServerRows';
 import { FindBar } from '../ui/FindBar';
 import { TreeLoader } from '../services/TreeLoader';
+import { LiveViewport } from '../services/LiveViewport';
 import { ImportService } from '../services/ImportService';
 import { PivotService } from '../services/PivotService';
 import { GroupPanel } from '../ui/GroupPanel';
@@ -164,6 +165,8 @@ export class GridCore<T = RowData> {
   readonly server: ServerRows<T>;
   /** Lazy tree children (`treeData.getChildren`). */
   readonly treeLoader: TreeLoader<T>;
+  /** Live values for the rows in view (`viewportSource`). */
+  readonly live: LiveViewport<T>;
   readonly finder: FindBar<T>;
   readonly importer: ImportService<T>;
   readonly pivot: PivotService<T>;
@@ -212,6 +215,7 @@ export class GridCore<T = RowData> {
     this.tooltip = new Tooltip(this);
     this.server = new ServerRows(this);
     this.treeLoader = new TreeLoader(this);
+    this.live = new LiveViewport(this);
     this.finder = new FindBar(this);
     this.importer = new ImportService(this);
     this.pivot = new PivotService(this);
@@ -421,6 +425,7 @@ export class GridCore<T = RowData> {
     this.tooltip.hide();
     this.server.dispose();
     this.treeLoader.dispose();
+    this.live.dispose();
     this.finder.close();
     this.body.disposeDetails();
     this.mounts.disposeAll();

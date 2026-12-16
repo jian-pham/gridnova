@@ -23,6 +23,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `getRowId`                                                  | `(row) => string \| number`                                                                    | generated                          | Stable row ids. Needed for `getNode`, `setValue`, `deleteRows([id])`.                                                                                                                                                                                                                                                         |
 | `dataSource`                                                | `{ getRows(params) }`                                                                          |                                    | Rows from a server, loaded in blocks as they scroll into view. See [Server-side data](#server-side-data).                                                                                                                                                                                                                     |
 | `serverBlockSize` / `serverMaxBlocks` / `serverMaxRequests` | `number`                                                                                       | `100` / `100` / `2`                | Rows per request, blocks kept in memory, requests at the same time.                                                                                                                                                                                                                                                           |
+| `viewportSource` / `viewportDebounce`                       | `{ subscribe(range, push) => unsubscribe }` / `number`                                         | / `100`                            | Live values for the rows in view. See [Live viewport data](#live-viewport-data).                                                                                                                                                                                                                                              |
 | `getChildCount`                                             | `(groupRow) => number`                                                                         |                                    | With `dataSource` and `groupBy`: the number of rows in a group row from the server, shown next to its label.                                                                                                                                                                                                                  |
 | `defaultColumn`                                             | `Partial<ColumnDef>`                                                                           |                                    | Defaults merged into every column.                                                                                                                                                                                                                                                                                            |
 | `rowHeight` / `headerHeight`                                | `number`                                                                                       | `34` / `38`                        | Pixels.                                                                                                                                                                                                                                                                                                                       |
@@ -451,6 +452,32 @@ createGrid(el, {
 - Group rows load in blocks like data rows, and opening a group loads its rows the same way: only what is on screen. `rowCount` at a group level is the number of groups.
 - Sort and filters are sent with every level; sort the groups by their column when `sort` names it. Open groups stay open across a new sort or filter (their rows load again), and `expandAll()`, `collapseAll()`, `toggleNode()` and the saved `expanded` state work as usual. Group row ids are `__sgroup:` followed by the JSON array of keys, e.g. `__sgroup:["North","Pens"]`.
 - Group rows are not selectable as a whole (the grid does not have their rows), and their totals come from the server; edits do not change them until the rows load again.
+
+## Live viewport data
+
+For values that change all the time (prices, sensor readings), the grid can tell your server which rows are on screen so it sends updates for those rows only:
+
+```ts
+createGrid(el, {
+  columns: [{ field: 'symbol' }, { field: 'price', type: 'number', flash: true }],
+  rowData: instruments, // or a dataSource
+  getRowId: (r) => r.id,
+  viewportSource: {
+    subscribe({ rowIds }, push) {
+      socket.send(JSON.stringify({ watch: rowIds }));
+      const onMessage = (e: MessageEvent) => push(JSON.parse(e.data)); // [{ id, price }, …]
+      socket.addEventListener('message', onMessage);
+      return () => socket.removeEventListener('message', onMessage); // the view moved on
+    },
+  },
+});
+```
+
+- `subscribe(range, push)` is called once the rows in view (with the few rows drawn around them) have stayed the same for `viewportDebounce` ms (100), after scrolling, filtering, sorting, opening groups, new rows or a new page. `range` has `firstRow`, `lastRow` (display indexes, counting earlier pages), `rowIds` and `rows` of the data rows; group and loading rows are left out. The function it returns is called before the next `subscribe`, when the option changes and on destroy; pushes of an ended subscription are ignored.
+- `push(changes)` takes partial rows: the id (as `getRowId` reads it) and the fields that changed. Pushes are merged by row and applied once per frame, as `applyTransaction` updates: not the user's changes, not undoable, the user's unsaved values win and conflicts are marked, `transactionApplied` fires. Cells flash as `flashChanges` and the columns' `flash` say.
+- Each frame redraws only the rows that changed and moves the footer and group totals; sort and filters catch up on the next refresh (a sort, a filter, an edit), so rows do not jump under the pointer while values tick.
+- Values for a row with an open editor wait until the editor closes, so closing it does not write the old value back.
+- Works with `rowData` and with a `dataSource` (pushes update the loaded rows). `getRowId` is required.
 
 ## Pagination
 
