@@ -10,6 +10,7 @@ packages/angular  gridnova-angular (built with ng-packagr)
 packages/svelte   gridnova-svelte (built with svelte-package)
 packages/element  gridnova-element (custom element)
 apps/playground   Vite demo that runs the core from source
+apps/storybook    Storybook with a story for every documented feature
 docs/             API reference
 ```
 
@@ -20,6 +21,7 @@ Node 22.22+ (24 recommended) and pnpm. The Angular package's build (ng-packagr) 
 ```bash
 pnpm install
 pnpm dev        # playground
+pnpm storybook  # Storybook on http://localhost:6006 (see below)
 pnpm test
 pnpm lint
 pnpm typecheck
@@ -28,6 +30,48 @@ pnpm --filter gridnova bench   # timings on 100k rows (ROWS=500000 to change)
 ```
 
 Run the bench before and after changes to sorting, filtering, grouping or editing, and mention the numbers in the pull request.
+
+## Storybook
+
+`apps/storybook` (package `gridnova-storybook`) uses `@storybook/html-vite`: the stories call
+`createGrid` from the core sources (aliased like the playground), so edits to `packages/core`
+show up without a build.
+
+```bash
+pnpm storybook         # dev server on http://localhost:6006
+pnpm build-storybook   # static site in apps/storybook/storybook-static
+pnpm --filter gridnova-storybook test   # smoke test: every story renders a grid in jsdom
+```
+
+The smoke test is part of `pnpm test`, and CI builds the static site. The **Grid theme** menu in
+Storybook's toolbar puts every story in the dark, striped or borderless theme.
+
+To add a story, open the file of its sidebar group in `apps/storybook/src/stories` (or add
+`<area>.stories.ts` with a `title`) and export a story whose `render` builds the grid through
+`mount` from `src/support.ts`:
+
+```ts
+export const MyFeature: StoryObj<{ pageSize: number }> = {
+  args: { pageSize: 50 }, // shown in Controls
+  parameters: describe('What it shows and what to try.'),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const grid = s.grid({
+        columns,
+        rowData: makeOrders(500),
+        pagination: true,
+        pageSize: args.pageSize,
+      });
+      s.button(bar, 'Next page', () => grid.setPage(grid.getPage() + 1));
+    }),
+};
+```
+
+`s.grid` creates the grid in a box and destroys it when the story unmounts or its args change;
+register other cleanups (timers, channels, listeners) with `s.onCleanup` or `s.every`. Keep
+stories self-contained: data from `src/support.ts`, no imports from the playground. A new
+feature in `docs/API.md` should get a story.
 
 ## Pull requests
 

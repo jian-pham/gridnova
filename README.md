@@ -125,6 +125,7 @@ See [docs/API.md](docs/API.md) for every option, method and event.
 ```bash
 pnpm install
 pnpm dev          # playground (Vite)
+pnpm storybook    # a story for every feature, on http://localhost:6006
 pnpm test         # unit tests (vitest + jsdom)
 pnpm build        # build all packages
 pnpm lint
