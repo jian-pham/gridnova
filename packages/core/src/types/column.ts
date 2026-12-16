@@ -237,6 +237,11 @@ export interface ColumnDef<T = RowData> {
    * to reject blanks.
    */
   rules?: ValidationRule<T>[];
+  /**
+   * Column ids whose changes recheck this column on the same row, as when `end` must stay
+   * after `start`. A `compare` rule adds its column without being listed here.
+   */
+  dependsOn?: string[];
   /** Return `true`/`undefined` when valid, or an error message. */
   validator?: (value: any, row: T) => true | string | undefined | void;
   comparator?: (a: any, b: any, rowA: T, rowB: T) => number;

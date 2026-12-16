@@ -152,6 +152,7 @@ export class EditService<T> {
       this.markError(node, col, newValue);
       changes.push({ node, colId, oldValue, newValue });
     }
+    this.recheck(changes);
     g.history.push({ kind: 'cells', changes });
     this.afterChange(changes, source, snap);
     return changes;
@@ -161,6 +162,34 @@ export class EditService<T> {
     const err = this.validateValue(node.data, col, value);
     if (err) (node.errors ??= {})[col.colId] = err;
     else if (node.errors) delete node.errors[col.colId];
+  }
+
+  /**
+   * After cells changed, checks again what their rows' validity depends on: the columns
+   * that depend on a changed one, or the whole row with `validateRowOnEdit`.
+   */
+  private recheck(changes: CellChange[]): void {
+    const changed = new Map<RowNode<T>, Set<string>>();
+    for (const c of changes) {
+      const node = c.node as RowNode<T>;
+      let ids = changed.get(node);
+      if (!ids) changed.set(node, (ids = new Set()));
+      ids.add(c.colId);
+    }
+    const wholeRow = !!this.g.opts.validateRowOnEdit;
+    const columns = this.g.columns.all.filter((col) => col.isData);
+    for (const [node, ids] of changed) {
+      if (wholeRow) {
+        const errors = this.validateRow(node.data);
+        node.errors = Object.keys(errors).length ? errors : undefined;
+        continue;
+      }
+      for (const col of columns) {
+        if (!ids.has(col.colId) && [...ids].some((id) => dependsOn(col, id))) {
+          this.markError(node, col, col.getValue(node.data));
+        }
+      }
+    }
   }
 
   private afterChange(
@@ -256,6 +285,7 @@ export class EditService<T> {
         g.rows.setValue(c.node as RowNode<T>, col, value);
         this.markError(c.node as RowNode<T>, col, value);
       }
+      this.recheck(entry.changes);
       this.afterChange(entry.changes, undo ? 'undo' : 'redo', snap);
       const first = entry.changes[0];
       const ri = g.view.reveal(first.node as RowNode<T>);
@@ -293,6 +323,13 @@ export class EditService<T> {
     g.renderer.refresh();
     this.emitHistory();
   }
+}
+
+/** Whether a change to `colId` can make `col` valid or invalid. */
+function dependsOn<T>(col: Column<T>, colId: string): boolean {
+  const { dependsOn: ids, rules } = col.def;
+  if (ids?.includes(colId)) return true;
+  return !!rules?.some((r) => r.type === 'compare' && r.column === colId);
 }
 
 /** History changes as event payloads; `swap` turns them around for undo. */

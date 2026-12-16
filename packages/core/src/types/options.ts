@@ -284,6 +284,11 @@ export interface GridOptions<T = RowData> {
    * column id (or `_row` for the row as a whole).
    */
   rowValidator?: (row: T) => Record<string, string> | void;
+  /**
+   * Check the whole row (every column and `rowValidator`) after each change to it, instead
+   * of only the changed cells and the columns that depend on them. Default false.
+   */
+  validateRowOnEdit?: boolean;
   /** Default handler for `grid.save()`: send the changes to your API. */
   onSave?: SaveHandler<T>;
   /** Asked before `grid.confirmDeleteRows()` deletes. Default: the browser `confirm()`. */
