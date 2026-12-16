@@ -88,9 +88,10 @@ export class Frame<T> {
 
   applyRootStyle(): void {
     const o = this.g.opts;
-    this.root.className = `gn-root${o.rtl ? ' gn-rtl' : ''}${o.theme ? ` ${o.theme}` : ''}`;
-    this.root.style.setProperty('--gn-row-height', `${o.rowHeight}px`);
-    this.root.style.setProperty('--gn-header-height', `${o.headerHeight}px`);
+    const density = o.density && o.density !== 'standard' ? ` gn-density-${o.density}` : '';
+    this.root.className = `gn-root${o.rtl ? ' gn-rtl' : ''}${density}${o.theme ? ` ${o.theme}` : ''}`;
+    this.root.style.setProperty('--gn-row-height', `${this.g.rowHeight}px`);
+    this.root.style.setProperty('--gn-header-height', `${this.g.headerHeight}px`);
     for (const [name, prop] of Object.entries(ICON_VARS)) {
       const icon = o.icons?.[name as GridIconName];
       if (icon && isMaskIcon(icon)) {
@@ -105,7 +106,8 @@ export class Frame<T> {
 
   get headerHeight(): number {
     const { opts, columns } = this.g;
-    return columns.headerDepth * opts.headerHeight + (opts.filterRow ? opts.headerHeight : 0);
+    const hh = this.g.headerHeight;
+    return columns.headerDepth * hh + (opts.filterRow ? hh : 0);
   }
 
   /** From the top of the grid to the first scrolling row: header and top pinned rows. */
@@ -119,14 +121,14 @@ export class Frame<T> {
   }
 
   get footerHeight(): number {
-    return this.g.showFooter ? this.g.opts.rowHeight : 0;
+    return this.g.showFooter ? this.g.rowHeight : 0;
   }
 
   /** Height available to rows between header and footer. */
   get bodyViewportHeight(): number {
     const h = this.scroller.clientHeight - this.bodyTop - this.bodyBottom;
     // without layout (tests, hidden containers) render a sensible amount
-    return h > 0 ? h : this.g.opts.rowHeight * 30;
+    return h > 0 ? h : this.g.rowHeight * 30;
   }
 
   /** Rows to render: [first, end). */
@@ -192,6 +194,7 @@ export class Frame<T> {
     this.footer.el.style.display = this.g.showFooter ? '' : 'none';
     this.updateAria();
     this.root.classList.toggle('gn-has-left', left > 0);
+    this.g.toolbar.fit();
     this.root.classList.toggle('gn-has-right', right > 0);
   }
 

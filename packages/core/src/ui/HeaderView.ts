@@ -19,7 +19,7 @@ export class HeaderView<T> {
 
   render(): void {
     const { g } = this;
-    const hh = g.opts.headerHeight;
+    const hh = g.headerHeight;
     const depth = g.columns.headerDepth;
     const offsets = {
       left: 0,

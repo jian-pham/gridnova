@@ -2,6 +2,7 @@ import type {
   CellParams,
   AdvancedFilter,
   CellRange,
+  Density,
   FilterModel,
   GridEventPayloads,
   GridEvents,
@@ -65,6 +66,10 @@ import { CellFlash } from '../ui/CellFlash';
 import { NoteService } from '../services/NoteService';
 import { NoteEditor } from '../ui/NoteEditor';
 import { FormatService } from '../services/FormatService';
+import { Toolbar } from '../ui/Toolbar';
+
+/** How much `density` scales row and header heights. */
+const DENSITY_SCALE: Record<Density, number> = { compact: 0.75, standard: 1, comfortable: 1.3 };
 
 /** Sort, filter and quick filter currently applied. */
 export interface ViewState {
@@ -171,6 +176,8 @@ export class GridCore<T = RowData> {
   readonly noteEditor: NoteEditor<T>;
   /** Cell formats set by the user or by code. */
   readonly formats: FormatService<T>;
+  /** The bar above the grid (`toolbar`). */
+  readonly toolbar: Toolbar<T>;
 
   private pluginCleanups: Array<() => void> = [];
 
@@ -216,7 +223,9 @@ export class GridCore<T = RowData> {
     this.notes = new NoteService(this);
     this.noteEditor = new NoteEditor(this);
     this.formats = new FormatService(this);
+    this.toolbar = new Toolbar(this);
     this.frame.root.prepend(this.groupPanel.el);
+    this.frame.root.prepend(this.toolbar.el);
     this.frame.root.appendChild(this.pager.el);
     this.frame.root.appendChild(this.statusBar.el);
     this.frame.root.appendChild(this.side.el);
@@ -292,12 +301,33 @@ export class GridCore<T = RowData> {
     return shown.find((c) => c.def.tree) ?? shown.find((c) => c.isData);
   }
 
-  /** True when rows have levels (tree data or grouping). */
+  /** Height of a row in pixels: `rowHeight` scaled by `density`. */
+  get rowHeight(): number {
+    return Math.round(this.opts.rowHeight * DENSITY_SCALE[this.opts.density ?? 'standard']);
+  }
+
+  /** Height of a header row in pixels: `headerHeight` scaled by `density`. */
+  get headerHeight(): number {
+    return Math.round(this.opts.headerHeight * DENSITY_SCALE[this.opts.density ?? 'standard']);
+  }
+
+  /** Changes `density` and redraws at the new row and header heights. */
+  setDensity(density: Density): void {
+    if ((this.opts.density ?? 'standard') === density) return;
+    this.editing.commitQuietly();
+    this.opts.density = density;
+    this.frame.applyRootStyle();
+    this.heights.invalidate();
+    this.renderer.redraw();
+    this.events.emit('densityChanged', { density });
+  }
+
   /** Right-to-left layout (`rtl`). */
   get rtl(): boolean {
     return !!this.opts.rtl;
   }
 
+  /** True when rows have levels (tree data or grouping). */
   get hierarchical(): boolean {
     // a data source groups on the server; tree data needs every row, so it is flat there
     if (this.server.active) return this.server.groupCols.length > 0;
@@ -396,6 +426,7 @@ export class GridCore<T = RowData> {
     this.mounts.disposeAll();
     this.renderer.dispose();
     this.statusBar.dispose();
+    this.toolbar.dispose();
     this.flash.destroy();
     this.header.dispose();
     this.frame.dispose();

@@ -9,6 +9,7 @@ import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
 import type { LocaleText } from '../core/locale';
 import type { KeyBindings } from './keys';
+import type { GridApi } from '../api/Grid';
 
 export interface TreeDataOptions {
   /** Field that holds child rows (nested data). Default `children`. */
@@ -92,6 +93,80 @@ export interface RangeSummary {
   max: number | null;
 }
 
+/**
+ * How tall rows and headers are (`density`): `compact` is 0.75 times `rowHeight` and
+ * `headerHeight`, `comfortable` 1.3 times, `standard` the heights as given.
+ */
+export type Density = 'compact' | 'standard' | 'comfortable';
+
+/** What the toolbar's export menu offers (`toolbar.exportFormats`). */
+export type ToolbarExportFormat = 'csv' | 'excel' | 'pdf' | 'word' | 'print';
+
+/**
+ * A built-in toolbar item: the quick search box, a Columns menu (show and hide), the filter
+ * builder, a Density menu, an Export menu, Print, Undo, Redo, a separator line, or a spacer
+ * that pushes the items after it to the far end.
+ */
+export type ToolbarItemName =
+  | 'search'
+  | 'columns'
+  | 'filterBuilder'
+  | 'density'
+  | 'export'
+  | 'print'
+  | 'undo'
+  | 'redo'
+  | 'separator'
+  | 'spacer';
+
+/** An item of your own in the toolbar: a button, a button with a menu, or any content. */
+export interface ToolbarButton<T = RowData> {
+  /** Stable id, set as `data-id` on the item. */
+  id: string;
+  /** Text of the button, also its accessible name. */
+  label?: string;
+  /** Any icon: SVG / HTML string, element, or a function returning a node. */
+  icon?: IconSpec;
+  /** Tooltip. Default `label`. */
+  title?: string;
+  disabled?: boolean;
+  /** Runs when the button is pressed. */
+  onClick?: (api: GridApi<T>) => void;
+  /** A menu the button opens instead. A function is asked each time it opens. */
+  items?: MenuItem[] | (() => MenuItem[]);
+  /**
+   * Content instead of a button (element, `{ html }`, `{ mount }`, text). The grid leaves
+   * its keyboard to the content.
+   */
+  render?: (api: GridApi<T>) => CellRendererResult;
+}
+
+export type ToolbarItem<T = RowData> = ToolbarItemName | ToolbarButton<T>;
+
+/** The bar above the grid (`toolbar`). */
+export interface ToolbarOptions<T = RowData> {
+  /**
+   * Items in order. Default `['search', 'spacer', 'columns', 'filterBuilder', 'density',
+   * 'export']`.
+   */
+  items?: ToolbarItem<T>[];
+  /**
+   * What the Export menu offers, in order. Default `['csv', 'excel', 'pdf', 'word', 'print']`.
+   * `word` shows only when the grid has `exportWord`.
+   */
+  exportFormats?: ToolbarExportFormat[];
+  /** Options passed to the export the menu runs: file names, PDF fonts, … */
+  exportOptions?: {
+    csv?: ExportOptions;
+    excel?: ExportOptions;
+    pdf?: PdfOptions;
+    print?: PrintOptions;
+    word?: Record<string, unknown>;
+  };
+  /** Milliseconds after the last key before the search box filters. Default 250. */
+  searchDelay?: number;
+}
+
 /** What a detail panel is drawn for (`detailRenderer`, `detailHeight`). */
 export interface DetailParams<T = RowData> {
   data: T;
@@ -138,6 +213,17 @@ export interface GridOptions<T = RowData> {
    * Filters panel. Default false.
    */
   sidePanel?: boolean | SidePanelOptions;
+  /**
+   * A bar above the grid with a quick search box, Columns, Filters, Density and Export menus
+   * and items of your own. `true` shows the default items. Default false.
+   * See [Toolbar](#toolbar).
+   */
+  toolbar?: boolean | ToolbarItem<T>[] | ToolbarOptions<T>;
+  /**
+   * Row and header height: `compact` (0.75 times `rowHeight` / `headerHeight`), `standard`
+   * or `comfortable` (1.3 times). The toolbar's Density menu changes it. Default `standard`.
+   */
+  density?: Density;
   /** Accessible name of the grid, read by screen readers ("Orders"). */
   ariaLabel?: string;
   /**

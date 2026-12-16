@@ -34,6 +34,8 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `findBar`                                                   | `boolean`                                                                                      | `true`                             | Ctrl+F opens the find bar, Ctrl+H find and replace.                                                                                                                                                                                                                                                                           |
 | `statusBar`                                                 | `boolean                                                                                       | { rows, aggregates }`              | `false`                                                                                                                                                                                                                                                                                                                       | A bar with the row count and the count / sum / average of the selected range. See [Status bar](#status-bar). |
 | `sidePanel`                                                 | `boolean                                                                                       | { panels, open, width }`           | `false`                                                                                                                                                                                                                                                                                                                       | Tabs at the right edge for Columns, Filters and (when listed) Pivot panels. See [Side panel](#side-panel).   |
+| `toolbar`                                                   | `boolean \| ToolbarItem[] \| { items, exportFormats, exportOptions, searchDelay }`             | `false`                            | A bar above the grid: quick search, Columns, Filters, Density and Export menus, print, undo / redo and items of your own. See [Toolbar](#toolbar).                                                                                                                                                                            |
+| `density`                                                   | `'compact' \| 'standard' \| 'comfortable'`                                                     | `'standard'`                       | Row and header height: `compact` is 0.75 times `rowHeight` / `headerHeight`, `comfortable` 1.3 times. `setDensity(d)`, `getDensity()`, event `densityChanged`.                                                                                                                                                                |
 | `pinnedTopRowData` / `pinnedBottomRowData`                  | `T[]`                                                                                          |                                    | Rows that stay under the header / above the footer: not sorted, filtered, paged or edited.                                                                                                                                                                                                                                    |
 | `ariaLabel`                                                 | `string`                                                                                       |                                    | Accessible name of the grid.                                                                                                                                                                                                                                                                                                  |
 | `editable`                                                  | `boolean`                                                                                      | `false`                            | Grid-wide default for `column.editable`.                                                                                                                                                                                                                                                                                      |
@@ -169,6 +171,8 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Side panel:** `openSidePanel(name?)`, `closeSidePanel()`, `getOpenSidePanel()`.
 
+**Toolbar and density:** `setDensity(density)`, `getDensity()` (see [Toolbar](#toolbar)).
+
 **Columns:** `setColumns(defs)`, `getColumns()`, `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`.
 
 **Sort and filter:** `setSortModel([{ colId, dir }])`, `getSortModel()`, `setFilterModel({ colId: { op, value } })`, `getFilterModel()`, `setColumnFilter(id, cond | null)`, `setQuickFilter(text)`, `openFilterMenu(colId, at?)`, `closeFilterMenu()`, `setAdvancedFilter(model | null)`, `getAdvancedFilter()`, `openFilterBuilder()`, `closeFilterBuilder()` (see [Filter builder](#filter-builder)).
@@ -265,6 +269,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                                  |
 | View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`)                  |
 | Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`                                                                                                                                                                                                                                                                                                                                   |
+| Layout                  | `densityChanged` (`density`)                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`)                                                                                                                                                                                                                                                                                         |
 
 Notes:
@@ -1425,6 +1430,48 @@ statusBar: { aggregates: ['count', 'sum', 'avg', 'min', 'max'], rows: true },
 ```
 
 The labels are in `localeText` (`statusRows`, `statusSum`, …). `grid.getRangeSummary()` gives the same numbers for your own display.
+
+## Toolbar
+
+`toolbar: true` adds a bar above the grid (and above the group panel) with:
+
+- a **search** box: the quick filter over every shown column, applied 250 ms after the last key
+  (`searchDelay`); Escape clears it, ↓ moves on to the rows;
+- **Columns**: a menu to show and hide columns;
+- **Filters**: opens the [filter builder](#filter-builder) (marked while a cross-column filter is on);
+- **Density**: compact, standard or comfortable rows (the `density` option);
+- **Export**: CSV, Excel, PDF and print, and Word when the grid has `exportWord`.
+
+Pick the items and their order with a list, or an object for the export menu too:
+
+```ts
+toolbar: ['search', 'spacer', 'undo', 'redo', 'separator', 'columns', 'export'],
+
+toolbar: {
+  items: ['search', 'spacer', 'export', { id: 'refresh', label: 'Refresh', onClick: (api) => reload(api) }],
+  exportFormats: ['excel', 'pdf'],
+  exportOptions: { excel: { fileName: 'orders' }, pdf: { fonts: { regular: notoSans } } },
+},
+```
+
+Built-in items: `search`, `columns`, `filterBuilder`, `density`, `export`, `print`, `undo`, `redo`
+(disabled when there is nothing to undo or redo), `separator` and `spacer` (pushes the items after
+it to the far end). An item of your own is `{ id, label, icon, title, disabled, onClick(api) }`,
+`{ id, label, items }` for a button with a menu (`MenuItem[]` or a function returning them), or
+`{ id, render(api) }` for any content (an element, `{ html }`, `{ mount }`).
+
+The bar is a WAI-ARIA toolbar (`aria-label` from `localeText.toolbarLabel`): one tab stop, ←
+and → move between the items, Home and End go to the first and last, ↓ opens a menu. Under
+560 px the buttons show their icons only; their names stay for screen readers and tooltips.
+Texts are in `localeText` (`toolbarSearch`, `toolbarColumns`, `densityCompact`, `exportCsv`, …).
+Restyle with the `.gn-toolbar*` classes and `--gn-toolbar-height` (44px).
+
+**Density.** `density: 'compact' | 'standard' | 'comfortable'` scales `rowHeight` and
+`headerHeight` (0.75, 1, 1.3: 34 px rows become 26 or 44 px) and adds the class
+`gn-density-compact` / `gn-density-comfortable` to the root (cells get less or more padding).
+`grid.setDensity(d)` and the toolbar's menu change it and fire `densityChanged`;
+`grid.getDensity()` reads it. `setOptions({ density })` works too, without the event. The density
+is not part of `getState()`.
 
 ## Touch
 

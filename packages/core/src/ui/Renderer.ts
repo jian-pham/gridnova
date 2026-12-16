@@ -24,6 +24,7 @@ export class Renderer<T> {
     const { frame, header, body, footer } = this.g;
     // the side panel takes its width first: the columns lay out in what is left
     this.g.side.render();
+    this.g.toolbar.render();
     this.g.groupPanel.render();
     frame.layout();
     header.render();

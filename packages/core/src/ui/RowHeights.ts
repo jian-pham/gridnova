@@ -26,7 +26,7 @@ export class RowHeights<T> {
 
   /** Default row height. */
   get base(): number {
-    return this.g.opts.rowHeight;
+    return this.g.rowHeight;
   }
 
   /** True when any column grows rows to fit its content. */

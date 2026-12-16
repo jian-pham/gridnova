@@ -47,7 +47,7 @@ Properties can be set before or after the element is in the page, and before the
 
 Simple options can also be attributes. An attribute wins over the same key in `options`.
 
-`theme`, `locale`, `row-height`, `header-height`, `page-size`, `tooltip-delay`, `row-selection`, `new-row-position`, `validation-mode`, and the flags `editable`, `pagination`, `row-numbers`, `status-column`, `checkbox-column`, `filter-row`, `group-panel`, `side-panel`, `status-bar`, `flash-changes`, `rtl` (present means true; `="false"` means false).
+`theme`, `locale`, `row-height`, `header-height`, `page-size`, `tooltip-delay`, `row-selection`, `new-row-position`, `validation-mode`, `density`, and the flags `editable`, `pagination`, `row-numbers`, `status-column`, `checkbox-column`, `filter-row`, `group-panel`, `side-panel`, `status-bar`, `toolbar`, `flash-changes`, `rtl` (present means true; `="false"` means false).
 
 ## Events
 

@@ -16,6 +16,7 @@ import type {
   CellFormatEntry,
   CellFormatPatch,
   CellRef,
+  Density,
 } from '../types';
 import { summarize } from '../ui/StatusBar';
 import type {
@@ -1081,6 +1082,18 @@ export class Grid<T = RowData> {
 
   getOptions(): Readonly<GridOptions<T>> {
     return this.core.opts;
+  }
+
+  /**
+   * Row and header height: `compact` (0.75 times `rowHeight` / `headerHeight`), `standard`
+   * or `comfortable` (1.3 times). Fires `densityChanged`.
+   */
+  setDensity(density: Density): void {
+    this.core.setDensity(density);
+  }
+
+  getDensity(): Density {
+    return this.core.opts.density ?? 'standard';
   }
 
   /**
