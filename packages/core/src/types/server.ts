@@ -24,6 +24,11 @@ export interface DataSourceParams {
    */
   groupKeys: unknown[];
   /**
+   * Tree data (`treeData` with `isParent`): the id (`getRowId`) of the open row whose
+   * children are wanted. Undefined for the top level.
+   */
+  parentId?: string;
+  /**
    * Pivot mode (`setPivot`), or undefined. Answer with pivot rows: the `rows` fields, then a
    * value per generated column id (see `pivotCellId`), and `pivotKeys` in the result.
    * `groupBy` and `groupKeys` then walk the leading `rows` fields. `serverPivot` does it all

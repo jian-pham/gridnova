@@ -563,8 +563,8 @@ export class BodyView<T> {
       row.setAttribute('aria-rowindex', String(ariaIndex));
       if (g.hierarchical) {
         row.setAttribute('aria-level', String(node.level + 1));
-        if ((node.group && !node.total) || node.children?.length)
-          row.setAttribute('aria-expanded', String(node.expanded));
+        if (g.canOpen(node)) row.setAttribute('aria-expanded', String(node.expanded));
+        if (node.childrenState === 'loading') row.setAttribute('aria-busy', 'true');
       }
       if (rowStyle) applyStyle(row, rowStyle);
       view.rows[p] = row;

@@ -20,6 +20,8 @@ interface Store<T> {
   keys: unknown[];
   /** `keys.length`. Below `groupBy.length` the rows are groups, else data rows. */
   level: number;
+  /** Tree data: the id of the row whose children these are. */
+  parentId?: string;
   blocks: Map<number, Block<T>>;
   pending: Map<number, AbortController>;
   failed: Set<number>;
@@ -110,11 +112,27 @@ export class ServerRows<T> {
       .filter((c): c is Column<T> => !!c);
   }
 
-  private newStore(keys: unknown[], parent?: RowNode<T>): Store<T> {
+  /**
+   * Tree data from the server: `treeData` with `isParent`, no grouping or pivot. Rows that
+   * can open load their children with `parentId`.
+   */
+  get isTree(): boolean {
+    const t = this.g.opts.treeData;
+    return (
+      this.active &&
+      !!t &&
+      typeof t === 'object' &&
+      !!t.isParent &&
+      !this.g.opts.groupBy.length &&
+      !this.g.pivot.active
+    );
+  }
+
+  private newStore(keys: unknown[], parent?: RowNode<T>, level = keys.length): Store<T> {
     return {
       parent,
       keys,
-      level: keys.length,
+      level,
       blocks: new Map(),
       pending: new Map(),
       failed: new Set(),
@@ -193,6 +211,7 @@ export class ServerRows<T> {
     const segments: Segment<T>[] = [];
     const size = this.blockSize;
     const dataLevel = this.groupCols.length;
+    const tree = this.isTree;
 
     const walk = (store: Store<T>) => {
       const count = this.count(store);
@@ -216,7 +235,8 @@ export class ServerRows<T> {
           if (node.loading) continue;
           if (!node.group) {
             leaves.push(node);
-            continue;
+            // a tree row that is open: its children follow it
+            if (!tree || !node.expanded || !g.canOpen(node)) continue;
           }
           if (!node.expanded) continue;
           segments.push({ start: runStart, store, from: runFrom, to: i + 1 });
@@ -244,6 +264,14 @@ export class ServerRows<T> {
   /** The child store of an open group, made on first use. */
   private storeOf(node: RowNode<T>): Store<T> {
     let store = this.stores.get(node.id);
+    if (!store && !node.group) {
+      // tree data: the children of an open row
+      store = this.newStore([], node, node.level + 1);
+      store.parentId = node.id;
+      const count = this.g.opts.getChildCount?.(node.data);
+      if (typeof count === 'number' && count >= 0) store.rowCount = count;
+      this.stores.set(node.id, store);
+    }
     if (!store) {
       const keys: unknown[] = [];
       for (let n: RowNode<T> | undefined = node; n?.group; n = n.parent) keys.unshift(n.group.key);
@@ -306,11 +334,13 @@ export class ServerRows<T> {
       groupKeys: [...store.keys],
       signal: control.signal,
     };
+    if (store.parentId !== undefined) params.parentId = store.parentId;
     if (g.state.advancedFilter) params.advancedFilter = structuredClone(g.state.advancedFilter);
     const pivot = g.pivot.serverParams();
     if (pivot) params.pivot = pivot;
     const done = () => {
-      store.pending.delete(b);
+      // a block asked for again (refreshChildren) has a new request in its place
+      if (store.pending.get(b) === control) store.pending.delete(b);
       this.requests = Math.max(0, this.requests - 1);
     };
     Promise.resolve()
@@ -322,6 +352,7 @@ export class ServerRows<T> {
         (result) => {
           if (generation !== this.generation || g.destroyed) return;
           done();
+          if (control.signal.aborted) return;
           this.receive(store, b, result);
         },
         (error: unknown) => {
@@ -334,6 +365,7 @@ export class ServerRows<T> {
             startRow: params.startRow,
             endRow: params.endRow,
             groupKeys: params.groupKeys,
+            ...(store.parentId !== undefined ? { parentId: store.parentId } : {}),
             error,
           });
         },
@@ -372,6 +404,7 @@ export class ServerRows<T> {
       endRow: start + data.length,
       rowCount: store.rowCount,
       groupKeys: [...store.keys],
+      ...(store.parentId !== undefined ? { parentId: store.parentId } : {}),
     });
   }
 
@@ -417,9 +450,41 @@ export class ServerRows<T> {
     return this.groups.get(id);
   }
 
-  /** Ids of the open groups that have loaded. */
+  /** Ids of the open groups that have loaded, and of open tree rows. */
   expandedIds(): string[] {
-    return [...this.groups.values()].filter((n) => n.expanded).map((n) => n.id);
+    const out = [...this.groups.values()].filter((n) => n.expanded).map((n) => n.id);
+    for (const [id, store] of this.stores) {
+      if (store.parentId !== undefined && this.g.rows.get(id)?.expanded) out.push(id);
+    }
+    return out;
+  }
+
+  /**
+   * Loads the children of an open group or tree row again (`refreshChildren`), and forgets
+   * the levels below it. False when the row has no loaded children.
+   */
+  refreshChildren(id: string): boolean {
+    const store = this.stores.get(id);
+    if (!store) return false;
+    const drop = (s: Store<T>) => {
+      for (const c of s.pending.values()) c.abort();
+      s.pending.clear();
+      for (const block of s.blocks.values())
+        for (const n of block.nodes) {
+          const child = this.stores.get(n.id);
+          if (child && child !== s) {
+            drop(child);
+            this.stores.delete(n.id);
+          }
+        }
+      s.blocks.clear();
+      s.failed.clear();
+    };
+    drop(store);
+    store.rowCount = null;
+    store.seen = 0;
+    this.redraw();
+    return true;
   }
 
   /** Opens the listed groups (also ones that load later) and closes the others. */

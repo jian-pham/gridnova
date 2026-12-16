@@ -80,10 +80,13 @@ export class ViewService<T> {
       groupTotalRow: g.opts.groupTotalRow,
       grandTotalRow: g.opts.grandTotalRow,
       totalLabel: (l) => this.totalLabel(l),
+      standIn: g.treeLoader.active ? (n) => g.treeLoader.standIn(n) : undefined,
       aggregates: g.registry.aggregates,
       textOf: (col, node) => this.textOf(col, node),
       quickTextOf: (node, cols) => this.quickTextOf(node, cols),
     });
+    // rows open by default (or restored open) whose lazy children are not there yet
+    g.treeLoader.loadOpen(g.pipeline.rows);
     this.slice();
   }
 
@@ -453,8 +456,9 @@ export class ViewService<T> {
   toggleNode(node: RowNode<T> | string, expanded?: boolean): void {
     const { g } = this;
     const n = typeof node === 'string' ? (g.viewRows.get(node) ?? g.server.group(node)) : node;
-    if (!n || n.total || !(n.group || n.children?.length)) return;
+    if (!n || !g.canOpen(n)) return;
     n.expanded = expanded ?? !n.expanded;
+    if (n.expanded && g.treeLoader.needsLoad(n)) g.treeLoader.load(n);
     const focus = g.selection.focus;
     const focusNode = focus ? g.display.rows[focus.rowIndex] : undefined;
     g.renderer.refresh();

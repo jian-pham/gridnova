@@ -27,6 +27,11 @@ export interface RowNode<T = RowData> {
    * the group in `group`, `'grand'` for every row. Not a data row: read-only, not selected.
    */
   total?: 'group' | 'grand';
+  /**
+   * Lazy tree children (`treeData.getChildren`): `'loading'` while they load, `'error'` when
+   * that failed, `'loaded'` once they came (possibly none).
+   */
+  childrenState?: 'loading' | 'error' | 'loaded';
   /** Validation errors keyed by column id. */
   errors?: Record<string, string>;
   /** A row of a `dataSource` that has not loaded yet. */

@@ -2014,6 +2014,33 @@
 
 /* ------------------------------------------------------------ data source placeholders */
 
+/* lazy tree children that did not load (treeData.getChildren) */
+.gn-children-error .gn-cell-content {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.gn-children-error-text {
+  color: var(--gn-invalid, #dc2626);
+}
+
+.gn-children-retry {
+  padding: 0 8px;
+  border: 1px solid var(--gn-border);
+  border-radius: 4px;
+  background: var(--gn-bg);
+  color: var(--gn-accent);
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.gn-children-retry:hover {
+  border-color: var(--gn-accent);
+}
+
 .gn-skeleton {
   display: inline-block;
   width: 60%;

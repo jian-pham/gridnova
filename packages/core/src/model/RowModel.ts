@@ -36,6 +36,8 @@ export interface PipelineInput<T> {
   groupTotalRow?: 'top' | 'bottom';
   /** `'top'` / `'bottom'`: a grand total row first or last in the list. */
   grandTotalRow?: 'top' | 'bottom' | 'pinnedBottom';
+  /** Lazy tree children: the loading or error row to show under an open row without children. */
+  standIn?: (node: RowNode<T>) => RowNode<T> | undefined;
   /** Label of a total row: of a group (its label), or of every row (null). */
   totalLabel?: (groupLabel: string | null) => string;
   /** Named aggregates (built-in and registered). */
@@ -75,7 +77,7 @@ export class RowModel<T = RowData> {
   private byId = new Map<string, RowNode<T>>();
   private groupCache = new Map<string, RowNode<T>>();
   private getRowId?: (row: T) => string | number;
-  private tree: TreeDataOptions | null = null;
+  private tree: TreeDataOptions<T> | null = null;
   private treeDefaultExpanded: boolean | number = false;
   /**
    * Restored open rows (`setExpanded`): group and tree rows made from now on open when listed
@@ -85,7 +87,7 @@ export class RowModel<T = RowData> {
 
   configure(
     getRowId: ((row: T) => string | number) | undefined,
-    tree: TreeDataOptions | boolean | undefined,
+    tree: TreeDataOptions<T> | boolean | undefined,
   ): void {
     this.getRowId = getRowId;
     if (tree) {
@@ -640,6 +642,10 @@ export class RowModel<T = RowData> {
           const open = n.expanded || (filterActive && kids.length > 0);
           if (open && kids.length) flatten(kids);
           else if (!open) collectLeaves(kids);
+          else if (n.expanded && !n.children?.length) {
+            const stand = input.standIn?.(n);
+            if (stand) rows.push(stand);
+          }
         }
       };
       const collectLeaves = (list: RowNode<T>[]) => {
@@ -702,7 +708,7 @@ export class RowModel<T = RowData> {
 
     const rowNumbers: number[] = [];
     let no = 0;
-    for (const r of rows) rowNumbers.push(r.group ? 0 : ++no);
+    for (const r of rows) rowNumbers.push(r.group || r.loading ? 0 : ++no);
     return { rows, rowNumbers, leaves, totals };
   }
 

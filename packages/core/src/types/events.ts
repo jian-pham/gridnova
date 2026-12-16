@@ -171,9 +171,26 @@ export interface GridEventPayloads<T = RowData> {
 
   // ---- data source
   /** A block of rows came from the `dataSource`. `rowCount` is null while the total is unknown. */
-  rowsLoaded: { startRow: number; endRow: number; rowCount: number | null; groupKeys: unknown[] };
+  rowsLoaded: {
+    startRow: number;
+    endRow: number;
+    rowCount: number | null;
+    groupKeys: unknown[];
+    /** With tree data: the row whose children these are. */
+    parentId?: string;
+  };
   /** The `dataSource` failed. The block stays a placeholder until `refreshServerRows()`. */
-  rowsLoadError: { startRow: number; endRow: number; groupKeys: unknown[]; error: unknown };
+  rowsLoadError: {
+    startRow: number;
+    endRow: number;
+    groupKeys: unknown[];
+    parentId?: string;
+    error: unknown;
+  };
+  /** Lazy tree children (`treeData.getChildren`) came for a row. */
+  childrenLoaded: { node: RowNode<T>; children: RowNode<T>[] };
+  /** `treeData.getChildren` failed for a row; it shows an error row with a retry button. */
+  childrenLoadError: { node: RowNode<T>; error: unknown };
 
   // ---- pages
   /** The page, the page size or the page count changed (`pagination: true`). Pages count from 0. */
@@ -325,6 +342,8 @@ export const GRID_EVENTS = [
   'columnVisible',
   'rowsLoaded',
   'rowsLoadError',
+  'childrenLoaded',
+  'childrenLoadError',
   'pageChanged',
   'stateChanged',
   'noteChanged',

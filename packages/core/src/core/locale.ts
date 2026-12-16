@@ -192,6 +192,8 @@ export const DEFAULT_LOCALE_TEXT = {
   filterPartValues: 'Values',
   groupTotal: 'Total {group}',
   grandTotal: 'Grand total',
+  childrenLoadError: 'Could not load the rows',
+  childrenRetry: 'Retry',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

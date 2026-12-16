@@ -10,7 +10,7 @@ import type { GridPlugin } from '../core/plugin';
 import type { LocaleText } from '../core/locale';
 import type { KeyBindings } from './keys';
 
-export interface TreeDataOptions {
+export interface TreeDataOptions<T = RowData> {
   /** Field that holds child rows (nested data). Default `children`. */
   childrenField?: string;
   /** Field that holds the parent id (flat data). Used when set. */
@@ -25,6 +25,19 @@ export interface TreeDataOptions {
    * read-only. The footer then totals the leaf rows only. Default false.
    */
   aggregateParents?: boolean;
+  /**
+   * Lazy children: called when a parent row opens whose children have not loaded. The rows
+   * it resolves to become that row's children (not changes, not undoable). While it runs a
+   * loading row shows under the parent; on failure an error row with a retry button.
+   * `refreshChildren(id)` loads them again. Not used with `dataSource` (the data source gets
+   * `parentId` instead).
+   */
+  getChildren?: (parent: T, params: { node: RowNode<T>; signal: AbortSignal }) => Promise<T[]>;
+  /**
+   * Which rows can open before their children are known (lazy children, or a `dataSource`
+   * tree). A row with children in the data can always open.
+   */
+  isParent?: (row: T) => boolean;
 }
 
 /**
@@ -231,7 +244,7 @@ export interface GridOptions<T = RowData> {
   groupAggFiltering?: boolean;
   /** With group by, keeps only the groups this returns true for (level 0 is the outermost). */
   groupFilter?: (group: GroupInfo<T>, level: number) => boolean;
-  treeData?: TreeDataOptions | boolean;
+  treeData?: TreeDataOptions<T> | boolean;
   /** Hide rows marked deleted instead of showing them struck through. */
   hideDeletedRows?: boolean;
   undoLimit?: number;

@@ -60,7 +60,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `groupFilter`                                               | `(group, level) => boolean`                                                                    |                                    | With group by, keeps only the groups this returns true for.                                                                                                                                                                                                                                                                   |
 | `pagination`                                                | `boolean`                                                                                      | `false`                            | Shows rows a page at a time, with a page bar under the grid. See [Pagination](#pagination).                                                                                                                                                                                                                                   |
 | `pageSize` / `pageSizes`                                    | `number` / `number[]`                                                                          | `100` / `[20, 50, 100, 500]`       | Rows per page, and the choices in the page bar (`[]` hides them).                                                                                                                                                                                                                                                             |
-| `treeData`                                                  | `boolean \| { childrenField?, parentIdField?, idField?, defaultExpanded?, aggregateParents? }` |                                    | Tree rows. See [Tree totals](#tree-totals).                                                                                                                                                                                                                                                                                   |
+| `treeData`                                                  | `boolean \| { childrenField?, parentIdField?, idField?, defaultExpanded?, aggregateParents? }` |                                    | Tree rows. See [Tree totals](#tree-totals). `getChildren` and `isParent` load children lazily: see [Lazy tree children](#lazy-tree-children).                                                                                                                                                                                 |
 | `hideDeletedRows`                                           | `boolean`                                                                                      | `false`                            | Hide deleted rows instead of striking them through.                                                                                                                                                                                                                                                                           |
 | `undoLimit`                                                 | `number`                                                                                       | `100`                              |                                                                                                                                                                                                                                                                                                                               |
 | `theme`                                                     | `string`                                                                                       |                                    | Extra root class, e.g. `gn-theme-dark`.                                                                                                                                                                                                                                                                                       |
@@ -202,7 +202,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Find and replace:** `openFind(query?, { replace })`, `closeFind()`, `find(query, { matchCase, wholeCell })` → `{ rowId, colId }[]`, `findNext(1 | -1)`, `replace(text, { all })` → cells changed. See [Find and replace](#find-and-replace).
 
-**Data source:** `refreshServerRows()` loads the rows again, keeping the scroll position. See [Server-side data](#server-side-data).
+**Data source:** `refreshServerRows()` loads the rows again, keeping the scroll position. See [Server-side data](#server-side-data). `refreshChildren(id)` loads one row's children again (lazy tree children, or an open tree or group row of a data source). See [Lazy tree children](#lazy-tree-children).
 
 **Pages:** `setPage(page)` (from 0), `getPage()`, `getPageCount()`, `setPageSize(n)`, `getPageSize()`. See [Pagination](#pagination).
 
@@ -267,6 +267,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Saving and the row form | `beforeSave`, `saveStart`, `saveEnd`, `rowFormOpen` (`node`, null when adding), `rowFormClose` (`node`, `row`: null when cancelled)                                                                                                                                                                                                                                                                                                     |
 | Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                                  |
 | View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`)                  |
+| Tree                    | `childrenLoaded` (`node`, `children`), `childrenLoadError` (`node`, `error`); `rowsLoaded` / `rowsLoadError` carry `parentId` for a tree level                                                                                                                                                                                                                                                                                          |
 | Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`                                                                                                                                                                                                                                                                                                                                   |
 | Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`)                                                                                                                                                                                                                                                                                         |
 
@@ -402,7 +403,7 @@ createGrid(el, {
 - Editing, undo, validation, change tracking and `save()` work on loaded rows. Changed rows keep their edits when they load again, and stay in `getChanges()` until saved. New rows go on top. After a save the rows load again from the server.
 - The filter popup lists values only for columns with `filterValues` (the grid does not have every row); conditions work for every column.
 - Pagination works with a data source: each page loads the blocks it needs.
-- Not available with a data source: `treeData` (the grid shows a flat list) and `hideDeletedRows`. Export and `getRowData()` cover the loaded rows; export on the server for the whole table.
+- Not available with a data source: `hideDeletedRows`, and `treeData` without `isParent` (the grid shows a flat list; with `isParent` it loads the tree level by level, see [Lazy tree children](#lazy-tree-children)). Export and `getRowData()` cover the loaded rows; export on the server for the whole table.
 - A failed request leaves its rows as placeholders, shows a "Could not load rows" chip and fires `rowsLoadError`. `refreshServerRows()` tries again.
 - In React, keep the `dataSource` object stable (`useMemo`): a new object reloads the rows.
 
@@ -984,6 +985,53 @@ createGrid(el, {
 - They follow edits, filters and transactions like the footer. Export (CSV, Excel, print, PDF) writes them with their labels and totals; copy gives their label, as for group rows.
 - With a `dataSource`, `grandTotalRow` shows the server's `totals`; group total rows are not drawn (the server's group rows carry the totals).
 - Classes: `gn-row-total` with `gn-row-group-total` or `gn-row-grand-total`, and `gn-cell-total` on their cells.
+
+## Lazy tree children
+
+A tree too big to send at once can load each row's children when it opens. In memory, give `treeData.getChildren`; with a `dataSource`, the data source gets the open row's id as `parentId`. Either way `isParent` says which rows can open before their children are known.
+
+```ts
+// rows in memory, children fetched on demand
+createGrid(el, {
+  columns: [
+    { field: 'name', tree: true },
+    { field: 'size', type: 'number' },
+  ],
+  rowData: await fetchTop(),
+  getRowId: (r) => r.id,
+  treeData: {
+    isParent: (r) => r.hasChildren,
+    getChildren: (parent, { signal }) =>
+      fetch(`/api/folders/${parent.id}/children`, { signal }).then((r) => r.json()),
+  },
+});
+
+// a data source: one request per open row and block, like a group level
+createGrid(el, {
+  columns,
+  getRowId: (r) => r.id,
+  treeData: { isParent: (r) => r.hasChildren },
+  dataSource: {
+    async getRows({ parentId, startRow, endRow, sort, filter }) {
+      const { rows, total } = await api.children(parentId ?? null, {
+        startRow,
+        endRow,
+        sort,
+        filter,
+      });
+      return { rows, rowCount: total };
+    },
+  },
+});
+```
+
+- **In memory** (`getChildren`): opening a row with `isParent` true and no children calls it once; a loading row (grey bars, `aria-busy` on the parent) shows until it resolves. The rows become the row's children with their own `isParent`, so they open the same way. Closing and opening again does not ask again. A row whose children come back empty becomes a leaf.
+- On failure the parent shows an error row, "Could not load the rows" with a **Retry** button (Enter on the row does the same), and `childrenLoadError` fires. `childrenLoaded` fires with the new nodes. `node.childrenState` is `'loading'`, `'error'` or `'loaded'`.
+- The children are the server's rows: no row state (I/U/D), no undo step, as with `applyTransaction`. The user can still edit, add and delete them as usual. Rows open by default (`defaultExpanded`) or restored open load as soon as they show. `expandAll()` opens the rows already loaded.
+- Filters and sort work on the rows loaded so far, as for any tree.
+- **With a `dataSource`** (`treeData.isParent`, no `groupBy`): each open row's children load in blocks of `serverBlockSize` with `parentId` set (and the sort and filters), the top level without it. `getChildCount(row)` can size a level before it loads. `rowsLoaded` and `rowsLoadError` carry `parentId`. Open rows stay open across a new sort or filter, and are part of the saved state.
+- `refreshChildren(id)` loads a row's children again (in memory, it opens the row; with a data source, it reloads that level and forgets the levels below it, also for a group row's id).
+- Texts are `childrenLoadError` and `childrenRetry` in `localeText`; classes `gn-children-error`, `gn-children-retry`.
 
 ## Group panel
 

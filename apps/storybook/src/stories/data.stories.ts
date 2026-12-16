@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
-import { fakeServer } from '../fake-server';
+import { fakeServer, fakeTreeServer, folderChildren, type FolderRow } from '../fake-server';
 import {
   delay,
   describe,
@@ -59,6 +59,66 @@ export const ServerSide: StoryObj<{ rowCount: number; latency: number; paginatio
       });
       s.button(bar, 'Refresh', () => grid.refreshServerRows());
       grid.on('rowsLoadError', (e) => s.log(`rowsLoadError ${String(e.error)}`));
+    }),
+};
+
+const folderColumns: ColumnDef<FolderRow>[] = [
+  { field: 'name', header: 'Name', width: 280, tree: true },
+  { field: 'kind', header: 'Kind', width: 90 },
+  { field: 'size', header: 'Size (kB)', width: 110, type: 'number' },
+];
+
+export const LazyTreeChildren: StoryObj<{ latency: number }> = {
+  name: 'Lazy tree children',
+  args: { latency: 600 },
+  parameters: describe(
+    'treeData.getChildren loads a folder\'s children when it opens; isParent says which rows have a toggle. A loading row shows meanwhile. "Folder B" fails the first time: its error row has a Retry button (Enter works too). "Refresh Folder A" calls refreshChildren.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const failed = new Set<string>();
+      const grid = s.grid<FolderRow>({
+        columns: folderColumns,
+        rowData: folderChildren(null),
+        getRowId: (r) => r.id,
+        treeData: {
+          isParent: (r) => r.hasChildren,
+          getChildren: async (parent, { signal }) => {
+            await delay(args.latency, signal);
+            if (parent.id === 'Folder B' && !failed.has(parent.id)) {
+              failed.add(parent.id);
+              throw new Error('Server unavailable');
+            }
+            return folderChildren(parent.id);
+          },
+        },
+      });
+      s.button(bar, 'Refresh Folder A', () => grid.refreshChildren('Folder A'));
+      grid.on('childrenLoaded', (e) => s.log(`childrenLoaded ${e.node.id}: ${e.children.length}`));
+      grid.on('childrenLoadError', (e) => s.log(`childrenLoadError ${e.node.id}`));
+    }),
+};
+
+export const ServerTree: StoryObj<{ latency: number }> = {
+  name: 'Server tree (parentId)',
+  args: { latency: 400 },
+  parameters: describe(
+    'A dataSource with treeData.isParent: each open folder asks the server for its children with parentId (see the log). Sort a column: every open level loads again and stays open.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<FolderRow>({
+        columns: folderColumns,
+        getRowId: (r) => r.id,
+        treeData: { isParent: (r) => r.hasChildren },
+        dataSource: fakeTreeServer({
+          latency: args.latency,
+          onRequest: (p) =>
+            s.log(`getRows parentId=${p.parentId ?? '(top)'} ${p.startRow}-${p.endRow}`),
+        }),
+      });
+      grid.on('rowsLoadError', (e) => s.log(`rowsLoadError ${e.parentId ?? ''}`));
     }),
 };
 

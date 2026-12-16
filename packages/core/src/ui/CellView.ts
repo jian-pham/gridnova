@@ -55,8 +55,20 @@ export function fillCell<T>(
   if (node.loading) {
     // a data source row on its way: a grey bar instead of the value
     classes.push('gn-cell-loading');
+    const failed = node.parent?.childrenState === 'error';
     if (col.special === 'rownum') fillSpecial(g, cell, node, col, rowIndex, classes);
-    else if (col.isData) el('span', 'gn-skeleton', cell);
+    else if (failed && col === g.treeColumn) {
+      // lazy tree children that did not load: say so, with a way to try again
+      classes.push('gn-cell-tree', 'gn-children-error');
+      el('span', 'gn-indent', cell).style.width = `${node.level * INDENT}px`;
+      el('span', 'gn-toggle gn-toggle-leaf', cell);
+      const content = el('span', 'gn-cell-content', cell);
+      el('span', 'gn-children-error-text', content).textContent = g.text('childrenLoadError');
+      const retry = el('button', 'gn-children-retry', content);
+      retry.type = 'button';
+      retry.tabIndex = -1; // Enter on the row does the same
+      retry.textContent = g.text('childrenRetry');
+    } else if (col.isData && !failed) el('span', 'gn-skeleton', cell);
     cell.className = classes.join(' ');
     return;
   }
@@ -243,7 +255,7 @@ function addTreeParts<T>(
   classes.push('gn-cell-tree');
   const indent = el('span', 'gn-indent', cell);
   indent.style.width = `${node.level * INDENT}px`;
-  const hasKids = node.total ? false : node.group ? true : !!node.children?.length;
+  const hasKids = g.canOpen(node);
   const toggle = el('span', `gn-toggle${hasKids ? '' : ' gn-toggle-leaf'}`, cell);
   if (hasKids) {
     toggle.classList.add(node.expanded ? 'gn-open' : 'gn-closed');

@@ -12,6 +12,7 @@ export class DataService<T> {
   setRowData(rows: T[]): void {
     const { g } = this;
     g.editing.commitQuietly();
+    g.treeLoader.reset();
     g.rows.setData(rows);
     // notes and formats of rows that are still there stay (same ids: reloaded data)
     g.forgetGoneRows();

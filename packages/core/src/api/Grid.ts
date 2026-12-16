@@ -739,6 +739,27 @@ export class Grid<T = RowData> {
     this.core.server.refresh();
   }
 
+  /**
+   * Loads a row's children again: lazy tree children (`treeData.getChildren`), or with a
+   * `dataSource` the children of an open tree or group row (by id). Opens the row.
+   */
+  refreshChildren(id: string | number): void {
+    const { core } = this;
+    const key = String(id);
+    if (core.server.active) {
+      const node = core.rows.get(key) ?? core.server.group(key);
+      if (node && !node.expanded && core.canOpen(node)) core.view.toggleNode(node, true);
+      else core.server.refreshChildren(key);
+      return;
+    }
+    const node = core.rows.get(key);
+    if (!node || node.group) return;
+    if (!core.treeLoader.active) return;
+    if (!node.children?.length && !node.childrenState && !core.canOpen(node)) return;
+    core.treeLoader.refresh(node);
+    core.renderer.refresh();
+  }
+
   // ================================================================ pages
 
   /** Shows a page (from 0), with `pagination: true`. */

@@ -64,6 +64,12 @@ export class MouseHandler<T> {
     }
     const hit = g.body.cellAt(e.target, e.clientY);
     if (!hit) return;
+    if (target.closest('.gn-children-retry')) {
+      e.preventDefault();
+      const parent = g.display.rows[hit.rowIndex]?.parent;
+      if (parent) g.treeLoader.load(parent);
+      return;
+    }
     const action = target.closest<HTMLElement>('.gn-row-action')?.dataset.rowAction;
     if (action) {
       e.preventDefault();
@@ -254,9 +260,10 @@ export class MouseHandler<T> {
     const col = g.columns.displayed[hit.colIndex];
     if (!node || !col) return;
     const treeToggle =
-      g.rows.isTree &&
+      g.hierarchical &&
+      !node.group &&
       col === g.treeColumn &&
-      !!node.children?.length &&
+      g.canOpen(node) &&
       !g.isEditable(node, col, hit.rowIndex);
     if (node.group || treeToggle) {
       g.view.toggleNode(node);
