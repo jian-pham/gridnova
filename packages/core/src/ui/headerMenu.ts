@@ -75,8 +75,8 @@ function hideItem<T>(g: GridCore<T>, cols: Column<T>[], label: string): MenuItem
 
 /**
  * The built-in header menu of a column. Every item has an `id`, so a `headerMenu`
- * function can find and change them: sortAsc, sortDesc, clearSort, filter, pinLeft, pinRight,
- * unpin, autosize, autosizeAll, groupBy, hide, columns.
+ * function can find and change them: sortAsc, sortDesc, clearSort, filter, filterBuilder
+ * (with the `filterBuilder` option), pinLeft, pinRight, unpin, autosize, autosizeAll, groupBy, hide, columns.
  */
 export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
   const menu = sections();
@@ -97,9 +97,17 @@ export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
     ]);
   }
 
-  if (g.filterMenu.enabled(col)) {
-    menu.add([{ id: 'filter', label: t('menuFilter'), action: () => g.filterMenu.open(col) }]);
-  }
+  const filters: MenuItem[] = [];
+  if (g.filterMenu.enabled(col))
+    filters.push({ id: 'filter', label: t('menuFilter'), action: () => g.filterMenu.open(col) });
+  if (g.opts.filterBuilder && col.isData)
+    filters.push({
+      id: 'filterBuilder',
+      label: t('menuFilterBuilder'),
+      checked: !!g.state.advancedFilter,
+      action: () => g.filterBuilder.open(),
+    });
+  menu.add(filters);
 
   if (col.isData) {
     menu.add(pinItems(g, [col], t));

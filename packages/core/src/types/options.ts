@@ -162,6 +162,12 @@ export interface GridOptions<T = RowData> {
    * a searchable list of the column's values to tick. Default true.
    */
   filterMenu?: boolean;
+  /**
+   * Adds a "Filter builder…" entry to the header menu and to the side panel's filters panel.
+   * The builder (`openFilterBuilder`) is a dialog for a filter across columns, with and / or
+   * groups. The API works without this option. Default false.
+   */
+  filterBuilder?: boolean;
   /** Shows the aggregate footer. Defaults to true when a column has `aggregate`. */
   footer?: boolean;
   groupBy?: string[];

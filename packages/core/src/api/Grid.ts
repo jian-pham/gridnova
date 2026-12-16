@@ -23,6 +23,7 @@ import type {
   ColumnState,
   EditorFactory,
   ExportOptions,
+  AdvancedFilter,
   FilterCondition,
   FilterModel,
   GridEvents,
@@ -680,6 +681,28 @@ export class Grid<T = RowData> {
   /** Filters on any visible column. Space-separated words must all match. */
   setQuickFilter(text: string): void {
     this.core.view.setQuickFilter(text);
+  }
+
+  /**
+   * Sets or clears (`null`) the cross-column filter: conditions on any columns joined by
+   * `and` / `or`, with nested groups. Rows must pass it and the column filters.
+   */
+  setAdvancedFilter(model: AdvancedFilter | null): void {
+    this.core.view.setAdvancedFilter(model);
+  }
+
+  /** The cross-column filter, or null. A copy: change it and pass it to `setAdvancedFilter`. */
+  getAdvancedFilter(): AdvancedFilter | null {
+    return this.core.view.getAdvancedFilter();
+  }
+
+  /** Opens the filter builder: a dialog to edit the cross-column filter. */
+  openFilterBuilder(): void {
+    this.core.filterBuilder.open();
+  }
+
+  closeFilterBuilder(): void {
+    this.core.filterBuilder.close();
   }
 
   /**

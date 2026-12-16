@@ -1,5 +1,6 @@
 import type {
   CellParams,
+  AdvancedFilter,
   FilterModel,
   GridEventPayloads,
   GridEvents,
@@ -36,6 +37,7 @@ import { SaveService } from '../services/SaveService';
 import { RowForm } from '../ui/RowForm';
 import { Menu } from '../ui/Menu';
 import { FilterMenu } from '../ui/FilterMenu';
+import { FilterBuilder } from '../ui/FilterBuilder';
 import { Mounts } from '../ui/mounts';
 import { MouseHandler } from '../interaction/MouseHandler';
 import { RowHeights } from '../ui/RowHeights';
@@ -65,6 +67,8 @@ export interface ViewState {
   /** Raw text typed in filter-row inputs, kept while the header redraws. */
   filterText: Record<string, string>;
   quickFilter: string;
+  /** Cross-column filter (`setAdvancedFilter`), applied with the column filters. */
+  advancedFilter: AdvancedFilter | null;
   /** Current page, from 0, and rows per page (`pagination`). */
   page: number;
   pageSize: number;
@@ -102,6 +106,7 @@ export class GridCore<T = RowData> {
     filter: {},
     filterText: {},
     quickFilter: '',
+    advancedFilter: null,
     page: 0,
     pageSize: 100,
   };
@@ -123,6 +128,7 @@ export class GridCore<T = RowData> {
   readonly form: RowForm<T>;
   readonly menu: Menu<T>;
   readonly filterMenu: FilterMenu<T>;
+  readonly filterBuilder: FilterBuilder<T>;
   /** Cleanups of content that renderers mounted into cells and headers. */
   readonly mounts = new Mounts();
 
@@ -197,6 +203,7 @@ export class GridCore<T = RowData> {
     this.form = new RowForm(this);
     this.menu = new Menu(this);
     this.filterMenu = new FilterMenu(this);
+    this.filterBuilder = new FilterBuilder(this);
   }
 
   /** Mounts, sets up plugins, loads data and renders. Called by `Grid` once it holds the core. */
@@ -339,6 +346,7 @@ export class GridCore<T = RowData> {
     this.form.close();
     this.menu.close();
     this.filterMenu.close();
+    this.filterBuilder.close();
     this.tooltip.hide();
     this.server.dispose();
     this.finder.close();

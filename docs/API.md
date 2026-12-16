@@ -31,6 +31,7 @@
 | `statusColumn`                                              | `boolean`                                                                                      | `false`                            | Pinned column showing each row's unsaved state: I (added), U (changed), D (deleted); blank when unchanged. Hover for an explanation.                                                                                                                                                                                          |
 | `filterRow`                                                 | `boolean`                                                                                      | `false`                            | Filter inputs under the header.                                                                                                                                                                                                                                                                                               |
 | `filterMenu`                                                | `boolean`                                                                                      | `true`                             | A filter button in each header that opens the Excel-style filter popup. See [Filter popup](#filter-popup).                                                                                                                                                                                                                    |
+| `filterBuilder`                                             | `boolean`                                                                                      | `false`                            | Adds **Filter builder…** to the header menu and the side panel's filters panel. See [Filter builder](#filter-builder). The API works without it.                                                                                                                                                                              |
 | `footer`                                                    | `boolean`                                                                                      | auto                               | Totals row. On when a column has `aggregate`.                                                                                                                                                                                                                                                                                 |
 | `groupBy`                                                   | `string[]`                                                                                     | `[]`                               | Column ids or fields to group by.                                                                                                                                                                                                                                                                                             |
 | `groupPanel`                                                | `boolean`                                                                                      | `false`                            | A bar above the header to group rows by dragging headers onto it. See [Group panel](#group-panel).                                                                                                                                                                                                                            |
@@ -147,7 +148,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Columns:** `setColumns(defs)`, `getColumns()`, `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`.
 
-**Sort and filter:** `setSortModel([{ colId, dir }])`, `getSortModel()`, `setFilterModel({ colId: { op, value } })`, `getFilterModel()`, `setColumnFilter(id, cond | null)`, `setQuickFilter(text)`, `openFilterMenu(colId, at?)`, `closeFilterMenu()`.
+**Sort and filter:** `setSortModel([{ colId, dir }])`, `getSortModel()`, `setFilterModel({ colId: { op, value } })`, `getFilterModel()`, `setColumnFilter(id, cond | null)`, `setQuickFilter(text)`, `openFilterMenu(colId, at?)`, `closeFilterMenu()`, `setAdvancedFilter(model | null)`, `getAdvancedFilter()`, `openFilterBuilder()`, `closeFilterBuilder()` (see [Filter builder](#filter-builder)).
 
 Filter operators: `contains`, `notContains`, `equals`, `notEquals`, `startsWith`, `endsWith`, `gt`, `gte`, `lt`, `lte`, `between` (`value`, `value2`), `in` (`values`), `blank`, `notBlank`, and `and` / `or` (`conditions`, nested conditions). Example: `{ op: 'and', conditions: [{ op: 'gt', value: 10 }, { op: 'lt', value: 50 }] }`.
 
@@ -205,7 +206,7 @@ The `before…` events run before the grid does something. Call `e.cancel()` to 
 | `beforeImport`          | `rows`, `mode`                                             | `rows`                                                 |
 | `beforeSave`            | `payload` (after validation)                               |                                                        |
 | `beforeSort`            | `sort`                                                     | `sort`                                                 |
-| `beforeFilter`          | `filter`, `quickFilter`                                    | `filter`, `quickFilter`                                |
+| `beforeFilter`          | `filter`, `quickFilter`, `advancedFilter`                  | `filter`, `quickFilter`, `advancedFilter`              |
 | `beforeColumnMove`      | `colId`, `toIndex`                                         |                                                        |
 
 ```ts
@@ -259,6 +260,43 @@ The header menu has the same popup under **Filter…**. Ticking values gives an 
 
 Turn it off with `filterMenu: false` on the grid or a column. Open it from code with `openFilterMenu(colId, at?)`, where `at` is a `{ x, y }` point or an element to place it under. Texts are in `localeText` (`filterSelectAll`, `filterBlanks`, `opContains`, …).
 
+## Filter builder
+
+Column filters are joined by **and**, one condition tree per column. The advanced filter is a tree across columns: conditions on any columns, joined by `and` or `or`, with nested groups. A row must pass it **and** the column filters **and** the quick filter.
+
+```ts
+// team A, or (qty > 3 and name starts with "c")
+grid.setAdvancedFilter({
+  op: 'or',
+  conditions: [
+    { colId: 'team', op: 'equals', value: 'A' },
+    {
+      op: 'and',
+      conditions: [
+        { colId: 'qty', op: 'gt', value: 3 },
+        { colId: 'name', op: 'startsWith', value: 'c' },
+      ],
+    },
+  ],
+});
+grid.getAdvancedFilter(); // a copy, or null
+grid.setAdvancedFilter(null); // clears it
+```
+
+- `AdvancedFilter = { op: 'and' | 'or', conditions: Array<AdvancedFilter | AdvancedFilterCondition> }`. An item with a `colId` is a condition (`{ colId } & FilterCondition`, so every operator of the column filters works, `in` and nested `and` / `or` included); an item without one is a group.
+- Conditions are tested like column filters: text ignores case and reads the shown text (the option label of `select` columns), numbers and dates compare as values.
+- Conditions on columns the grid does not have are ignored; groups left empty are dropped, and a filter with nothing left is `null`.
+- It always tests rows, also with `groupAggFiltering` (which applies to column filters only). With `groupBy` the groups show the rows that pass; with tree data the branches with a matching row stay visible.
+- Setting it goes through `beforeFilter` (cancel it, or change `e.advancedFilter`) and then `filterChanged`. Both carry `advancedFilter` on every filter change, also when only a column filter or the quick filter changed.
+- It is a state part (`advancedFilter`, see [Saving the state](#saving-the-state)), and a `dataSource` gets it as `advancedFilter` in its request (see [Server-side data](#server-side-data)).
+- Pivot mode clears it, as it does the column filters, because its conditions name the source columns; turning pivot off brings it back.
+
+`openFilterBuilder()` opens a dialog to edit it. Each condition has a column, an operator (the same list as the [filter popup](#filter-popup) for the column's type) and one or two values; **+ Add condition** and **+ Add group** add items, **×** removes one, and the select at the top of each group switches between **Match all (and)** and **Match any (or)**. **OK** (or Enter in a value) applies, **Clear** removes the advanced filter, **Cancel** or Esc closes without changes. Conditions without a value are left out. A condition the dialog has no row for (an `in` list, nested `and` / `or` within one column) shows as **(custom condition)** and is kept as it is unless you change it.
+
+The dialog is modal: focus moves into it, Tab stays inside, and focus goes back to where it was when it closes. Every control has a label. With `filterBuilder: true`, the header menu gets a **Filter builder…** item (id `filterBuilder`, checked while a filter is set) and the side panel's filters panel an entry with the same name; the panel also lists the advanced filter whenever one is set, with a button to clear it, and **Clear all** clears it too. The status bar's row count (`3 of 5 rows`) includes it.
+
+Texts are in `localeText`: `filterBuilderTitle`, `menuFilterBuilder`, `filterBuilderAll`, `filterBuilderAny`, `filterBuilderJoin`, `filterBuilderGroup`, `filterBuilderColumn`, `filterBuilderOperator`, `filterBuilderValueTo`, `filterBuilderCustom`, `filterBuilderAddCondition`, `filterBuilderAddGroup`, `filterBuilderRemoveCondition`, `filterBuilderRemoveGroup`, `filterBuilderEmpty`, `sideFilterBuilderOn`.
+
 ## Filtering groups
 
 With `groupBy`, a normal filter tests rows: the groups show the rows that pass, and their aggregates are computed from those rows. To filter groups by their totals instead (SQL HAVING), turn on `groupAggFiltering`:
@@ -283,7 +321,7 @@ groupFilter: (group, level) => level > 0 || group.aggregates.amount > group.leaf
 
 ## Server-side data
 
-For tables too big to send to the browser, give a `dataSource` instead of `rowData`. The grid asks it for blocks of rows as they scroll into view, and sends the sort, the filters and the quick filter along; the server answers with the rows and, if it knows it, the total.
+For tables too big to send to the browser, give a `dataSource` instead of `rowData`. The grid asks it for blocks of rows as they scroll into view, and sends the sort, the filters, the quick filter and the advanced filter (`advancedFilter`, only when one is set) along; the server answers with the rows and, if it knows it, the total.
 
 ```ts
 createGrid(el, {
@@ -352,7 +390,7 @@ grid.on('pageChanged', (e) => console.log(e.page, e.pageCount, e.rowCount));
 
 ## Saving the state
 
-`getState()` returns what the user changed, as plain JSON: column order, widths, visibility and pinning, sort, filters, quick filter, grouping, open groups and tree rows, selected rows, focused cell and scroll position. `setState(state)` applies it back in one render; only the parts it is given change, and unknown column ids are skipped.
+`getState()` returns what the user changed, as plain JSON: column order, widths, visibility and pinning, sort, filters, quick filter, advanced filter, grouping, open groups and tree rows, selected rows, focused cell and scroll position. `setState(state)` applies it back in one render; only the parts it is given change, and unknown column ids are skipped.
 
 ```ts
 // keep it in localStorage: restored when the grid is created, saved as the user works
@@ -369,22 +407,23 @@ createGrid(el, {
 });
 ```
 
-| Part           | Holds                                                                                                    |
-| -------------- | -------------------------------------------------------------------------------------------------------- |
-| `columns`      | `[{ colId, width, hidden, pinned }]` for data columns, in order. Columns not listed go last.             |
-| `sort`         | As `getSortModel()`.                                                                                     |
-| `filter`       | As `getFilterModel()`, including filter-popup filters.                                                   |
-| `quickFilter`  | The quick filter text.                                                                                   |
-| `groupBy`      | Grouped column ids.                                                                                      |
-| `pivot`        | Pivot mode's settings, or `null` when off. Functions in them (`filter`, custom aggregates) are not kept. |
-| `expanded`     | Ids of the open group rows and tree rows. On restore the others are closed.                              |
-| `selectedRows` | Ids of the selected rows.                                                                                |
-| `focusedCell`  | `{ rowId, colId }` or `null`.                                                                            |
-| `page`         | The current page, from 0.                                                                                |
-| `pageSize`     | Rows per page.                                                                                           |
-| `scroll`       | `{ top, left }` in pixels.                                                                               |
+| Part             | Holds                                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| `columns`        | `[{ colId, width, hidden, pinned }]` for data columns, in order. Columns not listed go last.             |
+| `sort`           | As `getSortModel()`.                                                                                     |
+| `filter`         | As `getFilterModel()`, including filter-popup filters.                                                   |
+| `quickFilter`    | The quick filter text.                                                                                   |
+| `advancedFilter` | As `getAdvancedFilter()`: the cross-column filter, or `null`.                                            |
+| `groupBy`        | Grouped column ids.                                                                                      |
+| `pivot`          | Pivot mode's settings, or `null` when off. Functions in them (`filter`, custom aggregates) are not kept. |
+| `expanded`       | Ids of the open group rows and tree rows. On restore the others are closed.                              |
+| `selectedRows`   | Ids of the selected rows.                                                                                |
+| `focusedCell`    | `{ rowId, colId }` or `null`.                                                                            |
+| `page`           | The current page, from 0.                                                                                |
+| `pageSize`       | Rows per page.                                                                                           |
+| `scroll`         | `{ top, left }` in pixels.                                                                               |
 
-`persistState` keeps `columns`, `sort`, `filter`, `quickFilter`, `groupBy`, `expanded` and `pageSize` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
+`persistState` keeps `columns`, `sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, `expanded` and `pageSize` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
 
 ## Saving changes
 

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
+  AdvancedFilter,
   ColumnDef,
   FilterModel,
   PivotConfig,
@@ -20,6 +21,7 @@ interface Saved<T> {
   groupBy: string[];
   sort: SortItem[];
   filter: FilterModel;
+  advancedFilter: AdvancedFilter | null;
   footer: boolean | undefined;
   expanded: string[];
 }
@@ -123,6 +125,7 @@ export class PivotService<T> {
         groupBy: g.opts.groupBy,
         sort: g.state.sort,
         filter: g.state.filter,
+        advancedFilter: g.state.advancedFilter,
         footer: g.opts.footer,
         expanded: g.rows.expandedIds(),
       };
@@ -130,6 +133,8 @@ export class PivotService<T> {
     this.config = config;
     g.state.sort = [];
     g.state.filter = {};
+    // its conditions name the source columns, which pivot mode replaces
+    g.state.advancedFilter = null;
     g.state.filterText = {};
     g.state.page = 0;
     g.selection.clear();
@@ -153,6 +158,7 @@ export class PivotService<T> {
       g.opts.footer = s.footer;
       g.state.sort = s.sort;
       g.state.filter = s.filter;
+      g.state.advancedFilter = s.advancedFilter;
       g.cols.setup();
       g.rows.setExpanded(new Set(s.expanded));
       this.model.setData([]);

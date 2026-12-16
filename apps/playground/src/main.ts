@@ -590,6 +590,8 @@ function load(name: string) {
     rtl: (document.getElementById('rtl') as HTMLInputElement).checked,
     // row count, and count / sum / average of a selected range
     statusBar: { aggregates: ['count', 'sum', 'avg', 'min', 'max'] },
+    // Filter builder… in the header menu and the side panel's filters panel
+    filterBuilder: true,
     // Columns / Filters / Pivot tabs at the right edge (on the server demo the server pivots)
     sidePanel: {
       panels: ['columns', 'filters', 'pivot'],
@@ -749,6 +751,9 @@ document.querySelector('.toolbar')!.addEventListener('click', async (e) => {
       break;
     case 'find':
       grid.openFind();
+      return;
+    case 'filterBuilder':
+      grid.openFilterBuilder();
       return;
     case 'import': {
       const result = await grid.openImportDialog();

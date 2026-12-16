@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { FilterCondition } from '../types';
+import type { AdvancedFilter, AdvancedFilterCondition, FilterCondition } from '../types';
 import type { Column } from './ColumnModel';
 import { compareValues, isBlank, toDate, toNumber } from '../utils/value';
 
@@ -151,4 +151,44 @@ function parseTerm(text: string, col: Column<any>): FilterCondition | null {
   if (s.startsWith('^')) return { op: 'startsWith', value: s.slice(1) };
   if (s.endsWith('$') && s.length > 1) return { op: 'endsWith', value: s.slice(0, -1) };
   return { op: 'contains', value: s };
+}
+
+/** True for a condition of an advanced filter, false for a nested group. */
+export function isAdvancedCondition(
+  item: AdvancedFilter | AdvancedFilterCondition,
+): item is AdvancedFilterCondition {
+  return typeof (item as AdvancedFilterCondition).colId === 'string';
+}
+
+/**
+ * A copy of an advanced filter without what cannot filter: empty groups, and conditions
+ * `keep` rejects (e.g. on unknown columns). Null when nothing is left. Groups of one item
+ * stay as they are, so the builder shows them as the user made them.
+ */
+export function pruneAdvanced(
+  filter: AdvancedFilter | null | undefined,
+  keep: (cond: AdvancedFilterCondition) => boolean = () => true,
+): AdvancedFilter | null {
+  if (!filter || !Array.isArray(filter.conditions)) return null;
+  const conditions: AdvancedFilter['conditions'] = [];
+  for (const item of filter.conditions) {
+    if (!item) continue;
+    if (isAdvancedCondition(item)) {
+      if (item.op && keep(item)) conditions.push(item);
+    } else {
+      const sub = pruneAdvanced(item, keep);
+      if (sub) conditions.push(sub);
+    }
+  }
+  return conditions.length ? { op: filter.op === 'or' ? 'or' : 'and', conditions } : null;
+}
+
+/** Walks an advanced filter (pruned: no empty groups) with a test for each condition. */
+export function matchesAdvanced(
+  filter: AdvancedFilter,
+  test: (cond: AdvancedFilterCondition) => boolean,
+): boolean {
+  const one = (item: AdvancedFilter | AdvancedFilterCondition) =>
+    isAdvancedCondition(item) ? test(item) : matchesAdvanced(item, test);
+  return filter.op === 'or' ? filter.conditions.some(one) : filter.conditions.every(one);
 }

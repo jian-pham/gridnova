@@ -141,6 +141,22 @@ export const DEFAULT_LOCALE_TEXT = {
   sideClearFilter: 'Clear the filter on {column}',
   sideFiltered: 'filtered',
   pdfPageNumber: 'Page {page} of {pages}',
+  menuFilterBuilder: 'Filter builder…',
+  filterBuilderTitle: 'Filter builder',
+  filterBuilderJoin: 'How the conditions combine',
+  filterBuilderAll: 'Match all (and)',
+  filterBuilderAny: 'Match any (or)',
+  filterBuilderGroup: 'Group of conditions',
+  filterBuilderColumn: 'Column',
+  filterBuilderOperator: 'Operator',
+  filterBuilderValueTo: 'Second value',
+  filterBuilderCustom: '(custom condition)',
+  filterBuilderAddCondition: 'Add condition',
+  filterBuilderAddGroup: 'Add group',
+  filterBuilderRemoveCondition: 'Remove condition',
+  filterBuilderRemoveGroup: 'Remove group',
+  filterBuilderEmpty: 'No conditions yet.',
+  sideFilterBuilderOn: 'on',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

@@ -130,7 +130,14 @@ export class ServerRows<T> {
     const { state } = this.g;
     const groupBy = this.groupCols.map((c) => c.colId).join('\u0000');
     const pivot = this.g.pivot.serverParams();
-    const key = JSON.stringify([state.sort, state.filter, state.quickFilter, groupBy, pivot]);
+    const key = JSON.stringify([
+      state.sort,
+      state.filter,
+      state.quickFilter,
+      state.advancedFilter,
+      groupBy,
+      pivot,
+    ]);
     if (key !== this.key) {
       this.key = key;
       // another grouping has other groups: forget which were open
@@ -297,6 +304,7 @@ export class ServerRows<T> {
       groupKeys: [...store.keys],
       signal: control.signal,
     };
+    if (g.state.advancedFilter) params.advancedFilter = structuredClone(g.state.advancedFilter);
     const pivot = g.pivot.serverParams();
     if (pivot) params.pivot = pivot;
     const done = () => {

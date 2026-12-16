@@ -3022,3 +3022,129 @@
 .gn-chart-dot:hover {
   opacity: 0.8;
 }
+
+/* =============================================================== filter builder */
+
+.gn-filter-builder {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.gn-fb-body {
+  padding: 12px 24px 8px;
+  overflow: auto;
+}
+
+.gn-fb-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--gn-border);
+  border-left: 3px solid var(--gn-accent);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+}
+
+.gn-fb-group .gn-fb-group {
+  background: var(--gn-bg-alt);
+}
+
+.gn-fb-root {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.gn-fb-head,
+.gn-fb-add,
+.gn-fb-cond {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.gn-fb-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gn-fb-join,
+.gn-fb-col,
+.gn-fb-op,
+.gn-fb-value {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--gn-border);
+  border-radius: 6px;
+  background: var(--gn-bg);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.gn-fb-col {
+  flex: 1 1 140px;
+}
+
+.gn-fb-op {
+  flex: 1 1 150px;
+}
+
+.gn-fb-value {
+  flex: 1 1 110px;
+}
+
+.gn-fb-join:focus,
+.gn-fb-col:focus,
+.gn-fb-op:focus,
+.gn-fb-value:focus {
+  outline: 2px solid color-mix(in srgb, var(--gn-accent) 35%, transparent);
+  border-color: var(--gn-accent);
+}
+
+.gn-fb-value[hidden] {
+  display: none;
+}
+
+.gn-fb-remove {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--gn-fg-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.gn-fb-remove:hover {
+  background: var(--gn-hover);
+  color: var(--gn-deleted);
+}
+
+.gn-fb-remove:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--gn-accent-ring);
+}
+
+.gn-fb-add .gn-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.gn-fb-empty {
+  margin: 0;
+  color: var(--gn-fg-muted);
+  font-size: 12px;
+}
+
+.gn-fb-empty[hidden] {
+  display: none;
+}

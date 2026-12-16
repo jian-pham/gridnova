@@ -17,9 +17,10 @@ interface ValueEntry {
 
 /** Most values drawn at once; typing in the search box narrows the rest. */
 const LIST_LIMIT = 500;
-type OpOption = { op: FilterOperator; text: keyof LocaleText; needs: 0 | 1 | 2 };
+/** An operator offered for a condition: its label, and how many values it needs. */
+export type OpOption = { op: FilterOperator; text: keyof LocaleText; needs: 0 | 1 | 2 };
 
-const TEXT_OPS: OpOption[] = [
+export const TEXT_OPS: OpOption[] = [
   { op: 'contains', text: 'opContains', needs: 1 },
   { op: 'notContains', text: 'opNotContains', needs: 1 },
   { op: 'equals', text: 'opEquals', needs: 1 },
@@ -29,7 +30,7 @@ const TEXT_OPS: OpOption[] = [
   { op: 'blank', text: 'opBlank', needs: 0 },
   { op: 'notBlank', text: 'opNotBlank', needs: 0 },
 ];
-const NUMBER_OPS: OpOption[] = [
+export const NUMBER_OPS: OpOption[] = [
   { op: 'equals', text: 'opEquals', needs: 1 },
   { op: 'notEquals', text: 'opNotEquals', needs: 1 },
   { op: 'gt', text: 'opGt', needs: 1 },
@@ -40,7 +41,7 @@ const NUMBER_OPS: OpOption[] = [
   { op: 'blank', text: 'opBlank', needs: 0 },
   { op: 'notBlank', text: 'opNotBlank', needs: 0 },
 ];
-const DATE_OPS: OpOption[] = [
+export const DATE_OPS: OpOption[] = [
   { op: 'equals', text: 'opEquals', needs: 1 },
   { op: 'notEquals', text: 'opNotEquals', needs: 1 },
   { op: 'gt', text: 'opAfter', needs: 1 },
@@ -49,6 +50,16 @@ const DATE_OPS: OpOption[] = [
   { op: 'blank', text: 'opBlank', needs: 0 },
   { op: 'notBlank', text: 'opNotBlank', needs: 0 },
 ];
+
+/** How a column is filtered: its `filter` kind, else one from its type. */
+export function filterKind(col: Column<any>): 'text' | 'number' | 'date' | 'select' {
+  return col.def.filter || (col.type === 'select' || col.type === 'boolean' ? 'select' : col.type);
+}
+
+/** The condition operators for a filter kind (`select` columns test their shown text). */
+export function opsFor(kind: string): OpOption[] {
+  return kind === 'number' ? NUMBER_OPS : kind === 'date' ? DATE_OPS : TEXT_OPS;
+}
 
 /** A condition row of the popup. */
 interface CondRow {
@@ -123,9 +134,8 @@ export class FilterMenu<T> {
     // ---- conditions
     const current = g.state.filter[col.colId] ?? null;
     const { conds, joiner, values } = splitFilter(current);
-    const kind =
-      col.def.filter ?? (col.type === 'select' || col.type === 'boolean' ? 'select' : col.type);
-    const ops = kind === 'number' ? NUMBER_OPS : kind === 'date' ? DATE_OPS : TEXT_OPS;
+    const kind = filterKind(col);
+    const ops = opsFor(kind);
     const rows: CondRow[] = [];
     let join: HTMLSelectElement | null = null;
     if (kind !== 'select') {

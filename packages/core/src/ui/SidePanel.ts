@@ -406,17 +406,37 @@ export class SidePanel<T> {
     const active = Object.keys(filter).filter((id) => filter[id]);
     const head = el('div', 'gn-side-heading', body);
     head.textContent = g.text('sideFilters');
-    if (active.length || g.state.quickFilter) {
+    const advanced = !!g.state.advancedFilter;
+    if (active.length || g.state.quickFilter || advanced) {
       const clear = el('button', 'gn-side-clear', head) as HTMLButtonElement;
       clear.type = 'button';
       clear.textContent = g.text('sideClearFilters');
       clear.addEventListener('click', () => {
         g.api.setFilterModel({});
         g.api.setQuickFilter('');
+        if (g.state.advancedFilter) g.api.setAdvancedFilter(null);
       });
     }
     const list = el('div', 'gn-side-list', body);
     list.setAttribute('role', 'list');
+    // shown when the option asks for it, or when a filter set by code would otherwise be invisible
+    if (g.opts.filterBuilder || advanced) {
+      const cls = `gn-side-item gn-side-filter gn-side-builder${advanced ? ' gn-active' : ''}`;
+      const item = el('div', cls, list);
+      item.setAttribute('role', 'listitem');
+      const open = el('button', 'gn-side-filter-open', item) as HTMLButtonElement;
+      open.type = 'button';
+      el('span', 'gn-side-name', open).textContent = g.text('menuFilterBuilder');
+      if (advanced) el('span', 'gn-side-badge', open).textContent = g.text('sideFilterBuilderOn');
+      open.addEventListener('click', () => g.filterBuilder.open());
+      if (advanced) {
+        const x = el('button', 'gn-side-chip-remove', item) as HTMLButtonElement;
+        x.type = 'button';
+        x.textContent = '×';
+        x.setAttribute('aria-label', g.text('filterClear'));
+        x.addEventListener('click', () => g.api.setAdvancedFilter(null));
+      }
+    }
     for (const col of g.columns.all) {
       if (!col.isData || col.special || !g.filterMenu.enabled(col)) continue;
       const on = !!filter[col.colId];

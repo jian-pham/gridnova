@@ -1,5 +1,5 @@
 import type { PinSide } from './common';
-import type { FilterModel, SortItem } from './filter';
+import type { AdvancedFilter, FilterModel, SortItem } from './filter';
 import type { PivotConfig } from './pivot';
 
 /** One column in a saved state. Missing fields keep the column as it is. */
@@ -24,6 +24,8 @@ export interface GridState {
   sort?: SortItem[];
   filter?: FilterModel;
   quickFilter?: string;
+  /** The cross-column filter (`setAdvancedFilter`), or null when there is none. */
+  advancedFilter?: AdvancedFilter | null;
   groupBy?: string[];
   /** Ids of the open group rows and tree rows. The others are closed on restore. */
   expanded?: string[];
@@ -45,8 +47,8 @@ export interface StatePersistOptions {
   /** Storage key. */
   key: string;
   /**
-   * Parts to keep. Default: columns, sort, filter, quickFilter, groupBy, expanded, details,
-   * pageSize.
+   * Parts to keep. Default: pivot, columns, sort, filter, quickFilter, advancedFilter,
+   * groupBy, expanded, details, pageSize.
    */
   parts?: GridStatePart[];
   /** Default `localStorage`. Any object with `getItem` / `setItem`, e.g. `sessionStorage`. */
