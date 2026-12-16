@@ -363,8 +363,9 @@ export class EditService<T> {
 
   private replay(entry: HistoryEntry, undo: boolean): void {
     const { g } = this;
-    if (entry.kind === 'notes') {
-      g.notes.replay(entry.changes, undo);
+    if (entry.kind === 'notes' || entry.kind === 'formats') {
+      if (entry.kind === 'notes') g.notes.replay(entry.changes, undo);
+      else g.formats.replay(entry.changes, undo);
       this.focusCell(entry.changes[0]);
       this.emitHistory();
       return;

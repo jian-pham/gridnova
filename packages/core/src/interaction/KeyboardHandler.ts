@@ -164,7 +164,10 @@ export class KeyboardHandler<T> {
 
   // ---- notes and cell formats: kept apart so key bindings can take them over
 
-  /** Shift+F2 opens the note editor (`notes`). True when the key was handled. */
+  /**
+   * Shift+F2 opens the note editor (`notes`); Ctrl+B / I / U toggle bold, italic and underline
+   * on the range (`userFormatting`). True when the key was handled.
+   */
   private cellMetaKey(
     e: KeyboardEvent,
     key: string,
@@ -177,6 +180,12 @@ export class KeyboardHandler<T> {
     if (g.opts.notes && key === 'F2' && e.shiftKey && !ctrl && !e.altKey) {
       e.preventDefault();
       g.noteEditor.open(node.id, col.colId);
+      return true;
+    }
+    const style = ({ b: 'bold', i: 'italic', u: 'underline' } as const)[key.toLowerCase()];
+    if (g.opts.userFormatting && style && ctrl && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      g.formats.toggle(style);
       return true;
     }
     return false;

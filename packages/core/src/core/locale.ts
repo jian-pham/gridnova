@@ -146,6 +146,18 @@ export const DEFAULT_LOCALE_TEXT = {
   noteEditorLabel: 'Note',
   noteSave: 'Save',
   noteCancel: 'Cancel',
+  menuBold: 'Bold',
+  menuItalic: 'Italic',
+  menuUnderline: 'Underline',
+  menuTextColor: 'Text color',
+  menuFillColor: 'Fill color',
+  menuNoColor: 'Automatic',
+  menuAlign: 'Align',
+  menuAlignLeft: 'Left',
+  menuAlignCenter: 'Center',
+  menuAlignRight: 'Right',
+  menuAlignDefault: 'Column default',
+  menuClearFormats: 'Clear formats',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

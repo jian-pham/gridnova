@@ -56,6 +56,8 @@
 | `tooltipDelay`                                              | `number`                                                                                       | `500`                              | Milliseconds of hover before a tooltip shows. See [Tooltips](#tooltips).                                                                                                                                                                                                                                                      |
 | `notes`                                                     | `boolean`                                                                                      | `false`                            | Lets the user add, edit and delete [cell notes](#cell-notes) from the cell menu and with Shift+F2. Notes set in code show either way.                                                                                                                                                                                         |
 | `cellNotes`                                                 | `{ rowId, colId, text }[]`                                                                     |                                    | Notes to start with.                                                                                                                                                                                                                                                                                                          |
+| `userFormatting`                                            | `boolean \| { textColors?, fillColors? }`                                                      | `false`                            | Lets the user format cells: Ctrl+B / I / U, and bold, italic, underline, colors and alignment in the cell menu. See [Cell formats](#cell-formats).                                                                                                                                                                            |
+| `cellFormats`                                               | `{ rowId, colId, format }[]`                                                                   |                                    | Cell formats to start with.                                                                                                                                                                                                                                                                                                   |
 | `rowClass`                                                  | `(node) => string`                                                                             |                                    | Extra class on a row.                                                                                                                                                                                                                                                                                                         |
 | `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more.                                                                                                                                                                  |
 | `plugins`                                                   | `GridPlugin[]`                                                                                 |                                    | Run at creation. See [Extending](#extending).                                                                                                                                                                                                                                                                                 |
@@ -161,6 +163,8 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Notes:** `setNote(rowId, colId, text | null)`, `getNote(rowId, colId)`, `getNotes()`, `openNoteEditor(rowId?, colId?)`. See [Cell notes](#cell-notes).
 
+**Cell formats:** `setCellFormat(cells | range, format | null)`, `getCellFormat(rowId, colId)`, `getCellFormats()`. See [Cell formats](#cell-formats).
+
 **Groups and tree:** `flashCells({ rows?, columns? })`, `setGroupBy(ids)`, `getGroupBy()`, `toggleNode(node, expanded?)`, `expandAll()`, `collapseAll()`.
 
 **Selection:** `getRangeSummary(range?)` → `{ cells, count, numbers, sum, avg, min, max }`, `getSelectedRows()`, `getSelectedNodes()`, `selectRows(ids, selected?)`, `selectAll()`, `deselectAll()`, `getFocusedCell()`, `setFocusedCell(row, col)`, `getSelectedRange()`, `setSelectedRange(range)`.
@@ -239,7 +243,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                 |
 | View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`) |
 | Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`                                                                                                                                                                                                                                                                                                                  |
-| Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`)                                                                                                                                                                                                                                                                                                                                                          |
+| Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`)                                                                                                                                                                                                                                                                        |
 
 Notes:
 
@@ -575,7 +579,7 @@ Built-in item ids: `sortAsc`, `sortDesc`, `clearSort`, `filter`, `pinLeft`, `pin
 
 Methods: `openMenu(items, { x, y })`, `openHeaderMenu(colId, at?)`, `closeMenu()`.
 
-Cells have a built-in menu only when a feature needs one: `notes` (item ids `addNote` / `editNote`, `deleteNote`). Without it right-clicking a cell shows the browser's menu, as before. A `cellContextMenu` handler that calls `event.preventDefault()` shows its own menu instead.
+Cells have a built-in menu only when a feature needs one: `notes` (item ids `addNote` / `editNote`, `deleteNote`) and `userFormatting` (`bold`, `italic`, `underline`, `textColor`, `fillColor`, `align`, `clearFormats`). Without it right-clicking a cell shows the browser's menu, as before. A `cellContextMenu` handler that calls `event.preventDefault()` shows its own menu instead.
 
 ## Extending
 
@@ -614,19 +618,20 @@ createGrid(el, {
 
 ## Keyboard
 
-| Keys                                                          | Action                                           |
-| ------------------------------------------------------------- | ------------------------------------------------ |
-| Arrows, Tab / Shift+Tab                                       | Move                                             |
-| Shift + arrows                                                | Extend the range                                 |
-| Ctrl + arrows, Home / End, Ctrl+Home / End, PageUp / PageDown | Jump                                             |
-| Enter / F2 / typing                                           | Edit (Enter commits and moves down; Esc cancels) |
-| Space                                                         | Toggle a checkbox or row selection               |
-| Delete / Backspace                                            | Clear the range                                  |
-| Ctrl+C / X / V                                                | Copy / cut / paste (TSV, works with Excel)       |
-| Ctrl+Z / Ctrl+Y                                               | Undo / redo                                      |
-| Ctrl+A                                                        | Select all                                       |
-| Left / Right on a group or tree row                           | Collapse / expand                                |
-| Shift+F2                                                      | Add or edit the cell's note (`notes: true`)      |
+| Keys                                                          | Action                                                          |
+| ------------------------------------------------------------- | --------------------------------------------------------------- |
+| Arrows, Tab / Shift+Tab                                       | Move                                                            |
+| Shift + arrows                                                | Extend the range                                                |
+| Ctrl + arrows, Home / End, Ctrl+Home / End, PageUp / PageDown | Jump                                                            |
+| Enter / F2 / typing                                           | Edit (Enter commits and moves down; Esc cancels)                |
+| Space                                                         | Toggle a checkbox or row selection                              |
+| Delete / Backspace                                            | Clear the range                                                 |
+| Ctrl+C / X / V                                                | Copy / cut / paste (TSV, works with Excel)                      |
+| Ctrl+Z / Ctrl+Y                                               | Undo / redo                                                     |
+| Ctrl+A                                                        | Select all                                                      |
+| Left / Right on a group or tree row                           | Collapse / expand                                               |
+| Shift+F2                                                      | Add or edit the cell's note (`notes: true`)                     |
+| Ctrl+B / I / U                                                | Bold / italic / underline on the range (`userFormatting: true`) |
 
 ## Tooltips
 
@@ -871,6 +876,7 @@ const dataSource = {
 - `condition` is a filter condition on the cell value (any [filter operator](#methods)); `formula` is a [formula](#formulas) on the row; `when` is code.
 - `colorScale` colors the background from the first color (lowest) to the last (highest), through the middle one when there are three. The range is the column's over the rows that pass the filters, unless `min` / `max` are set. Cells redraw when an edit changes that range.
 - Built-in classes: `gn-cf-good`, `gn-cf-bad`, `gn-cf-warn`, `gn-cf-strong`, themed for light and dark.
+- A [cell format](#cell-formats) the user set wins over conditional formats.
 
 ## Cell notes
 
@@ -907,6 +913,42 @@ grid.on('noteChanged', (e) => api.saveNote(e.rowId, e.colId, e.text)); // text n
 - `setRowData` keeps the notes of rows whose ids are still there (data reloaded) and drops the others; so does `commitChanges` for rows that were deleted. A new row removed by delete keeps its notes until then, so undo brings them back, but `getNotes()` leaves them out. With a `dataSource` nothing is dropped: rows come and go as they load.
 - Notes are not part of `getState()`: they are data, not how the grid is shown.
 - Group, pinned and pivot rows have no notes. Theme with `--gn-note-mark`, `--gn-note-bg`, `--gn-note-fg` and `--gn-note-border`.
+
+## Cell formats
+
+Formats the user (or your code) puts on single cells, as in a spreadsheet: bold, italic, underline, text color, fill and alignment.
+
+```ts
+const grid = createGrid(el, {
+  userFormatting: true, // Ctrl+B / I / U and the cell menu, on the selected range
+  cellFormats: [{ rowId: 7, colId: 'qty', format: { bold: true, background: '#fef9c3' } }],
+});
+grid.setCellFormat([{ rowId: 7, colId: 'price' }], { color: '#dc2626', bold: null }); // null removes
+grid.setCellFormat({ startRow: 0, endRow: 4, startCol: 1, endCol: 2 }, { align: 'center' }); // a range
+grid.on('cellFormatChanged', (e) => api.saveFormats(grid.getCellFormats()));
+```
+
+`CellFormat` is `{ bold?, italic?, underline?, color?, background?, align? }` (`align`: `left`, `center`, `right`; colors are CSS colors).
+
+| Option           | Type                                                          | Default |                                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `userFormatting` | `boolean \| { textColors?: string[], fillColors?: string[] }` | `false` | The user can format the selected range: Ctrl+B / I / U, and the cell menu (bold, italic, underline, text color, fill color, align, clear formats). The object picks the menu's colors. |
+| `cellFormats`    | `CellFormatEntry[]` (`{ rowId, colId, format }`)              |         | Formats to start with.                                                                                                                                                                 |
+
+| Method                         | Returns              |                                                                                                                                                                                                                                |
+| ------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `setCellFormat(cells, format)` |                      | `cells` is `{ rowId, colId }[]` or a range of display positions (data cells of data rows only). In `format` a value sets that part, null removes it and a missing key keeps it; `null` clears the whole format. One undo step. |
+| `getCellFormat(rowId, colId)`  | `CellFormat \| null` |                                                                                                                                                                                                                                |
+| `getCellFormats()`             | `CellFormatEntry[]`  | Every format of the rows the grid has.                                                                                                                                                                                         |
+
+| Event               | Payload                                                                                    |                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `cellFormatChanged` | `changes: { rowId, colId, oldFormat, format }[]`, `source` (`edit`, `api`, `undo`, `redo`) | Once per operation. `format` is null when the cell has none left. |
+
+- Ctrl+B / I / U turn the style on for the whole range, or off when the focused cell already has it (as Excel does).
+- Precedence: the column's `align` and `conditionalFormats` < the cell format < the column's `cellStyle` (code has the last word). Formats are drawn as inline styles (alignment as the `gn-align-*` class) and the cell gets `gn-cell-formatted`.
+- Like notes, formats belong to the row id and column id, are undoable, do not mark rows changed, are not sent by `save()` and are not part of `getState()`. `setRowData` keeps those of rows still there, and `commitChanges` drops those of deleted rows.
+- Group, pinned and pivot rows cannot be formatted. Copy, paste and the fill handle move values only, not formats.
 
 ## Right to left
 

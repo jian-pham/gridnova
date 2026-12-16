@@ -10,7 +10,7 @@ import type { SavePayload, SaveResult } from './options';
 import type { GridState } from './state';
 import type { ImportResult } from './import';
 import type { PivotConfig } from './pivot';
-import type { CellMetaSource } from './cells';
+import type { CellFormat, CellMetaSource } from './cells';
 
 /** One cell write, as `beforeCellValueChange` and `cellValuesChanged` report it. */
 export interface CellValueChange<T = RowData> {
@@ -173,6 +173,16 @@ export interface GridEventPayloads<T = RowData> {
     text: string | null;
     source: CellMetaSource;
   };
+  /** Cell formats changed, once per operation. `format` is null when the cell has none left. */
+  cellFormatChanged: {
+    changes: Array<{
+      rowId: string;
+      colId: string;
+      oldFormat: CellFormat | null;
+      format: CellFormat | null;
+    }>;
+    source: CellMetaSource;
+  };
 }
 
 /** Fields every event payload has. */
@@ -291,4 +301,5 @@ export const GRID_EVENTS = [
   'pageChanged',
   'stateChanged',
   'noteChanged',
+  'cellFormatChanged',
 ] as const satisfies readonly GridEventName[];

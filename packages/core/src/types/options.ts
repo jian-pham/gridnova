@@ -5,7 +5,7 @@ import type { ChangeSet, GroupInfo, RowNode, SaveRow } from './row';
 import type { GridState, StatePersistOptions } from './state';
 import type { DataSource } from './server';
 import type { PivotConfig } from './pivot';
-import type { CellNote } from './cells';
+import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
 import type { LocaleText } from '../core/locale';
 
@@ -281,6 +281,15 @@ export interface GridOptions<T = RowData> {
   notes?: boolean;
   /** Notes to start with. See [Cell notes](#cell-notes). */
   cellNotes?: CellNote[];
+  /**
+   * Lets the user format cells: Ctrl+B / I / U and bold, italic, underline, text color, fill
+   * and alignment in the cell's right-click menu, on the selected range. An object picks the
+   * menu's colors. Formats set with `cellFormats` or `setCellFormat` show either way.
+   * Default false.
+   */
+  userFormatting?: boolean | UserFormattingOptions;
+  /** Cell formats to start with. See [Cell formats](#cell-formats). */
+  cellFormats?: CellFormatEntry[];
   /** Enable Ctrl+C / Ctrl+V. Default true. */
   enableClipboard?: boolean;
   rowClass?: (node: RowNode<T>) => string | undefined;

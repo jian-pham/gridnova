@@ -7,6 +7,7 @@ import { BUILTIN_RENDERERS } from './sparkline';
 import { conditionalFormat } from './conditional';
 import { el } from './elements';
 import { addIcon } from './icons';
+import { applyFormat } from '../services/FormatService';
 
 const STATUS_TEXT = { added: 'I', changed: 'U', deleted: 'D', normal: '' } as const;
 const INDENT = 18;
@@ -37,7 +38,9 @@ export function fillCell<T>(
   rowIndex: number,
 ): void {
   const classes = ['gn-cell'];
+  const fmt = col.isData ? g.formats.of(node, col.colId) : undefined;
   const align =
+    fmt?.align ??
     col.def.align ??
     (col.type === 'number' ? 'right' : col.type === 'boolean' ? 'center' : undefined);
   if (align) classes.push(`gn-align-${align}`);
@@ -135,6 +138,11 @@ export function fillCell<T>(
   g.flash.decorate(node, col, classes, cell);
   cell.className = classes.join(' ');
   if (ruled) applyStyle(cell, ruled);
+  // the user's own format wins over rules; the column's cellStyle (code) still comes last
+  if (fmt) {
+    cell.classList.add('gn-cell-formatted');
+    applyFormat(cell, fmt);
+  }
   const style =
     typeof col.def.cellStyle === 'function' ? col.def.cellStyle(params) : col.def.cellStyle;
   if (style) applyStyle(cell, style);

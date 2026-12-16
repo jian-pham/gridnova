@@ -11,6 +11,10 @@ import type {
   RowDropTargetOptions,
   SidePanelName,
   CellNote,
+  CellFormat,
+  CellFormatEntry,
+  CellFormatPatch,
+  CellRef,
 } from '../types';
 import { summarize } from '../ui/StatusBar';
 import type {
@@ -357,6 +361,31 @@ export class Grid<T = RowData> {
     const id = rowId !== undefined ? String(rowId) : f ? core.display.rows[f.rowIndex]?.id : '';
     const col = colId ?? (f ? core.columns.displayed[f.colIndex]?.colId : '');
     return !!id && !!col && core.noteEditor.open(id, col);
+  }
+
+  // ------------------------------------------------------------ cell formats
+
+  /**
+   * Formats cells: a list of `{ rowId, colId }`, or a range of display positions. In the
+   * format a value sets that part, null removes it and a missing key keeps it; `null` for the
+   * whole format clears it. One undo step; emits `cellFormatChanged`.
+   */
+  setCellFormat(cells: CellRef[] | CellRange, format: CellFormatPatch | null): void {
+    const { formats } = this.core;
+    const list = Array.isArray(cells)
+      ? cells.map((c) => ({ rowId: String(c.rowId), colId: c.colId }))
+      : formats.cellsIn(cells);
+    formats.set(list, format, 'api');
+  }
+
+  /** The format of a cell, or null. */
+  getCellFormat(rowId: string | number, colId: string): CellFormat | null {
+    return this.core.formats.get(String(rowId), colId);
+  }
+
+  /** Every cell format of the rows the grid has, e.g. to save them with the data. */
+  getCellFormats(): CellFormatEntry[] {
+    return this.core.formats.list();
   }
 
   // ------------------------------------------------------------ menus

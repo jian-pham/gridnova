@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { RowNode } from '../types';
+import type { CellFormat, RowNode } from '../types';
 import type { RowPlace } from './RowModel';
 
 export interface CellChange {
@@ -17,11 +17,20 @@ export interface NoteChange {
   newText: string | null;
 }
 
+/** A cell format before and after (null: none). */
+export interface FormatChange {
+  rowId: string;
+  colId: string;
+  oldFormat: CellFormat | null;
+  newFormat: CellFormat | null;
+}
+
 export type HistoryEntry =
   | { kind: 'cells'; changes: CellChange[] }
   | { kind: 'add'; entries: Array<{ node: RowNode<any>; index: number }> }
   | { kind: 'move'; from: RowPlace<any>[]; to: RowPlace<any>[] }
   | { kind: 'notes'; changes: NoteChange[] }
+  | { kind: 'formats'; changes: FormatChange[] }
   | {
       kind: 'delete';
       marked: RowNode<any>[];
