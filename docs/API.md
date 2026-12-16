@@ -180,7 +180,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Pivot:** `setPivot(config | null)`, `getPivot()`, `computePivot(config)`. See [Pivot](#pivot).
 
-**Charts:** `openChart({ type, range, container, title })` → handle, `getChartData(range?)`. See [Range charts](#range-charts).
+**Charts:** `openChart({ type, range, container, title, series, types })` → handle, `getChartData(range?)`, `openPivotChart({ pivot?, type, … })` → handle. See [Range charts](#range-charts).
 
 **Cell addresses:** `getCellAddress(rowId, colId)` → `B12`, `getCellAt(address)` → `{ rowId, colId }`, `goToCell(address)`. See [Spreadsheet mode](#spreadsheet-mode).
 
@@ -1333,7 +1333,7 @@ grid.on('cellFormatChanged', (e) => api.saveFormats(grid.getCellFormats()));
 
 ## Range charts
 
-`grid.openChart()` charts the selected cells in a panel over the grid that can be moved and resized; the user switches between bar, line and pie in it. The first column of the range names the rows when it holds text (otherwise row numbers do); each number column is a series. The chart follows edits of its cells until closed.
+`grid.openChart()` charts the selected cells in a panel over the grid that can be moved and resized; the user switches between chart types in it. The first column of the range names the rows when it holds text (otherwise row numbers do); each number column is a series. The chart follows edits of its cells until closed.
 
 ```ts
 const chart = grid.openChart({ type: 'line', title: 'Sales' });
@@ -1345,7 +1345,56 @@ grid.openChart({ type: 'pie', container: document.querySelector('#chart') }); //
 grid.getChartData(); // { categories, series } of the selection, for your own chart library
 ```
 
-Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme; a pie with more than eight slices puts the rest in "Other". Texts are `chartTitle`, `chartBar`, `chartLine`, `chartPie` and `chartClose` in `localeText`.
+| `type`        | Draws                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------ |
+| `bar`         | Bars side by side, one per series (default)                                                |
+| `line`        | One line per series; a missing value leaves a gap                                          |
+| `area`        | Lines filled down to zero                                                                  |
+| `stackedBar`  | One bar per category, the series stacked (negatives below zero)                            |
+| `percentBar`  | Stacked bars scaled to 100% per category; tooltips show the value and its share            |
+| `stackedArea` | Areas stacked on each other                                                                |
+| `combo`       | The first series as bars, the others as lines (change it per series with `series`)         |
+| `scatter`     | The first series as x against the others as y (with one series, the row number against it) |
+| `pie`         | The first series; more than eight slices put the rest in "Other"                           |
+
+| Option      | Default                  |                                                                                                              |
+| ----------- | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `type`      | `'bar'`                  | See above.                                                                                                   |
+| `range`     | the selection            | Cells to chart.                                                                                              |
+| `container` |                          | Draw into this element instead of a panel.                                                                   |
+| `title`     | the series names         |                                                                                                              |
+| `series`    |                          | Per column id: `{ type: 'bar' \| 'line' \| 'area', axis: 'primary' \| 'secondary' }`. Not for stacked types. |
+| `types`     | `['bar', 'line', 'pie']` | The type buttons in the chart's head.                                                                        |
+
+**Second value axis.** A series with `axis: 'secondary'` is drawn against its own scale at the right, for a measure of another size next to the first (revenue and margin):
+
+```ts
+const chart = grid.openChart({
+  type: 'combo',
+  types: ['combo', 'bar', 'line'],
+  series: { margin: { type: 'line', axis: 'secondary' } },
+});
+chart.setSeries({ margin: { axis: 'secondary' } }); // later
+```
+
+Two scales on one plot are easy to misread (where the lines cross means nothing), so use it when the two measures are read together, and keep both in the legend: a secondary series is marked `(→)` there and drawn dashed, so the axis is never told by color alone.
+
+### Pivot charts
+
+`grid.openPivotChart()` charts a pivot: the pivot rows are the categories and its value columns the series (without the Total columns when there are column fields; with several values a series is named `Jan · Sum of Sales`). Without `pivot` it charts the grid's [pivot mode](#pivot) and follows it as it changes; with one, it charts that pivot of the grid's rows whatever the grid shows. Both follow edits of the rows.
+
+```ts
+grid.setPivot({ rows: ['region'], columns: ['month'], values: ['amount'] });
+const chart = grid.openPivotChart({ type: 'stackedBar' }); // null when there is no pivot
+
+grid.openPivotChart({ pivot: { rows: ['product'], values: ['qty'] }, container: el });
+chart.setPivot({ rows: ['month'], values: ['amount'] }); // null: back to the grid's pivot
+pivotChartData(grid.computePivot(config)); // the same numbers, for your own chart library
+```
+
+It takes the options of `openChart` except `range`; its type buttons default to bar, stacked, line, area and pie.
+
+Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme, assigned in order. Texts are `chartTitle`, `chartBar`, `chartLine`, `chartPie`, `chartArea`, `chartScatter`, `chartStackedBar`, `chartPercentBar`, `chartStackedArea`, `chartCombo`, `chartTypes` (the button group's label) and `chartClose` in `localeText`. Each mark has a tooltip with its value; the SVG's `aria-label` lists every series.
 
 ## Pinned rows
 

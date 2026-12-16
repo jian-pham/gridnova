@@ -60,6 +60,9 @@ import { parseCombo } from '../interaction/keys';
 import { Column } from '../model/ColumnModel';
 import {
   openRangeChart,
+  openPivotChart,
+  type PivotChartHandle,
+  type PivotChartOptions,
   rangeChartData,
   type RangeChartData,
   type RangeChartHandle,
@@ -886,6 +889,15 @@ export class Grid<T = RowData> {
    */
   openChart(options: RangeChartOptions = {}): RangeChartHandle | null {
     return openRangeChart(this.core, options);
+  }
+
+  /**
+   * Charts a pivot: `options.pivot`, or the grid's own pivot mode (followed as it changes).
+   * Categories are the pivot rows, series its value columns (without the Total columns when
+   * there are column fields). Null when there is no pivot to chart.
+   */
+  openPivotChart(options: PivotChartOptions<T> = {}): PivotChartHandle<T> | null {
+    return openPivotChart(this.core, options);
   }
 
   /** The numbers a chart of the range would show, to draw with a chart library of your own. */

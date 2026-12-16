@@ -16,7 +16,11 @@ export type {
   RangeChartHandle,
   RangeChartOptions,
   RangeChartType,
+  RangeChartSeriesOptions,
+  PivotChartOptions,
+  PivotChartHandle,
 } from './ui/RangeChart';
+export { pivotChartData } from './ui/RangeChart';
 export { Column } from './model/ColumnModel';
 export { builtinEditors } from './editing/editors';
 export { DEFAULT_KEY_BINDINGS } from './interaction/keys';

@@ -128,6 +128,12 @@ export const FunctionGallery: StoryObj = {
             width: 200,
             // works out the formula text of its row
             valueGetter: (row) => grid?.evaluateFormula(String(row.formula), row) ?? null,
+            formatter: (v) =>
+              v instanceof Date
+                ? v.toDateString()
+                : typeof v === 'number'
+                  ? String(Number(v.toPrecision(10)))
+                  : String(v ?? ''),
           },
         ],
         rowData: GALLERY.map(([f, what], i) => ({
@@ -189,5 +195,143 @@ export const SpreadsheetMode: StoryObj<{
         const f = grid.getFocusedCell();
         s.log(f ? `${grid.getCellAddress(f.rowId, f.colId)}` : 'no focused cell');
       });
+    }),
+};
+
+const SALES: Row[] = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+].map((month, i) => ({
+  id: i + 1,
+  month,
+  north: 120 + ((i * 37) % 80),
+  south: 90 + ((i * 53) % 90),
+  east: 60 + ((i * 29) % 70),
+  margin: Math.round((0.12 + ((i * 7) % 10) / 100) * 1000) / 1000,
+}));
+
+const CHART_TYPES = [
+  'bar',
+  'line',
+  'area',
+  'stackedBar',
+  'percentBar',
+  'stackedArea',
+  'combo',
+  'scatter',
+  'pie',
+] as const;
+
+export const ChartTypes: StoryObj<{ type: (typeof CHART_TYPES)[number]; secondAxis: boolean }> = {
+  name: 'Chart types',
+  args: { type: 'combo', secondAxis: true },
+  argTypes: {
+    type: { control: 'select', options: [...CHART_TYPES] },
+    secondAxis: { control: 'boolean' },
+  },
+  parameters: describe(
+    'Every range chart type in one panel: bar, line, area, stacked, 100%, stacked area, combo, scatter, pie. Margin goes on a second value axis at the right (dashed, marked → in the legend) when secondAxis is on. Edit a number and the chart follows.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const box = document.createElement('div');
+      box.style.height = '340px';
+      box.style.marginTop = '12px';
+      const grid = s.grid<Row>(
+        {
+          columns: [
+            { field: 'month', header: 'Month', width: 90 },
+            { field: 'north', header: 'North', type: 'number', width: 90 },
+            { field: 'south', header: 'South', type: 'number', width: 90 },
+            { field: 'east', header: 'East', type: 'number', width: 90 },
+            {
+              field: 'margin',
+              header: 'Margin',
+              type: 'number',
+              width: 90,
+              numberFormat: { style: 'percent' },
+            },
+          ],
+          rowData: SALES.map((r) => ({ ...r })),
+          getRowId: (r) => r.id,
+          editable: true,
+        },
+        { height: 240 },
+      );
+      s.root.appendChild(box);
+      const chart = grid.openChart({
+        type: args.type,
+        types: [...CHART_TYPES],
+        title: 'Sales by region',
+        container: box,
+        range: { startRow: 0, endRow: 11, startCol: 0, endCol: 4 },
+        series: args.secondAxis ? { margin: { type: 'line', axis: 'secondary' } } : {},
+      });
+      s.onCleanup(() => chart?.close());
+    }),
+};
+
+export const PivotChart: StoryObj<{ type: 'bar' | 'stackedBar' | 'line' | 'area' | 'pie' }> = {
+  name: 'Pivot chart',
+  args: { type: 'stackedBar' },
+  argTypes: {
+    type: { control: 'inline-radio', options: ['bar', 'stackedBar', 'line', 'area', 'pie'] },
+  },
+  parameters: describe(
+    'openPivotChart() charts the grid pivot (regions by product here): pivot rows are the categories, its columns the series. Change the pivot with the buttons and the chart follows; edit the source rows after leaving pivot mode and it follows them too.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const regions = ['North', 'South', 'East', 'West'];
+      const products = ['Laptop', 'Phone', 'Tablet'];
+      const rows: Row[] = [];
+      let id = 1;
+      for (let i = 0; i < 60; i++)
+        rows.push({
+          id: id++,
+          region: regions[i % 4],
+          product: products[(i * 7) % 3],
+          month: ['Jan', 'Feb', 'Mar'][(i * 5) % 3],
+          amount: 100 + ((i * 97) % 400),
+        });
+      const box = document.createElement('div');
+      box.style.height = '320px';
+      box.style.marginTop = '12px';
+      const grid = s.grid<Row>(
+        {
+          columns: [
+            { field: 'region', header: 'Region', width: 110 },
+            { field: 'product', header: 'Product', width: 110 },
+            { field: 'month', header: 'Month', width: 90 },
+            { field: 'amount', header: 'Amount', type: 'number', width: 110 },
+          ],
+          rowData: rows,
+          getRowId: (r) => r.id,
+          editable: true,
+          pivot: { rows: ['region'], columns: ['product'], values: ['amount'] },
+        },
+        { height: 220 },
+      );
+      s.root.appendChild(box);
+      const chart = grid.openPivotChart({ type: args.type, container: box, title: 'Amount' });
+      s.onCleanup(() => chart?.close());
+      s.button(bar, 'Region × product', () =>
+        grid.setPivot({ rows: ['region'], columns: ['product'], values: ['amount'] }),
+      );
+      s.button(bar, 'Month × region', () =>
+        grid.setPivot({ rows: ['month'], columns: ['region'], values: ['amount'] }),
+      );
+      s.button(bar, 'Product only', () => grid.setPivot({ rows: ['product'], values: ['amount'] }));
     }),
 };

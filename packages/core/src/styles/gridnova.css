@@ -3541,3 +3541,30 @@
   background: var(--gn-accent-soft);
   color: var(--gn-accent);
 }
+
+/* ---------- richer charts: areas, a second axis, more type buttons ---------- */
+.gn-chart-area {
+  fill-opacity: 0.22;
+  stroke: none;
+}
+
+.gn-chart-stackedArea .gn-chart-area {
+  fill-opacity: 0.55;
+}
+
+.gn-chart-tick-y2 {
+  text-anchor: start;
+}
+
+.gn-chart-secondary {
+  stroke-dasharray: 6 3;
+}
+
+.gn-chart-types {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.gn-chart-point {
+  fill-opacity: 0.85;
+}
