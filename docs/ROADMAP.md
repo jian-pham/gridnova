@@ -53,6 +53,8 @@ feature's section of API.md and in the commit bodies.
 
 ## Known gaps after this round
 
+Most were closed by item 29 in round 2.
+
 - Row form: no server search for `lookup` columns.
 - No font subsetting or stream compression in PDF; no `.otf` / `.ttc` fonts.
 - No `cellMenu(params) => items` option to combine the built-in cell menu with an app's own.
@@ -203,34 +205,71 @@ opt-in) except where an item says otherwise.
 
 ## Status (round 2)
 
-| #   | Item                                                   | Group | Status  | Docs (API.md)               |
-| --- | ------------------------------------------------------ | ----- | ------- | --------------------------- |
-| 13  | Browser tests with Playwright                          | A     | planned | CONTRIBUTING.md             |
-| 14  | Header text wrap and auto header height                | B     | planned | Column definition, Header   |
-| 15  | Sticky group rows                                      | B     | planned | Grouping                    |
-| 16  | Row animation                                          | B     | planned | Grid options                |
-| 17  | Responsive columns (hiding priority, row details)      | C     | planned | Responsive columns          |
-| 18  | Built-in translations (vi, ja, zh, ko, fr, de, es)     | C     | planned | Translations                |
-| 19  | Row spans (`rowSpan`, editable)                        | D     | planned | Row spans                   |
-| 20  | Aligned grids                                          | D     | planned | Aligned grids               |
-| 21  | Combined column filters (multi-filter)                 | E     | planned | Filter popup                |
-| 22  | Lazy tree children from the server                     | E     | planned | Tree data, Server-side data |
-| 23  | More formula functions and A1 references               | F     | planned | Formulas                    |
-| 24  | Richer charts (combo, second axis, pivot charts)       | F     | planned | Range charts                |
-| 25  | Natural-language query hook                            | G     | planned | Natural-language queries    |
-| 26  | Performance pass on 1,000,000 rows                     | G     | planned | Performance                 |
-| 27  | PDF font subsetting and compression                    | G     | planned | PDF export                  |
-| 28  | Word (.docx) export                                    | G     | planned | Word export                 |
-| 29  | Leftover gaps of round 1                               | H     | planned | (each feature's section)    |
-| 30  | Release readiness: docs site, packaging checks         | H     | planned | CONTRIBUTING.md, README.md  |
-| 31  | Collapsible column groups                              | B     | planned | Column definition           |
-| 32  | Live viewport data (push updates for rows in view)     | E     | planned | Live viewport data          |
-| 33  | Group footers and a pinned grand total                 | E     | planned | Grouping                    |
-| 34  | List view for narrow screens                           | C     | planned | List view                   |
-| 35  | Built-in toolbar (search, density, export, columns)    | C     | planned | Toolbar                     |
-| 36  | Server block cache, purge and refresh strategies       | E     | planned | Server-side data            |
-| 37  | Spreadsheet mode: A/B/C headers, name box, formula bar | F     | planned | Spreadsheet mode            |
-| 38  | Cell data type inference and hidden rows               | H     | planned | Column definition, Methods  |
+| #   | Item                                                   | Group | Status | Docs (API.md)               |
+| --- | ------------------------------------------------------ | ----- | ------ | --------------------------- |
+| 13  | Browser tests with Playwright                          | A     | done   | CONTRIBUTING.md             |
+| 14  | Header text wrap and auto header height                | B     | done   | Column definition, Header   |
+| 15  | Sticky group rows                                      | B     | done   | Grouping                    |
+| 16  | Row animation                                          | B     | done   | Grid options                |
+| 17  | Responsive columns (hiding priority, row details)      | C     | done   | Responsive columns          |
+| 18  | Built-in translations (vi, ja, zh, ko, fr, de, es)     | C     | done   | Translations                |
+| 19  | Row spans (`rowSpan`, editable)                        | D     | done   | Row spans                   |
+| 20  | Aligned grids                                          | D     | done   | Aligned grids               |
+| 21  | Combined column filters (multi-filter)                 | E     | done   | Filter popup                |
+| 22  | Lazy tree children from the server                     | E     | done   | Tree data, Server-side data |
+| 23  | More formula functions and A1 references               | F     | done   | Formulas                    |
+| 24  | Richer charts (combo, second axis, pivot charts)       | F     | done   | Range charts                |
+| 25  | Natural-language query hook                            | G     | done   | Natural-language queries    |
+| 26  | Performance pass on 1,000,000 rows                     | G     | done   | Performance                 |
+| 27  | PDF font subsetting and compression                    | G     | done   | PDF export                  |
+| 28  | Word (.docx) export                                    | G     | done   | Word export                 |
+| 29  | Leftover gaps of round 1                               | H     | done   | (each feature's section)    |
+| 30  | Release readiness: docs site, packaging checks         | H     | done   | CONTRIBUTING.md, README.md  |
+| 31  | Collapsible column groups                              | B     | done   | Column definition           |
+| 32  | Live viewport data (push updates for rows in view)     | E     | done   | Live viewport data          |
+| 33  | Group footers and a pinned grand total                 | E     | done   | Grouping                    |
+| 34  | List view for narrow screens                           | C     | done   | List view                   |
+| 35  | Built-in toolbar (search, density, export, columns)    | C     | done   | Toolbar                     |
+| 36  | Server block cache, purge and refresh strategies       | E     | done   | Server-side data            |
+| 37  | Spreadsheet mode: A/B/C headers, name box, formula bar | F     | done   | Spreadsheet mode            |
+| 38  | Cell data type inference and hidden rows               | H     | done   | Column definition, Methods  |
+
+## What changed against the plan (round 2)
+
+- **13:** the browser tests found three real bugs, fixed first: an RTL page flipped the scroller
+  (pinned columns on the wrong side and scrolling away), the RTL resize handle sat on the wrong
+  edge, and `fitColumns` hid the overflow tooltip of the Tooltips story. 100 Playwright tests
+  (every story plus 18 interaction tests).
+- **16:** Web Animations instead of CSS transitions: rows are rebuilt on refresh, so a transition
+  has no old position to start from.
+- **19:** `rowSpan` reuses the merge runs of `merge`; on the same column `rowSpan` wins. A span
+  stops at group rows, loading rows, `colSpan` cells and the page end.
+- **20:** a grid that joins takes the layout of the first grid listed; vertical scroll, sort and
+  filter are not shared.
+- **21:** the model is `{ op: 'multi', filters }`, so every filter stays keyed by `op`.
+- **23:** 190 functions plus aliases. Dates stay `Date` objects (not serial numbers); ranges in a
+  cell show their first value (no spilling).
+- **26:** the bench runs in jsdom. At 1,000,000 rows: sort 1,633 → 253 ms, grouping
+  2,726 → 551 ms, CSV 18,773 → 7,750 ms, an edit under tree totals 3,076 → 3 ms. Browser frame
+  times were not measured.
+- **27:** subsetting and compression are on by default; a Vietnamese page is 40 kB (was 2 MB).
+- **36:** no new `cacheBlockCount`: `serverMaxBlocks` already is that limit. Fixed on the way: a
+  limit smaller than the view made the grid reload on-screen blocks forever.
+- **38:** `inferTypes` never converts data; hidden rows are not saved in the state and not
+  supported with a `dataSource`.
+- Merge fixes: the toolbar, sheet bar and group panel now stack (they overlapped); header levels of
+  `autoHeaderHeight` sit under the spreadsheet letter row; incremental tree totals fall back to a
+  full pass with hidden rows or a grand total row; the copy-only filter path respected hidden rows.
+
+## Known gaps after round 2
+
+- Translations other than Vietnamese have no native-speaker review.
+- Group total rows are not drawn with a `dataSource` (the grand total row is).
+- Sticky group rows and the column-group chevron have no keyboard path.
+- Excel export writes formula results, not formulas.
+- `expandAll()` does not trigger lazy tree loads.
+- Only Chromium is in the browser tests; touch is not tested.
+- The CI, Pages and release workflows have not run on GitHub yet.
 
 ## 13. Browser tests with Playwright
 
