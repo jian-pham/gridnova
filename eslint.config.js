@@ -9,6 +9,7 @@ export default tseslint.config(
       '**/coverage/**',
       '**/.svelte-kit/**',
       '**/storybook-static/**',
+      'site/**',
     ],
   },
   js.configs.recommended,
@@ -21,6 +22,11 @@ export default tseslint.config(
       ],
       '@typescript-eslint/no-non-null-assertion': 'off',
     },
+  },
+  {
+    // Node scripts (packing checks, build helpers)
+    files: ['scripts/**/*.mjs', 'packages/*/scripts/**/*.mjs'],
+    languageOptions: { globals: { process: 'readonly', console: 'readonly', URL: 'readonly' } },
   },
   {
     files: ['**/test/**', 'apps/**'],

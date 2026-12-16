@@ -79,6 +79,27 @@ feature in `docs/API.md` should get a story.
 2. Run `pnpm changeset` and describe the change (patch, minor or major). The release workflow uses it to bump versions and write the changelog.
 3. Keep the core free of runtime dependencies.
 
+## Releases and the docs site
+
+Publishing stays with the owner; these checks make sure a release would ship what it should.
+
+- `pnpm check:packs` (after `pnpm build`) packs every published package with `pnpm pack`, as
+  `pnpm publish` does, and fails when the tarball misses a file its `package.json` points at
+  (`main`, `module`, `types`, every `exports` target, `unpkg`), type declarations, the
+  CSS (`gridnova`), the script-tag builds, `README.md` or `LICENSE`; when `repository`,
+  `homepage`, `bugs`, `keywords`, `license` or the `exports` map are missing; or when a
+  `workspace:` version is left in. `--publish-dry-run` then runs `npm publish --dry-run` on
+  each tarball. CI runs both; the release workflow runs the check before `changeset publish`.
+- `pnpm site` builds the docs site into `site/`: the API reference (TypeDoc, `typedoc.json`,
+  with `docs/API.md` as its front page and the roadmap and this file as documents), the
+  Storybook and the plain-HTML example of `gridnova-element`, under a landing page. CI builds
+  the API reference to catch broken TypeDoc input.
+- The **Docs site** workflow (`.github/workflows/pages.yml`) publishes `site/` to GitHub
+  Pages. It only runs when started by hand (Actions → Docs site → Run workflow), and Pages must
+  be set to "GitHub Actions" in the repository settings first.
+- `pnpm format:check` runs `prettier --check .`, also in CI. Text files are checked out with
+  LF everywhere (`.gitattributes`), so it gives the same answer on Windows.
+
 ## Code layout (core)
 
 `packages/core/src` is split into layers. Higher layers call lower ones, never the reverse.

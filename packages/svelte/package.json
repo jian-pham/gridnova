@@ -12,6 +12,15 @@
     "gridnova"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jian-pham/gridnova.git",
+    "directory": "packages/svelte"
+  },
+  "homepage": "https://github.com/jian-pham/gridnova/tree/main/packages/svelte#readme",
+  "bugs": {
+    "url": "https://github.com/jian-pham/gridnova/issues"
+  },
   "type": "module",
   "svelte": "./dist/index.js",
   "types": "./dist/index.d.ts",

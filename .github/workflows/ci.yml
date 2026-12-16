@@ -17,7 +17,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - run: pnpm format:check
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
+      # each package's tarball: entry files, types, CSS, README, LICENSE, metadata; then
+      # npm publish --dry-run on it
+      - run: pnpm check:packs --publish-dry-run
       - run: pnpm build-storybook
+      - run: pnpm docs:api

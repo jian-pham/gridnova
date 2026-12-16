@@ -14,6 +14,15 @@
     "editable"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jian-pham/gridnova.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/jian-pham/gridnova/tree/main/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/jian-pham/gridnova/issues"
+  },
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

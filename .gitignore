@@ -7,3 +7,6 @@ coverage
 *.tsbuildinfo
 .svelte-kit
 storybook-static
+
+# docs site (pnpm site)
+site/

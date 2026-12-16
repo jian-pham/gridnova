@@ -11,6 +11,15 @@
     "gridnova"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jian-pham/gridnova.git",
+    "directory": "packages/angular"
+  },
+  "homepage": "https://github.com/jian-pham/gridnova/tree/main/packages/angular#readme",
+  "bugs": {
+    "url": "https://github.com/jian-pham/gridnova/issues"
+  },
   "type": "module",
   "sideEffects": false,
   "scripts": {

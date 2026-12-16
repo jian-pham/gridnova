@@ -45,7 +45,7 @@ if (!grid.validate().length) {
 }
 ```
 
-The container needs a height. Without a bundler you can load it from a CDN: `https://unpkg.com/gridnova` exposes `window.GridNova.createGrid`.
+The container needs a height. Without a bundler you can load it from a CDN: `https://unpkg.com/gridnova` exposes `window.GridNova.createGrid`, and `https://unpkg.com/gridnova-element` is the `<gridnova-grid>` element with the CSS in one script tag (see [gridnova-element](packages/element/README.md)).
 
 ### React
 
@@ -129,6 +129,9 @@ pnpm storybook    # a story for every feature, on http://localhost:6006
 pnpm test         # unit tests (vitest + jsdom)
 pnpm build        # build all packages
 pnpm lint
+pnpm format:check # prettier
+pnpm check:packs  # what each package would publish (after pnpm build)
+pnpm site         # docs site in site/: API reference, Storybook, examples
 ```
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
