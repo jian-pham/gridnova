@@ -4,6 +4,7 @@ import { PANES, type Pane } from './Frame';
 import { appendContent, applyStyle, createCell } from './CellView';
 import { closest, el } from './elements';
 import { isBlank, isSame } from '../utils/value';
+import { rowSpanRuns } from '../model/rowspan';
 
 let focusSeq = 0;
 
@@ -41,10 +42,14 @@ interface ColSpans {
   end: Int32Array;
 }
 
-/** Vertical cell merges of one column: for each display row, the first and last row of its run. */
+/**
+ * Vertical cell merges of one column: for each display row, the first and last row of its run.
+ * `span` marks the runs of `column.rowSpan`: real cells over several rows, not drawn merges.
+ */
 interface MergeRuns {
   start: Int32Array;
   end: Int32Array;
+  span?: boolean;
 }
 
 /**
@@ -111,17 +116,24 @@ export class BodyView<T> {
     const spanning = g.columns.displayed.some((c) => c.def.colSpan);
     g.columns.displayed.forEach((col, ci) => {
       const rule = col.def.merge;
-      if (!rule || !col.isData) return;
+      const rowSpan = col.def.rowSpan;
+      if ((!rule && !rowSpan) || !col.isData) return;
       const n = rows.length;
-      const start = new Int32Array(n);
-      const end = new Int32Array(n);
-      let prev: unknown;
       // a cell under another cell's colSpan, or one that spans itself, is not drawn on its own:
       // it ends the run above and starts none, or the run's merged cell would be hidden with it
       const spanned = (i: number) => {
         const sp = spanning ? this.colSpans(i) : null;
         return !!sp && (sp.start[ci] !== ci || sp.end[ci] !== ci);
       };
+      if (rowSpan) {
+        const open = (i: number) => !rows[i].group && !rows[i].loading && !spanned(i);
+        const spanOf = (i: number) => rowSpan(g.cellParams(rows[i], col, i));
+        runs.set(ci, { ...rowSpanRuns(n, spanOf, open), span: true });
+        return;
+      }
+      const start = new Int32Array(n);
+      const end = new Int32Array(n);
+      let prev: unknown;
       let prevSpanned = false;
       for (let i = 0; i < n; i++) {
         const node = rows[i];
@@ -163,7 +175,11 @@ export class BodyView<T> {
     // a row in full-row editing stays in the DOM while scrolled away: its editors hold the draft
     if (rowEdit) {
       if (rowEdit.rowIndex < rows.length) anchors.add(rowEdit.rowIndex);
-    } else if (editing && (editing.rowIndex < r0 || editing.rowIndex >= r1)) {
+    } else if (
+      editing &&
+      !anchors.has(editing.rowIndex) &&
+      (editing.rowIndex < r0 || editing.rowIndex >= r1)
+    ) {
       // the edited row is leaving the viewport: finish the edit (which redraws)
       g.editing.commitQuietly();
       if (!g.editing.current) return;
@@ -500,11 +516,17 @@ export class BodyView<T> {
       cell.classList.add('gn-cell-merged-cont');
       this.g.mounts.dispose(cell);
       cell.replaceChildren();
+      // under a row span the cell does not exist for assistive technology: the span covers it
+      if (run.span) cell.setAttribute('aria-hidden', 'true');
       return;
     }
     const { heights } = this.g;
     const h = heights.bottom(run.end[index]) - heights.top(index);
     cell.classList.add('gn-cell-merged');
+    if (run.span) {
+      cell.classList.add('gn-cell-rowspan');
+      cell.setAttribute('aria-rowspan', String(run.end[index] - index + 1));
+    }
     cell.style.height = `${h}px`;
     cell.style.lineHeight = `${h - 1}px`;
     for (const p of PANES) view.rows[p]?.classList.add('gn-row-merge-anchor');
@@ -621,7 +643,8 @@ export class BodyView<T> {
     const colIndex = Number(cell.dataset.c);
     if (clientY !== undefined && cell.classList.contains('gn-cell-merged')) {
       const run = this.mergeRuns().get(colIndex);
-      if (run) {
+      // a row span is one cell: it belongs to its first row wherever it is hit
+      if (run && !run.span) {
         const { heights } = this.g;
         const y = heights.top(rowIndex) + clientY - cell.getBoundingClientRect().top;
         rowIndex = Math.max(rowIndex, Math.min(run.end[rowIndex], heights.indexAt(y)));
@@ -637,6 +660,17 @@ export class BodyView<T> {
     const start = run.start[rowIndex];
     const end = run.end[rowIndex];
     return start === end ? null : [start, end];
+  }
+
+  /** First and last row of the row span (`column.rowSpan`) that covers a position, or null. */
+  rowSpanAt(rowIndex: number, colIndex: number): [number, number] | null {
+    return this.mergeRuns().get(colIndex)?.span ? this.mergeSpan(rowIndex, colIndex) : null;
+  }
+
+  /** True when a row span from a row above covers this cell: it is not drawn, nor editable. */
+  rowSpanCovered(rowIndex: number, colIndex: number): boolean {
+    const span = this.rowSpanAt(rowIndex, colIndex);
+    return !!span && span[0] !== rowIndex;
   }
 
   /** Grows a range until every merged cell it touches lies wholly inside it, as Excel does. */

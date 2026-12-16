@@ -340,20 +340,30 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
         col += span;
       }
     });
-    for (const i of rows) {
+    rows.forEach((i, pos) => {
       const r = table.rows[i];
       y -= rowH;
       const bold = r.kind !== 'data';
       if (r.kind === 'group')
         s += `0.96 g ${num(margin)} ${num(y)} ${num(contentW)} ${num(rowH)} re f 0 g\n`;
-      r.cells.forEach((c, k) => {
-        s += `${num(colX[k])} ${num(y)} ${num(colW[k])} ${num(rowH)} re S\n`;
+      r.cells.forEach((cell, k) => {
+        // a row span is one box over its rows on this page; a span cut by a page break
+        // starts again, with its text, at the top of the next page
+        if (cell.spanned && pos > 0) return;
+        let c = cell;
+        for (let j = i; c.spanned && j > 0;) c = table.rows[--j].cells[k];
+        let n = 1;
+        if (c.rowSpan || cell.spanned)
+          while (pos + n < rows.length && table.rows[rows[pos + n]].cells[k]?.spanned) n++;
+        const bottom = y - (n - 1) * rowH;
+        s += `${num(colX[k])} ${num(bottom)} ${num(colW[k])} ${num(n * rowH)} re S\n`;
         const indent = c.indent ? c.indent * PX_TO_PT : 0;
-        s += cellText(c.text, bold, colX[k], colW[k], y, table.columns[k].align, indent);
+        const mid = y - ((n - 1) * rowH) / 2;
+        s += cellText(c.text, bold, colX[k], colW[k], mid, table.columns[k].align, indent);
       });
       if (r.kind === 'total')
         s += `q 0 G 1 w ${num(margin)} ${num(y + rowH)} m ${num(margin + contentW)} ${num(y + rowH)} l S Q\n`;
-    }
+    });
     if (layout.pageLabel) {
       const label = layout.pageLabel(pageIndex + 1, pages.length);
       const lw = regular.width(label, fs);

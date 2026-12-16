@@ -232,6 +232,16 @@ export interface ColumnDef<T = RowData> {
    * covers are not drawn; the keyboard steps over them. Example: a section title row.
    */
   colSpan?: (params: CellParams<T>) => number;
+  /**
+   * Lets a cell span this many rows down: one real cell over them, with the value of its
+   * first row (editable, one focus stop), unlike `merge`, which only draws equal values
+   * together. The cells it covers are not drawn, are read-only and copy and export as blank;
+   * Excel export writes a merged cell, print and PDF draw it once. A span stops before a
+   * group row, a loading row, a cell under a `colSpan`, or the end of the page. `rowIndex`
+   * in the params is the display index (in exports, the row's place in the exported rows).
+   * Takes precedence over `merge` on the same column.
+   */
+  rowSpan?: (params: CellParams<T>) => number;
   /** Puts the master–detail toggle in this column (default: the first data column). */
   detailToggle?: boolean;
   /** Wraps long text onto more lines instead of cutting it off. */

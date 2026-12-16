@@ -10,7 +10,11 @@ export class SelectionService<T> {
 
   constructor(private readonly g: GridCore<T>) {}
 
-  setFocus(pos: CellPosition, extend: boolean): void {
+  /**
+   * Moves the focus (or with `extend` the end of the range). `sideways` is the direction of a
+   * one-column keyboard step (arrows, Tab): it steps past a row span instead of onto it.
+   */
+  setFocus(pos: CellPosition, extend: boolean, sideways?: 1 | -1): void {
     const span = this.g.body.colSpanAt(pos.rowIndex, pos.colIndex);
     if (span && !extend && pos.colIndex !== span[0]) {
       // inside a spanning cell: moving right steps past it, anything else lands on it
@@ -22,8 +26,32 @@ export class SelectionService<T> {
         colIndex: right && after < this.g.columns.displayed.length ? after : span[0],
       };
     }
+    if (!extend) pos = this.outOfRowSpan(pos, sideways);
     this.g.selection.set(pos, extend);
     this.afterChange();
+  }
+
+  /**
+   * A position under a row span (`column.rowSpan`) lands on the span's first row: the span is
+   * one cell. A sideways step along a row the span covers steps past it instead, so Tab and the
+   * arrows keep to that row (and Tab cannot loop back to the span's row forever).
+   */
+  private outOfRowSpan(pos: CellPosition, dir?: 1 | -1): CellPosition {
+    const { g } = this;
+    const span = g.body.rowSpanAt(pos.rowIndex, pos.colIndex);
+    if (!span || span[0] === pos.rowIndex) return pos;
+    if (dir) {
+      const cols = g.columns.displayed.length;
+      for (let c = pos.colIndex + dir; c >= 0 && c < cols; c += dir) {
+        if (!g.body.rowSpanCovered(pos.rowIndex, c)) {
+          const wide = g.body.colSpanAt(pos.rowIndex, c);
+          return { rowIndex: pos.rowIndex, colIndex: wide ? wide[0] : c };
+        }
+      }
+      // nothing past it on this row: stay where the focus was
+      return g.selection.focus ?? { rowIndex: span[0], colIndex: pos.colIndex };
+    }
+    return { rowIndex: span[0], colIndex: pos.colIndex };
   }
 
   /** Repaints after the focus or range changed and tells listeners. */
@@ -66,7 +94,7 @@ export class SelectionService<T> {
       rowIndex--;
     }
     if (rowIndex < 0 || rowIndex >= g.display.rows.length) return;
-    this.setFocus({ rowIndex, colIndex }, false);
+    this.setFocus({ rowIndex, colIndex }, false, back ? -1 : 1);
   }
 
   /** Selects whole rows from `fromRow` to `toRow` (row-number column clicks). */

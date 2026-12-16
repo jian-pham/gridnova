@@ -135,6 +135,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `rowDrag`                                    | `boolean`                                                                           | A drag handle in the cell to move rows. See [Moving rows](#moving-rows).                                                                                                                                                                                                                                                                 |
 | `detailToggle`                               | `boolean`                                                                           | Puts the master–detail toggle in this column (default: the first data column).                                                                                                                                                                                                                                                           |
 | `colSpan`                                    | `(params) => number`                                                                | The cell spans this many columns to the right (within its pinned side). See [Column spans](#column-spans).                                                                                                                                                                                                                               |
+| `rowSpan`                                    | `(params) => number`                                                                | The cell spans this many rows down: one real, editable cell (unlike `merge`). See [Row spans](#row-spans).                                                                                                                                                                                                                               |
 | `cellStyle`                                  | `style                                                                              | (params) => style`                                                                                                                                                                                                                                                                                                                       | Inline styles for the cell element (`{ color: 'red', '--my-var': '1' }`). Leave position and size to the grid. |
 
 ### Custom editor
@@ -1415,6 +1416,24 @@ Copy and export see the plain values (`12, 18, 9`). Registering a renderer under
 ```
 
 A span stops at the edge of its pinned side. The covered cells are not drawn; arrows step over them, a range that touches a spanning cell takes all of it, and copy / export still see every column's value. For cells that merge downwards, see `merge`.
+
+## Row spans
+
+`rowSpan` lets a cell run down over the rows below it, for example an order over its lines:
+
+```ts
+{ field: 'order', rowSpan: (p) => p.row.lineCount ?? 1 }
+```
+
+Unlike `merge`, which draws equal neighbours as one box while every row keeps its own value, a row span is one real cell: it shows, edits and validates the value of its first row.
+
+- **Where it stops.** A span is cut before a group row, a loading row (server data), a cell under a `colSpan`, and at the end of the page. It works in pinned columns. On the same column `rowSpan` wins over `merge`.
+- **Scrolling.** The cell is drawn while any of its rows is in view, even when its first row has scrolled away; an open editor on it stays open.
+- **Keyboard and mouse.** It is one focus stop: a click anywhere on it, and the arrows up and down, land on its first row; ArrowDown, and Enter after an edit, go on below the whole span. ArrowLeft / ArrowRight and Tab along a row it covers step past it. A range that touches it takes all of it.
+- **The covered cells** are not drawn (they are `aria-hidden`), are read-only (paste, fill, Delete and the row editor skip them) and copy as blank, as merged cells do in a spreadsheet.
+- **Export.** Excel gets a merged cell; CSV has the value on the first row and blanks under it; print uses `rowspan`; the PDF draws one box per span and page, repeating the text at the top of a page that a span runs onto. Exports ask `rowSpan` again for the exported rows (every page), with `rowIndex` their place in the export.
+- **Accessibility.** The cell has `aria-rowspan`.
+- Rows in `pinnedTopRowData` / `pinnedBottomRowData` do not span.
 
 ## Status bar
 

@@ -335,6 +335,14 @@ export class GridCore<T = RowData> {
     if (this.pivot.active) return false;
     if (node.aggregates && col.colId in node.aggregates) return false;
     if (col.computed || (!col.def.field && !col.def.valueSetter)) return false;
+    // a cell under a row span is not shown: the span's first row holds the value
+    if (
+      col.def.rowSpan &&
+      rowIndex >= 0 &&
+      this.display.rows[rowIndex] === node &&
+      this.body.rowSpanCovered(rowIndex, this.columns.displayed.indexOf(col))
+    )
+      return false;
     const e = col.def.editable ?? this.opts.editable;
     return typeof e === 'function' ? e(this.cellParams(node, col, rowIndex)) : !!e;
   }

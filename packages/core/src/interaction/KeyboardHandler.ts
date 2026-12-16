@@ -59,7 +59,7 @@ export class KeyboardHandler<T> {
     // the master–detail toggle opens with → and closes with ←, like a tree row
     const detail = !canToggle && col === g.details.toggleColumn && g.details.isMaster(node);
 
-    const go = (rowIndex: number, colIndex: number, extend = false) => {
+    const go = (rowIndex: number, colIndex: number, extend = false, sideways?: 1 | -1) => {
       e.preventDefault();
       g.select.setFocus(
         {
@@ -67,6 +67,7 @@ export class KeyboardHandler<T> {
           colIndex: Math.max(0, Math.min(cols - 1, colIndex)),
         },
         extend && g.opts.enableRangeSelection,
+        ctrl ? undefined : sideways,
       );
     };
     // one step up or down passes over a whole merged cell, as in Excel
@@ -102,7 +103,7 @@ export class KeyboardHandler<T> {
           g.details.set(node, false);
           return;
         }
-        return go(f.rowIndex, ctrl ? g.firstDataCol() : f.colIndex - 1, e.shiftKey);
+        return go(f.rowIndex, ctrl ? g.firstDataCol() : f.colIndex - 1, e.shiftKey, -1);
       case 'ArrowRight':
         if (!e.shiftKey && !ctrl && canToggle && !node.expanded) {
           e.preventDefault();
@@ -113,7 +114,7 @@ export class KeyboardHandler<T> {
           g.details.set(node, true);
           return;
         }
-        return go(f.rowIndex, ctrl ? cols - 1 : f.colIndex + 1, e.shiftKey);
+        return go(f.rowIndex, ctrl ? cols - 1 : f.colIndex + 1, e.shiftKey, 1);
       case 'PageDown':
         return go(f.rowIndex + pageRows, f.colIndex, e.shiftKey);
       case 'PageUp':
