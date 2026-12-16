@@ -17,10 +17,44 @@ export class HeaderView<T> {
 
   constructor(private readonly g: GridCore<T>) {}
 
+  /**
+   * Height of each header row (group levels, then the leaf row), without the filter row, as
+   * last measured. Empty while every row is `headerHeight` (no `autoHeaderHeight`).
+   */
+  private levels: number[] = [];
+
+  /** Heights of the header rows, outermost group first. */
+  levelHeights(): number[] {
+    const { opts, columns } = this.g;
+    const depth = columns.headerDepth;
+    if (this.levels.length === depth) return this.levels;
+    return new Array<number>(depth).fill(opts.headerHeight);
+  }
+
+  /** Height of the whole header: its rows and the filter row. */
+  get height(): number {
+    const filter = this.g.opts.filterRow ? this.g.opts.headerHeight : 0;
+    return sum(this.levelHeights(), 0, this.g.columns.headerDepth) + filter;
+  }
+
   render(): void {
+    this.draw();
+    if (!this.anyAutoHeight()) {
+      this.levels = [];
+      return;
+    }
+    // drawn at the heights it had, then measured: drawn again only when a row must change
+    const next = this.measure();
+    const prev = this.levelHeights();
+    this.levels = next;
+    if (next.every((h, i) => h === prev[i])) return;
+    this.g.frame.layout();
+    this.draw();
+  }
+
+  private draw(): void {
     const { g } = this;
-    const hh = g.opts.headerHeight;
-    const depth = g.columns.headerDepth;
+    const levels = this.levelHeights();
     const offsets = {
       left: 0,
       center: g.columns.centerStart,
@@ -30,25 +64,76 @@ export class HeaderView<T> {
       const pane = g.frame.header[p];
       g.mounts.disposeWithin(pane);
       clear(pane);
-      pane.style.height = `${g.frame.headerHeight}px`;
+      pane.style.height = `${this.height}px`;
       const cols = g.columns.panes[p];
-      this.renderGroups(pane, cols, depth, hh, offsets[p]);
+      this.renderGroups(pane, cols, levels, offsets[p]);
       cols.forEach((col, i) => {
-        pane.appendChild(this.leafCell(col, offsets[p] + i, depth, hh));
-        if (g.opts.filterRow) pane.appendChild(this.filterCell(col, depth, hh));
+        pane.appendChild(this.leafCell(col, offsets[p] + i, levels));
+        if (g.opts.filterRow) pane.appendChild(this.filterCell(col, levels));
       });
     }
+  }
+
+  /** A header flag of a column or group, else the one in `defaultColumn`. */
+  private flag(def: ColumnDef<T>, key: 'wrapHeaderText' | 'autoHeaderHeight'): boolean {
+    return !!(def[key] ?? this.g.opts.defaultColumn?.[key]);
+  }
+
+  private anyAutoHeight(): boolean {
+    return this.g.columns.displayed.some(
+      (c) =>
+        (c.isData && this.flag(c.def, 'autoHeaderHeight')) ||
+        c.groups.some((grp) => this.flag(grp, 'autoHeaderHeight')),
+    );
+  }
+
+  /**
+   * The header row heights the content asks for: a group level fits its tallest
+   * `autoHeaderHeight` group, and the leaf row grows until every such column header fits.
+   * Never below `headerHeight`.
+   */
+  private measure(): number[] {
+    const { g } = this;
+    const depth = g.columns.headerDepth;
+    const next = new Array<number>(depth).fill(g.opts.headerHeight);
+    const root = g.frame.header.el;
+    const groups = [...root.querySelectorAll<HTMLElement>('.gn-header-group.gn-header-autoheight')];
+    const leaves = [...root.querySelectorAll<HTMLElement>('.gn-header-leaf.gn-header-autoheight')];
+    const cells = [...groups, ...leaves];
+    // write all, then read all: one layout pass
+    for (const cell of cells) cell.style.height = 'auto';
+    const heights = cells.map((cell) => Math.ceil(cell.offsetHeight));
+    for (const cell of cells) cell.style.height = '';
+    groups.forEach((cell, i) => {
+      const level = Number(cell.dataset.level);
+      next[level] = Math.max(next[level], heights[i]);
+    });
+    leaves.forEach((cell, i) => {
+      const col = g.columns.get(cell.dataset.colId!);
+      if (!col) return;
+      // a column header runs from under its groups to the bottom: the leaf row takes the rest
+      const above = sum(next, col.groups.length, depth - 1);
+      next[depth - 1] = Math.max(next[depth - 1], heights[groups.length + i] - above);
+    });
+    return next;
+  }
+
+  /** `wrapHeaderText` / `autoHeaderHeight` classes of a header cell. */
+  private wrapClasses(cell: HTMLElement, def: ColumnDef<T>): void {
+    const auto = this.flag(def, 'autoHeaderHeight');
+    if (auto || this.flag(def, 'wrapHeaderText')) cell.classList.add('gn-header-wrap');
+    if (auto) cell.classList.add('gn-header-autoheight');
   }
 
   /** Header groups, merged over neighbouring columns that share the same group. */
   private renderGroups(
     pane: HTMLElement,
     cols: Column<T>[],
-    depth: number,
-    hh: number,
+    levels: number[],
     offset: number,
   ): void {
-    for (let level = 0; level < depth - 1; level++) {
+    let top = 0;
+    for (let level = 0; level < levels.length - 1; top += levels[level], level++) {
       let seg: { group: ColumnDef<T>; width: number; cell: HTMLElement } | null = null;
       cols.forEach((col, i) => {
         const ci = offset + i;
@@ -69,14 +154,35 @@ export class HeaderView<T> {
         cell.dataset.c0 = cell.dataset.c1 = String(ci);
         cell.style.left = `${col.left}px`;
         cell.style.width = `${col.width}px`;
-        cell.style.top = `${level * hh}px`;
-        cell.style.height = `${hh}px`;
+        cell.dataset.level = String(level);
+        cell.style.top = `${top}px`;
+        cell.style.height = `${levels[level]}px`;
         el('span', 'gn-header-label', cell).textContent = grp.header ?? '';
         if (grp.headerClass) cell.classList.add(grp.headerClass);
+        this.wrapClasses(cell, grp);
+        if (this.g.columns.isCollapsible(grp)) this.groupToggle(cell, grp);
         this.groupCells.set(cell, grp);
         seg = { group: grp, width: col.width, cell };
       });
     }
+  }
+
+  /** The expand / collapse button of a collapsible header group. */
+  private groupToggle(cell: HTMLElement, grp: ColumnDef<T>): void {
+    const { g } = this;
+    const id = g.columns.groupIdOf(grp)!;
+    const open = !!g.columns.isGroupOpen(id);
+    cell.classList.add('gn-header-collapsible');
+    const btn = el('span', `gn-header-tool gn-group-expand${open ? ' gn-open' : ''}`, cell);
+    btn.dataset.groupId = id;
+    btn.setAttribute('role', 'button');
+    btn.setAttribute('aria-expanded', String(open));
+    const label = g.text(open ? 'columnGroupCollapse' : 'columnGroupExpand', {
+      group: grp.header ?? id,
+    });
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    addIcon(g, btn, 'toggle');
   }
 
   /** The group header under an event target, with the shown columns under it. */
@@ -87,9 +193,10 @@ export class HeaderView<T> {
     return { group, columns: this.g.columns.displayed.filter((c) => c.groups.includes(group)) };
   }
 
-  private leafCell(col: Column<T>, colIndex: number, depth: number, hh: number): HTMLElement {
+  private leafCell(col: Column<T>, colIndex: number, levels: number[]): HTMLElement {
     const { g } = this;
-    const top = col.groups.length * hh;
+    const top = sum(levels, 0, col.groups.length);
+    const bottom = sum(levels, 0, levels.length);
     const cell = el('div', 'gn-header-cell gn-header-leaf');
     cell.dataset.c = String(colIndex);
     cell.dataset.colId = col.colId;
@@ -98,8 +205,9 @@ export class HeaderView<T> {
     cell.style.left = `${col.left}px`;
     cell.style.width = `${col.width}px`;
     cell.style.top = `${top}px`;
-    cell.style.height = `${depth * hh - top}px`;
+    cell.style.height = `${bottom - top}px`;
     if (col.def.headerClass) cell.classList.add(col.def.headerClass);
+    if (col.isData) this.wrapClasses(cell, col.def);
 
     if (col.special === 'check') {
       cell.classList.add('gn-header-check');
@@ -139,12 +247,12 @@ export class HeaderView<T> {
     return cell;
   }
 
-  private filterCell(col: Column<T>, depth: number, hh: number): HTMLElement {
+  private filterCell(col: Column<T>, levels: number[]): HTMLElement {
     const fc = el('div', 'gn-filter-cell');
     fc.style.left = `${col.left}px`;
     fc.style.width = `${col.width}px`;
-    fc.style.top = `${depth * hh}px`;
-    fc.style.height = `${hh}px`;
+    fc.style.top = `${sum(levels, 0, levels.length)}px`;
+    fc.style.height = `${this.g.opts.headerHeight}px`;
     if (col.isData && col.def.filter !== false) fc.appendChild(this.filterInput(col));
     return fc;
   }
@@ -252,6 +360,12 @@ export class HeaderView<T> {
   dispose(): void {
     clearTimeout(this.filterTimer);
   }
+}
+
+function sum(list: number[], from: number, to: number): number {
+  let s = 0;
+  for (let i = from; i < to; i++) s += list[i];
+  return s;
 }
 
 function distinct(values: any[]): any[] {

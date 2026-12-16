@@ -168,6 +168,8 @@ export interface GridEventPayloads<T = RowData> {
   columnMoved: { colId: string; toIndex: number };
   columnPinned: { colId: string; pinned: PinSide | undefined };
   columnVisible: { colId: string; visible: boolean };
+  /** A collapsible header group was opened or closed (`setColumnGroupOpened` or its button). */
+  columnGroupOpened: { groupId: string; opened: boolean };
 
   // ---- data source
   /** A block of rows came from the `dataSource`. `rowCount` is null while the total is unknown. */
@@ -323,6 +325,7 @@ export const GRID_EVENTS = [
   'columnMoved',
   'columnPinned',
   'columnVisible',
+  'columnGroupOpened',
   'rowsLoaded',
   'rowsLoadError',
   'pageChanged',

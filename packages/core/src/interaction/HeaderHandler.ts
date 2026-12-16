@@ -11,6 +11,12 @@ export class HeaderHandler<T> {
     const { g } = this;
     g.listeners.on<MouseEvent>(g.frame.header.el, 'mousedown', (e) => this.onMouseDown(e));
     g.listeners.on<MouseEvent>(g.frame.header.el, 'click', (e) => {
+      const toggle = (e.target as Element).closest?.<HTMLElement>('.gn-group-expand');
+      if (toggle?.dataset.groupId) {
+        const id = toggle.dataset.groupId;
+        g.cols.setGroupOpened(id, !g.columns.isGroupOpen(id));
+        return;
+      }
       const btn = (e.target as Element).closest?.<HTMLElement>('.gn-filter-btn');
       const column = btn && this.leafAt(btn);
       if (column) {

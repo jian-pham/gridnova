@@ -161,6 +161,22 @@ export interface ColumnDef<T = RowData> {
   header?: string;
   /** Child columns: makes this a header group. */
   children?: ColumnDef<T>[];
+  /**
+   * Id of a header group, for `setColumnGroupOpened` and the saved state. Default: the
+   * header, made unique with `_1`, `_2`… when two groups share it.
+   */
+  groupId?: string;
+  /**
+   * A collapsible header group (one whose children have `columnGroupShow`) starts open.
+   * Default false: it starts closed.
+   */
+  openByDefault?: boolean;
+  /**
+   * On a column or group inside a header group: shows it only while that group is `'open'`,
+   * or only while it is `'closed'` (a summary column). The group then gets an expand /
+   * collapse button. Unset: always shown.
+   */
+  columnGroupShow?: 'open' | 'closed';
   type?: ColumnType;
   width?: number;
   minWidth?: number;
@@ -258,6 +274,17 @@ export interface ColumnDef<T = RowData> {
   rowDrag?: boolean;
   /** Header tooltip. Without it, the header text shows when it is cut off. */
   headerTooltip?: string;
+  /**
+   * Wraps long header text onto more lines instead of cutting it off with an ellipsis. Also
+   * on a header group. Lines that do not fit `headerHeight` are cut off: see
+   * `autoHeaderHeight`.
+   */
+  wrapHeaderText?: boolean;
+  /**
+   * Grows the header row to fit this header's wrapped text (implies `wrapHeaderText`). On a
+   * header group it grows that group row. Every header in the row gets the same height.
+   */
+  autoHeaderHeight?: boolean;
   /**
    * Inline styles for the cell element, e.g. `{ color: 'red', fontWeight: '600' }`, or a
    * function of the cell. Position and size (left, width, height) are the grid's: leave them.

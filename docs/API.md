@@ -51,10 +51,12 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `groupBy`                                                   | `string[]`                                                                                     | `[]`                               | Column ids or fields to group by.                                                                                                                                                                                                                                                                                             |
 | `groupPanel`                                                | `boolean`                                                                                      | `false`                            | A bar above the header to group rows by dragging headers onto it. See [Group panel](#group-panel).                                                                                                                                                                                                                            |
 | `flashChanges` / `flashDuration`                            | `boolean` / `number`                                                                           | `false` / `1000`                   | Cells light up when their value changes. See [Cell flash](#cell-flash).                                                                                                                                                                                                                                                       |
+| `animateRows`                                               | `boolean`                                                                                      | `false`                            | Rows slide to their new place after sort, filter, group open / close, row moves, adds and removes. See [Row animation](#row-animation).                                                                                                                                                                                       |
 | `rtl`                                                       | `boolean`                                                                                      | `false`                            | Right-to-left layout. See [Right to left](#right-to-left).                                                                                                                                                                                                                                                                    |
 | `alignedGrids`                                              | `Grid[]`                                                                                       |                                    | Grids whose columns and horizontal scroll stay lined up with this one, both ways. See [Aligned grids](#aligned-grids).                                                                                                                                                                                                        |
 | `pivot`                                                     | `PivotConfig`                                                                                  |                                    | Starts in pivot mode. See [Pivot](#pivot).                                                                                                                                                                                                                                                                                    |
 | `groupDefaultExpanded`                                      | `boolean \| number`                                                                            | `false`                            | `true` expands all levels; a number expands that many levels.                                                                                                                                                                                                                                                                 |
+| `stickyGroupRows`                                           | `boolean`                                                                                      | `false`                            | While the rows of an open group (grouping or tree data) scroll, its group row stays under the header. See [Sticky group rows](#sticky-group-rows).                                                                                                                                                                            |
 | `groupAggFiltering`                                         | `boolean`                                                                                      | `false`                            | With group by, a filter on a column with `aggregate` tests each group's aggregate instead of the rows (SQL HAVING). See [Filtering groups](#filtering-groups).                                                                                                                                                                |
 | `groupFilter`                                               | `(group, level) => boolean`                                                                    |                                    | With group by, keeps only the groups this returns true for.                                                                                                                                                                                                                                                                   |
 | `pagination`                                                | `boolean`                                                                                      | `false`                            | Shows rows a page at a time, with a page bar under the grid. See [Pagination](#pagination).                                                                                                                                                                                                                                   |
@@ -97,6 +99,9 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `colId`                                      | `string`                                                                            | Defaults to `field`.                                                                                                                                                                                                                                                                                                                     |
 | `header`                                     | `string`                                                                            |                                                                                                                                                                                                                                                                                                                                          |
 | `children`                                   | `ColumnDef[]`                                                                       | Makes the column a header group.                                                                                                                                                                                                                                                                                                         |
+| `groupId`                                    | `string`                                                                            | Id of a header group, for `setColumnGroupOpened` and the state. Default: the header (made unique).                                                                                                                                                                                                                                       |
+| `openByDefault`                              | `boolean`                                                                           | A collapsible header group starts open. See [Collapsible column groups](#collapsible-column-groups).                                                                                                                                                                                                                                     |
+| `columnGroupShow`                            | `'open' \| 'closed'`                                                                | Inside a header group: shown only while the group is open, or only while it is closed.                                                                                                                                                                                                                                                   |
 | `type`                                       | `'text' \| 'number' \| 'date' \| 'boolean' \| 'select'`                             | Picks the default sorting, filter, editor, alignment and export format.                                                                                                                                                                                                                                                                  |
 | `width`, `minWidth`, `maxWidth`, `flex`      | `number`                                                                            |                                                                                                                                                                                                                                                                                                                                          |
 | `pinned`                                     | `'left' \| 'right'`                                                                 |                                                                                                                                                                                                                                                                                                                                          |
@@ -131,6 +136,8 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `cellClass` / `headerClass`                  | `string \| (params) => string`                                                      |                                                                                                                                                                                                                                                                                                                                          |
 | `tooltip`                                    | `boolean \| 'overflow' \| (params) => string \| null`                               | Cell tooltip: `'overflow'` shows the text when it is cut off, `true` always, a function returns the text.                                                                                                                                                                                                                                |
 | `headerTooltip`                              | `string`                                                                            | Header tooltip. Without it, the header text shows when it is cut off.                                                                                                                                                                                                                                                                    |
+| `wrapHeaderText`                             | `boolean`                                                                           | Long header text wraps onto more lines instead of ending in an ellipsis. Also on a header group. See [Header height](#header-height).                                                                                                                                                                                                    |
+| `autoHeaderHeight`                           | `boolean`                                                                           | The header row grows to fit this header's wrapped text (implies `wrapHeaderText`); on a group, that group row grows. See [Header height](#header-height).                                                                                                                                                                                |
 | `wrapText`                                   | `boolean`                                                                           | Long text wraps onto more lines instead of being cut off.                                                                                                                                                                                                                                                                                |
 | `autoHeight`                                 | `boolean`                                                                           | The row grows to fit this cell (wrapped text, rich content). Implies `wrapText`.                                                                                                                                                                                                                                                         |
 | `rowDrag`                                    | `boolean`                                                                           | A drag handle in the cell to move rows. See [Moving rows](#moving-rows).                                                                                                                                                                                                                                                                 |
@@ -171,7 +178,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Side panel:** `openSidePanel(name?)`, `closeSidePanel()`, `getOpenSidePanel()`.
 
-**Columns:** `setColumns(defs)`, `getColumns()`, `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`, `setAlignedGrids(grids)`, `getAlignedGrids()` (see [Aligned grids](#aligned-grids)).
+**Columns:** `setColumns(defs)`, `getColumns()`, `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`, `setAlignedGrids(grids)`, `getAlignedGrids()`, `setColumnGroupOpened(groupId, open)`, `isColumnGroupOpened(groupId)` (see [Aligned grids](#aligned-grids)).
 
 **Sort and filter:** `setSortModel([{ colId, dir }])`, `getSortModel()`, `setFilterModel({ colId: { op, value } })`, `getFilterModel()`, `setColumnFilter(id, cond | null)`, `setQuickFilter(text)`, `openFilterMenu(colId, at?)`, `closeFilterMenu()`, `setAdvancedFilter(model | null)`, `getAdvancedFilter()`, `openFilterBuilder()`, `closeFilterBuilder()` (see [Filter builder](#filter-builder)).
 
@@ -266,7 +273,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Saving and the row form | `beforeSave`, `saveStart`, `saveEnd`, `rowFormOpen` (`node`, null when adding), `rowFormClose` (`node`, `row`: null when cancelled)                                                                                                                                                                                                                                                                                                     |
 | Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                                  |
 | View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`)                  |
-| Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`                                                                                                                                                                                                                                                                                                                                   |
+| Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`, `columnGroupOpened`                                                                                                                                                                                                                                                                                                              |
 | Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`)                                                                                                                                                                                                                                                                                         |
 
 Notes:
@@ -440,6 +447,7 @@ createGrid(el, {
 | Part             | Holds                                                                                                    |
 | ---------------- | -------------------------------------------------------------------------------------------------------- |
 | `columns`        | `[{ colId, width, hidden, pinned }]` for data columns, in order. Columns not listed go last.             |
+| `columnGroups`   | Open state of the collapsible header groups by id (`{ '2026': true }`); only when there are such groups. |
 | `sort`           | As `getSortModel()`.                                                                                     |
 | `filter`         | As `getFilterModel()`, including filter-popup filters.                                                   |
 | `quickFilter`    | The quick filter text.                                                                                   |
@@ -453,7 +461,7 @@ createGrid(el, {
 | `pageSize`       | Rows per page.                                                                                           |
 | `scroll`         | `{ top, left }` in pixels.                                                                               |
 
-`persistState` keeps `columns`, `sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, `expanded` and `pageSize` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
+`persistState` keeps `columns`, `columnGroups`, `sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, `expanded` and `pageSize` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
 
 ## Transactions
 
@@ -935,9 +943,27 @@ createGrid(el, {
 - Those parent cells are read-only and styled like totals (`.gn-cell-aggregate`). Editing a leaf updates every parent above it.
 - Sorting, copy, export and the status bar use the totals; `node.aggregates` holds them.
 
+## Sticky group rows
+
+With `stickyGroupRows: true`, while the rows of an open group scroll under the header, the group's row stays pinned there, with the rows of its parent groups stacked above it, so you always see which group (and which branch of a tree) the rows in view belong to. It works with `groupBy`, tree data and groups from a `dataSource`.
+
+- When a group ends, the next group's row pushes its row up and takes its place.
+- Click a sticky row to collapse its group; the body first scrolls so the real group row sits where the sticky one was.
+- The sticky rows are drawn copies over the body (`.gn-sticky-groups`, hidden from screen readers: the real rows stay in the grid). Keyboard moves and `ensureVisible` keep the focused row below them.
+- Off by default.
+
 ## Group panel
 
 `groupPanel: true` puts a bar above the header. Drag a column header onto it to group rows by that column; grouped columns show there as chips in order (`Region › Product`). Drag a chip along the bar to change the order, or off the bar (or press ×) to ungroup. The bar follows `setGroupBy` and is hidden for tree data and in pivot mode. Its text is `groupPanelEmpty` in `localeText`.
+
+## Row animation
+
+`animateRows: true` makes rows slide (300 ms) from where they were to where they land after a sort, a filter (column filters, the filter row, the quick filter, the filter builder), opening or closing a group or tree row, moving rows (drag or `moveRows`), adding or removing rows, and `setRowData`. Rows are matched by id, so `getRowId` keeps the animation right when the data is replaced.
+
+- Only rows that were on screen before the change move. A row that comes from outside the viewport, or a new row, appears in its place without moving.
+- It uses the Web Animations API on the row elements (`transform`), so a scroll or a click during the slide is not blocked. Detail panels, the range outline and sticky group rows take their new place at once.
+- Nothing moves when the system asks for reduced motion (`prefers-reduced-motion: reduce`).
+- Off by default.
 
 ## Cell flash
 
@@ -1008,6 +1034,49 @@ A column is `width` pixels wide (default `120`), between `minWidth` (`40`) and `
 - **`flex`**: a share of the free width, like CSS `flex-grow`. When any column has `flex`, only the flex columns grow and `fitColumns` does nothing.
 - Pinned columns, special columns (row number, checkbox, status) and any column whose width was set by dragging, `setColumnWidth`, autosize or saved state keep that width; the other columns fit around them.
 - `getState()` saves the width a column asked for, not the width it grew to.
+
+## Collapsible column groups
+
+A header group whose children say when they show gets an expand / collapse button (a chevron) in its header, as in a pivot of years and quarters:
+
+```ts
+columns: [
+  {
+    header: '2026',
+    groupId: 'y2026',
+    openByDefault: false,
+    children: [
+      { field: 'total', header: 'Total', columnGroupShow: 'closed' }, // only while closed
+      { field: 'q1', header: 'Q1', columnGroupShow: 'open' }, // only while open
+      { field: 'q2', header: 'Q2', columnGroupShow: 'open' },
+      { field: 'target', header: 'Target' }, // always
+    ],
+  },
+];
+```
+
+- A group is closed at start unless it has `openByDefault: true`. Groups without `columnGroupShow` children are not collapsible and behave as before.
+- `grid.setColumnGroupOpened('y2026', true)` opens it, `isColumnGroupOpened(id)` reads it (undefined for an unknown or plain group). The id is `groupId`, else the header, with `_1`, `_2`… added when two groups share a header.
+- The `columnGroupOpened` event (`{ groupId, opened }`) fires on each change. The open state is part of the saved state (`columnGroups`) and is kept when the columns are set again.
+- Nested groups collapse level by level: a group can itself have `columnGroupShow`.
+- Columns of a closed group are left out like hidden columns (not drawn, not exported) but are not `hidden`: `getColumns()` lists them after the shown ones.
+- The button's label is `localeText.columnGroupExpand` / `columnGroupCollapse` (`{group}` is the header).
+
+## Header height
+
+Each header row (every level of header groups, then the column headers) is `headerHeight` tall (default `38`) and its text stays on one line, cut off with an ellipsis.
+
+- `wrapHeaderText: true` on a column or a group lets its text wrap onto more lines inside that height.
+- `autoHeaderHeight: true` (implies `wrapHeaderText`) grows the row to fit: a group row fits its tallest such group, the column header row fits its tallest such column, and every header in the row takes the row's height. A row never gets shorter than `headerHeight`. Heights are measured again when columns are resized, shown or hidden.
+- Set either in `defaultColumn` to apply it to every column and every group.
+- The filter row, pinned rows and the body move down with the header.
+
+```ts
+columns: [
+  { header: 'Shipment', autoHeaderHeight: true, children: [{ field: 'code' }, { field: 'eta' }] },
+  { field: 'weight', header: 'Gross weight in kilograms', width: 110, autoHeaderHeight: true },
+];
+```
 
 ## Row heights
 

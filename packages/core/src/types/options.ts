@@ -221,6 +221,12 @@ export interface GridOptions<T = RowData> {
   pivot?: PivotConfig<T>;
   groupDefaultExpanded?: boolean | number;
   /**
+   * While the rows of an open group (grouping or tree data) scroll under the header, its group
+   * row stays pinned there, with its parents' rows stacked above it; click one to collapse its
+   * group. Default false.
+   */
+  stickyGroupRows?: boolean;
+  /**
    * With group by, a filter on a column with `aggregate` tests each group's aggregate
    * (its sum, avg, ...) instead of the rows, like SQL HAVING. Groups that fail are hidden.
    */
@@ -228,6 +234,12 @@ export interface GridOptions<T = RowData> {
   /** With group by, keeps only the groups this returns true for (level 0 is the outermost). */
   groupFilter?: (group: GroupInfo<T>, level: number) => boolean;
   treeData?: TreeDataOptions | boolean;
+  /**
+   * Rows slide to their new place after sorting, filtering, opening or closing a group, moving,
+   * adding or removing rows. Rows coming from outside the viewport just appear; nothing moves
+   * when the system asks for reduced motion. Default false.
+   */
+  animateRows?: boolean;
   /** Hide rows marked deleted instead of showing them struck through. */
   hideDeletedRows?: boolean;
   undoLimit?: number;

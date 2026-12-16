@@ -26,6 +26,11 @@ export class Column<T = RowData> {
   flexLocked = false;
   /** The model this column belongs to: formulas look up other columns there. */
   model?: ColumnModel<T>;
+  /**
+   * Set by `ColumnModel.refresh`: a collapsible header group above the column is open and the
+   * column shows only while it is closed (`columnGroupShow`), or the other way round.
+   */
+  groupCollapsed = false;
 
   constructor(def: ColumnDef<T>, colId: string, groups: ColumnDef<T>[], special?: SpecialColumn) {
     this.def = def;
@@ -387,9 +392,16 @@ export class ColumnModel<T = RowData> {
       used.add(`__${s}`);
     }
 
+    const groupIds = new Map<ColumnDef<T>, string>();
+    const usedGroupIds = new Set<string>();
     const walk = (list: ColumnDef<T>[], groups: ColumnDef<T>[]) => {
       for (const raw of list) {
         if (raw.children?.length) {
+          const base = raw.groupId ?? raw.header ?? 'group';
+          let gid = base;
+          for (let n = 1; usedGroupIds.has(gid); n++) gid = `${base}_${n}`;
+          usedGroupIds.add(gid);
+          groupIds.set(raw, gid);
           walk(raw.children, [...groups, raw]);
           continue;
         }
@@ -424,11 +436,84 @@ export class ColumnModel<T = RowData> {
       if (!c.special && c.field && !this.names.has(c.field)) this.names.set(c.field, c);
     for (const c of out) if (!c.special) this.names.set(c.colId, c);
     this.headerDepth = Math.max(1, ...out.map((c) => c.groups.length + 1));
+    this.groupIds = groupIds;
+    this.collapsible = new Set();
+    for (const c of out) {
+      // a group is collapsible when a column or group right under it says when it shows
+      const chain = [...c.groups.slice(1), c.def];
+      chain.forEach((d, k) => {
+        if (d.columnGroupShow) this.collapsible.add(c.groups[k]);
+      });
+    }
+    for (const grp of this.collapsible) {
+      const id = groupIds.get(grp)!;
+      if (!this.groupOpen.has(id)) this.groupOpen.set(id, !!grp.openByDefault);
+    }
     this.refresh();
   }
 
+  // ------------------------------------------------------------ collapsible header groups
+
+  /** Ids of the header groups (`groupId`, else the header, made unique). */
+  private groupIds = new Map<ColumnDef<T>, string>();
+  /** Header groups with a child that has `columnGroupShow`. */
+  private collapsible = new Set<ColumnDef<T>>();
+  /** Open state of collapsible groups by id; kept when the columns are set again. */
+  private groupOpen = new Map<string, boolean>();
+
+  /** The id of a header group. */
+  groupIdOf(group: ColumnDef<T>): string | undefined {
+    return this.groupIds.get(group);
+  }
+
+  isCollapsible(group: ColumnDef<T>): boolean {
+    return this.collapsible.has(group);
+  }
+
+  /** Whether a collapsible header group is open; undefined for an unknown or plain group. */
+  isGroupOpen(groupId: string): boolean | undefined {
+    for (const grp of this.collapsible)
+      if (this.groupIds.get(grp) === groupId) return this.groupOpen.get(groupId) ?? false;
+    return undefined;
+  }
+
+  /** Opens or closes a collapsible group. Returns false when nothing changed. */
+  setGroupOpen(groupId: string, open: boolean): boolean {
+    if (this.isGroupOpen(groupId) === undefined || this.isGroupOpen(groupId) === open) return false;
+    this.groupOpen.set(groupId, open);
+    this.refresh();
+    return true;
+  }
+
+  /** Open state of every collapsible group, by id. */
+  openGroups(): Record<string, boolean> {
+    const out: Record<string, boolean> = {};
+    for (const grp of this.collapsible) {
+      const id = this.groupIds.get(grp)!;
+      out[id] = this.groupOpen.get(id) ?? false;
+    }
+    return out;
+  }
+
+  get hasCollapsibleGroups(): boolean {
+    return this.collapsible.size > 0;
+  }
+
+  /** True when a closed (or open) group above the column hides it. */
+  private collapsedByGroup(c: Column<T>): boolean {
+    if (!this.collapsible.size) return false;
+    const chain = [...c.groups.slice(1), c.def];
+    return chain.some((d, k) => {
+      const show = d.columnGroupShow;
+      if (!show || !this.collapsible.has(c.groups[k])) return false;
+      const open = this.groupOpen.get(this.groupIds.get(c.groups[k])!) ?? false;
+      return show === 'open' ? !open : open;
+    });
+  }
+
   refresh(): void {
-    const vis = this.all.filter((c) => !c.hidden);
+    for (const c of this.all) c.groupCollapsed = this.collapsedByGroup(c);
+    const vis = this.all.filter((c) => !c.hidden && !c.groupCollapsed);
     this.panes = {
       left: vis.filter((c) => c.pinned === 'left'),
       center: vis.filter((c) => !c.pinned),

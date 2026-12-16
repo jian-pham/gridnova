@@ -375,6 +375,68 @@
   text-overflow: ellipsis;
 }
 
+/* wrapHeaderText: the label wraps; autoHeaderHeight measures the cell at height: auto */
+.gn-header-wrap {
+  padding-top: 6px;
+  padding-bottom: 6px;
+  white-space: normal;
+  line-height: 1.3;
+}
+
+.gn-header-wrap .gn-header-label {
+  overflow-wrap: break-word;
+  text-overflow: clip;
+}
+
+.gn-header-group.gn-header-wrap .gn-header-label {
+  text-align: center;
+}
+
+.gn-header-leaf.gn-align-right.gn-header-wrap .gn-header-label {
+  text-align: right;
+}
+
+/* collapsible header group (columnGroupShow): a chevron that points the way the group goes */
+.gn-group-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  color: var(--gn-fg-muted);
+  cursor: pointer;
+}
+
+.gn-group-expand:hover {
+  background: var(--gn-hover);
+  color: var(--gn-fg);
+}
+
+.gn-group-expand::before {
+  content: '';
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  -webkit-mask: var(--gn-icon-chevron) center / contain no-repeat;
+  mask: var(--gn-icon-chevron) center / contain no-repeat;
+  transition: transform 0.15s;
+}
+
+.gn-group-expand.gn-open::before,
+.gn-rtl .gn-group-expand:not(.gn-open)::before {
+  transform: rotate(180deg);
+}
+
+.gn-rtl .gn-group-expand.gn-open::before {
+  transform: none;
+}
+
+.gn-group-expand.gn-open > .gn-icon-toggle {
+  transform: rotate(180deg);
+}
+
 .gn-header-leaf.gn-align-right {
   justify-content: flex-end;
 }
@@ -675,6 +737,22 @@
 
 .gn-row-selected {
   background-color: var(--gn-selected);
+}
+
+/*
+ * animateRows: a row sliding to its new place covers the rows it crosses. :where() keeps the
+ * base below every row state (selected, added, group…), which paint over it.
+ */
+.gn-row-moving {
+  z-index: 1;
+}
+
+:where(.gn-row-moving) {
+  background-color: var(--gn-bg);
+}
+
+:where(.gn-pane-left, .gn-pane-right) > :where(.gn-row-moving) {
+  background-color: var(--gn-pinned-bg);
 }
 
 .gn-row-group {
@@ -2375,6 +2453,37 @@
 
 .gn-row-pinned {
   font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ sticky group rows */
+
+/*
+ * Copies of the open group rows over the top of the body (stickyGroupRows). The layer is as
+ * tall as its rows but takes no room (a negative bottom margin); rows pushed up by the next
+ * group are cut off at its top edge, the shadow below is kept.
+ */
+.gn-sticky-groups {
+  display: flex;
+  position: sticky;
+  z-index: 3;
+  clip-path: inset(0 0 -12px 0);
+  box-shadow:
+    0 1px 0 var(--gn-border),
+    0 4px 8px -6px var(--gn-pinned-shadow);
+  cursor: pointer;
+}
+
+.gn-sticky-groups .gn-pane {
+  background: var(--gn-bg);
+}
+
+.gn-sticky-groups .gn-pane-left,
+.gn-sticky-groups .gn-pane-right {
+  background: var(--gn-pinned-bg);
+}
+
+.gn-row-sticky:hover {
+  background-image: linear-gradient(var(--gn-hover), var(--gn-hover));
 }
 
 /* ------------------------------------------------------------------ combo and textarea editors */

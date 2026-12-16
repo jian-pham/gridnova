@@ -16,6 +16,8 @@ export class Renderer<T> {
   refresh(): void {
     if (this.g.destroyed) return;
     this.g.editing.commitQuietly();
+    // animateRows: where the rows are now, to slide them from there
+    this.g.body.snapshot();
     this.g.view.compute();
     this.redraw();
   }
@@ -28,6 +30,7 @@ export class Renderer<T> {
     frame.layout();
     header.render();
     body.clear();
+    this.g.stickyRows.invalidate();
     body.render();
     this.g.pinned.render();
     footer.render();
@@ -43,6 +46,7 @@ export class Renderer<T> {
     const { frame, body, footer } = this.g;
     frame.layout();
     body.clear();
+    this.g.stickyRows.invalidate();
     body.render();
     this.g.pinned.render();
     footer.render();
@@ -57,6 +61,7 @@ export class Renderer<T> {
     // rebuilding rows would drop an open editor
     if (this.g.editing.current) this.g.editing.commitQuietly();
     this.g.body.invalidate();
+    this.g.stickyRows.invalidate();
     this.g.body.render();
     this.g.footer.render();
     this.paint();
@@ -68,6 +73,7 @@ export class Renderer<T> {
     const open = this.g.editing.current;
     if (open && list.includes(open.node)) this.g.editing.commitQuietly();
     this.g.body.refreshNodes(list);
+    this.g.stickyRows.invalidate();
     this.g.footer.render();
     this.paint();
   }
@@ -76,6 +82,7 @@ export class Renderer<T> {
     const { g } = this;
     g.body.paint();
     g.header.paint();
+    g.stickyRows.render();
     g.statusBar.render();
     this.checkViewport();
     if (g.server.active) {

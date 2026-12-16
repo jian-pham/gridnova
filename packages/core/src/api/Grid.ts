@@ -813,6 +813,19 @@ export class Grid<T = RowData> {
     this.core.cols.autoSize(colIds);
   }
 
+  /**
+   * Opens or closes a collapsible header group (one whose children have `columnGroupShow`),
+   * by its `groupId` (default: its header).
+   */
+  setColumnGroupOpened(groupId: string, open: boolean): void {
+    this.core.cols.setGroupOpened(groupId, open);
+  }
+
+  /** Whether a collapsible header group is open; undefined when there is no such group. */
+  isColumnGroupOpened(groupId: string): boolean | undefined {
+    return this.core.columns.isGroupOpen(groupId);
+  }
+
   // ================================================================ sort and filter
 
   setSortModel(sort: SortItem[]): void {
