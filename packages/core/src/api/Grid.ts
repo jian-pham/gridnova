@@ -36,6 +36,9 @@ import type {
   PinSide,
   RowData,
   RowNode,
+  RowTransaction,
+  TransactionOptions,
+  TransactionResult,
   PivotConfig,
   PivotResult,
   SaveHandler,
@@ -347,6 +350,17 @@ export class Grid<T = RowData> {
     this.core.data.updateRow(rowId, values);
   }
 
+  /**
+   * Applies data pushed by the server: rows to add, partial rows to update (found by
+   * `getRowId`), rows to remove. Not the user's work: row states, the undo history and the
+   * changes to save stay as they were, and no `cellValueChanged` fires. Fields the user changed
+   * keep the local value; when the server changed one to another value the cell is marked as
+   * a conflict (`cellConflict`). Sorting, filters, groups and totals follow.
+   */
+  applyTransaction(tx: RowTransaction<T>, options?: TransactionOptions): TransactionResult<T> {
+    return this.core.transactions.apply(tx, options);
+  }
+
   /** Redraws cells without recomputing rows: use after changing row objects in place. */
   refreshCells(): void {
     this.core.view.forgetText();
@@ -507,6 +521,20 @@ export class Grid<T = RowData> {
 
   get isSaving(): boolean {
     return this.core.saver.isSaving;
+  }
+
+  /**
+   * Shows a spinner over the body, with `localeText.loading` or the text given, and marks the
+   * grid `aria-busy`; `false` hides it. The header stays usable. Same as the `loading` option.
+   */
+  setLoading(on: boolean | string): void {
+    this.core.opts.loading = on;
+    this.core.frame.setLoading(on);
+  }
+
+  /** Whether the loading overlay shows. */
+  get isLoading(): boolean {
+    return this.core.frame.isLoading;
   }
 
   /** Rows added, changed and deleted since the last commit. */
@@ -1018,6 +1046,7 @@ export class Grid<T = RowData> {
       core.rows.setData(options.dataSource ? [] : (core.opts.rowData ?? []));
       core.server.forget();
     }
+    if ('loading' in options) core.frame.setLoading(core.opts.loading);
     core.renderer.refresh();
   }
 

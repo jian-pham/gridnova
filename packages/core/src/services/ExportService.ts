@@ -88,10 +88,10 @@ export class ExportService<T> {
     const value = (c: Column<T>, v: any, node?: RowNode<T>): XlsxCell => {
       if (v === null || v === undefined) return null;
       if (formatted) return this.format(c, v, node);
+      if (c.labelled) return c.labelOf(v, node && !node.group ? node.data : undefined);
       if (c.type === 'number') return typeof v === 'number' ? v : Number(v);
       if (c.type === 'date') return toDate(v);
       if (c.type === 'boolean') return !!v;
-      if (c.type === 'select') return c.options.find((op) => op.value === v)?.label ?? String(v);
       if (c.def.formatter && node) return this.format(c, v, node);
       return typeof v === 'number' || typeof v === 'boolean' ? v : String(v);
     };

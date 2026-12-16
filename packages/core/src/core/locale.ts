@@ -1,6 +1,7 @@
 /** Every text the grid shows. Override any of them with the `localeText` option. */
 export const DEFAULT_LOCALE_TEXT = {
   noRows: 'No rows to show',
+  loading: 'Loading…',
   total: 'Total',
   required: '{column} is required',
   ruleMin: '{column} must be at least {value}',
@@ -11,7 +12,9 @@ export const DEFAULT_LOCALE_TEXT = {
   ruleMaxLength: '{column} must have at most {value} characters',
   rulePattern: '{column} is not in the right format',
   ruleCompare: '{column} must be {op} {other}',
+  ruleInOptions: '{column} must be one of the listed values',
   asyncValidationFailed: 'Could not check {column}',
+  asyncValidationTimedOut: 'Checking {column} took too long',
   filterPlaceholder: 'Filter…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -111,6 +114,7 @@ export const DEFAULT_LOCALE_TEXT = {
   rowStateAdded: 'Added, not saved yet',
   rowStateChanged: 'Changed, not saved yet',
   rowStateDeleted: 'Deleted, removed on save',
+  cellConflict: 'Changed on the server to "{value}" while you edited it',
   chartTitle: 'Chart',
   chartBar: 'Bar',
   chartLine: 'Line',

@@ -90,7 +90,7 @@ export class ClipboardService<T> {
     if (col.def.formatter)
       return col.format(v, this.g.cellParams(node, col, -1), this.g.opts.locale);
     if (col.type === 'date') return toDateInputValue(v);
-    if (col.type === 'select') return col.options.find((o) => o.value === v)?.label ?? String(v);
+    if (col.labelled) return col.labelOf(v, node.group ? undefined : node.data);
     return String(v);
   }
 
@@ -143,7 +143,7 @@ export class ClipboardService<T> {
         const cellText = single ? data[0][0] : data[i]?.[j];
         const col = g.columns.displayed[ci];
         if (cellText === undefined || !g.isEditable(node, col, rowIndex)) return;
-        items.push({ node, col, value: col.parse(cellText) });
+        items.push({ node, col, value: col.parse(cellText, node.data) });
       });
     }
     const changes = g.edits.apply(items, 'paste');

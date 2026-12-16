@@ -98,6 +98,16 @@ export class Tooltip<T> {
     if (!node || !col || col.special) return null;
     const err = node.errors?.[col.colId];
     if (err) return { text: err, error: true };
+    const conflict = node.conflicts?.[col.colId];
+    if (conflict) {
+      const params = g.cellParams(node, col, hit.rowIndex);
+      const server = col.format(
+        conflict.server,
+        { ...params, value: conflict.server },
+        g.opts.locale,
+      );
+      return { text: g.text('cellConflict', { value: server }), error: false };
+    }
     // a note says more than the column's tooltip, which is often the value again
     const note = g.notes.of(node, col.colId);
     if (note !== null) return { text: note, error: false, note: true };

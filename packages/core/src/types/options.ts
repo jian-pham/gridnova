@@ -244,6 +244,11 @@ export interface GridOptions<T = RowData> {
   adaptContent?: (out: unknown) => CellRendererResult;
   /** Overrides for the texts the grid shows (translations). */
   localeText?: Partial<LocaleText>;
+  /**
+   * Shows a spinner over the body and marks the grid `aria-busy`; a string replaces
+   * `localeText.loading`. The header stays usable. See also `grid.setLoading`. Default false.
+   */
+  loading?: boolean | string;
   /** Select the whole sheet range with Ctrl+A. Default true. */
   enableRangeSelection?: boolean;
   /**
@@ -336,6 +341,12 @@ export interface GridOptions<T = RowData> {
    * and marks the cell. Unset: the cell editor blocks, pastes, fills and API writes highlight.
    */
   validationMode?: ValidationMode;
+  /**
+   * Milliseconds an `asyncValidator` may take. After that its request is aborted and the cell
+   * is marked `localeText.asyncValidationTimedOut`, so `save()` does not wait forever.
+   * Default 15000; `0` waits without a limit.
+   */
+  asyncValidationTimeout?: number;
   /** Default handler for `grid.save()`: send the changes to your API. */
   onSave?: SaveHandler<T>;
   /** Asked before `grid.confirmDeleteRows()` deletes. Default: the browser `confirm()`. */

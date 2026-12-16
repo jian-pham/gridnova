@@ -17,6 +17,8 @@ interface Field<T> {
   read: () => any;
   input: HTMLElement;
   error: HTMLElement;
+  /** Lists the choices again after another field changed (`options` as a function). */
+  refresh?: () => void;
 }
 
 /**
@@ -58,6 +60,13 @@ export class RowForm<T> {
     rowError.hidden = true;
 
     const fields = this.fields().map((col) => this.field(body, col, draft, node, isNew));
+    if (fields.some((f) => f.refresh)) {
+      // a choice can depend on another field (country → port): follow the form, not the row
+      form.addEventListener('change', () => {
+        for (const f of fields) f.col.setValue(draft, f.read());
+        for (const f of fields) f.refresh?.();
+      });
+    }
 
     const actions = el('div', 'gn-form-actions', form);
     const cancel = el('button', 'gn-btn', actions);
@@ -141,6 +150,7 @@ export class RowForm<T> {
       !isNew && node ? !g.isEditable(node, col, -1) && col.def.editable === false : false;
     let input: HTMLInputElement | HTMLSelectElement;
     let read: () => any;
+    let refresh: (() => void) | undefined;
 
     switch (col.type) {
       case 'boolean': {
@@ -153,14 +163,28 @@ export class RowForm<T> {
       }
       case 'select': {
         const sel = el('select', 'gn-input');
-        if (!col.def.required) sel.appendChild(new Option('', ''));
-        col.options.forEach((o, i) => {
-          const opt = new Option(o.label, String(i));
-          opt.selected = o.value === value;
-          sel.appendChild(opt);
-        });
+        let list = col.optionsFor(draft);
+        const fill = (selected: unknown) => {
+          sel.replaceChildren();
+          if (!col.def.required) sel.appendChild(new Option('', ''));
+          list.forEach((o, i) => {
+            const opt = new Option(o.label, String(i));
+            opt.selected = o.value === selected;
+            sel.appendChild(opt);
+          });
+        };
+        fill(value);
         input = sel;
-        read = () => (sel.value === '' ? null : col.options[Number(sel.value)]?.value);
+        read = () => (sel.value === '' ? null : list[Number(sel.value)]?.value);
+        if (typeof col.def.options === 'function') {
+          refresh = () => {
+            const next = col.optionsFor(draft);
+            if (next === list) return;
+            const picked = read();
+            list = next;
+            fill(picked);
+          };
+        }
         break;
       }
       case 'date': {
@@ -190,9 +214,10 @@ export class RowForm<T> {
       default: {
         const t = el('input', 'gn-input');
         t.type = 'text';
-        t.value = value == null ? '' : String(value);
+        // a lookup column shows the label: parse turns it back into the value
+        t.value = value == null ? '' : col.labelled ? col.labelOf(value, draft) : String(value);
         input = t;
-        read = () => col.parse(t.value);
+        read = () => col.parse(t.value, draft);
       }
     }
     if (opts.placeholder && 'placeholder' in input)
@@ -202,7 +227,7 @@ export class RowForm<T> {
     wrap.appendChild(input);
     const error = el('span', 'gn-field-error', wrap);
     error.setAttribute('aria-live', 'polite');
-    return { col, read, input, error };
+    return { col, read, input, error, refresh };
   }
 
   close(): void {

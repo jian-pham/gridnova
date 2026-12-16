@@ -133,6 +133,7 @@ export function fillCell<T>(
     cell.setAttribute('aria-busy', 'true');
   } else cell.removeAttribute('aria-busy');
   if (g.notes.of(node, col.colId) !== null) classes.push('gn-cell-has-note');
+  if (node.conflicts?.[col.colId]) classes.push('gn-cell-conflict');
   const err = node.errors?.[col.colId];
   if (err) {
     classes.push('gn-cell-invalid');

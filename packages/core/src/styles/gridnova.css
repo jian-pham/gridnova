@@ -302,6 +302,36 @@
   transition: opacity 0.15s;
 }
 
+/* loading overlay: covers the body only, so the header stays usable */
+.gn-loading {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  background: color-mix(in srgb, var(--gn-bg) 70%, transparent);
+  color: var(--gn-fg-muted);
+  font-size: 13px;
+}
+
+.gn-loading[hidden] {
+  display: none;
+}
+
+.gn-loading-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--gn-accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: gn-spin 0.7s linear infinite;
+}
+
 @keyframes gn-spin {
   to {
     transform: rotate(360deg);
@@ -764,6 +794,17 @@
 .gn-cell-invalid {
   background: color-mix(in srgb, var(--gn-invalid) 7%, transparent);
   box-shadow: inset 0 -2px 0 var(--gn-invalid);
+}
+
+/* the server changed a cell the user changed too, to another value (applyTransaction) */
+.gn-cell-conflict {
+  box-shadow: inset 0 0 0 2px var(--gn-conflict, #d97706);
+}
+
+.gn-cell-conflict.gn-cell-invalid {
+  box-shadow:
+    inset 0 0 0 2px var(--gn-conflict, #d97706),
+    inset 0 -2px 0 var(--gn-invalid);
 }
 
 /* an asyncValidator is still waiting for its answer */
@@ -2344,6 +2385,25 @@
   display: none;
 }
 
+/* a `lookup` search on its way */
+.gn-editor-combo.gn-combo-searching .gn-editor-combo-input {
+  padding-inline-end: 28px;
+}
+
+.gn-editor-combo.gn-combo-searching::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 8px;
+  width: 10px;
+  height: 10px;
+  margin-top: -7px;
+  border: 2px solid var(--gn-accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: gn-spin 0.7s linear infinite;
+}
+
 .gn-combo-option {
   padding: 6px 10px;
   border-radius: 4px;
@@ -2970,7 +3030,8 @@
 .gn-rtl .gn-group-panel,
 .gn-rtl .gn-statusbar,
 .gn-rtl .gn-pager,
-.gn-rtl .gn-overlay {
+.gn-rtl .gn-overlay,
+.gn-rtl .gn-loading {
   direction: rtl;
 }
 
