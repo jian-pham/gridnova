@@ -350,6 +350,7 @@ export class ViewService<T> {
     g.state.page = 0;
     if (!fromInput) delete g.state.filterText[colId];
     g.editing.commitQuietly();
+    g.body.snapshot(); // animateRows
     this.compute();
     if (fromInput) g.renderer.redrawBody();
     else g.renderer.redraw();

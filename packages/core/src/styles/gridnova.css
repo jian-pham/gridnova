@@ -731,6 +731,22 @@
   background-color: var(--gn-selected);
 }
 
+/*
+ * animateRows: a row sliding to its new place covers the rows it crosses. :where() keeps the
+ * base below every row state (selected, added, group…), which paint over it.
+ */
+.gn-row-moving {
+  z-index: 1;
+}
+
+:where(.gn-row-moving) {
+  background-color: var(--gn-bg);
+}
+
+:where(.gn-pane-left, .gn-pane-right) > :where(.gn-row-moving) {
+  background-color: var(--gn-pinned-bg);
+}
+
 .gn-row-group {
   background: var(--gn-group-bg);
   font-weight: 600;

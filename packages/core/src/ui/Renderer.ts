@@ -16,6 +16,8 @@ export class Renderer<T> {
   refresh(): void {
     if (this.g.destroyed) return;
     this.g.editing.commitQuietly();
+    // animateRows: where the rows are now, to slide them from there
+    this.g.body.snapshot();
     this.g.view.compute();
     this.redraw();
   }

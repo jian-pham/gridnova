@@ -7,6 +7,14 @@ import { isBlank, isSame } from '../utils/value';
 
 let focusSeq = 0;
 
+/** How long rows take to slide to their new place (`animateRows`). */
+const ROW_ANIMATION_MS = 300;
+
+/** True when the user asked the system for less motion. */
+function reducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 /** Sets an attribute only when it changes (null removes it): paint runs on every move. */
 function setAria(target: HTMLElement | null | undefined, name: string, value: string | null): void {
   if (!target) return;
@@ -179,10 +187,12 @@ export class BodyView<T> {
     const centerCount = g.columns.panes.center.length;
     const auto = g.heights.auto;
     const toMeasure = new Set<RowView<T>>();
+    const created: Array<[number, RowView<T>]> = [];
     for (const i of [...anchors, ...range(r0, r1)]) {
       let view = this.rendered.get(i);
       if (!view) {
         view = this.createRow(i);
+        created.push([i, view]);
         if (auto) toMeasure.add(view);
       }
       // center columns come and go with horizontal scroll
@@ -212,6 +222,53 @@ export class BodyView<T> {
     this.stackMerges();
     if (toMeasure.size) this.measure(toMeasure);
     this.placeDetails();
+    if (this.before) this.slide(created);
+  }
+
+  // ------------------------------------------------------------ row animation
+
+  /** Where the rendered rows were, by row id, before a change that may move them. */
+  private before: Map<string, number> | null = null;
+
+  /**
+   * `animateRows`: remembers where the rendered rows are, before sorting, filtering, opening
+   * a group, moving, adding or removing rows. The next render slides them from there.
+   */
+  snapshot(): void {
+    if (!this.g.opts.animateRows || reducedMotion()) return;
+    const tops = new Map<string, number>();
+    for (const [idx, view] of this.rendered) {
+      if (this.g.display.rows[idx] === view.node) tops.set(view.node.id, this.g.heights.top(idx));
+    }
+    this.before = tops;
+  }
+
+  /**
+   * Slides the rows that were in view before the change from their old place to the new one.
+   * Rows that come from outside the viewport (or are new) just appear.
+   */
+  private slide(created: Array<[number, RowView<T>]>): void {
+    const before = this.before!;
+    this.before = null;
+    const { heights } = this.g;
+    for (const [idx, view] of created) {
+      const from = before.get(view.node.id);
+      const to = heights.top(idx);
+      if (from === undefined || from === to) continue;
+      for (const p of PANES) {
+        const row = view.rows[p];
+        if (typeof row?.animate !== 'function') continue;
+        const anim = row.animate(
+          [{ transform: `translateY(${from}px)` }, { transform: `translateY(${to}px)` }],
+          { duration: ROW_ANIMATION_MS, easing: 'ease-in-out' },
+        );
+        // opaque and on top while it slides, so rows crossing each other do not show through
+        row.classList.add('gn-row-moving');
+        const done = () => row.classList.remove('gn-row-moving');
+        anim.onfinish = done;
+        anim.oncancel = done;
+      }
+    }
   }
 
   /**

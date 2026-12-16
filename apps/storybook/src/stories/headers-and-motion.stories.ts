@@ -179,3 +179,53 @@ export const StickyGroupRows: StoryObj<{ stickyGroupRows: boolean; tree: boolean
       });
     }),
 };
+
+export const RowAnimation: StoryObj<{ animateRows: boolean }> = {
+  name: 'Row animation',
+  args: { animateRows: true },
+  parameters: describe(
+    'animateRows: sort (click a header or the buttons), filter, group, drag a row by its handle, add or remove rows: the rows on screen slide to their new place. Nothing moves with reduced motion turned on in the system.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      let next = 1000;
+      const grid = s.grid<Row>({
+        columns: [
+          { field: 'code', header: 'Order', width: 130, rowDrag: true },
+          { field: 'customer', header: 'Customer', width: 160 },
+          { field: 'region', header: 'Region', width: 100, type: 'select', options: REGIONS },
+          { field: 'qty', header: 'Qty', width: 80, type: 'number' },
+          { field: 'price', header: 'Price', width: 110, type: 'number', numberFormat: money },
+        ],
+        rowData: makeOrders(40),
+        getRowId: (r) => r.id,
+        animateRows: args.animateRows,
+      });
+      s.button(bar, 'Sort by qty', () => grid.setSortModel([{ colId: 'qty', dir: 'desc' }]));
+      s.button(bar, 'Sort by customer', () =>
+        grid.setSortModel([{ colId: 'customer', dir: 'asc' }]),
+      );
+      s.button(bar, 'Clear sort', () => grid.setSortModel([]));
+      s.button(bar, 'Only North', () =>
+        grid.setFilterModel({ region: { op: 'in', values: ['North'] } }),
+      );
+      s.button(bar, 'Clear filter', () => grid.setFilterModel({}));
+      s.button(bar, 'Group by region', () =>
+        grid.setGroupBy(grid.getGroupBy().length ? [] : ['region']),
+      );
+      s.button(bar, 'Add a row on top', () => {
+        const id = next++;
+        grid.addRows(
+          [{ id, code: `NEW-${id}`, customer: 'New customer', region: 'North', qty: 1 }],
+          {
+            index: 0,
+          },
+        );
+      });
+      s.button(bar, 'Remove the first row', () => {
+        const first = grid.getNodeAt(0);
+        if (first && !first.group) grid.applyTransaction({ remove: [first.id] });
+      });
+    }),
+};

@@ -225,6 +225,12 @@ export interface GridOptions<T = RowData> {
   /** With group by, keeps only the groups this returns true for (level 0 is the outermost). */
   groupFilter?: (group: GroupInfo<T>, level: number) => boolean;
   treeData?: TreeDataOptions | boolean;
+  /**
+   * Rows slide to their new place after sorting, filtering, opening or closing a group, moving,
+   * adding or removing rows. Rows coming from outside the viewport just appear; nothing moves
+   * when the system asks for reduced motion. Default false.
+   */
+  animateRows?: boolean;
   /** Hide rows marked deleted instead of showing them struck through. */
   hideDeletedRows?: boolean;
   undoLimit?: number;
