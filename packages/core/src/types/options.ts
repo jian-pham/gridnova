@@ -212,6 +212,12 @@ export interface GridOptions<T = RowData> {
   pivot?: PivotConfig<T>;
   groupDefaultExpanded?: boolean | number;
   /**
+   * While the rows of an open group (grouping or tree data) scroll under the header, its group
+   * row stays pinned there, with its parents' rows stacked above it; click one to collapse its
+   * group. Default false.
+   */
+  stickyGroupRows?: boolean;
+  /**
    * With group by, a filter on a column with `aggregate` tests each group's aggregate
    * (its sum, avg, ...) instead of the rows, like SQL HAVING. Groups that fail are hidden.
    */

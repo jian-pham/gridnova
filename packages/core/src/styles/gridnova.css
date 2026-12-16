@@ -2431,6 +2431,37 @@
   font-weight: 600;
 }
 
+/* ------------------------------------------------------------------ sticky group rows */
+
+/*
+ * Copies of the open group rows over the top of the body (stickyGroupRows). The layer is as
+ * tall as its rows but takes no room (a negative bottom margin); rows pushed up by the next
+ * group are cut off at its top edge, the shadow below is kept.
+ */
+.gn-sticky-groups {
+  display: flex;
+  position: sticky;
+  z-index: 3;
+  clip-path: inset(0 0 -12px 0);
+  box-shadow:
+    0 1px 0 var(--gn-border),
+    0 4px 8px -6px var(--gn-pinned-shadow);
+  cursor: pointer;
+}
+
+.gn-sticky-groups .gn-pane {
+  background: var(--gn-bg);
+}
+
+.gn-sticky-groups .gn-pane-left,
+.gn-sticky-groups .gn-pane-right {
+  background: var(--gn-pinned-bg);
+}
+
+.gn-row-sticky:hover {
+  background-image: linear-gradient(var(--gn-hover), var(--gn-hover));
+}
+
 /* ------------------------------------------------------------------ combo and textarea editors */
 
 .gn-editor-combo {

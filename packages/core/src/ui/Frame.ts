@@ -23,6 +23,8 @@ export interface PaneSet {
  *   .gn-scroller            native scrollbars
  *     .gn-content           full width of all columns
  *       .gn-header          sticky top     → left | center | right panes
+ *       .gn-pinned-top      sticky rows under the header (pinnedTopRowData)
+ *       .gn-sticky-groups   copies of open group rows (stickyGroupRows), no room in the flow
  *       .gn-body            virtual rows   → left | center | right panes
  *       .gn-footer          sticky bottom  → left | center | right panes
  *   .gn-overlay             "no rows" message
@@ -39,6 +41,8 @@ export class Frame<T> {
   /** Rows pinned under the header and above the footer. */
   readonly pinnedTop: PaneSet;
   readonly pinnedBottom: PaneSet;
+  /** Copies of the open group rows above the rows in view (`stickyGroupRows`). */
+  readonly stickyGroups: PaneSet;
   readonly footer: PaneSet;
   readonly overlay: HTMLElement;
   /** Small status chip (e.g. "Saving…") over the grid. */
@@ -57,6 +61,9 @@ export class Frame<T> {
     this.content = el('div', 'gn-content', this.scroller);
     this.header = this.paneSet('gn-header');
     this.pinnedTop = this.paneSet('gn-pinned-rows gn-pinned-top');
+    this.stickyGroups = this.paneSet('gn-sticky-groups');
+    this.stickyGroups.el.setAttribute('aria-hidden', 'true');
+    this.stickyGroups.el.style.display = 'none';
     this.body = this.paneSet('gn-body');
     this.pinnedBottom = this.paneSet('gn-pinned-rows gn-pinned-bottom');
     this.footer = this.paneSet('gn-footer');
@@ -168,7 +175,8 @@ export class Frame<T> {
     const { left, center, right } = columns.widths;
     const total = left + center + right;
     this.content.style.width = `${total}px`;
-    for (const set of [this.header, this.pinnedTop, this.body, this.pinnedBottom, this.footer]) {
+    const sets = [this.header, this.pinnedTop, this.stickyGroups, this.body, this.pinnedBottom];
+    for (const set of [...sets, this.footer]) {
       set.el.style.width = `${total}px`;
       set.left.style.width = `${left}px`;
       set.center.style.width = `${center}px`;
@@ -283,7 +291,9 @@ export class Frame<T> {
     const rh = this.g.heights.heightOf(rowIndex);
     const vh = this.bodyViewportHeight;
     const s = this.scroller;
-    if (y < s.scrollTop) s.scrollTop = y;
+    // sticky group rows cover the top of the body: keep the row below them
+    const cover = this.g.stickyRows.cover(rowIndex);
+    if (y - cover < s.scrollTop) s.scrollTop = Math.max(0, y - cover);
     else if (y + rh > s.scrollTop + vh) s.scrollTop = y + rh - vh;
     if (colIndex === undefined) return;
     const col = this.g.columns.displayed[colIndex];

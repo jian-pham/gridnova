@@ -1,6 +1,16 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
-import { describe, makeOrders, money, mount, REGIONS, STATUSES, type Row } from '../support';
+import {
+  describe,
+  makeOrders,
+  makeTree,
+  money,
+  mount,
+  PRODUCTS,
+  REGIONS,
+  STATUSES,
+  type Row,
+} from '../support';
 
 const meta: Meta = { title: 'Headers & row motion' };
 export default meta;
@@ -126,5 +136,46 @@ export const CollapsibleColumnGroups: StoryObj = {
         grid.setColumnGroupOpened('y2026', false);
       });
       grid.on('columnGroupOpened', (e) => s.log(`columnGroupOpened ${e.groupId} → ${e.opened}`));
+    }),
+};
+
+export const StickyGroupRows: StoryObj<{ stickyGroupRows: boolean; tree: boolean }> = {
+  name: 'Sticky group rows',
+  args: { stickyGroupRows: true, tree: false },
+  parameters: describe(
+    'Scroll: the row of the group you are in (region, then product) stays under the header, and the next group pushes it away. Click a sticky row to collapse its group. Switch tree on for tree data.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      if (args.tree) {
+        s.grid<Row>({
+          columns: [
+            { field: 'name', header: 'Team', width: 260, tree: true },
+            { field: 'owner', header: 'Owner', width: 120 },
+            { field: 'budget', header: 'Budget', width: 120, type: 'number', aggregate: 'sum' },
+          ],
+          rowData: makeTree(),
+          getRowId: (r) => r.id,
+          treeData: { defaultExpanded: true, aggregateParents: true },
+          stickyGroupRows: args.stickyGroupRows,
+        });
+        return;
+      }
+      s.grid<Row>({
+        columns: [
+          { field: 'code', header: 'Order', width: 130 },
+          { field: 'customer', header: 'Customer', width: 160 },
+          { field: 'region', header: 'Region', width: 100, type: 'select', options: REGIONS },
+          { field: 'product', header: 'Product', width: 120, type: 'select', options: PRODUCTS },
+          { field: 'qty', header: 'Qty', width: 80, type: 'number', aggregate: 'sum' },
+          { field: 'status', header: 'Status', width: 110, type: 'select', options: STATUSES },
+        ],
+        rowData: makeOrders(1000),
+        getRowId: (r) => r.id,
+        groupBy: ['region', 'product'],
+        groupDefaultExpanded: true,
+        stickyGroupRows: args.stickyGroupRows,
+        rowNumbers: true,
+      });
     }),
 };
