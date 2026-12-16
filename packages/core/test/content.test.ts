@@ -65,6 +65,19 @@ describe('cell content', () => {
 });
 
 describe('merged cells', () => {
+  it('starts a merge after a row whose cell sits under a colSpan', () => {
+    // row 0 is a section row: its name cell spans the region column, as in a grouped report
+    grid = make({
+      columns: [
+        { field: 'name', colSpan: (p) => (p.row.id === 1 ? 2 : 1) },
+        { field: 'region', merge: true },
+      ],
+    });
+    expect(cell(1, 1).classList.contains('gn-cell-merged')).toBe(true);
+    expect(cell(1, 1).textContent).toBe('North');
+    expect(cell(2, 1).classList.contains('gn-cell-merged-cont')).toBe(true);
+  });
+
   it('stretches the first cell of a run and empties the others', () => {
     grid = make();
     const first = cell(0, 0);

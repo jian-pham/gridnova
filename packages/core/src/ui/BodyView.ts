@@ -56,7 +56,12 @@ export class BodyView<T> {
   /** Bumped when every rendered row must be rebuilt (data changed). */
   private version = 0;
   /** Merge runs by display column index, for the current rows and data. */
-  private merges: { display: unknown; version: number; runs: Map<number, MergeRuns> } | null = null;
+  private merges: {
+    display: unknown;
+    columns: unknown;
+    version: number;
+    runs: Map<number, MergeRuns>;
+  } | null = null;
   /** Row under the mouse. Each pane has its own row element, so CSS :hover alone can't span them. */
   private hoverIndex = -1;
 
@@ -94,11 +99,16 @@ export class BodyView<T> {
   private mergeRuns(): Map<number, MergeRuns> {
     const { g } = this;
     const version = g.rows.dataVersion;
-    if (this.merges?.display === g.display && this.merges.version === version) {
+    if (
+      this.merges?.display === g.display &&
+      this.merges.columns === g.columns.displayed &&
+      this.merges.version === version
+    ) {
       return this.merges.runs;
     }
     const runs = new Map<number, MergeRuns>();
     const rows = g.display.rows;
+    const spanning = g.columns.displayed.some((c) => c.def.colSpan);
     g.columns.displayed.forEach((col, ci) => {
       const rule = col.def.merge;
       if (!rule || !col.isData) return;
@@ -106,8 +116,16 @@ export class BodyView<T> {
       const start = new Int32Array(n);
       const end = new Int32Array(n);
       let prev: unknown;
+      // a cell under another cell's colSpan, or one that spans itself, is not drawn on its own:
+      // it ends the run above and starts none, or the run's merged cell would be hidden with it
+      const spanned = (i: number) => {
+        const sp = spanning ? this.colSpans(i) : null;
+        return !!sp && (sp.start[ci] !== ci || sp.end[ci] !== ci);
+      };
+      let prevSpanned = false;
       for (let i = 0; i < n; i++) {
         const node = rows[i];
+        const isSpanned = spanned(i);
         const value = node.group ? undefined : col.getValue(node.data);
         const joins =
           i > 0 &&
@@ -115,16 +133,19 @@ export class BodyView<T> {
           !node.loading &&
           !rows[i - 1].group &&
           !rows[i - 1].loading &&
+          !isSpanned &&
+          !prevSpanned &&
           !isBlank(value) &&
           (typeof rule === 'function' ? rule(rows[i - 1].data, node.data) : isSame(prev, value));
         start[i] = joins ? start[i - 1] : i;
         prev = value;
+        prevSpanned = isSpanned;
       }
       for (let i = n - 1; i >= 0; i--)
         end[i] = i < n - 1 && start[i + 1] === start[i] ? end[i + 1] : i;
       runs.set(ci, { start, end });
     });
-    this.merges = { display: g.display, version, runs };
+    this.merges = { display: g.display, columns: g.columns.displayed, version, runs };
     return runs;
   }
 
