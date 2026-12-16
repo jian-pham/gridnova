@@ -8,7 +8,12 @@ const preview: Preview = {
   parameters: {
     layout: 'padded',
     controls: { expanded: true, sort: 'requiredFirst' },
-    docs: { story: { inline: true } },
+    docs: {
+      story: { inline: true },
+      // the story source, not the default dump of the rendered grid DOM, which is huge and
+      // re-highlighted on every render (the code panel lagged)
+      source: { type: 'code', language: 'ts' },
+    },
     options: {
       storySort: {
         order: [

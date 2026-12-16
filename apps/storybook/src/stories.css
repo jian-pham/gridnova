@@ -23,7 +23,8 @@
 .sb-grid {
   position: relative;
   min-width: 0;
-  flex: 1 1 0;
+  /* keep the set height: a 0 basis in the column layout collapsed every grid */
+  flex: none;
 }
 .sb-toolbar {
   display: flex;
