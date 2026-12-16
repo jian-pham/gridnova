@@ -65,6 +65,7 @@ import { CellFlash } from '../ui/CellFlash';
 import { NoteService } from '../services/NoteService';
 import { NoteEditor } from '../ui/NoteEditor';
 import { FormatService } from '../services/FormatService';
+import { AlignService } from '../services/AlignService';
 
 /** Sort, filter and quick filter currently applied. */
 export interface ViewState {
@@ -171,6 +172,8 @@ export class GridCore<T = RowData> {
   readonly noteEditor: NoteEditor<T>;
   /** Cell formats set by the user or by code. */
   readonly formats: FormatService<T>;
+  /** Grids whose columns follow this one's (`alignedGrids`). */
+  readonly align: AlignService<T>;
 
   private pluginCleanups: Array<() => void> = [];
 
@@ -216,6 +219,7 @@ export class GridCore<T = RowData> {
     this.notes = new NoteService(this);
     this.noteEditor = new NoteEditor(this);
     this.formats = new FormatService(this);
+    this.align = new AlignService(this);
     this.frame.root.prepend(this.groupPanel.el);
     this.frame.root.appendChild(this.pager.el);
     this.frame.root.appendChild(this.statusBar.el);
@@ -249,6 +253,7 @@ export class GridCore<T = RowData> {
     new KeyboardHandler(this).attach();
     new ClipboardHandler(this).attach();
     this.tooltip.attach();
+    this.align.attach();
     this.frame.observeResize();
 
     if (this.opts.loading) this.frame.setLoading(this.opts.loading);
@@ -256,6 +261,7 @@ export class GridCore<T = RowData> {
     this.renderer.refresh();
     this.stateSvc.applyAfterRender(initial);
     this.stateSvc.attach();
+    if (this.opts.alignedGrids?.length) this.align.set(this.opts.alignedGrids);
     queueMicrotask(() => !this.destroyed && this.events.emit('ready', {}));
   }
 
@@ -392,6 +398,7 @@ export class GridCore<T = RowData> {
     this.edits.async.dispose();
     this.destroyed = true;
     this.pluginCleanups.forEach((f) => f());
+    this.align.dispose();
     this.form.close();
     this.menu.close();
     this.noteEditor.close(false);

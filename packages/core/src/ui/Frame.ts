@@ -88,7 +88,7 @@ export class Frame<T> {
 
   applyRootStyle(): void {
     const o = this.g.opts;
-    this.root.className = `gn-root${o.rtl ? ' gn-rtl' : ''}${o.theme ? ` ${o.theme}` : ''}`;
+    this.root.className = `gn-root${o.rtl ? ' gn-rtl' : ''}${o.theme ? ` ${o.theme}` : ''}${this.g.align?.grids.length ? ' gn-aligned' : ''}`;
     this.root.style.setProperty('--gn-row-height', `${o.rowHeight}px`);
     this.root.style.setProperty('--gn-header-height', `${o.headerHeight}px`);
     for (const [name, prop] of Object.entries(ICON_VARS)) {

@@ -9,6 +9,7 @@ import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
 import type { LocaleText } from '../core/locale';
 import type { KeyBindings } from './keys';
+import type { GridApi } from '../api/Grid';
 
 export interface TreeDataOptions {
   /** Field that holds child rows (nested data). Default `children`. */
@@ -200,6 +201,14 @@ export interface GridOptions<T = RowData> {
    * `left` columns at the right edge, text and arrow keys right to left. Default false.
    */
   rtl?: boolean;
+  /**
+   * Grids whose columns stay lined up with this one's, both ways: horizontal scroll, column
+   * widths, order, visibility and pinning follow each other for the columns they share by
+   * `colId`. On creation this grid takes the layout of the first grid listed. For a totals
+   * grid under a main grid, or a second header. See `setAlignedGrids`.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  alignedGrids?: Array<GridApi<any>>;
   /**
    * Cells light up for a moment when their value changes (edits, paste, `setValue`…):
    * green when a number went up, red when it went down. A column's `flash` overrides it.

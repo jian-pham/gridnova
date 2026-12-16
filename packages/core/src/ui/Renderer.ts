@@ -34,6 +34,8 @@ export class Renderer<T> {
     this.g.pager.render();
     this.paint();
     frame.updateOverlay();
+    // columns may have changed width, order or side: aligned grids follow
+    this.g.align.afterLayout();
   }
 
   /** Redraws rows and footer but keeps the header (and the focus in a filter input). */
@@ -47,6 +49,8 @@ export class Renderer<T> {
     this.g.pager.render();
     this.paint();
     frame.updateOverlay();
+    // columns may have changed width, order or side: aligned grids follow
+    this.g.align.afterLayout();
   }
 
   invalidate(): void {
