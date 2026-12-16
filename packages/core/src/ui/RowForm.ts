@@ -298,10 +298,30 @@ export class RowForm<T> {
     let asking: AbortController | undefined;
     let closed = false;
 
+    /**
+     * Fixed under the box, so the scrolling form body does not cut the list off (the dialog has
+     * no transform once its opening animation is over).
+     */
+    const place = () => {
+      const r = input.getBoundingClientRect();
+      list.style.left = `${r.left}px`;
+      list.style.width = `${r.width}px`;
+      const below = window.innerHeight - r.bottom;
+      if (below < 160 && r.top > below) {
+        list.style.top = '';
+        list.style.bottom = `${window.innerHeight - r.top + 2}px`;
+      } else {
+        list.style.bottom = '';
+        list.style.top = `${r.bottom + 2}px`;
+      }
+    };
     const setOpen = (open: boolean) => {
       list.hidden = !open;
       input.setAttribute('aria-expanded', String(open));
+      if (open) place();
     };
+    // the list does not follow a scrolled form: close it
+    wrap.closest('.gn-form-body')?.addEventListener('scroll', () => setOpen(false));
     const setActive = (i: number) => {
       active = Math.max(-1, Math.min(opts.length - 1, i));
       list.querySelectorAll('.gn-lookup-option').forEach((o, j) => {
