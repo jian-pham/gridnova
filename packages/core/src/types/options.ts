@@ -373,4 +373,8 @@ export interface ExportOptions {
   columns?: string[];
   sheetName?: string;
   separator?: string;
+  /** Excel: cell notes as Excel notes (comments). Default true. */
+  includeNotes?: boolean;
+  /** Excel: cell formats (`setCellFormat`, `userFormatting`) as cell styles. Default true. */
+  includeCellFormats?: boolean;
 }

@@ -169,7 +169,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Selection:** `getRangeSummary(range?)` → `{ cells, count, numbers, sum, avg, min, max }`, `getSelectedRows()`, `getSelectedNodes()`, `selectRows(ids, selected?)`, `selectAll()`, `deselectAll()`, `getFocusedCell()`, `setFocusedCell(row, col)`, `getSelectedRange()`, `setSelectedRange(range)`.
 
-**Export:** `getCsv(opts)`, `exportCsv(opts)`, `getExcelBytes(opts)`, `exportExcel(opts)`. The options are `fileName`, `sheetName`, `onlySelected`, `formatted`, `includeGroupRows`, `columns` and `separator`.
+**Export:** `getCsv(opts)`, `exportCsv(opts)`, `getExcelBytes(opts)`, `exportExcel(opts)`, `getExcelSheet(opts)`. The options are `fileName`, `sheetName`, `onlySelected`, `formatted`, `includeGroupRows`, `columns`, `separator`, and for Excel `includeNotes` and `includeCellFormats`. Several grids in one file: `exportWorkbook` (see [Excel export](#excel-export)).
 
 **Print:** `print({ title, orientation, fontSize, onlySelected, columns, includeGroupRows })` prints every page of rows with the header repeated on each printed page; `getPrintHtml(opts)` returns that page. See [Printing](#printing).
 
@@ -768,6 +768,41 @@ grid.replace('Ha Noi', { all: true }); // only editable cells change; undo resto
 
 Replacements go through `beforeCellValueChange` with `source: 'replace'`.
 
+## Excel export
+
+`exportExcel(opts)` downloads the rows as an `.xlsx` file (`getExcelBytes(opts)` returns the bytes): header groups, group rows as an outline, totals, and the columns' number and date formats. [Cell notes](#cell-notes) become Excel notes and [cell formats](#cell-formats) become cell styles.
+
+```ts
+import { exportWorkbook } from 'gridnova';
+
+// one file, one sheet per grid
+exportWorkbook(
+  [
+    { grid: orders, sheetName: 'Orders' },
+    { grid: lines, sheetName: 'Lines', options: { columns: ['sku', 'qty'] } },
+  ],
+  { fileName: 'order-2026-001' },
+);
+```
+
+| Function or method                      | Returns      |                                                                                                   |
+| --------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------- |
+| `exportWorkbook(sheets, { fileName? })` |              | Downloads one `.xlsx` with each `{ grid, sheetName?, options? }` as a sheet, in order.            |
+| `getWorkbookBytes(sheets)`              | `Uint8Array` | The same file as bytes, e.g. to upload it.                                                        |
+| `grid.getExcelSheet(opts)`              | `XlsxSheet`  | The sheet `exportExcel` would write, as data.                                                     |
+| `buildWorkbook(sheets: XlsxSheet[])`    | `Uint8Array` | Any sheets, yours or from `getExcelSheet`, in one file. `buildXlsx(sheet)` is the one-sheet form. |
+
+| Export option        | Default |                                                                                                                              |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `includeNotes`       | `true`  | Cell notes as Excel notes (shown on hover in Excel).                                                                         |
+| `includeCellFormats` | `true`  | Cell formats as cell styles: bold, italic, underline, text color, fill, alignment. The column's number or date format stays. |
+
+- Sheet names lose the characters Excel does not allow (`[]*?/\:`), are cut to 31 characters and made unique (`Orders`, `Orders (2)`). Without `sheetName` a sheet is `Sheet1`, `Sheet2`, ...
+- The sheets share one style part, so the same format is written once.
+- Colors go into the file when they are `#rgb`, `#rrggbb` or `rgb()`; other CSS colors (names, `hsl()`, variables) are left out of the file. The menu's colors are all hex.
+- Conditional formats and `cellStyle` are not exported: they are code, worked out in the browser.
+- `readXlsx` and `importFile` still read the first sheet's values; notes and formats are not read back.
+
 ## Importing files
 
 `openImportDialog()` lets the user pick a CSV, TSV or Excel (`.xlsx`) file; `importFile(file)` reads one you already have (from a drop or an `<input type="file">`). File headers are matched to column headers, ids or fields; `columns` maps the others. Values are converted to the column types (numbers, dates, booleans, select options).
@@ -913,6 +948,7 @@ grid.on('noteChanged', (e) => api.saveNote(e.rowId, e.colId, e.text)); // text n
 - `setRowData` keeps the notes of rows whose ids are still there (data reloaded) and drops the others; so does `commitChanges` for rows that were deleted. A new row removed by delete keeps its notes until then, so undo brings them back, but `getNotes()` leaves them out. With a `dataSource` nothing is dropped: rows come and go as they load.
 - Notes are not part of `getState()`: they are data, not how the grid is shown.
 - Group, pinned and pivot rows have no notes. Theme with `--gn-note-mark`, `--gn-note-bg`, `--gn-note-fg` and `--gn-note-border`.
+- `exportExcel` and `exportWorkbook` write notes as Excel notes. See [Excel export](#excel-export).
 
 ## Cell formats
 
@@ -949,6 +985,7 @@ grid.on('cellFormatChanged', (e) => api.saveFormats(grid.getCellFormats()));
 - Precedence: the column's `align` and `conditionalFormats` < the cell format < the column's `cellStyle` (code has the last word). Formats are drawn as inline styles (alignment as the `gn-align-*` class) and the cell gets `gn-cell-formatted`.
 - Like notes, formats belong to the row id and column id, are undoable, do not mark rows changed, are not sent by `save()` and are not part of `getState()`. `setRowData` keeps those of rows still there, and `commitChanges` drops those of deleted rows.
 - Group, pinned and pivot rows cannot be formatted. Copy, paste and the fill handle move values only, not formats.
+- `exportExcel` and `exportWorkbook` write formats as cell styles. See [Excel export](#excel-export).
 
 ## Right to left
 

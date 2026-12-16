@@ -3,7 +3,7 @@ import type { ColumnDef, ExportOptions, PrintOptions, RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { toDelimited } from '../export/delimited';
-import { buildXlsx, XLSX_MIME, type XlsxCell } from '../export/xlsx';
+import { buildXlsx, XLSX_MIME, type XlsxCell, type XlsxSheet } from '../export/xlsx';
 import { downloadBlob } from '../ui/elements';
 import { toDate, toDateInputValue } from '../utils/value';
 
@@ -73,6 +73,11 @@ export class ExportService<T> {
 
   /** .xlsx bytes: header groups, group rows (outlined), totals, number and date formats. */
   excel(o: ExportOptions = {}): Uint8Array {
+    return buildXlsx(this.sheet(o));
+  }
+
+  /** The sheet `excel` writes, also for workbooks of several grids. */
+  sheet(o: ExportOptions = {}): XlsxSheet {
     const { g } = this;
     const cols = this.columns(o);
     const formatted = o.formatted ?? false;
@@ -92,7 +97,18 @@ export class ExportService<T> {
     const rows: XlsxCell[][] = [];
     const bold: number[] = [];
     const outline: number[] = [];
+    const notes: NonNullable<XlsxSheet['notes']> = [];
+    const formats: NonNullable<XlsxSheet['cellFormats']> = [];
+    const withNotes = o.includeNotes !== false;
+    const withFormats = o.includeCellFormats !== false;
     for (const node of this.rows(o)) {
+      if (!node.group && (withNotes || withFormats))
+        cols.forEach((c, col) => {
+          const note = withNotes && g.notes.of(node, c.colId);
+          if (note) notes.push({ row: rows.length, col, text: note });
+          const format = withFormats && g.formats.of(node, c.colId);
+          if (format) formats.push({ row: rows.length, col, format });
+        });
       outline.push(g.hierarchical ? node.level : 0);
       if (node.group) {
         const grp = node.group;
@@ -120,7 +136,7 @@ export class ExportService<T> {
         ),
       );
     }
-    return buildXlsx({
+    return {
       name: o.sheetName ?? 'Sheet1',
       columns: cols.map((c) => ({
         header: c.header,
@@ -131,7 +147,9 @@ export class ExportService<T> {
       rows,
       boldRows: bold,
       outline,
-    });
+      notes,
+      cellFormats: formats,
+    };
   }
 
   /**

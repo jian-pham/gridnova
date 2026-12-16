@@ -45,6 +45,7 @@ import type {
   ValidationError,
 } from '../types';
 import { GridCore } from '../core/GridCore';
+import type { XlsxSheet } from '../export/xlsx';
 import { Column } from '../model/ColumnModel';
 import {
   openRangeChart,
@@ -881,9 +882,17 @@ export class Grid<T = RowData> {
     this.core.exporter.downloadCsv(options);
   }
 
-  /** .xlsx bytes of the displayed data. */
+  /** .xlsx bytes of the displayed data, with cell notes and formats. */
   getExcelBytes(options: ExportOptions = {}): Uint8Array {
     return this.core.exporter.excel(options);
+  }
+
+  /**
+   * The sheet `exportExcel` would write, as data: to put several grids (or sheets of your own)
+   * in one file with `buildWorkbook`. `exportWorkbook` does it for grids.
+   */
+  getExcelSheet(options: ExportOptions = {}): XlsxSheet {
+    return this.core.exporter.sheet(options);
   }
 
   /**
