@@ -494,8 +494,14 @@ describe('deflate', () => {
   ];
 
   it.each(cases)('round-trips %s through an independent inflater', async (_, data) => {
-    expect(await inflate(zlib(data))).toEqual(data);
-    expect(await inflate(deflateRaw(data), 'deflate-raw')).toEqual(data);
+    // compared by hand: a deep equality over 100k elements takes seconds
+    const firstDiff = (a: Uint8Array) => {
+      if (a.length !== data.length) return -2;
+      for (let i = 0; i < a.length; i++) if (a[i] !== data[i]) return i;
+      return -1;
+    };
+    expect(firstDiff(await inflate(zlib(data)))).toBe(-1);
+    expect(firstDiff(await inflate(deflateRaw(data), 'deflate-raw'))).toBe(-1);
   });
 
   it('compresses repetitive text well', () => {
