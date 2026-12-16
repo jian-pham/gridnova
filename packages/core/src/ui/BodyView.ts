@@ -131,19 +131,23 @@ export class BodyView<T> {
   render(): void {
     const { g } = this;
     const [r0, r1] = g.frame.visibleRowRange();
+    const rows = g.display.rows;
     // a merged cell lives in the first row of its run: keep that row while the run is in view
     const anchors = new Set<number>();
     for (const { start } of this.mergeRuns().values()) {
       if (r0 < start.length && start[r0] < r0) anchors.add(start[r0]);
     }
     const editing = g.editing.current;
-    if (editing && (editing.rowIndex < r0 || editing.rowIndex >= r1)) {
+    const rowEdit = g.editing.rowSession;
+    // a row in full-row editing stays in the DOM while scrolled away: its editors hold the draft
+    if (rowEdit) {
+      if (rowEdit.rowIndex < rows.length) anchors.add(rowEdit.rowIndex);
+    } else if (editing && (editing.rowIndex < r0 || editing.rowIndex >= r1)) {
       // the edited row is leaving the viewport: finish the edit (which redraws)
       g.editing.commitQuietly();
       if (!g.editing.current) return;
     }
     const [c0, c1] = g.frame.visibleCenterRange();
-    const rows = g.display.rows;
     for (const [idx, view] of this.rendered) {
       const wanted = (idx >= r0 && idx < r1) || anchors.has(idx);
       if (!wanted || view.node !== rows[idx] || view.version !== this.version) {
@@ -482,6 +486,7 @@ export class BodyView<T> {
     if (node.group) cls += ` gn-row-group gn-level-${node.level}`;
     if (node.state !== 'normal') cls += ` gn-row-${node.state}`;
     if (node.selected) cls += ' gn-row-selected';
+    if (g.editing.rowSession?.node === node) cls += ' gn-row-editing';
     if (index === this.hoverIndex) cls += ' gn-row-hover';
     const extra = g.opts.rowClass?.(node);
     if (extra) cls += ` ${extra}`;

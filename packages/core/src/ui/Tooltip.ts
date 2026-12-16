@@ -152,6 +152,17 @@ export class Tooltip<T> {
     });
   }
 
+  /**
+   * Shows a validation message on an element after the next frame (moving to it may scroll),
+   * as for a row that full-row editing refused to save. `stillWanted` is asked again then.
+   */
+  showMessageAt(anchor: HTMLElement, text: string, stillWanted: () => boolean): void {
+    requestAnimationFrame(() => {
+      if (this.g.destroyed || !anchor.isConnected || !stillWanted()) return;
+      this.show(anchor, { text, error: true });
+    });
+  }
+
   hide(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;

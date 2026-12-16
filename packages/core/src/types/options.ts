@@ -141,6 +141,17 @@ export interface GridOptions<T = RowData> {
   rowBuffer?: number;
   /** Grid-wide default for `editable`. */
   editable?: boolean;
+  /**
+   * What Enter, F2, typing and double click open: `cell` (default) one cell's editor; `row`
+   * editors in every editable cell of the row, checked and saved together as one undo step
+   * (Enter), or cancelled together (Escape). See [Full-row editing](#full-row-editing).
+   */
+  editType?: 'cell' | 'row';
+  /**
+   * Adds a column pinned right with an Edit button on each row, and Save / Cancel on the row
+   * being edited (full-row editing, whatever `editType` is). Default false.
+   */
+  rowEditActions?: boolean;
   rowSelection?: 'none' | 'single' | 'multiple';
   /** Adds a pinned checkbox column for row selection. */
   checkboxColumn?: boolean;

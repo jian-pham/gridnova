@@ -24,6 +24,8 @@
 | `pinnedTopRowData` / `pinnedBottomRowData`                  | `T[]`                                                                                          |                                    | Rows that stay under the header / above the footer: not sorted, filtered, paged or edited.                                                                                                                                                                                                                                    |
 | `ariaLabel`                                                 | `string`                                                                                       |                                    | Accessible name of the grid.                                                                                                                                                                                                                                                                                                  |
 | `editable`                                                  | `boolean`                                                                                      | `false`                            | Grid-wide default for `column.editable`.                                                                                                                                                                                                                                                                                      |
+| `editType`                                                  | `'cell' \| 'row'`                                                                              | `'cell'`                           | What Enter, F2, typing and double click open: one cell's editor, or editors in every editable cell of the row, saved together as one undo step. See [Full-row editing](#full-row-editing).                                                                                                                                    |
+| `rowEditActions`                                            | `boolean`                                                                                      | `false`                            | Adds a column pinned right with an Edit button on each editable row, and Save / Cancel on the row being edited. Works with either `editType`.                                                                                                                                                                                 |
 | `rowSelection`                                              | `'none' \| 'single' \| 'multiple'`                                                             | `'multiple'`                       |                                                                                                                                                                                                                                                                                                                               |
 | `checkboxColumn`                                            | `boolean`                                                                                      | `false`                            | Pinned checkbox column. Drag down it to select (or clear) every row it passes; Shift+click selects from the last row clicked.                                                                                                                                                                                                 |
 | `newRowPosition`                                            | `'focused'                                                                                     | 'top'                              | 'bottom'`                                                                                                                                                                                                                                                                                                                     | `'focused'`                                                                                                  | Where `addRows` and the add-row form put new rows without an `index`: under the focused row (or, with none, at the top of the page shown), at the top of the page shown, or after the last row. With a `dataSource` they go on top until saved. |
@@ -139,7 +141,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Extending:** `use(plugin)`, `registerEditor(name, factory)`, `registerRenderer(name, fn)`, `registerAggregate(name, fn)`, `registerFunction(name, fn)`, `evaluateFormula(formula, row)` (see [Formulas](#formulas)), `registerPreset(name, columnDef)`, `addHook('cell' | 'header', fn)` (returns a remover), `elements` (`root`, `scroller`, `header`, `body`, `footer`). See [Extending](#extending).
 
-**Editing:** `startEditing(row?, col?)`, `stopEditing(cancel?)`, `isEditing`, `undo()`, `redo()`, `canUndo`, `canRedo`, `clearRange()`, `pasteText(tsv)`, `getSelectionText()`, `copySelection(cut?)` (copies the selected range to the system clipboard, as Ctrl+C; for a cell context menu), `pasteFromClipboard()` (the browser may ask the user first; when it refuses, or on plain http, the grid pastes its own last copy).
+**Editing:** `startEditing(row?, col?)`, `stopEditing(cancel?)`, `isEditing`, `startRowEdit(id, colId?)`, `stopRowEdit(cancel?)` (false when the row is invalid and stays open), `isRowEditing` (see [Full-row editing](#full-row-editing)), `undo()`, `redo()`, `canUndo`, `canRedo`, `clearRange()`, `pasteText(tsv)`, `getSelectionText()`, `copySelection(cut?)` (copies the selected range to the system clipboard, as Ctrl+C; for a cell context menu), `pasteFromClipboard()` (the browser may ask the user first; when it refuses, or on plain http, the grid pastes its own last copy).
 
 **Rows:** `addRowDropTarget(gridOrElement, { copy, onDrop })` (returns a remover), `setPinnedRows({ top, bottom })`, `getPinnedRows()`, `moveRows(ids, targetId, position)` (`before`, `after` or `inside`; undoable), `setRowHeight(id, px | null)`, `resetRowHeights()`, `setDetailOpen(id, open?)`, `isDetailOpen(id)`, `setAllDetailsOpen(open)`, `getDetailElement(id)`.
 
@@ -228,7 +230,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Cells                   | `cellClick`, `cellDoubleClick`, `cellContextMenu`, `cellKeyDown`                                                                                                                                                                                                                                                                                                                                                       |
 | Header                  | `headerClick`, `headerDoubleClick`, `headerContextMenu`, `headerGroupClick`, `headerGroupContextMenu` (`group`, `columns`), `menuItemClick`                                                                                                                                                                                                                                                                            |
 | Values                  | `beforeCellValueChange`, `cellValueChanged` (one per cell), `cellValuesChanged` (one per operation: `changes`, `source`)                                                                                                                                                                                                                                                                                               |
-| Editing                 | `beforeEdit`, `editStart`, `editStop` (`cancelled`), `validationError` (`rejected`: the value was not written)                                                                                                                                                                                                                                                                                                         |
+| Editing                 | `beforeEdit`, `editStart`, `editStop` (`cancelled`), `rowEditStart` (`node`), `rowEditStop` (`node`, `cancelled`), `validationError` (`rejected`: the value was not written)                                                                                                                                                                                                                                           |
 | Clipboard and fill      | `copy` (`range`, `text`, `cut`), `beforePaste`, `paste` (`range`, `changes`), `beforeFill`, `fill` (`source`, `target`, `changes`)                                                                                                                                                                                                                                                                                     |
 | Rows                    | `beforeRowsAdd`, `rowsAdded`, `beforeRowsDelete`, `rowsDeleted`, `rowsRestored`, `beforeRowMove`, `rowsMoved` (`nodes`, `target`, `position`), `rowDetailToggled` (`node`, `open`), `beforeImport`, `imported`, `rowDataChanged`, `changesCommitted`, `changesReverted`, `historyChanged`                                                                                                                              |
 | Saving and the row form | `beforeSave`, `saveStart`, `saveEnd`, `rowFormOpen` (`node`, null when adding), `rowFormClose` (`node`, `row`: null when cancelled)                                                                                                                                                                                                                                                                                    |
@@ -481,6 +483,34 @@ Use `asyncValidator` for a check that needs the server, such as a code that must
 - `save()` starts the checks it is missing, waits for every running one (the grid shows as busy), then refuses the save if any answer is an error. `validateAsync()` does the same without saving; `isValidating` says whether a check is still running.
 - The row form checks only the synchronous rules before it closes; its async answers mark the row afterwards, like any other write.
 
+## Full-row editing
+
+`editType: 'row'` edits a row at a time, as in a form, instead of a cell at a time.
+
+```ts
+const grid = createGrid(el, {
+  columns,
+  rowData,
+  editable: true,
+  editType: 'row',
+  rowEditActions: true, // Edit / Save / Cancel buttons in a column pinned right
+});
+grid.on('rowEditStop', ({ node, cancelled }) =>
+  console.log(node.id, cancelled ? 'cancelled' : 'saved'),
+);
+```
+
+- Enter, F2, typing, a double click or `startEditing()` opens an editor in every editable cell of the row (each one asks `beforeEdit`, which can leave a cell out); the keyboard goes to the cell that was focused, or the first editor. Typing a character starts the row with that character.
+- Tab and Shift+Tab go round the row's editors. **Enter saves** the row; **Escape cancels** the whole row. The grid's focused cell follows the editor you are in.
+- Saving checks the row as it will be: every edited cell (`required`, `rules`, `validator`, against the edited row, so a `compare` rule sees the other new values) and `rowValidator`. When something fails the row stays open, the invalid editors are marked (`gn-editor-invalid`), `validationError` fires with `rejected: true` for each, and the first message shows in a tooltip on its editor (a `_row` message shows on the editor you are in). Columns in `highlight` mode do not stop the save: their values go in and are marked.
+- A save writes every changed cell as **one undo step** with source `'edit'` (one `cellValuesChanged`). Saving without a change writes nothing.
+- Clicking another row saves the edited one first; when it is invalid it stays open and the click does nothing. Clicking a read-only cell of the edited row keeps the row open. Focus leaving the grid does not end the edit.
+- Sorting, filtering, changing columns or data, `save()` and the other operations that redraw rows save the row, or cancel it when it is invalid, as they do for a cell editor.
+- The edited row stays in the DOM while scrolled out of view, and editors of center columns scrolled out horizontally keep what was typed, so nothing is lost by scrolling.
+- `startRowEdit(id, colId?)`, `stopRowEdit(cancel?)` and `isRowEditing` drive it from code, also with `editType: 'cell'` (for an Edit button of your own). `isEditing` is true while a row is open too. Events: `rowEditStart { node }`, `rowEditStop { node, cancelled }`; `editStart` / `editStop` do not fire for the cells of a row.
+- `rowEditActions: true` adds the column `__actions`, pinned right and not exported: Edit on rows with an editable cell, Save and Cancel on the edited row. Texts are `rowEditEdit`, `rowEditSave` and `rowEditCancel` in `localeText`. The buttons are styled with `.gn-row-action` (`.gn-row-action-save` is the primary one); the row with `.gn-row-editing`.
+- Cells hidden under another cell's `colSpan` get no editor and keep their value.
+
 ## Custom content and icons
 
 ```ts
@@ -607,18 +637,19 @@ createGrid(el, {
 
 ## Keyboard
 
-| Keys                                                          | Action                                           |
-| ------------------------------------------------------------- | ------------------------------------------------ |
-| Arrows, Tab / Shift+Tab                                       | Move                                             |
-| Shift + arrows                                                | Extend the range                                 |
-| Ctrl + arrows, Home / End, Ctrl+Home / End, PageUp / PageDown | Jump                                             |
-| Enter / F2 / typing                                           | Edit (Enter commits and moves down; Esc cancels) |
-| Space                                                         | Toggle a checkbox or row selection               |
-| Delete / Backspace                                            | Clear the range                                  |
-| Ctrl+C / X / V                                                | Copy / cut / paste (TSV, works with Excel)       |
-| Ctrl+Z / Ctrl+Y                                               | Undo / redo                                      |
-| Ctrl+A                                                        | Select all                                       |
-| Left / Right on a group or tree row                           | Collapse / expand                                |
+| Keys                                                          | Action                                            |
+| ------------------------------------------------------------- | ------------------------------------------------- |
+| Arrows, Tab / Shift+Tab                                       | Move                                              |
+| Shift + arrows                                                | Extend the range                                  |
+| Ctrl + arrows, Home / End, Ctrl+Home / End, PageUp / PageDown | Jump                                              |
+| Enter / F2 / typing                                           | Edit (Enter commits and moves down; Esc cancels)  |
+| Enter / Esc / Tab in full-row editing                         | Save the row / cancel it / next editor of the row |
+| Space                                                         | Toggle a checkbox or row selection                |
+| Delete / Backspace                                            | Clear the range                                   |
+| Ctrl+C / X / V                                                | Copy / cut / paste (TSV, works with Excel)        |
+| Ctrl+Z / Ctrl+Y                                               | Undo / redo                                       |
+| Ctrl+A                                                        | Select all                                        |
+| Left / Right on a group or tree row                           | Collapse / expand                                 |
 
 ## Tooltips
 

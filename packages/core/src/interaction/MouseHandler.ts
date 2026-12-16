@@ -1,6 +1,7 @@
 import type { CellRange } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { CellHit } from '../ui/BodyView';
+import type { RowEditAction } from '../editing/CellEditing';
 
 /** Clicks, double clicks and drag-selection in the body. */
 export class MouseHandler<T> {
@@ -62,6 +63,17 @@ export class MouseHandler<T> {
     }
     const hit = g.body.cellAt(e.target, e.clientY);
     if (!hit) return;
+    const action = target.closest<HTMLElement>('.gn-row-action')?.dataset.rowAction;
+    if (action) {
+      e.preventDefault();
+      g.editing.rowAction(action as RowEditAction, hit.rowIndex);
+      return;
+    }
+    // full-row editing: the edited row stays open; another row saves it, or stays when invalid
+    if (g.editing.keepRow(hit.rowIndex, hit.colIndex)) {
+      e.preventDefault();
+      return;
+    }
     if (g.editing.current && !g.editing.stop()) return;
     const node = g.display.rows[hit.rowIndex];
     const col = g.columns.displayed[hit.colIndex];
@@ -229,7 +241,7 @@ export class MouseHandler<T> {
     const { g } = this;
     if (e.type === 'dblclick' && Date.now() < this.ignoreDblClickUntil) return;
     const hit = g.body.cellAt(e.target, e.clientY);
-    if (!hit) return;
+    if (!hit || g.editing.rowSession?.rowIndex === hit.rowIndex) return;
     const node = g.display.rows[hit.rowIndex];
     const col = g.columns.displayed[hit.colIndex];
     if (!node || !col) return;

@@ -464,6 +464,34 @@ export class Grid<T = RowData> {
     return !!this.core.editing.current;
   }
 
+  /**
+   * Full-row editing: opens editors in every editable cell of a row, the keyboard in `colId`
+   * (or the first one). Works whatever `editType` is. Another row being edited is saved
+   * first. Returns false when the row is not shown, has no editable cell, or the other row
+   * could not be saved.
+   */
+  startRowEdit(rowId: string | number, colId?: string): boolean {
+    const { core } = this;
+    const node = core.rows.get(String(rowId));
+    const ri = node ? core.view.reveal(node) : -1;
+    if (ri < 0) return false;
+    const ci = colId ? core.columns.displayed.findIndex((c) => c.colId === colId) : -1;
+    return core.editing.startRow(ri, ci);
+  }
+
+  /**
+   * Saves the row being edited (one undo step) after checking it, or cancels it. Returns
+   * false when it is invalid: it stays open with the invalid cells marked.
+   */
+  stopRowEdit(cancel = false): boolean {
+    return this.core.editing.stopRow(cancel);
+  }
+
+  /** True while a row is open in full-row editing. */
+  get isRowEditing(): boolean {
+    return !!this.core.editing.rowSession;
+  }
+
   undo(): void {
     this.core.edits.undo();
   }
@@ -847,9 +875,13 @@ export class Grid<T = RowData> {
   setOptions(options: Partial<Omit<GridOptions<T>, 'columns' | 'rowData' | 'plugins'>>): void {
     const { core } = this;
     core.editing.commitQuietly();
-    const structural = ['checkboxColumn', 'rowNumbers', 'statusColumn', 'defaultColumn'].some(
-      (k) => k in options,
-    );
+    const structural = [
+      'checkboxColumn',
+      'rowNumbers',
+      'statusColumn',
+      'rowEditActions',
+      'defaultColumn',
+    ].some((k) => k in options);
     const rowsChanged = 'treeData' in options || 'getRowId' in options;
     Object.assign(core.opts, options);
     core.frame.applyRootStyle();

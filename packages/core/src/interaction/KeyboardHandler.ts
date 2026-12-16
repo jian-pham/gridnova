@@ -124,7 +124,9 @@ export class KeyboardHandler<T> {
       case 'Enter':
         e.preventDefault();
         if (node.group) return g.view.toggleNode(node);
-        if (col.type === 'boolean' && editable) return void toggleBool();
+        // full-row editing opens the row, checkbox included
+        if (col.type === 'boolean' && editable && g.opts.editType !== 'row')
+          return void toggleBool();
         if (!g.editing.start(f.rowIndex, f.colIndex)) go(step(e.shiftKey ? -1 : 1), f.colIndex);
         return;
       case 'F2':
