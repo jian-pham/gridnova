@@ -11,6 +11,11 @@ import type {
   RowDropPosition,
   RowDropTargetOptions,
   SidePanelName,
+  CellNote,
+  CellFormat,
+  CellFormatEntry,
+  CellFormatPatch,
+  CellRef,
 } from '../types';
 import { summarize } from '../ui/StatusBar';
 import type {
@@ -42,6 +47,7 @@ import type {
   ValidationError,
 } from '../types';
 import { GridCore } from '../core/GridCore';
+import type { XlsxSheet } from '../export/xlsx';
 import { Column } from '../model/ColumnModel';
 import {
   openRangeChart,
@@ -326,6 +332,63 @@ export class Grid<T = RowData> {
     this.core.view.forgetText();
     this.core.view.recalcAggregates();
     this.core.renderer.invalidate();
+  }
+
+  // ------------------------------------------------------------ notes
+
+  /**
+   * Sets the note of a cell; null or blank text deletes it. Undoable; emits `noteChanged`.
+   * Notes belong to the row id and column id, not to a position.
+   */
+  setNote(rowId: string | number, colId: string, text: string | null): void {
+    this.core.notes.set([{ rowId: String(rowId), colId, text }], 'api');
+  }
+
+  /** The note of a cell, or null. */
+  getNote(rowId: string | number, colId: string): string | null {
+    return this.core.notes.get(String(rowId), colId);
+  }
+
+  /** Every note of the rows the grid has, e.g. to save them with the data. */
+  getNotes(): CellNote[] {
+    return this.core.notes.list();
+  }
+
+  /**
+   * Opens the note editor on a cell (the focused one by default), as "Add note" in the cell
+   * menu does. Returns false when the cell is not shown. Works without `notes: true`.
+   */
+  openNoteEditor(rowId?: string | number, colId?: string): boolean {
+    const { core } = this;
+    const f = core.selection.focus;
+    const id = rowId !== undefined ? String(rowId) : f ? core.display.rows[f.rowIndex]?.id : '';
+    const col = colId ?? (f ? core.columns.displayed[f.colIndex]?.colId : '');
+    return !!id && !!col && core.noteEditor.open(id, col);
+  }
+
+  // ------------------------------------------------------------ cell formats
+
+  /**
+   * Formats cells: a list of `{ rowId, colId }`, or a range of display positions. In the
+   * format a value sets that part, null removes it and a missing key keeps it; `null` for the
+   * whole format clears it. One undo step; emits `cellFormatChanged`.
+   */
+  setCellFormat(cells: CellRef[] | CellRange, format: CellFormatPatch | null): void {
+    const { formats } = this.core;
+    const list = Array.isArray(cells)
+      ? cells.map((c) => ({ rowId: String(c.rowId), colId: c.colId }))
+      : formats.cellsIn(cells);
+    formats.set(list, format, 'api');
+  }
+
+  /** The format of a cell, or null. */
+  getCellFormat(rowId: string | number, colId: string): CellFormat | null {
+    return this.core.formats.get(String(rowId), colId);
+  }
+
+  /** Every cell format of the rows the grid has, e.g. to save them with the data. */
+  getCellFormats(): CellFormatEntry[] {
+    return this.core.formats.list();
   }
 
   // ------------------------------------------------------------ menus
@@ -843,9 +906,17 @@ export class Grid<T = RowData> {
     this.core.exporter.downloadCsv(options);
   }
 
-  /** .xlsx bytes of the displayed data. */
+  /** .xlsx bytes of the displayed data, with cell notes and formats. */
   getExcelBytes(options: ExportOptions = {}): Uint8Array {
     return this.core.exporter.excel(options);
+  }
+
+  /**
+   * The sheet `exportExcel` would write, as data: to put several grids (or sheets of your own)
+   * in one file with `buildWorkbook`. `exportWorkbook` does it for grids.
+   */
+  getExcelSheet(options: ExportOptions = {}): XlsxSheet {
+    return this.core.exporter.sheet(options);
   }
 
   /**

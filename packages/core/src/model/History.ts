@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { RowNode } from '../types';
+import type { CellFormat, RowNode } from '../types';
 import type { RowPlace } from './RowModel';
 
 export interface CellChange {
@@ -9,10 +9,28 @@ export interface CellChange {
   newValue: any;
 }
 
+/** A note before and after (null: none). */
+export interface NoteChange {
+  rowId: string;
+  colId: string;
+  oldText: string | null;
+  newText: string | null;
+}
+
+/** A cell format before and after (null: none). */
+export interface FormatChange {
+  rowId: string;
+  colId: string;
+  oldFormat: CellFormat | null;
+  newFormat: CellFormat | null;
+}
+
 export type HistoryEntry =
   | { kind: 'cells'; changes: CellChange[] }
   | { kind: 'add'; entries: Array<{ node: RowNode<any>; index: number }> }
   | { kind: 'move'; from: RowPlace<any>[]; to: RowPlace<any>[] }
+  | { kind: 'notes'; changes: NoteChange[] }
+  | { kind: 'formats'; changes: FormatChange[] }
   | {
       kind: 'delete';
       marked: RowNode<any>[];
@@ -27,7 +45,7 @@ export class History {
   constructor(private limit = 100) {}
 
   push(entry: HistoryEntry): void {
-    if (entry.kind === 'cells' && !entry.changes.length) return;
+    if ('changes' in entry && !entry.changes.length) return;
     this.undoStack.push(entry);
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack = [];

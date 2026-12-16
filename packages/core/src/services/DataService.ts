@@ -13,6 +13,8 @@ export class DataService<T> {
     const { g } = this;
     g.editing.commitQuietly();
     g.rows.setData(rows);
+    // notes and formats of rows that are still there stay (same ids: reloaded data)
+    g.forgetGoneRows();
     g.history.clear();
     g.selection.clear();
     g.frame.scroller.scrollTop = 0;
@@ -174,6 +176,7 @@ export class DataService<T> {
   commit(): void {
     this.g.editing.commitQuietly();
     this.g.rows.commit();
+    this.g.forgetGoneRows();
     this.g.history.clear();
     this.g.renderer.refresh();
     // the server has the saved rows now: load them again (new ids, sort places, totals)

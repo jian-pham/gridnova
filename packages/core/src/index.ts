@@ -27,7 +27,9 @@ export type { FormulaFunction, FormulaErrorCode } from './formula/formula';
 // utilities
 export { parseFilterText } from './model/filter';
 export { parseDelimited, toDelimited } from './export/delimited';
-export { buildXlsx } from './export/xlsx';
+export { buildXlsx, buildWorkbook } from './export/xlsx';
+export { exportWorkbook, getWorkbookBytes } from './api/workbook';
+export type { WorkbookSheet } from './api/workbook';
 export { readXlsx } from './import/readXlsx';
 export type { ImportCell } from './import/readXlsx';
 export type { XlsxSheet, XlsxColumn, XlsxCell } from './export/xlsx';

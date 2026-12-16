@@ -351,8 +351,25 @@ export class EditService<T> {
     if (e) this.replay(e, false);
   }
 
+  /** Takes the focus to a cell named by ids, as undo does for values. */
+  private focusCell(cell: { rowId: string; colId: string } | undefined): void {
+    const { g } = this;
+    const node = cell && g.rows.get(cell.rowId);
+    if (!node) return;
+    const ri = g.view.reveal(node);
+    const ci = g.columns.displayed.findIndex((c) => c.colId === cell.colId);
+    if (ri >= 0 && ci >= 0) g.select.setFocus({ rowIndex: ri, colIndex: ci }, false);
+  }
+
   private replay(entry: HistoryEntry, undo: boolean): void {
     const { g } = this;
+    if (entry.kind === 'notes' || entry.kind === 'formats') {
+      if (entry.kind === 'notes') g.notes.replay(entry.changes, undo);
+      else g.formats.replay(entry.changes, undo);
+      this.focusCell(entry.changes[0]);
+      this.emitHistory();
+      return;
+    }
     if (entry.kind === 'cells') {
       const snap = g.view.snapshotAggregates(entry.changes.map((c) => c.node as RowNode<T>));
       for (const c of entry.changes) {

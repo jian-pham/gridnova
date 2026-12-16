@@ -122,6 +122,9 @@
   --gn-shadow-lg: 0 24px 60px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --gn-backdrop: rgba(0, 0, 0, 0.55);
   --gn-scrollbar: #334155;
+  --gn-note-bg: #2a2412;
+  --gn-note-fg: #fde68a;
+  --gn-note-border: #a16207;
   color-scheme: dark;
 }
 
@@ -1790,6 +1793,75 @@
 .gn-tooltip-error {
   background: var(--gn-tooltip-error-bg, var(--gn-invalid));
   color: #fff;
+}
+
+.gn-tooltip-note {
+  background: var(--gn-note-bg, #fffbeb);
+  color: var(--gn-note-fg, #422006);
+  border: 1px solid var(--gn-note-border, #fcd34d);
+}
+
+/* ------------------------------------------------------------ cell notes */
+
+/* top left, so it does not hide the changed / invalid mark at the top right */
+.gn-cell-has-note::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-top: 7px solid var(--gn-note-mark, #f59e0b);
+  border-right: 7px solid transparent;
+  pointer-events: none;
+}
+
+.gn-note-editor {
+  position: fixed;
+  z-index: 1050;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 240px;
+  padding: 8px;
+  border: 1px solid var(--gn-note-border, #fcd34d);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-note-bg, #fffbeb);
+  box-shadow: var(--gn-shadow-lg);
+  font-family: var(--gn-font);
+}
+
+.gn-note-input {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: 4px 6px;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: 4px;
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font: inherit;
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------ cell formats (menu) */
+
+.gn-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.2);
+  vertical-align: middle;
+}
+
+.gn-menu-current .gn-swatch {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: 1px;
+}
+
+.gn-note-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 /* ------------------------------------------------------------ data source placeholders */

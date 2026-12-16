@@ -1,4 +1,11 @@
-import { createGrid, type ColumnDef, type Grid, type GridOptions, type GridPlugin } from 'gridnova';
+import {
+  createGrid,
+  exportWorkbook,
+  type ColumnDef,
+  type Grid,
+  type GridOptions,
+  type GridPlugin,
+} from 'gridnova';
 import 'gridnova/style.css';
 import './style.css';
 import { customColumns, iconSets, makeRows } from './custom';
@@ -235,6 +242,12 @@ const ordersKit: GridPlugin<Row> = {
           { label: 'Paste', hint: 'Ctrl+V', action: () => void grid.pasteFromClipboard() },
           'separator',
           { label: 'Edit row…', action: () => grid.openRowForm(e.node.id) },
+          // this menu replaces the built-in one, so it offers the note itself
+          {
+            label: 'Note…',
+            hint: 'Shift+F2',
+            action: () => grid.openNoteEditor(e.node.id, e.column.colId),
+          },
           'separator',
           {
             label: 'Delete row',
@@ -604,6 +617,9 @@ function load(name: string) {
     flashChanges: true,
     // column layout, sort, filters, grouping and open groups survive a page reload
     persistState: stateKey(name),
+    // right-click a cell: notes and formats; Ctrl+B / I / U on the range
+    notes: true,
+    userFormatting: true,
   });
   (document.getElementById('quick') as HTMLInputElement).value = grid.getState().quickFilter ?? '';
   log(
@@ -613,6 +629,8 @@ function load(name: string) {
     log(`${e.colId}: ${JSON.stringify(e.oldValue)} → ${JSON.stringify(e.newValue)} (${e.source})`),
   );
   grid.on('validationError', (e) => log(`invalid ${e.colId}: ${e.message}`));
+  grid.on('noteChanged', (e) => log(`note ${e.rowId}/${e.colId}: ${JSON.stringify(e.text)}`));
+  grid.on('cellFormatChanged', (e) => log(`formatted ${e.changes.length} cell(s) (${e.source})`));
   grid.on('rowsMoved', (e) => log(`moved ${e.nodes.length} row(s) ${e.position} ${e.target.id}`));
   grid.on('rowDetailToggled', (e) => log(`detail ${e.open ? 'opened' : 'closed'}: ${e.node.id}`));
   grid.on('saveEnd', ({ result }) =>
@@ -646,6 +664,9 @@ function load(name: string) {
   host.parentElement!.classList.toggle('with-panel', name === 'events' || name === 'transfer');
 }
 
+/** The transfer demo's second grid, while it is shown. */
+let planGrid: Grid<Row> | null = null;
+
 /** The second grid of the transfer demo: rows dragged from the first one land here. */
 function mountPlanGrid(source: Grid<Row>, parent: HTMLElement): () => void {
   const box = document.createElement('div');
@@ -662,6 +683,7 @@ function mountPlanGrid(source: Grid<Row>, parent: HTMLElement): () => void {
     theme: theme(),
     statusColumn: true,
   });
+  planGrid = plan;
   const offs = [
     source.addRowDropTarget(plan),
     // and back again
@@ -670,6 +692,7 @@ function mountPlanGrid(source: Grid<Row>, parent: HTMLElement): () => void {
   plan.on('rowsAdded', (e) => log(`planned ${e.nodes.map((n) => n.data.code).join(', ')}`));
   return () => {
     offs.forEach((off) => off());
+    planGrid = null;
     plan.destroy();
     box.remove();
   };
@@ -747,7 +770,16 @@ document.querySelector('.toolbar')!.addEventListener('click', async (e) => {
       grid.exportCsv({ fileName: 'gridnova' });
       break;
     case 'xlsx':
-      grid.exportExcel({ fileName: 'gridnova', sheetName: 'Data' });
+      // the transfer demo writes both grids, as two sheets of one file
+      if (planGrid)
+        exportWorkbook(
+          [
+            { grid, sheetName: 'Orders' },
+            { grid: planGrid, sheetName: 'Plan' },
+          ],
+          { fileName: 'gridnova' },
+        );
+      else grid.exportExcel({ fileName: 'gridnova', sheetName: 'Data' });
       break;
     case 'find':
       grid.openFind();
