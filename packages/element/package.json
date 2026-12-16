@@ -16,6 +16,8 @@
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "unpkg": "./dist/gridnova-element.global.js",
+  "jsdelivr": "./dist/gridnova-element.global.js",
   "exports": {
     ".": {
       "import": {
@@ -37,11 +39,13 @@
         "default": "./dist/define.cjs"
       }
     },
+    "./global": "./dist/gridnova-element.global.js",
     "./package.json": "./package.json"
   },
   "sideEffects": [
     "./dist/define.js",
-    "./dist/define.cjs"
+    "./dist/define.cjs",
+    "./dist/gridnova-element.global.js"
   ],
   "files": [
     "dist",

@@ -32,6 +32,27 @@ npm install gridnova gridnova-element
 </script>
 ```
 
+## From a script tag (no bundler)
+
+`dist/gridnova-element.global.js` holds gridnova, the element and the grid's CSS in one file. Loading it registers `<gridnova-grid>` and adds the CSS to the page (a `<style data-gridnova>` first in `<head>`, so the page's own rules win). The core API is on `window.GridNova` as well (`GridNova.createGrid`, `GridNova.GridNovaElement`, `GridNova.define`), so do not load `gridnova.global.js` next to it.
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/gridnova-element/dist/gridnova-element.global.js"></script>
+<!-- or: <script src="https://unpkg.com/gridnova-element"></script> -->
+
+<gridnova-grid id="orders" row-numbers editable style="height: 400px"></gridnova-grid>
+<script>
+  const grid = document.getElementById('orders');
+  grid.columns = [
+    { field: 'code', header: 'Order' },
+    { field: 'qty', type: 'number' },
+  ];
+  grid.rowData = [{ id: 1, code: 'SO-1', qty: 3 }];
+</script>
+```
+
+To style the grid from your own copy of `gridnova.css`, give its `<link>` a `data-gridnova` attribute: the script then adds no CSS. A working page is in [`examples/cdn.html`](examples/cdn.html) (open it after `pnpm --filter gridnova-element build`). Bundlers keep using the ES module entries above; the global file is also exported as `gridnova-element/global`.
+
 ## Properties
 
 | Property  | What                                                                                     |

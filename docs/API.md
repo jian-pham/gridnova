@@ -6,13 +6,13 @@
 
 The core works in any page. These packages wrap it for a framework; each re-exports the core's API and types.
 
-| Package                                             | What                                                                   |
-| --------------------------------------------------- | ---------------------------------------------------------------------- |
-| [`gridnova-react`](../packages/react/README.md)     | `<GridNova>` component; JSX in cells through portals                   |
-| [`gridnova-vue`](../packages/vue/README.md)         | `<GridNova>` component for Vue 3; vnodes in cells                      |
-| [`gridnova-angular`](../packages/angular/README.md) | `<gn-grid>` standalone component; `ngCell(Component, inputs)` in cells |
-| [`gridnova-svelte`](../packages/svelte/README.md)   | `<GridNova>` component for Svelte 5; `cell(Component, props)` in cells |
-| [`gridnova-element`](../packages/element/README.md) | `<gridnova-grid>` custom element, for any page or framework            |
+| Package                                             | What                                                                                                                                 |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| [`gridnova-react`](../packages/react/README.md)     | `<GridNova>` component; JSX in cells through portals                                                                                 |
+| [`gridnova-vue`](../packages/vue/README.md)         | `<GridNova>` component for Vue 3; vnodes in cells                                                                                    |
+| [`gridnova-angular`](../packages/angular/README.md) | `<gn-grid>` standalone component; `ngCell(Component, inputs)` in cells                                                               |
+| [`gridnova-svelte`](../packages/svelte/README.md)   | `<GridNova>` component for Svelte 5; `cell(Component, props)` in cells                                                               |
+| [`gridnova-element`](../packages/element/README.md) | `<gridnova-grid>` custom element, for any page or framework; a one-file script-tag build with the CSS (`gridnova-element.global.js`) |
 
 ## Grid options
 
