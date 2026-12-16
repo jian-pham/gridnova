@@ -1106,6 +1106,72 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--gn-invalid) 25%, transparent);
 }
 
+/* full-row editing: every editable cell of the row holds an editor (its last child); the
+   focused one stands out */
+.gn-cell-row-editing > :not(:last-child) {
+  visibility: hidden;
+}
+
+.gn-cell-row-editing > .gn-editor:not(.gn-editor-checkbox) {
+  border-width: 1px;
+  border-color: var(--gn-border-strong);
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+.gn-cell-row-editing > .gn-editor:not(.gn-editor-checkbox):focus-within {
+  border-width: 2px;
+  border-color: var(--gn-accent);
+  box-shadow: 0 0 0 3px var(--gn-accent-ring);
+}
+
+.gn-cell-row-editing > .gn-editor-invalid:not(.gn-editor-checkbox) {
+  border-color: var(--gn-invalid);
+}
+
+.gn-cell-row-editing > .gn-editor-checkbox.gn-editor-invalid {
+  outline: 2px solid var(--gn-invalid);
+}
+
+.gn-row-editing {
+  z-index: 1;
+}
+
+.gn-cell-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.gn-row-action {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: 6px;
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gn-row-action:hover {
+  background: var(--gn-bg-alt);
+}
+
+.gn-row-action-save {
+  border-color: var(--gn-accent);
+  background: var(--gn-accent);
+  color: var(--gn-accent-fg);
+}
+
+.gn-row-action-save:hover {
+  background: color-mix(in srgb, var(--gn-accent) 88%, #000);
+}
+
 .gn-measure {
   position: absolute;
   visibility: hidden;

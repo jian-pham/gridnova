@@ -114,6 +114,9 @@ const comboEditor: EditorFactory = (p) => {
   list.setAttribute('role', 'listbox');
   const listId = `gn-combo-${++comboSeq}`;
   list.id = listId;
+  // full-row editing keeps the editor while the user is in other cells: the list shows on focus
+  list.hidden = true;
+  box.addEventListener('blur', () => (list.hidden = true));
   box.setAttribute('aria-controls', listId);
   (p.api.elements?.root ?? document.body).appendChild(list);
 

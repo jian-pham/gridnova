@@ -5,7 +5,9 @@ import type {
   CellRendererResult,
   ColumnDef,
   EditorFactory,
+  KeyCombo,
   RowData,
+  ShortcutHandler,
 } from '../types';
 import type { Column } from '../model/ColumnModel';
 import { aggregates as builtinAggregates } from '../model/aggregate';
@@ -31,4 +33,6 @@ export class Registry<T = RowData> {
   readonly presets = new Map<string, Partial<ColumnDef<T>>>();
   readonly cellHooks: CellHook<T>[] = [];
   readonly headerHooks: HeaderHook<T>[] = [];
+  /** `grid.registerShortcut`: tried before the grid's own key actions, newest first. */
+  readonly shortcuts: Array<{ keys: KeyCombo[]; handler: ShortcutHandler }> = [];
 }

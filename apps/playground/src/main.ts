@@ -343,6 +343,19 @@ const demos: Record<string, () => GridOptions<Row>> = {
     headerGroupMenu,
     onSave: (payload) => fakeApi(payload.rows),
   }),
+  // Enter or the Edit button opens the whole row; Enter saves it as one undo step, Esc cancels
+  rowedit: () => ({
+    columns: orderColumns,
+    rowData: makeOrders(1_000),
+    getRowId: (r) => r.id,
+    editable: true,
+    editType: 'row',
+    rowEditActions: true,
+    statusColumn: true,
+    rowValidator: (r) =>
+      r.status === 'shipped' && !r.date ? { date: 'Shipped orders need a date' } : undefined,
+    onSave: (payload) => fakeApi(payload.rows),
+  }),
   // select badges, color fills, sliders, stars, switches, tags, data bars, sparklines
   widgets: widgetsDemo,
   custom: () => ({

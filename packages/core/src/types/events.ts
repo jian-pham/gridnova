@@ -65,6 +65,10 @@ export interface GridEventPayloads<T = RowData> {
   beforeEdit: CellParams<T>;
   editStart: { node: RowNode<T>; colId: string };
   editStop: { node: RowNode<T>; colId: string; cancelled: boolean };
+  /** Full-row editing opened editors on a row. `editStart` does not fire for its cells. */
+  rowEditStart: { node: RowNode<T> };
+  /** Full-row editing closed: saved (`cancelled` false) or cancelled. */
+  rowEditStop: { node: RowNode<T>; cancelled: boolean };
   /** A value failed its checks. `rejected`: it was not written (blocking); otherwise it was, and the cell is marked. */
   validationError: {
     node: RowNode<T>;
@@ -264,6 +268,8 @@ export const GRID_EVENTS = [
   'beforeEdit',
   'editStart',
   'editStop',
+  'rowEditStart',
+  'rowEditStop',
   'validationError',
   'copy',
   'beforePaste',

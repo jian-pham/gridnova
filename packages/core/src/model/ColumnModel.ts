@@ -3,7 +3,7 @@ import type { CellParams, ColumnDef, ColumnType, PinSide, RowData, SelectOption 
 import { getPath, setPath, toDate, toNumber } from '../utils/value';
 import { FormulaEngine, FormulaError, isErrorCode } from '../formula/formula';
 
-export type SpecialColumn = 'rownum' | 'status' | 'check';
+export type SpecialColumn = 'rownum' | 'status' | 'check' | 'actions';
 
 /** A leaf column, resolved from a ColumnDef. */
 export class Column<T = RowData> {
@@ -271,8 +271,19 @@ export class ColumnModel<T = RowData> {
         filter: false,
         align: 'center',
       },
+      actions: {
+        header: '',
+        width: 116,
+        pinned: 'right',
+        resizable: true,
+        sortable: false,
+        movable: false,
+        filter: false,
+        align: 'center',
+      },
     };
     for (const s of specials) {
+      if (s === 'actions') continue; // last, after the data columns
       out.push(new Column<T>(specialDefs[s], `__${s}`, [], s));
       used.add(`__${s}`);
     }
@@ -300,6 +311,8 @@ export class ColumnModel<T = RowData> {
       }
     };
     walk(defs, []);
+    if (specials.includes('actions'))
+      out.push(new Column<T>(specialDefs.actions, '__actions', [], 'actions'));
     this.all = out;
     this.names = new Map();
     for (const c of out) {

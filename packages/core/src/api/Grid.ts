@@ -43,11 +43,14 @@ import type {
   SaveRow,
   GridState,
   GridStatePart,
+  KeyCombo,
+  ShortcutHandler,
   SortItem,
   ValidationError,
 } from '../types';
 import { GridCore } from '../core/GridCore';
 import type { XlsxSheet } from '../export/xlsx';
+import { parseCombo } from '../interaction/keys';
 import { Column } from '../model/ColumnModel';
 import {
   openRangeChart,
@@ -141,6 +144,23 @@ export class Grid<T = RowData> {
     this.core.use(plugin);
     this.redrawIfStarted();
     return this;
+  }
+
+  /**
+   * Runs `handler` when one of `keys` is pressed while the grid has the keyboard, before the
+   * grid's own actions (which it replaces for those keys). Keys are written like
+   * `keyBindings`: `'Mod+S'`, `['F9', 'Mod+Enter']`. The key's default is prevented unless the
+   * handler returns false. Returns a function that removes the shortcut.
+   */
+  registerShortcut(keys: KeyCombo | KeyCombo[], handler: ShortcutHandler): () => void {
+    const list = this.core.registry.shortcuts;
+    const entry = { keys: typeof keys === 'string' ? [keys] : [...keys], handler };
+    entry.keys.forEach(parseCombo); // warn about a combo that cannot be read now, not on a key press
+    list.unshift(entry);
+    return () => {
+      const i = list.indexOf(entry);
+      if (i >= 0) list.splice(i, 1);
+    };
   }
 
   /** Makes an editor usable by name: `{ editor: 'color' }`. */
@@ -529,6 +549,34 @@ export class Grid<T = RowData> {
     return !!this.core.editing.current;
   }
 
+  /**
+   * Full-row editing: opens editors in every editable cell of a row, the keyboard in `colId`
+   * (or the first one). Works whatever `editType` is. Another row being edited is saved
+   * first. Returns false when the row is not shown, has no editable cell, or the other row
+   * could not be saved.
+   */
+  startRowEdit(rowId: string | number, colId?: string): boolean {
+    const { core } = this;
+    const node = core.rows.get(String(rowId));
+    const ri = node ? core.view.reveal(node) : -1;
+    if (ri < 0) return false;
+    const ci = colId ? core.columns.displayed.findIndex((c) => c.colId === colId) : -1;
+    return core.editing.startRow(ri, ci);
+  }
+
+  /**
+   * Saves the row being edited (one undo step) after checking it, or cancels it. Returns
+   * false when it is invalid: it stays open with the invalid cells marked.
+   */
+  stopRowEdit(cancel = false): boolean {
+    return this.core.editing.stopRow(cancel);
+  }
+
+  /** True while a row is open in full-row editing. */
+  get isRowEditing(): boolean {
+    return !!this.core.editing.rowSession;
+  }
+
   undo(): void {
     this.core.edits.undo();
   }
@@ -565,14 +613,7 @@ export class Grid<T = RowData> {
    * With `cut` the range is cleared too. Resolves to the copied text ('' when nothing is selected).
    */
   async copySelection(cut = false): Promise<string> {
-    const g = this.core;
-    if (!g.selection.range) return '';
-    const range = { ...g.selection.range };
-    const text = g.clipboard.getSelectionText();
-    await g.clipboard.write(text);
-    if (cut) g.edits.clearRange();
-    g.events.emit('copy', { range, text, cut });
-    return text;
+    return this.core.clipboard.copySelection(cut);
   }
 
   /**
@@ -581,10 +622,7 @@ export class Grid<T = RowData> {
    * copy is pasted. Resolves to false when there was nothing to paste.
    */
   async pasteFromClipboard(): Promise<boolean> {
-    const text = await this.core.clipboard.read();
-    if (text === null) return false;
-    this.core.clipboard.paste(text);
-    return true;
+    return this.core.clipboard.pasteFromSystem();
   }
 
   // ================================================================ import
@@ -955,9 +993,13 @@ export class Grid<T = RowData> {
   setOptions(options: Partial<Omit<GridOptions<T>, 'columns' | 'rowData' | 'plugins'>>): void {
     const { core } = this;
     core.editing.commitQuietly();
-    const structural = ['checkboxColumn', 'rowNumbers', 'statusColumn', 'defaultColumn'].some(
-      (k) => k in options,
-    );
+    const structural = [
+      'checkboxColumn',
+      'rowNumbers',
+      'statusColumn',
+      'rowEditActions',
+      'defaultColumn',
+    ].some((k) => k in options);
     const rowsChanged = 'treeData' in options || 'getRowId' in options;
     Object.assign(core.opts, options);
     core.frame.applyRootStyle();

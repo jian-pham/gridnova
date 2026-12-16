@@ -1,8 +1,20 @@
+import type { KeyAction } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { Column } from '../model/ColumnModel';
 import type { RowNode } from '../types';
+import { actionFor, matchesAny } from './keys';
 
-/** Excel-like keyboard: move, extend, edit, clear, undo, select all. */
+/** The keys the browser turns into copy / cut / paste events. */
+const NATIVE_CLIPBOARD: Record<string, 'copy' | 'cut' | 'paste'> = {
+  c: 'copy',
+  x: 'cut',
+  v: 'paste',
+};
+
+/**
+ * Excel-like keyboard: move, extend, edit, clear, undo, select all. The command keys are
+ * actions that `keyBindings` can move; `registerShortcut` keys come first.
+ */
 export class KeyboardHandler<T> {
   constructor(private readonly g: GridCore<T>) {}
 
@@ -15,7 +27,10 @@ export class KeyboardHandler<T> {
     if (g.editing.current || e.target !== g.root) return;
     const rows = g.display.rows.length;
     const cols = g.columns.displayed.length;
-    if (!rows || !cols) return;
+    if (!rows || !cols) {
+      this.runShortcut(e);
+      return;
+    }
     const ctrl = e.ctrlKey || e.metaKey;
     // right to left: the next column is on the left
     const key =
@@ -37,6 +52,7 @@ export class KeyboardHandler<T> {
       g.events.emit('cellKeyDown', { ...g.cellParams(node, col, f.rowIndex), event: e });
       if (e.defaultPrevented) return;
     }
+    if (this.runShortcut(e)) return;
     const editable = g.isEditable(node, col, f.rowIndex);
     const canToggle =
       g.hierarchical && col === g.treeColumn && !!(node.group || node.children?.length);
@@ -63,28 +79,12 @@ export class KeyboardHandler<T> {
 
     if (this.cellMetaKey(e, key, ctrl, node, col)) return;
 
-    if (ctrl) {
-      switch (key.toLowerCase()) {
-        case 'f':
-        case 'h':
-          if (!g.finder.enabled) return;
-          e.preventDefault();
-          return g.finder.open(key.toLowerCase() === 'h');
-        case 'z':
-          e.preventDefault();
-          return e.shiftKey ? g.edits.redo() : g.edits.undo();
-        case 'y':
-          e.preventDefault();
-          return g.edits.redo();
-        case 'a':
-          if (!g.opts.enableRangeSelection) return;
-          e.preventDefault();
-          return g.select.selectAllCells();
-        case 'c':
-        case 'v':
-        case 'x':
-          return; // handled by the clipboard events
-      }
+    const action = actionFor(e, g.opts.keyBindings);
+    if (action) return this.run(action, e);
+    if (ctrl && !e.altKey && !e.shiftKey && NATIVE_CLIPBOARD[key.toLowerCase()]) {
+      // copy / cut / paste moved to other keys: these must not copy, cut or paste either
+      e.preventDefault();
+      return;
     }
 
     switch (key) {
@@ -128,20 +128,14 @@ export class KeyboardHandler<T> {
       case 'Enter':
         e.preventDefault();
         if (node.group) return g.view.toggleNode(node);
-        if (col.type === 'boolean' && editable) return void toggleBool();
+        // full-row editing opens the row, checkbox included
+        if (col.type === 'boolean' && editable && g.opts.editType !== 'row')
+          return void toggleBool();
         if (!g.editing.start(f.rowIndex, f.colIndex)) go(step(e.shiftKey ? -1 : 1), f.colIndex);
-        return;
-      case 'F2':
-        e.preventDefault();
-        g.editing.start(f.rowIndex, f.colIndex);
         return;
       case 'Escape':
         if (g.selection.isMulti) go(f.rowIndex, f.colIndex);
         return;
-      case 'Delete':
-      case 'Backspace':
-        e.preventDefault();
-        return g.edits.clearRange();
       case ' ':
         if (col.special === 'check' || (g.opts.checkboxColumn && e.shiftKey)) {
           e.preventDefault();
@@ -189,5 +183,59 @@ export class KeyboardHandler<T> {
       return true;
     }
     return false;
+  }
+
+  /** Runs the first `registerShortcut` handler for this key. True when it took the key. */
+  private runShortcut(e: KeyboardEvent): boolean {
+    for (const s of [...this.g.registry.shortcuts]) {
+      if (!matchesAny(e, s.keys)) continue;
+      if (s.handler(e) === false) return false;
+      e.preventDefault();
+      return true;
+    }
+    return false;
+  }
+
+  private run(action: KeyAction, e: KeyboardEvent): void {
+    const { g } = this;
+    switch (action) {
+      case 'find':
+      case 'replace':
+        if (!g.finder.enabled) return;
+        e.preventDefault();
+        return g.finder.open(action === 'replace');
+      case 'undo':
+        e.preventDefault();
+        return g.edits.undo();
+      case 'redo':
+        e.preventDefault();
+        return g.edits.redo();
+      case 'selectAll':
+        if (!g.opts.enableRangeSelection) return;
+        e.preventDefault();
+        return g.select.selectAllCells();
+      case 'clear':
+        e.preventDefault();
+        return g.edits.clearRange();
+      case 'edit': {
+        e.preventDefault();
+        const f = g.selection.focus ?? { rowIndex: 0, colIndex: g.firstDataCol() };
+        g.editing.start(f.rowIndex, f.colIndex);
+        return;
+      }
+      case 'copy':
+      case 'cut':
+      case 'paste': {
+        // the browser's own keys: its copy / cut / paste event follows (ClipboardHandler)
+        const ctrl = e.ctrlKey || e.metaKey;
+        if (ctrl && !e.altKey && !e.shiftKey && NATIVE_CLIPBOARD[e.key.toLowerCase()] === action)
+          return;
+        if (!g.opts.enableClipboard || !g.selection.range) return;
+        e.preventDefault();
+        if (action === 'paste') void g.clipboard.pasteFromSystem();
+        else void g.clipboard.copySelection(action === 'cut');
+        return;
+      }
+    }
   }
 }

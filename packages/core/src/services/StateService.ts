@@ -256,10 +256,12 @@ export class StateService<T> {
       if (item.hidden !== undefined) col.hidden = item.hidden;
       if (item.pinned !== undefined) col.pinned = item.pinned ?? undefined;
     }
-    // special columns first, then the saved order, then columns the state does not know
-    const special = columns.all.filter((c) => !c.isData);
+    // special columns first, then the saved order, then columns the state does not know;
+    // the row actions column stays last
+    const special = columns.all.filter((c) => !c.isData && c.special !== 'actions');
     const rest = columns.all.filter((c) => c.isData && !listed.includes(c));
-    columns.all = [...special, ...listed, ...rest];
+    const actions = columns.all.filter((c) => c.special === 'actions');
+    columns.all = [...special, ...listed, ...rest, ...actions];
     columns.refresh();
   }
 }

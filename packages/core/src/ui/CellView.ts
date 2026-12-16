@@ -1,6 +1,7 @@
 import type { CellRendererResult, CellStyle, RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
+import type { RowEditAction } from '../editing/CellEditing';
 import { isSame } from '../utils/value';
 import { isErrorCode } from '../formula/formula';
 import { BUILTIN_RENDERERS } from './sparkline';
@@ -10,6 +11,11 @@ import { addIcon } from './icons';
 import { applyFormat } from '../services/FormatService';
 
 const STATUS_TEXT = { added: 'I', changed: 'U', deleted: 'D', normal: '' } as const;
+const ROW_ACTION_TEXT = {
+  edit: 'rowEditEdit',
+  save: 'rowEditSave',
+  cancel: 'rowEditCancel',
+} as const;
 const INDENT = 18;
 
 export function createCell<T>(
@@ -26,6 +32,7 @@ export function createCell<T>(
   cell.style.left = `${col.left}px`;
   cell.style.width = `${col.width}px`;
   fillCell(g, cell, node, col, rowIndex);
+  g.editing.decorate(cell, node, col);
   return cell;
 }
 
@@ -169,6 +176,19 @@ function fillSpecial<T>(
     if (node.group || node.state === 'normal') return;
     const badge = el('span', `gn-status gn-status-${node.state}`, cell);
     badge.textContent = STATUS_TEXT[node.state];
+  } else if (col.special === 'actions') {
+    if (node.group || node.loading || node.pinned) return;
+    const editing = g.editing.rowSession?.node === node;
+    if (!editing && !g.columns.displayed.some((c) => g.isEditable(node, c, rowIndex))) return;
+    const actions: RowEditAction[] = editing ? ['save', 'cancel'] : ['edit'];
+    for (const action of actions) {
+      const btn = el('button', `gn-row-action gn-row-action-${action}`, cell);
+      btn.type = 'button';
+      // the grid keeps the keyboard: Enter, F2 and Escape do the same
+      btn.tabIndex = -1;
+      btn.dataset.rowAction = action;
+      btn.textContent = g.text(ROW_ACTION_TEXT[action]);
+    }
   }
 }
 

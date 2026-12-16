@@ -85,11 +85,13 @@ export class ServerRows<T> {
   private redrawWhenEdited = false;
 
   constructor(private readonly g: GridCore<T>) {
-    g.events.on('editStop', () => {
+    const after = () => {
       if (!this.redrawWhenEdited) return;
       this.redrawWhenEdited = false;
       queueMicrotask(() => this.redraw());
-    });
+    };
+    g.events.on('editStop', after);
+    g.events.on('rowEditStop', after);
   }
 
   get active(): boolean {

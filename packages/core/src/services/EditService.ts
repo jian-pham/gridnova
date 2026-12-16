@@ -138,8 +138,10 @@ export class EditService<T> {
   /**
    * Sets values as one undo step and redraws. A `beforeCellValueChange` handler sees the
    * changes first and may alter or drop them, or cancel them all.
+   * `rowChecked`: the values were already checked together as one row (full-row editing), so
+   * they are not screened one by one against the old row, and are marked once all are in.
    */
-  apply(items: CellUpdate<T>[], source: ValueSource): CellChange[] {
+  apply(items: CellUpdate<T>[], source: ValueSource, rowChecked = false): CellChange[] {
     const { g } = this;
     let pending: CellValueChange<T>[] = [];
     for (const { node, col, value } of items) {
@@ -152,7 +154,7 @@ export class EditService<T> {
       if (!g.events.ask('beforeCellValueChange', ask)) pending = [];
       else pending = ask.changes.filter((c) => !isSame(c.oldValue, c.newValue));
     }
-    pending = this.screen(pending);
+    if (!rowChecked) pending = this.screen(pending);
     if (!pending.length) {
       g.renderer.invalidateRows(items.map((x) => x.node));
       return [];
@@ -163,9 +165,12 @@ export class EditService<T> {
       const col = g.dataColumn(colId);
       if (!col) continue;
       g.rows.setValue(node, col, newValue);
-      this.markError(node, col, newValue);
+      if (!rowChecked) this.markError(node, col, newValue);
       changes.push({ node, colId, oldValue, newValue });
     }
+    if (rowChecked)
+      for (const c of changes)
+        this.markError(c.node as RowNode<T>, g.dataColumn(c.colId)!, c.newValue);
     this.recheck(changes);
     g.history.push({ kind: 'cells', changes });
     this.afterChange(changes, source, snap);

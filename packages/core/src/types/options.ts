@@ -8,6 +8,7 @@ import type { PivotConfig } from './pivot';
 import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
 import type { LocaleText } from '../core/locale';
+import type { KeyBindings } from './keys';
 
 export interface TreeDataOptions {
   /** Field that holds child rows (nested data). Default `children`. */
@@ -142,6 +143,17 @@ export interface GridOptions<T = RowData> {
   rowBuffer?: number;
   /** Grid-wide default for `editable`. */
   editable?: boolean;
+  /**
+   * What Enter, F2, typing and double click open: `cell` (default) one cell's editor; `row`
+   * editors in every editable cell of the row, checked and saved together as one undo step
+   * (Enter), or cancelled together (Escape). See [Full-row editing](#full-row-editing).
+   */
+  editType?: 'cell' | 'row';
+  /**
+   * Adds a column pinned right with an Edit button on each row, and Save / Cancel on the row
+   * being edited (full-row editing, whatever `editType` is). Default false.
+   */
+  rowEditActions?: boolean;
   rowSelection?: 'none' | 'single' | 'multiple';
   /** Adds a pinned checkbox column for row selection. */
   checkboxColumn?: boolean;
@@ -298,6 +310,12 @@ export interface GridOptions<T = RowData> {
   cellFormats?: CellFormatEntry[];
   /** Enable Ctrl+C / Ctrl+V. Default true. */
   enableClipboard?: boolean;
+  /**
+   * Moves the grid's own key actions to other keys, or turns them off with null:
+   * `{ find: 'Mod+Shift+F', clear: null }`. `Mod` is Ctrl, or Cmd on a Mac. Actions left out
+   * keep their keys. See [Keyboard](#keyboard).
+   */
+  keyBindings?: KeyBindings;
   rowClass?: (node: RowNode<T>) => string | undefined;
   /** Inline styles for a row (each pane's row element). Leave position and size to the grid. */
   rowStyle?: (node: RowNode<T>) => CellStyle | undefined;
