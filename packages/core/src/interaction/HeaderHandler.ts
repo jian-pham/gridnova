@@ -84,6 +84,11 @@ export class HeaderHandler<T> {
       else g.select.selectAll();
       return;
     }
+    // the "#" corner selects every cell, as its row cells select whole rows
+    if (col.special === 'rownum') {
+      if (g.opts.enableRangeSelection) g.select.selectAllCells();
+      return;
+    }
     this.dragOrSort(e, col, options.noClick);
   }
 

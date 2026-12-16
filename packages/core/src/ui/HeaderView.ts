@@ -214,7 +214,7 @@ export class HeaderView<T> {
   /** Highlights headers of selected columns and updates the select-all checkbox. */
   paint(): void {
     const { g } = this;
-    const r = g.selection.range;
+    const r = g.paintedRange();
     const filtering = g.filterMenu.column?.colId;
     g.frame.header.el.querySelectorAll<HTMLElement>('.gn-header-leaf').forEach((h) => {
       const ci = Number(h.dataset.c);

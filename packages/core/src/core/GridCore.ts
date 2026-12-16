@@ -1,5 +1,6 @@
 import type {
   CellParams,
+  CellRange,
   FilterModel,
   GridEventPayloads,
   GridEvents,
@@ -311,7 +312,6 @@ export class GridCore<T = RowData> {
     return typeof e === 'function' ? e(this.cellParams(node, col, rowIndex)) : !!e;
   }
 
-  /** Display index of the first non-special column. */
   /**
    * True when an event target belongs to this grid itself: not to a detail panel's content
    * (which may be another grid).
@@ -324,9 +324,23 @@ export class GridCore<T = RowData> {
     return node.closest('.gn-root') === this.root;
   }
 
+  /** Display index of the first non-special column. */
   firstDataCol(): number {
     const i = this.columns.displayed.findIndex((c) => c.isData);
     return i < 0 ? 0 : i;
+  }
+
+  /**
+   * The selected range as it is painted: a range over whole rows also covers the special
+   * columns (checkbox, row number, status) before the data. The range itself never holds
+   * them, so copy, paste and fill only ever touch data cells.
+   */
+  paintedRange(): CellRange | null {
+    const r = this.selection.range;
+    if (!r) return null;
+    const first = this.firstDataCol();
+    const whole = first > 0 && r.startCol === first && r.endCol === this.columns.displayed.length - 1;
+    return whole ? { ...r, startCol: 0 } : r;
   }
 
   destroy(): void {

@@ -62,6 +62,37 @@ describe('row hover', () => {
   });
 });
 
+describe('row-number header', () => {
+  it('selects every cell, painting the special columns too', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    grid = createGrid<Row>(host, {
+      columns: [{ field: 'a' }, { field: 'b' }],
+      rowData: [
+        { a: 1, b: 2 },
+        { a: 3, b: 4 },
+        { a: 5, b: 6 },
+      ],
+      checkboxColumn: true,
+      rowNumbers: true,
+      statusColumn: true,
+      enableRangeSelection: true,
+    });
+    const corner = host.querySelector<HTMLElement>('.gn-header-leaf[data-col-id="__rownum"]')!;
+    expect(corner.textContent).toBe('#');
+    corner.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    // the range holds the data columns only, so copy and fill never touch the special ones
+    expect(grid.getSelectedRange()).toMatchObject({ startRow: 0, endRow: 2, startCol: 3, endCol: 4 });
+    for (const special of ['check', 'rownum', 'status']) {
+      const cells = [...host.querySelectorAll(`.gn-cell-${special}`)];
+      expect(cells.length).toBe(3);
+      expect(cells.every((c) => c.matches('.gn-cell-range, .gn-cell-range-active'))).toBe(true);
+    }
+    const active = [...host.querySelectorAll<HTMLElement>('.gn-header-leaf.gn-header-active')];
+    expect(active.map((h) => h.dataset.colId)).toEqual(['__check', '__rownum', '__status', 'a', 'b']);
+  });
+});
+
 describe('moving a column out of its header group', () => {
   it('keeps its own group header, splitting the groups', () => {
     // jsdom has no layout: read rects from the inline left / width styles

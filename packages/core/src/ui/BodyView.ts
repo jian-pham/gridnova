@@ -636,7 +636,7 @@ export class BodyView<T> {
   /** Updates focus, range and row-selection classes without rebuilding cells. */
   paint(): void {
     const sel = this.g.selection;
-    const r = sel.range;
+    const r = this.g.paintedRange();
     const f = sel.focus;
     const multi = sel.isMulti;
     // In a range, the cell where it started is the active cell (as in Excel and AG Grid): it
@@ -738,7 +738,7 @@ export class BodyView<T> {
 
   private paintRange(): void {
     const { g } = this;
-    const r = g.selection.range;
+    const r = g.paintedRange();
     const multi = g.selection.isMulti;
     const fill = this.fillHandleOn;
     // One outline for both: thick round the focused cell (the whole merged or spanning cell
