@@ -3,7 +3,14 @@ import type { FilterCondition, FilterOperator, RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { LocaleText } from '../core/locale';
-import { BLANK_KEY, matches, valueKey } from '../model/filter';
+import {
+  BLANK_KEY,
+  filterPartsOf,
+  isMultiFilter,
+  matches,
+  multiParts,
+  valueKey,
+} from '../model/filter';
 import { compareValues, cssEscape, isBlank } from '../utils/value';
 import { el } from './elements';
 
@@ -14,6 +21,15 @@ interface ValueEntry {
   label: string;
   count: number;
 }
+
+/** Heading of each part of a multi filter. */
+const PART_TITLE = {
+  text: 'filterPartText',
+  number: 'filterPartNumber',
+  date: 'filterPartDate',
+  values: 'filterPartValues',
+} as const;
+let seq = 0;
 
 /** Most values drawn at once; typing in the search box narrows the rest. */
 const LIST_LIMIT = 500;
@@ -53,7 +69,9 @@ export const DATE_OPS: OpOption[] = [
 
 /** How a column is filtered: its `filter` kind, else one from its type. */
 export function filterKind(col: Column<any>): 'text' | 'number' | 'date' | 'select' {
-  return col.def.filter || (col.type === 'select' || col.type === 'boolean' ? 'select' : col.type);
+  const own = col.def.filter;
+  if (own && own !== 'multi') return own;
+  return col.type === 'select' || col.type === 'boolean' ? 'select' : col.type;
 }
 
 /** The condition operators for a filter kind (`select` columns test their shown text). */
@@ -131,75 +149,223 @@ export class FilterMenu<T> {
       }
     }
 
-    // ---- conditions
+    // ---- filters: conditions and values, or the parts of a multi filter
     const current = g.state.filter[col.colId] ?? null;
-    const { conds, joiner, values } = splitFilter(current);
-    const kind = filterKind(col);
-    const ops = opsFor(kind);
-    const rows: CondRow[] = [];
-    let join: HTMLSelectElement | null = null;
-    if (kind !== 'select') {
-      const box = el('div', 'gn-fm-conds', popup);
-      const row = (cond: FilterCondition | undefined): CondRow => {
-        const line = el('div', 'gn-fm-cond', box);
-        const op = el('select', 'gn-fm-op', line);
-        op.setAttribute('aria-label', t('filterCondition'));
-        op.add(new Option(t('opNone'), ''));
-        for (const o of ops) op.add(new Option(t(o.text), o.op));
-        const inputs = el('div', 'gn-fm-inputs', line);
-        const input = () => {
-          const i = el('input', 'gn-fm-value', inputs);
-          i.type = kind === 'date' ? 'date' : kind === 'number' ? 'number' : 'text';
-          i.setAttribute('aria-label', t('filterValue'));
-          return i;
-        };
-        const a = input();
-        const b = input();
-        op.value = cond && ops.some((o) => o.op === cond.op) ? cond.op : '';
-        a.value = cond?.value != null ? String(cond.value) : '';
-        b.value = cond?.value2 != null ? String(cond.value2) : '';
-        const sync = () => {
-          const needs = ops.find((o) => o.op === op.value)?.needs ?? 1;
-          a.hidden = !op.value || needs < 1;
-          b.hidden = !op.value || needs < 2;
-        };
-        op.addEventListener('change', () => {
-          sync();
-          if (!a.hidden) a.focus();
-        });
-        sync();
-        return { op, a, b };
+    const multi = isMultiFilter(col);
+    const sections: Array<{ read: () => FilterCondition | null; focus: HTMLElement | null }> = [];
+    let readPlain: (() => FilterCondition | null) | null = null;
+    if (multi) {
+      popup.classList.add('gn-filter-menu-multi');
+      const parts = filterPartsOf(col);
+      const now = multiParts(col, current);
+      // the value list shows what the column's other parts leave, as the other columns do
+      const others: FilterCondition = {
+        op: 'multi',
+        filters: now.map((f, i) => (parts[i] === 'values' ? null : f)),
       };
-      rows.push(row(conds[0]));
-      join = el('select', 'gn-fm-join', box);
-      join.setAttribute('aria-label', t('filterJoin'));
-      join.add(new Option(t('filterAnd'), 'and'));
-      join.add(new Option(t('filterOr'), 'or'));
-      join.value = joiner;
-      rows.push(row(conds[1]));
+      parts.forEach((part, i) => {
+        const box = el('div', `gn-fm-part gn-fm-part-${part}`, popup);
+        box.setAttribute('role', 'group');
+        const title = el('div', 'gn-fm-part-title', box);
+        title.id = `gn-fm-part-${++seq}`;
+        title.textContent = t(PART_TITLE[part]);
+        box.setAttribute('aria-labelledby', title.id);
+        if (part === 'values') {
+          const v = this.valuesSection(
+            box,
+            col,
+            now[i]?.op === 'in' ? now[i]!.values! : null,
+            others,
+          );
+          sections.push({ read: () => v.read(), focus: v.focus });
+        } else {
+          const ops = opsFor(part);
+          const c = this.conditionSection(box, part, now[i]);
+          sections.push({
+            read: () => buildFilter(c.rows(), ops, c.joiner(), [], new Set()),
+            focus: c.focus,
+          });
+        }
+      });
+    } else {
+      const { conds, joiner, values } = splitFilter(current);
+      const kind = filterKind(col);
+      const ops = opsFor(kind);
+      const c = kind !== 'select' ? this.conditionSection(popup, kind, null, conds, joiner) : null;
+      const v = this.valuesSection(popup, col, values, null);
+      sections.push({ read: () => null, focus: c?.focus ?? v.focus });
+      readPlain = () =>
+        buildFilter(c?.rows() ?? [], ops, c?.joiner() ?? 'and', v.entries, v.checked);
     }
 
-    // ---- values
-    const entries = this.distinct(col);
+    // ---- actions
+    const actions = el('div', 'gn-fm-actions', popup);
+    const button = (text: string, cls: string, action: () => void) => {
+      const b = el('button', `gn-btn ${cls}`, actions);
+      b.type = 'button';
+      b.textContent = text;
+      b.addEventListener('click', action);
+      return b;
+    };
+    button(t('filterClear'), 'gn-fm-clear', () => {
+      g.view.setColumnFilter(col.colId, null);
+      this.close();
+    });
+    el('span', 'gn-fm-grow', actions);
+    button(t('formCancel'), 'gn-fm-cancel', () => this.close());
+    const apply = () => {
+      let picked: FilterCondition | null;
+      if (readPlain) picked = readPlain();
+      else {
+        const filters = sections.map((s) => s.read());
+        picked = filters.some(Boolean) ? { op: 'multi', filters } : null;
+      }
+      g.view.setColumnFilter(col.colId, picked);
+      this.close();
+    };
+    button(t('filterApply'), 'gn-btn-primary gn-fm-apply', apply);
+
+    popup.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.close();
+      } else if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
+        const input = e.target as HTMLInputElement;
+        if (input.type === 'checkbox') return;
+        e.preventDefault();
+        apply();
+      }
+    });
+    // keys typed here are not grid shortcuts
+    popup.addEventListener('keydown', (e) => e.stopPropagation());
+
+    this.place(popup, at, col);
+    sections.find((x) => x.focus)?.focus?.focus({ preventScroll: true });
+
+    const outside = (e: Event) => {
+      const target = e.target as Element;
+      if (popup.contains(target) || target.closest?.('.gn-filter-btn')) return;
+      this.close();
+    };
+    const close = () => this.close();
+    document.addEventListener('mousedown', outside, true);
+    window.addEventListener('resize', close);
+    g.frame.scroller.addEventListener('scroll', close, { passive: true });
+    this.offs.push(
+      () => document.removeEventListener('mousedown', outside, true),
+      () => window.removeEventListener('resize', close),
+      () => g.frame.scroller.removeEventListener('scroll', close),
+    );
+    g.header.paint();
+  }
+
+  /**
+   * Up to two conditions joined by and / or, for a filter kind. `cond` is a stored part (a
+   * condition, or an and / or of two); `conds` and `joiner` are already split.
+   */
+  private conditionSection(
+    box: HTMLElement,
+    kind: string,
+    cond: FilterCondition | null | undefined,
+    conds?: FilterCondition[],
+    joiner?: 'and' | 'or',
+  ): {
+    rows: () => Array<{ op: FilterOperator | ''; a: string; b: string }>;
+    joiner: () => 'and' | 'or';
+    focus: HTMLElement;
+  } {
+    const t = (key: keyof LocaleText) => this.g.text(key);
+    if (!conds) {
+      const split = splitFilter(cond ?? null);
+      conds = split.conds;
+      joiner = split.joiner;
+    }
+    const ops = opsFor(kind);
+    const holder = el('div', 'gn-fm-conds', box);
+    const row = (c: FilterCondition | undefined): CondRow => {
+      const line = el('div', 'gn-fm-cond', holder);
+      const op = el('select', 'gn-fm-op', line);
+      op.setAttribute('aria-label', t('filterCondition'));
+      op.add(new Option(t('opNone'), ''));
+      for (const o of ops) op.add(new Option(t(o.text), o.op));
+      const inputs = el('div', 'gn-fm-inputs', line);
+      const input = () => {
+        const i = el('input', 'gn-fm-value', inputs);
+        i.type = kind === 'date' ? 'date' : kind === 'number' ? 'number' : 'text';
+        i.setAttribute('aria-label', t('filterValue'));
+        return i;
+      };
+      const a = input();
+      const b = input();
+      op.value = c && ops.some((o) => o.op === c.op) ? c.op : '';
+      a.value = c?.value != null ? String(c.value) : '';
+      b.value = c?.value2 != null ? String(c.value2) : '';
+      const sync = () => {
+        const needs = ops.find((o) => o.op === op.value)?.needs ?? 1;
+        a.hidden = !op.value || needs < 1;
+        b.hidden = !op.value || needs < 2;
+      };
+      op.addEventListener('change', () => {
+        sync();
+        if (!a.hidden) a.focus();
+      });
+      sync();
+      return { op, a, b };
+    };
+    const rows: CondRow[] = [row(conds[0])];
+    const join = el('select', 'gn-fm-join', holder);
+    join.setAttribute('aria-label', t('filterJoin'));
+    join.add(new Option(t('filterAnd'), 'and'));
+    join.add(new Option(t('filterOr'), 'or'));
+    join.value = joiner ?? 'and';
+    rows.push(row(conds[1]));
+    return {
+      rows: () =>
+        rows.map((r) => ({ op: r.op.value as FilterOperator | '', a: r.a.value, b: r.b.value })),
+      joiner: () => join.value as 'and' | 'or',
+      focus: rows[0].op,
+    };
+  }
+
+  /**
+   * The searchable list of the column's values to tick. `values` are the ticked values
+   * (null: all); `own` is a filter on this column the listed rows must pass as well.
+   */
+  private valuesSection(
+    box: HTMLElement,
+    col: Column<T>,
+    values: any[] | null,
+    own: FilterCondition | null,
+  ): {
+    entries: ValueEntry[];
+    checked: Set<string>;
+    /** An `in` condition, or null when every value is ticked. */
+    read: () => FilterCondition | null;
+    focus: HTMLElement | null;
+  } {
+    const { g } = this;
+    const t = (key: keyof LocaleText, vars?: Record<string, string | number>) => g.text(key, vars);
+    const entries = this.distinct(col, own);
     const checked = new Set<string>(
       values
         ? values.map(valueKey).filter((k) => entries.some((e) => e.key === k))
         : entries.map((e) => e.key),
     );
-    const search = el('input', 'gn-fm-search', popup);
+    const search = el('input', 'gn-fm-search', box);
     search.type = 'search';
     search.placeholder = t('filterSearch');
     search.setAttribute('aria-label', t('filterSearch'));
-    const all = el('label', 'gn-fm-item gn-fm-all', popup);
+    const all = el('label', 'gn-fm-item gn-fm-all', box);
     const allBox = el('input', '', all);
     allBox.type = 'checkbox';
     el('span', '', all).textContent = t('filterSelectAll');
-    const list = el('div', 'gn-fm-list', popup);
+    const list = el('div', 'gn-fm-list', box);
     list.setAttribute('role', 'listbox');
-    const note = el('div', 'gn-fm-note', popup);
+    const note = el('div', 'gn-fm-note', box);
     // a data source has no full list of values unless the column gives one
-    if (g.server.active && !col.def.filterValues)
-      for (const part of [search, all, list, note]) part.hidden = true;
+    const hidden = g.server.active && !col.def.filterValues;
+    if (hidden) for (const part of [search, all, list, note]) part.hidden = true;
 
     let shown: ValueEntry[] = entries;
     const paint = () => {
@@ -246,68 +412,12 @@ export class FilterMenu<T> {
     });
     search.addEventListener('input', paint);
     paint();
-
-    // ---- actions
-    const actions = el('div', 'gn-fm-actions', popup);
-    const button = (text: string, cls: string, action: () => void) => {
-      const b = el('button', `gn-btn ${cls}`, actions);
-      b.type = 'button';
-      b.textContent = text;
-      b.addEventListener('click', action);
-      return b;
+    return {
+      entries,
+      checked,
+      read: () => buildFilter([], [], 'and', entries, checked),
+      focus: hidden ? null : search,
     };
-    button(t('filterClear'), 'gn-fm-clear', () => {
-      g.view.setColumnFilter(col.colId, null);
-      this.close();
-    });
-    el('span', 'gn-fm-grow', actions);
-    button(t('formCancel'), 'gn-fm-cancel', () => this.close());
-    const apply = () => {
-      const picked = buildFilter(
-        rows.map((r) => ({ op: r.op.value as FilterOperator | '', a: r.a.value, b: r.b.value })),
-        ops,
-        (join?.value as 'and' | 'or') ?? 'and',
-        entries,
-        checked,
-      );
-      g.view.setColumnFilter(col.colId, picked);
-      this.close();
-    };
-    button(t('filterApply'), 'gn-btn-primary gn-fm-apply', apply);
-
-    popup.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        this.close();
-      } else if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
-        const input = e.target as HTMLInputElement;
-        if (input.type === 'checkbox') return;
-        e.preventDefault();
-        apply();
-      }
-    });
-    // keys typed here are not grid shortcuts
-    popup.addEventListener('keydown', (e) => e.stopPropagation());
-
-    this.place(popup, at, col);
-    (rows[0]?.op ?? search).focus({ preventScroll: true });
-
-    const outside = (e: Event) => {
-      const target = e.target as Element;
-      if (popup.contains(target) || target.closest?.('.gn-filter-btn')) return;
-      this.close();
-    };
-    const close = () => this.close();
-    document.addEventListener('mousedown', outside, true);
-    window.addEventListener('resize', close);
-    g.frame.scroller.addEventListener('scroll', close, { passive: true });
-    this.offs.push(
-      () => document.removeEventListener('mousedown', outside, true),
-      () => window.removeEventListener('resize', close),
-      () => g.frame.scroller.removeEventListener('scroll', close),
-    );
-    g.header.paint();
   }
 
   close(): void {
@@ -349,13 +459,14 @@ export class FilterMenu<T> {
     return out;
   }
 
-  private distinct(col: Column<T>): ValueEntry[] {
+  private distinct(col: Column<T>, own: FilterCondition | null = null): ValueEntry[] {
     const { g } = this;
     if (g.server.active) return this.listedValues(col);
     const others = Object.entries(g.state.filter)
       .filter(([id, cond]) => id !== col.colId && cond)
       .map(([id, cond]) => ({ c: g.columns.get(id), cond }))
       .filter((f): f is { c: Column<T>; cond: FilterCondition } => !!f.c);
+    if (own) others.push({ c: col, cond: own });
     const map = new Map<string, ValueEntry & { node: RowNode<T> }>();
     for (const n of g.rows.allNodes()) {
       if (n.group || (g.opts.hideDeletedRows && n.state === 'deleted')) continue;

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
-import { fakeServer } from '../fake-server';
+import { fakeServer, fakeTreeServer, folderChildren, type FolderRow } from '../fake-server';
 import {
   delay,
   describe,
@@ -59,6 +59,161 @@ export const ServerSide: StoryObj<{ rowCount: number; latency: number; paginatio
       });
       s.button(bar, 'Refresh', () => grid.refreshServerRows());
       grid.on('rowsLoadError', (e) => s.log(`rowsLoadError ${String(e.error)}`));
+    }),
+};
+
+export const ServerCache: StoryObj<{ latency: number; serverMaxBlocks: number }> = {
+  name: 'Server cache, refresh and transactions',
+  args: { latency: 800, serverMaxBlocks: 6 },
+  argTypes: { latency: { control: { type: 'range', min: 0, max: 3000, step: 100 } } },
+  parameters: describe(
+    'Blocks of 50 rows are cached (serverMaxBlocks, least recently seen dropped first). "Refresh" purges and shows placeholders; "Refresh, keep rows" keeps the rows on screen until the new answers come. The server buttons change the table, then tell the grid with applyServerTransaction: the loaded rows move without a reload (watch the request log stay quiet).',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const table = makeOrders(5000);
+      let next = table.length + 1;
+      const grid = s.grid<Row>({
+        columns,
+        getRowId: (r) => r.id,
+        serverBlockSize: 50,
+        serverMaxBlocks: args.serverMaxBlocks,
+        flashChanges: true,
+        dataSource: fakeServer(table, {
+          latency: args.latency,
+          onRequest: (p) => s.log(`getRows ${p.startRow}–${p.endRow}`),
+        }),
+      });
+      s.button(bar, 'Refresh', () => grid.refreshServerRows());
+      s.button(bar, 'Refresh, keep rows', () => grid.refreshServerRows({ purge: false }));
+      s.button(bar, 'Server: add on top', () => {
+        const row = { ...makeOrders(1)[0], id: next, code: `SO-NEW-${next++}` };
+        table.unshift(row);
+        const r = grid.applyServerTransaction({ add: [row], addIndex: 0 }, { flash: true });
+        s.log(`applyServerTransaction added ${r.added.length}`);
+      });
+      s.button(bar, 'Server: remove row 2', () => {
+        const [gone] = table.splice(1, 1);
+        if (!gone) return;
+        const r = grid.applyServerTransaction({ remove: [gone.id] });
+        s.log(`applyServerTransaction removed ${r.removed.length}`);
+      });
+      s.button(bar, 'Server: qty +1 on top 3', () => {
+        const update = table.slice(0, 3).map((r) => ({ id: r.id, qty: ++r.qty }));
+        grid.applyServerTransaction({ update }, { flash: true });
+      });
+    }),
+};
+
+export const LiveViewport: StoryObj<{ tickMs: number; rows: number }> = {
+  name: 'Live viewport data',
+  args: { tickMs: 250, rows: 10000 },
+  argTypes: { tickMs: { control: { type: 'range', min: 50, max: 2000, step: 50 } } },
+  parameters: describe(
+    'viewportSource: the grid subscribes for the rows on screen and a pretend price feed pushes new prices for those rows only. Scroll: the log shows each new subscription and the feed never sends values for rows out of view. Prices flash green or red.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const rnd = seeded(11);
+      const rows = Array.from({ length: args.rows }, (_, i) => ({
+        id: i + 1,
+        symbol: `T${String(i + 1).padStart(5, '0')}`,
+        price: Math.round((20 + rnd() * 180) * 100) / 100,
+        change: 0,
+        volume: Math.floor(rnd() * 100000),
+      }));
+      const feed = new Map<number, number>();
+      s.grid<Row>({
+        columns: [
+          { field: 'symbol', header: 'Symbol', width: 120 },
+          { field: 'price', header: 'Price', width: 110, type: 'number', numberFormat: money },
+          { field: 'change', header: 'Change', width: 100, type: 'number', numberFormat: money },
+          { field: 'volume', header: 'Volume', width: 120, type: 'number', aggregate: 'sum' },
+        ],
+        rowData: rows,
+        getRowId: (r) => r.id,
+        flashChanges: true,
+        viewportSource: {
+          subscribe({ firstRow, lastRow, rows: inView }, push) {
+            s.log(`subscribe rows ${firstRow}–${lastRow} (${inView.length})`);
+            const id = setInterval(() => {
+              const picked = inView.filter(() => rnd() < 0.3);
+              push(
+                // the feed's own copy of each price: the grid's rows change only through push
+                picked.map((r) => {
+                  const change = Math.round((rnd() - 0.5) * 200) / 100;
+                  const before = feed.get(r.id) ?? r.price;
+                  const price = Math.max(1, Math.round((before + change) * 100) / 100);
+                  feed.set(r.id, price);
+                  return { id: r.id, price, change, volume: r.volume + 10 };
+                }),
+              );
+            }, args.tickMs);
+            return () => clearInterval(id);
+          },
+        },
+      });
+    }),
+};
+
+const folderColumns: ColumnDef<FolderRow>[] = [
+  { field: 'name', header: 'Name', width: 280, tree: true },
+  { field: 'kind', header: 'Kind', width: 90 },
+  { field: 'size', header: 'Size (kB)', width: 110, type: 'number' },
+];
+
+export const LazyTreeChildren: StoryObj<{ latency: number }> = {
+  name: 'Lazy tree children',
+  args: { latency: 600 },
+  parameters: describe(
+    'treeData.getChildren loads a folder\'s children when it opens; isParent says which rows have a toggle. A loading row shows meanwhile. "Folder B" fails the first time: its error row has a Retry button (Enter works too). "Refresh Folder A" calls refreshChildren.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const failed = new Set<string>();
+      const grid = s.grid<FolderRow>({
+        columns: folderColumns,
+        rowData: folderChildren(null),
+        getRowId: (r) => r.id,
+        treeData: {
+          isParent: (r) => r.hasChildren,
+          getChildren: async (parent, { signal }) => {
+            await delay(args.latency, signal);
+            if (parent.id === 'Folder B' && !failed.has(parent.id)) {
+              failed.add(parent.id);
+              throw new Error('Server unavailable');
+            }
+            return folderChildren(parent.id);
+          },
+        },
+      });
+      s.button(bar, 'Refresh Folder A', () => grid.refreshChildren('Folder A'));
+      grid.on('childrenLoaded', (e) => s.log(`childrenLoaded ${e.node.id}: ${e.children.length}`));
+      grid.on('childrenLoadError', (e) => s.log(`childrenLoadError ${e.node.id}`));
+    }),
+};
+
+export const ServerTree: StoryObj<{ latency: number }> = {
+  name: 'Server tree (parentId)',
+  args: { latency: 400 },
+  parameters: describe(
+    'A dataSource with treeData.isParent: each open folder asks the server for its children with parentId (see the log). Sort a column: every open level loads again and stays open.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<FolderRow>({
+        columns: folderColumns,
+        getRowId: (r) => r.id,
+        treeData: { isParent: (r) => r.hasChildren },
+        dataSource: fakeTreeServer({
+          latency: args.latency,
+          onRequest: (p) =>
+            s.log(`getRows parentId=${p.parentId ?? '(top)'} ${p.startRow}-${p.endRow}`),
+        }),
+      });
+      grid.on('rowsLoadError', (e) => s.log(`rowsLoadError ${e.parentId ?? ''}`));
     }),
 };
 

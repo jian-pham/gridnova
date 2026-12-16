@@ -54,8 +54,7 @@ export class KeyboardHandler<T> {
     }
     if (this.runShortcut(e)) return;
     const editable = g.isEditable(node, col, f.rowIndex);
-    const canToggle =
-      g.hierarchical && col === g.treeColumn && !!(node.group || node.children?.length);
+    const canToggle = g.hierarchical && col === g.treeColumn && g.canOpen(node);
     // the master–detail toggle opens with → and closes with ←, like a tree row
     const detail = !canToggle && col === g.details.toggleColumn && g.details.isMaster(node);
 
@@ -131,6 +130,9 @@ export class KeyboardHandler<T> {
         if (node.group) return g.view.toggleNode(node);
         // the + of `responsive` opens and closes like a button
         if (detail && col.special === 'expand') return void g.details.set(node);
+        // the error row of lazy tree children: Enter tries again
+        if (node.loading && node.parent?.childrenState === 'error')
+          return g.treeLoader.load(node.parent);
         // full-row editing opens the row, checkbox included
         if (col.type === 'boolean' && editable && g.opts.editType !== 'row')
           return void toggleBool();

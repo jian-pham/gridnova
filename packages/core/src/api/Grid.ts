@@ -42,6 +42,8 @@ import type {
   RemoteCellChange,
   RemoteChangeResult,
   PresenceUser,
+  ServerTransaction,
+  ServerTransactionResult,
   TransactionOptions,
   TransactionResult,
   PivotConfig,
@@ -776,9 +778,53 @@ export class Grid<T = RowData> {
 
   // ================================================================ data source
 
-  /** Loads the rows of the `dataSource` again, keeping the scroll position. */
-  refreshServerRows(): void {
-    this.core.server.refresh();
+  /**
+   * Loads the rows of the `dataSource` again, keeping the scroll position and open groups.
+   * `purge: false` keeps the loaded rows on screen until their new answers come (default:
+   * placeholders). `route` (group keys) or `parentId` (tree) reloads one level only.
+   * False when that level has not loaded.
+   */
+  refreshServerRows(
+    options: { purge?: boolean; route?: unknown[]; parentId?: string | number } = {},
+  ): boolean {
+    const { parentId, ...rest } = options;
+    return this.core.server.refresh(
+      parentId === undefined ? rest : { ...rest, parentId: String(parentId) },
+    );
+  }
+
+  /**
+   * Applies rows the server added, changed or removed to a `dataSource` grid's loaded rows,
+   * without loading them again: `add` (at `addIndex`, default the end) and `remove` change
+   * the level named by `route` (group keys) or `parentId` (tree), and the rows after them
+   * move; `update` works as in `applyTransaction`. Not the user's changes, not undoable.
+   */
+  applyServerTransaction(
+    tx: ServerTransaction<T>,
+    options?: TransactionOptions,
+  ): ServerTransactionResult<T> {
+    return this.core.server.applyTransaction(tx, options);
+  }
+
+  /**
+   * Loads a row's children again: lazy tree children (`treeData.getChildren`), or with a
+   * `dataSource` the children of an open tree or group row (by id). Opens the row.
+   */
+  refreshChildren(id: string | number): void {
+    const { core } = this;
+    const key = String(id);
+    if (core.server.active) {
+      const node = core.rows.get(key) ?? core.server.group(key);
+      if (node && !node.expanded && core.canOpen(node)) core.view.toggleNode(node, true);
+      else core.server.refreshChildren(key);
+      return;
+    }
+    const node = core.rows.get(key);
+    if (!node || node.group) return;
+    if (!core.treeLoader.active) return;
+    if (!node.children?.length && !node.childrenState && !core.canOpen(node)) return;
+    core.treeLoader.refresh(node);
+    core.renderer.refresh();
   }
 
   // ================================================================ pages
@@ -1175,6 +1221,7 @@ export class Grid<T = RowData> {
       core.server.forget();
     }
     if ('loading' in options) core.frame.setLoading(core.opts.loading);
+    if ('viewportSource' in options) core.live.reset();
     core.renderer.refresh();
     if ('alignedGrids' in options) core.align.set(options.alignedGrids ?? []);
   }

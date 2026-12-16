@@ -93,6 +93,39 @@ export const FilterBuilder: StoryObj = {
     }),
 };
 
+export const CombinedFilters: StoryObj = {
+  name: 'Combined filters (multi)',
+  parameters: describe(
+    'filter: "multi" puts several filters in one popup, joined by and. Customer has text conditions and the value list; Qty can be searched as text ("starts with 1"), as a number (> 10) and ticked. The value list shows what the condition parts leave. The filter row edits the first part and keeps the others.',
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const grid = s.grid<Row>({
+        columns: columns.map((c) =>
+          'field' in c && c.field === 'customer'
+            ? { ...c, filter: 'multi' as const }
+            : 'field' in c && c.field === 'qty'
+              ? { ...c, filter: 'multi' as const, filterParts: ['text', 'number', 'values'] }
+              : c,
+        ),
+        rowData: makeOrders(1000),
+        getRowId: (r) => r.id,
+        filterRow: true,
+        statusBar: true,
+      });
+      s.button(bar, 'Open Customer popup', () => grid.openFilterMenu('customer'));
+      s.button(bar, 'Qty: starts with 1, > 10', () =>
+        grid.setColumnFilter('qty', {
+          op: 'multi',
+          filters: [{ op: 'startsWith', value: '1' }, { op: 'gt', value: 10 }, null],
+        }),
+      );
+      s.button(bar, 'Clear', () => grid.setFilterModel({}));
+      grid.on('filterChanged', (e) => s.log(`filter ${JSON.stringify(e.filter)}`));
+    }),
+};
+
 export const QuickFilter: StoryObj<{ text: string }> = {
   name: 'Quick filter',
   args: { text: 'laptop' },

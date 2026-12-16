@@ -156,6 +156,8 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
   @Output() columnGroupOpened = new EventEmitter<GridEvents<T>['columnGroupOpened']>();
   @Output() rowsLoaded = new EventEmitter<GridEvents<T>['rowsLoaded']>();
   @Output() rowsLoadError = new EventEmitter<GridEvents<T>['rowsLoadError']>();
+  @Output() childrenLoaded = new EventEmitter<GridEvents<T>['childrenLoaded']>();
+  @Output() childrenLoadError = new EventEmitter<GridEvents<T>['childrenLoadError']>();
   @Output() pageChanged = new EventEmitter<GridEvents<T>['pageChanged']>();
   @Output() stateChanged = new EventEmitter<GridEvents<T>['stateChanged']>();
 

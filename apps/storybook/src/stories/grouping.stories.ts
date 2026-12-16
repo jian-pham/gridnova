@@ -66,6 +66,35 @@ export const GroupingAndTotals: StoryObj<GroupArgs> = {
     }),
 };
 
+export const TotalRows: StoryObj<{
+  groupTotalRow: 'top' | 'bottom';
+  grandTotalRow: 'none' | 'top' | 'bottom' | 'pinnedBottom';
+}> = {
+  name: 'Group footers and grand total',
+  args: { groupTotalRow: 'bottom', grandTotalRow: 'bottom' },
+  argTypes: {
+    groupTotalRow: { control: 'inline-radio', options: ['top', 'bottom'] },
+    grandTotalRow: { control: 'inline-radio', options: ['none', 'top', 'bottom', 'pinnedBottom'] },
+  },
+  parameters: describe(
+    'groupTotalRow: "bottom" puts each open group\'s totals in a row under its rows ("Total North"); the open group row leaves its totals to it. grandTotalRow adds a "Grand total" row first or last in the list, or uses the pinned footer. Edit a Qty to see the totals follow.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        columns: columns.map((c) =>
+          'field' in c && c.field === 'qty' ? { ...c, editable: true } : c,
+        ),
+        rowData: makeOrders(400),
+        getRowId: (r) => r.id,
+        groupBy: ['region', 'product'],
+        groupDefaultExpanded: 1,
+        groupTotalRow: args.groupTotalRow,
+        grandTotalRow: args.grandTotalRow === 'none' ? undefined : args.grandTotalRow,
+      });
+    }),
+};
+
 export const TreeData: StoryObj<{ aggregateParents: boolean }> = {
   name: 'Tree data',
   args: { aggregateParents: true },

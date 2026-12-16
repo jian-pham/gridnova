@@ -224,6 +224,14 @@ export const DEFAULT_LOCALE_TEXT = {
   responsiveExpand: 'Show more',
   responsiveCollapse: 'Show less',
   responsiveDetailLabel: 'Hidden columns',
+  filterPartText: 'Text filter',
+  filterPartNumber: 'Number filter',
+  filterPartDate: 'Date filter',
+  filterPartValues: 'Values',
+  groupTotal: 'Total {group}',
+  grandTotal: 'Grand total',
+  childrenLoadError: 'Could not load the rows',
+  childrenRetry: 'Retry',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

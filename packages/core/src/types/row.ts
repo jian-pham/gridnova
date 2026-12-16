@@ -20,8 +20,18 @@ export interface RowNode<T = RowData> {
   children?: RowNode<T>[];
   expanded: boolean;
   selected: boolean;
-  /** Present on group rows created by `groupBy`. */
+  /** Present on group rows created by `groupBy`, and on total rows (with `total`). */
   group?: GroupInfo<T>;
+  /**
+   * A total row (`groupTotalRow: 'bottom'`, `grandTotalRow`): `'group'` under the rows of
+   * the group in `group`, `'grand'` for every row. Not a data row: read-only, not selected.
+   */
+  total?: 'group' | 'grand';
+  /**
+   * Lazy tree children (`treeData.getChildren`): `'loading'` while they load, `'error'` when
+   * that failed, `'loaded'` once they came (possibly none).
+   */
+  childrenState?: 'loading' | 'error' | 'loaded';
   /** Validation errors keyed by column id. */
   errors?: Record<string, string>;
   /** A row of a `dataSource` that has not loaded yet. */
@@ -61,6 +71,27 @@ export interface RowTransaction<T = RowData> {
   update?: Array<Partial<T>>;
   /** Rows to take out, by id or row object, even when the user changed them. */
   remove?: Array<string | number | T>;
+}
+
+/**
+ * Data pushed by the server into a `dataSource` grid (`applyServerTransaction`): changes the
+ * loaded blocks of one level without loading them again.
+ */
+export interface ServerTransaction<T = RowData> extends RowTransaction<T> {
+  /** Group keys of the level, from the top (`groupKeys` of its requests). Default: the top. */
+  route?: unknown[];
+  /** Tree data: the id of the row whose children change. */
+  parentId?: string | number;
+  /** Where `add` puts the rows in the level. Default: at the end. */
+  addIndex?: number;
+}
+
+export interface ServerTransactionResult<T = RowData> extends TransactionResult<T> {
+  /**
+   * `'applied'`, or `'notLoaded'` when the level has not loaded (a closed group): nothing was
+   * added or removed there, as its rows will come from the server when it opens.
+   */
+  status: 'applied' | 'notLoaded';
 }
 
 export interface TransactionOptions {

@@ -38,6 +38,14 @@ export interface PipelineInput<T> {
    */
   hidden?: ReadonlySet<string>;
   hiddenVersion?: number;
+  /** `'bottom'`: a total row under the rows of each open group. */
+  groupTotalRow?: 'top' | 'bottom';
+  /** `'top'` / `'bottom'`: a grand total row first or last in the list. */
+  grandTotalRow?: 'top' | 'bottom' | 'pinnedBottom';
+  /** Lazy tree children: the loading or error row to show under an open row without children. */
+  standIn?: (node: RowNode<T>) => RowNode<T> | undefined;
+  /** Label of a total row: of a group (its label), or of every row (null). */
+  totalLabel?: (groupLabel: string | null) => string;
   /** Named aggregates (built-in and registered). */
   aggregates?: Record<string, AggregateFn<any>>;
   /** Text of a cell, as shown to the user. Used for text filters. */
@@ -75,7 +83,7 @@ export class RowModel<T = RowData> {
   private byId = new Map<string, RowNode<T>>();
   private groupCache = new Map<string, RowNode<T>>();
   private getRowId?: (row: T) => string | number;
-  private tree: TreeDataOptions | null = null;
+  private tree: TreeDataOptions<T> | null = null;
   private treeDefaultExpanded: boolean | number = false;
   /**
    * Restored open rows (`setExpanded`): group and tree rows made from now on open when listed
@@ -85,7 +93,7 @@ export class RowModel<T = RowData> {
 
   configure(
     getRowId: ((row: T) => string | number) | undefined,
-    tree: TreeDataOptions | boolean | undefined,
+    tree: TreeDataOptions<T> | boolean | undefined,
   ): void {
     this.getRowId = getRowId;
     if (tree) {
@@ -646,6 +654,10 @@ export class RowModel<T = RowData> {
           const open = n.expanded || (filterActive && kids.length > 0);
           if (open && kids.length) flatten(kids);
           else if (!open) collectLeaves(kids);
+          else if (n.expanded && !n.children?.length) {
+            const stand = input.standIn?.(n);
+            if (stand) rows.push(stand);
+          }
         }
       };
       const collectLeaves = (list: RowNode<T>[]) => {
@@ -696,15 +708,25 @@ export class RowModel<T = RowData> {
       }
     }
 
-    const rowNumbers: number[] = [];
-    let no = 0;
-    for (const r of rows) rowNumbers.push(r.group ? 0 : ++no);
-
     const totals: Record<string, any> = {};
     const aggCols = columns.all.filter((c) => c.def.aggregate);
     if (aggCols.length) computeAggregates(aggCols, totalSource ?? leaves, input.aggregates, totals);
+    const grand = input.grandTotalRow;
+    if (grand === 'top' || grand === 'bottom') {
+      const node = grandTotalNode(this.grandNode, leaves, totals, input.totalLabel);
+      this.grandNode = node;
+      if (grand === 'top') rows.unshift(node);
+      else rows.push(node);
+    }
+
+    const rowNumbers: number[] = [];
+    let no = 0;
+    for (const r of rows) rowNumbers.push(r.group || r.loading ? 0 : ++no);
     return { rows, rowNumbers, leaves, totals };
   }
+
+  /** The grand total row, kept so it is the same node from one pass to the next. */
+  private grandNode: RowNode<T> | undefined;
 
   /**
    * Drops the rows of groups that fail the group filters (SQL HAVING). Works bottom-up: the
@@ -827,6 +849,29 @@ export class RowModel<T = RowData> {
             out.push(n);
           }
         }
+        if (g.expanded && input.groupTotalRow === 'bottom') {
+          // the group's totals under its rows; it shares the group's numbers, so edits that
+          // move the group's totals move these too
+          const fid = `${id}/__total`;
+          used.add(fid);
+          let f = this.groupCache.get(fid);
+          if (!f) {
+            f = {
+              id: fid,
+              data: {} as T,
+              state: 'normal',
+              level: depth,
+              expanded: false,
+              selected: false,
+            };
+            this.groupCache.set(fid, f);
+          }
+          f.total = 'group';
+          f.parent = g;
+          f.level = depth;
+          f.group = { ...g.group, label: input.totalLabel?.(label) ?? label };
+          out.push(f);
+        }
       }
     };
     // keep cached state of collapsed subgroups so they reopen the way they were
@@ -852,6 +897,37 @@ export class RowModel<T = RowData> {
     build(data, 0, '');
     for (const id of [...this.groupCache.keys()]) if (!used.has(id)) this.groupCache.delete(id);
   }
+}
+
+/**
+ * The row with the totals of every row (`grandTotalRow`). Its `group.aggregates` is the
+ * `totals` object itself, so updating the footer totals updates it too.
+ */
+export function grandTotalNode<T>(
+  reuse: RowNode<T> | undefined,
+  leaves: RowNode<T>[],
+  totals: Record<string, any>,
+  totalLabel?: (groupLabel: string | null) => string,
+): RowNode<T> {
+  const node: RowNode<T> = reuse ?? {
+    id: '__grandTotal',
+    data: {} as T,
+    state: 'normal',
+    level: 0,
+    expanded: false,
+    selected: false,
+  };
+  node.total = 'grand';
+  node.group = {
+    field: '',
+    colId: '',
+    key: null,
+    label: totalLabel?.(null) ?? 'Total',
+    leafCount: leaves.length,
+    leaves,
+    aggregates: totals,
+  };
+  return node;
 }
 
 export function rowsEqual(a: any, b: any): boolean {

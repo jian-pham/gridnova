@@ -55,8 +55,27 @@ export function fillCell<T>(
   if (node.loading) {
     // a data source row on its way: a grey bar instead of the value
     classes.push('gn-cell-loading');
+    const failed = node.parent?.childrenState === 'error';
     if (col.special === 'rownum') fillSpecial(g, cell, node, col, rowIndex, classes);
-    else if (col.isData || col.special === 'list') el('span', 'gn-skeleton', cell);
+    else if (failed && col === g.treeColumn) {
+      // lazy tree children that did not load: say so, with a way to try again
+      classes.push('gn-cell-tree', 'gn-children-error');
+      el('span', 'gn-indent', cell).style.width = `${node.level * INDENT}px`;
+      el('span', 'gn-toggle gn-toggle-leaf', cell);
+      const content = el('span', 'gn-cell-content', cell);
+      el('span', 'gn-children-error-text', content).textContent = g.text('childrenLoadError');
+      const retry = el('button', 'gn-children-retry', content);
+      retry.type = 'button';
+      retry.tabIndex = -1; // Enter on the row does the same
+      retry.textContent = g.text('childrenRetry');
+    } else if ((col.isData || col.special === 'list') && !failed) {
+      if (node.parent && col === g.treeColumn) {
+        // the loading row of lazy children sits at their level
+        el('span', 'gn-indent', cell).style.width = `${node.level * INDENT}px`;
+        el('span', 'gn-toggle gn-toggle-leaf', cell);
+      }
+      el('span', 'gn-skeleton', cell);
+    }
     cell.className = classes.join(' ');
     return;
   }
@@ -91,12 +110,16 @@ export function fillCell<T>(
 
   if (node.group) {
     const grp = node.group;
-    if (isTreeCol) {
+    if (node.total) classes.push('gn-cell-total');
+    // with total rows under the groups, an open group leaves its totals to that row
+    const totalsBelow =
+      !node.total && node.expanded && g.opts.groupTotalRow === 'bottom' && !g.server.active;
+    if (isTreeCol || (node.total && !g.hierarchical && col === g.totalLabelColumn)) {
       el('span', 'gn-group-label', target).textContent = grp.label;
       // a data source may not say how many rows a group has
-      if (grp.leafCount >= 0)
+      if (grp.leafCount >= 0 && !node.total)
         el('span', 'gn-group-count', target).textContent = String(grp.leafCount);
-    } else if (col.def.aggregate && grp.aggregates[col.colId] !== undefined) {
+    } else if (col.def.aggregate && grp.aggregates[col.colId] !== undefined && !totalsBelow) {
       const v = grp.aggregates[col.colId];
       target.textContent = col.format(v, { ...params, value: v }, g.opts.locale);
       classes.push('gn-cell-aggregate');
@@ -223,7 +246,7 @@ function fillSpecial<T>(
 ): void {
   classes.push(`gn-cell-${col.special}`);
   if (col.special === 'check') {
-    if (g.opts.rowSelection === 'none') return;
+    if (g.opts.rowSelection === 'none' || node.total) return;
     const on = node.group ? node.group.leaves.every((n) => n.selected) : node.selected;
     cell.appendChild(checkbox(g, on));
   } else if (col.special === 'rownum') {
@@ -295,7 +318,7 @@ function addTreeParts<T>(
   classes.push('gn-cell-tree');
   const indent = el('span', 'gn-indent', cell);
   indent.style.width = `${node.level * INDENT}px`;
-  const hasKids = node.group ? true : !!node.children?.length;
+  const hasKids = g.canOpen(node);
   const toggle = el('span', `gn-toggle${hasKids ? '' : ' gn-toggle-leaf'}`, cell);
   if (hasKids) {
     toggle.classList.add(node.expanded ? 'gn-open' : 'gn-closed');

@@ -60,6 +60,8 @@ import { SidePanel } from '../ui/SidePanel';
 import { Tooltip } from '../ui/Tooltip';
 import { ServerRows } from '../services/ServerRows';
 import { FindBar } from '../ui/FindBar';
+import { TreeLoader } from '../services/TreeLoader';
+import { LiveViewport } from '../services/LiveViewport';
 import { ImportService } from '../services/ImportService';
 import { PivotService } from '../services/PivotService';
 import { GroupPanel } from '../ui/GroupPanel';
@@ -172,6 +174,10 @@ export class GridCore<T = RowData> {
   rowDrag!: RowDragHandler<T>;
   readonly tooltip: Tooltip<T>;
   readonly server: ServerRows<T>;
+  /** Lazy tree children (`treeData.getChildren`). */
+  readonly treeLoader: TreeLoader<T>;
+  /** Live values for the rows in view (`viewportSource`). */
+  readonly live: LiveViewport<T>;
   readonly finder: FindBar<T>;
   readonly importer: ImportService<T>;
   readonly pivot: PivotService<T>;
@@ -233,6 +239,8 @@ export class GridCore<T = RowData> {
     this.side = new SidePanel(this);
     this.tooltip = new Tooltip(this);
     this.server = new ServerRows(this);
+    this.treeLoader = new TreeLoader(this);
+    this.live = new LiveViewport(this);
     this.finder = new FindBar(this);
     this.importer = new ImportService(this);
     this.pivot = new PivotService(this);
@@ -354,6 +362,15 @@ export class GridCore<T = RowData> {
     this.events.emit('densityChanged', { density });
   }
 
+  /** Where a totals row puts its label: the tree column, else the first column without a total. */
+  get totalLabelColumn(): Column<T> | undefined {
+    const treeCol = this.treeColumn;
+    return treeCol && !treeCol.def.aggregate
+      ? treeCol
+      : this.columns.displayed.find((c) => c.isData && !c.def.aggregate);
+  }
+
+  /** True when rows have levels (tree data or grouping). */
   /** Right-to-left layout (`rtl`). */
   get rtl(): boolean {
     return !!this.opts.rtl;
@@ -361,9 +378,23 @@ export class GridCore<T = RowData> {
 
   /** True when rows have levels (tree data or grouping). */
   get hierarchical(): boolean {
-    // a data source groups on the server; tree data needs every row, so it is flat there
-    if (this.server.active) return this.server.groupCols.length > 0;
+    // a data source groups on the server, and opens tree rows level by level (`isParent`)
+    if (this.server.active) return this.server.groupCols.length > 0 || this.server.isTree;
     return this.rows.isTree || this.opts.groupBy.length > 0;
+  }
+
+  /**
+   * The row can open: a group, a tree row with children, or one `treeData.isParent` says has
+   * children to load. Total rows and placeholders cannot.
+   */
+  canOpen(node: RowNode<T>): boolean {
+    if (node.total || node.loading) return false;
+    if (node.group || node.children?.length) return true;
+    if (node.childrenState === 'loaded') return false;
+    const tree = this.opts.treeData;
+    if (!tree || typeof tree !== 'object' || !tree.isParent) return false;
+    if (this.server.active) return this.server.isTree && !!tree.isParent(node.data);
+    return !!tree.getChildren && !!tree.isParent(node.data);
   }
 
   /** Rows can be reordered only in the data's own order: not sorted, grouped or from a data source. */
@@ -378,7 +409,10 @@ export class GridCore<T = RowData> {
 
   get showFooter(): boolean {
     if (this.columns.listMode) return false;
-    return this.opts.footer ?? this.columns.all.some((c) => !!c.def.aggregate);
+    const grand = this.opts.grandTotalRow;
+    if (this.opts.footer !== undefined) return this.opts.footer;
+    if (grand) return grand === 'pinnedBottom';
+    return this.columns.all.some((c) => !!c.def.aggregate);
   }
 
   cellParams(node: RowNode<T>, col: Column<T>, rowIndex: number): CellParams<T> {
@@ -463,6 +497,8 @@ export class GridCore<T = RowData> {
     this.filterBuilder.close();
     this.tooltip.hide();
     this.server.dispose();
+    this.treeLoader.dispose();
+    this.live.dispose();
     this.finder.close();
     this.body.disposeDetails();
     this.mounts.disposeAll();

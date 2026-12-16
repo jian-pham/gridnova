@@ -24,6 +24,11 @@ export interface DataSourceParams {
    */
   groupKeys: unknown[];
   /**
+   * Tree data (`treeData` with `isParent`): the id (`getRowId`) of the open row whose
+   * children are wanted. Undefined for the top level.
+   */
+  parentId?: string;
+  /**
    * Pivot mode (`setPivot`), or undefined. Answer with pivot rows: the `rows` fields, then a
    * value per generated column id (see `pivotCellId`), and `pivotKeys` in the result.
    * `groupBy` and `groupKeys` then walk the leading `rows` fields. `serverPivot` does it all
@@ -61,6 +66,34 @@ export interface DataSourceResult<T> {
    * column, in display order). The grid builds its columns from them.
    */
   pivotKeys?: unknown[][];
+}
+
+/** The rows a `viewportSource` subscription is for: the rows on screen, with a few around. */
+export interface ViewportRange<T> {
+  /** Display index of the first row (counting earlier pages). */
+  firstRow: number;
+  /** Display index of the last row, inclusive. */
+  lastRow: number;
+  /** Ids (`getRowId`) of the data rows in it, in display order. Group and loading rows are left out. */
+  rowIds: string[];
+  /** Those rows. */
+  rows: T[];
+}
+
+/**
+ * Live values for the rows in view (`viewportSource`), like a ticker: the grid says which
+ * rows are on screen and the source pushes new values for those rows only.
+ */
+export interface ViewportSource<T> {
+  /**
+   * Called when the rows in view change (after scrolling settles). Push partial rows (the id
+   * and the fields that changed) for these rows until the returned function is called; the
+   * grid calls it before the next `subscribe`, and on destroy. Pushes after that are ignored.
+   */
+  subscribe(
+    range: ViewportRange<T>,
+    push: (changes: Array<Partial<T>>) => void,
+  ): (() => void) | void;
 }
 
 /** Rows that live on a server: the grid asks for blocks as they scroll into view. */

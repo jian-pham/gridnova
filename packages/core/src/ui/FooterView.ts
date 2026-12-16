@@ -10,11 +10,7 @@ export class FooterView<T> {
   render(): void {
     const { g } = this;
     if (!g.showFooter) return;
-    const treeCol = g.treeColumn;
-    const labelCol =
-      treeCol && !treeCol.def.aggregate
-        ? treeCol
-        : g.columns.displayed.find((c) => c.isData && !c.def.aggregate);
+    const labelCol = g.totalLabelColumn;
     for (const p of PANES) {
       const pane = g.frame.footer[p];
       clear(pane);

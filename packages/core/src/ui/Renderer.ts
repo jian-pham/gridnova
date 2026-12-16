@@ -88,6 +88,7 @@ export class Renderer<T> {
     g.stickyRows.render();
     g.statusBar.render();
     this.checkViewport();
+    g.live.check();
     if (g.server.active) {
       // a data source loads the blocks of the rows in view
       const [r0, r1] = g.frame.visibleRowRange();

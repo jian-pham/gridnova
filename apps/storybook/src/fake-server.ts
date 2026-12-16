@@ -15,6 +15,8 @@ function matches(value: unknown, c: FilterCondition): boolean {
       return (c.conditions ?? []).every((x) => matches(value, x));
     case 'or':
       return (c.conditions ?? []).some((x) => matches(value, x));
+    case 'multi':
+      return (c.filters ?? []).every((x) => !x || matches(value, x));
     case 'contains':
       return text.includes(arg);
     case 'notContains':
@@ -73,6 +75,59 @@ export function fakeServer(
       }
       const qty = rows.reduce((t, r) => t + (Number(r.qty) || 0), 0);
       return { rows: rows.slice(p.startRow, p.endRow), rowCount: rows.length, totals: { qty } };
+    },
+  };
+}
+
+/** A folder or file of the pretend file tree used by the lazy tree stories. */
+export interface FolderRow extends Row {
+  id: string;
+  name: string;
+  kind: 'folder' | 'file';
+  size: number;
+  hasChildren: boolean;
+}
+
+/**
+ * The children of a folder in a pretend file tree, the same every time: folders three levels
+ * deep, each with a few subfolders and files. `null` gives the top level.
+ */
+export function folderChildren(parentId: string | null): FolderRow[] {
+  const depth = parentId ? parentId.split('/').length : 0;
+  const seed = [...(parentId ?? 'root')].reduce((s, c) => s + c.charCodeAt(0), 0);
+  const count = depth === 0 ? 6 : 3 + (seed % 5);
+  const out: FolderRow[] = [];
+  for (let i = 0; i < count; i++) {
+    const folder = depth < 3 && i < Math.max(1, count - 3);
+    const name = folder ? `Folder ${String.fromCharCode(65 + i)}` : `file-${seed % 97}-${i}.txt`;
+    const id = parentId ? `${parentId}/${name}` : name;
+    out.push({
+      id,
+      name,
+      kind: folder ? 'folder' : 'file',
+      size: folder ? 0 : ((seed * (i + 3)) % 900) + 12,
+      hasChildren: folder,
+    });
+  }
+  return out;
+}
+
+/** A data source over the pretend file tree: `parentId` names the folder to list. */
+export function fakeTreeServer(
+  options: { latency?: number; onRequest?: (p: DataSourceParams) => void } = {},
+): DataSource<FolderRow> {
+  return {
+    async getRows(p) {
+      options.onRequest?.(p);
+      await delay(options.latency ?? 400, p.signal);
+      let rows = folderChildren(p.parentId ?? null);
+      for (const s of [...p.sort].reverse()) {
+        const dir = s.dir === 'desc' ? -1 : 1;
+        rows = [...rows].sort((a, b) =>
+          a[s.colId] < b[s.colId] ? -dir : a[s.colId] > b[s.colId] ? dir : 0,
+        );
+      }
+      return { rows: rows.slice(p.startRow, p.endRow), rowCount: rows.length };
     },
   };
 }

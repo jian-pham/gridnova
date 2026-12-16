@@ -3,6 +3,7 @@ import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { PipelineInput, PipelineResult } from '../model/RowModel';
 import { adjustAggregate, avgCounts, computeAggregates } from '../model/aggregate';
+import { grandTotalNode } from '../model/RowModel';
 import { isSame } from '../utils/value';
 import { pruneAdvanced } from '../model/filter';
 
@@ -51,11 +52,26 @@ export class ViewService<T> {
         leaves: g.server.leaves,
         totals: g.server.totals,
       };
+      const grand = g.opts.grandTotalRow;
+      if (grand === 'top' || grand === 'bottom') {
+        // the server's totals, as the footer shows them
+        const node = grandTotalNode(this.serverGrand, g.server.leaves, g.server.totals, (l) =>
+          this.totalLabel(l),
+        );
+        node.group!.leafCount = -1;
+        this.serverGrand = node;
+        const rows = grand === 'top' ? [node, ...g.server.rows] : [...g.server.rows, node];
+        const rowNumbers =
+          grand === 'top' ? [0, ...g.server.rowNumbers] : [...g.server.rowNumbers, 0];
+        g.pipeline = { ...g.pipeline, rows, rowNumbers };
+      }
       this.slice();
       return;
     }
     g.pivot.sync();
     g.pipeline = g.viewRows.compute(this.pipelineInput());
+    // rows open by default (or restored open) whose lazy children are not there yet
+    g.treeLoader.loadOpen(g.pipeline.rows);
     this.slice();
   }
 
@@ -73,6 +89,10 @@ export class ViewService<T> {
       groupAggFiltering: g.opts.groupAggFiltering,
       groupFilter: g.opts.groupFilter,
       hideDeleted: g.opts.hideDeletedRows,
+      groupTotalRow: g.opts.groupTotalRow,
+      grandTotalRow: g.opts.grandTotalRow,
+      totalLabel: (l) => this.totalLabel(l),
+      standIn: g.treeLoader.active ? (n) => g.treeLoader.standIn(n) : undefined,
       aggregates: g.registry.aggregates,
       textOf: (col, node) => this.textOf(col, node),
       quickTextOf: (node, cols) => this.quickTextOf(node, cols),
@@ -123,6 +143,15 @@ export class ViewService<T> {
       changed = true;
     }
     if (changed) this.hiddenVersion++;
+  }
+
+  private serverGrand: RowNode<T> | undefined;
+
+  /** "Total North" under a group, "Total" for every row. */
+  totalLabel(groupLabel: string | null): string {
+    return groupLabel === null
+      ? this.g.text('grandTotal')
+      : this.g.text('groupTotal', { group: groupLabel });
   }
 
   // ------------------------------------------------------------ pages
@@ -322,7 +351,8 @@ export class ViewService<T> {
     if (this.index?.display === display) return this.index;
     const groups = new Map<RowNode<T>, RowNode<T>[]>();
     for (const row of display.rows) {
-      if (!row.group) continue;
+      // total rows share their group's numbers: counting them would move them twice
+      if (!row.group || row.total) continue;
       for (const leaf of row.group.leaves) {
         const list = groups.get(leaf);
         if (list) list.push(row);
@@ -341,7 +371,8 @@ export class ViewService<T> {
       computeAggregates(aggCols, nodes, g.registry.aggregates, out);
     totals(g.display.leaves, g.display.totals);
     for (const node of g.pipeline.rows) {
-      if (node.group) node.group.leafCount = totals(node.group.leaves, node.group.aggregates);
+      if (node.group && !node.total)
+        node.group.leafCount = totals(node.group.leaves, node.group.aggregates);
     }
   }
 
@@ -481,8 +512,9 @@ export class ViewService<T> {
   toggleNode(node: RowNode<T> | string, expanded?: boolean): void {
     const { g } = this;
     const n = typeof node === 'string' ? (g.viewRows.get(node) ?? g.server.group(node)) : node;
-    if (!n || !(n.group || n.children?.length)) return;
+    if (!n || !g.canOpen(n)) return;
     n.expanded = expanded ?? !n.expanded;
+    if (n.expanded && g.treeLoader.needsLoad(n)) g.treeLoader.load(n);
     const focus = g.selection.focus;
     const focusNode = focus ? g.display.rows[focus.rowIndex] : undefined;
     g.renderer.refresh();

@@ -3,7 +3,7 @@ import type { CellRendererResult, CellStyle, ColumnDef, ValidationMode } from '.
 import type { CellMenuParams, HeaderGroupMenuParams, HeaderMenuParams, MenuItem } from './menu';
 import type { ChangeSet, GroupInfo, RowNode, SaveRow } from './row';
 import type { GridState, StatePersistOptions } from './state';
-import type { DataSource } from './server';
+import type { DataSource, ViewportSource } from './server';
 import type { PivotConfig } from './pivot';
 import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
@@ -11,7 +11,7 @@ import type { LocaleText } from '../core/locale';
 import type { KeyBindings } from './keys';
 import type { GridApi } from '../api/Grid';
 
-export interface TreeDataOptions {
+export interface TreeDataOptions<T = RowData> {
   /** Field that holds child rows (nested data). Default `children`. */
   childrenField?: string;
   /** Field that holds the parent id (flat data). Used when set. */
@@ -26,6 +26,19 @@ export interface TreeDataOptions {
    * read-only. The footer then totals the leaf rows only. Default false.
    */
   aggregateParents?: boolean;
+  /**
+   * Lazy children: called when a parent row opens whose children have not loaded. The rows
+   * it resolves to become that row's children (not changes, not undoable). While it runs a
+   * loading row shows under the parent; on failure an error row with a retry button.
+   * `refreshChildren(id)` loads them again. Not used with `dataSource` (the data source gets
+   * `parentId` instead).
+   */
+  getChildren?: (parent: T, params: { node: RowNode<T>; signal: AbortSignal }) => Promise<T[]>;
+  /**
+   * Which rows can open before their children are known (lazy children, or a `dataSource`
+   * tree). A row with children in the data can always open.
+   */
+  isParent?: (row: T) => boolean;
 }
 
 /**
@@ -306,8 +319,29 @@ export interface GridOptions<T = RowData> {
    * groups. The API works without this option. Default false.
    */
   filterBuilder?: boolean;
+  /**
+   * Live values for the rows in view: the grid subscribes for the rows on screen and applies
+   * what the source pushes, as `applyTransaction` updates. Needs `getRowId`. Works with
+   * `rowData` and with a `dataSource`; cells flash as `flashChanges` and `flash` say.
+   */
+  viewportSource?: ViewportSource<T>;
+  /** Milliseconds the rows in view must stay the same before the grid subscribes. Default 100. */
+  viewportDebounce?: number;
   /** Shows the aggregate footer. Defaults to true when a column has `aggregate`. */
   footer?: boolean;
+  /**
+   * With group by: where a group shows its totals. `'top'` (the default) in the group row;
+   * `'bottom'` in a total row under the group's rows while it is open (the open group row
+   * then leaves its total cells empty; a closed one still shows them).
+   */
+  groupTotalRow?: 'top' | 'bottom';
+  /**
+   * A row with the totals of every row that passes the filters. `'top'` / `'bottom'`: the
+   * first / last row of the list, scrolling with the rows. `'pinnedBottom'`: the footer,
+   * which stays above the bottom edge. Unless `footer` is set, the footer then shows only
+   * for `'pinnedBottom'`. Default: none (the footer as `footer` says).
+   */
+  grandTotalRow?: 'top' | 'bottom' | 'pinnedBottom';
   groupBy?: string[];
   /**
    * A bar above the header: drag a column header onto it to group rows by that column;
@@ -358,7 +392,7 @@ export interface GridOptions<T = RowData> {
   groupAggFiltering?: boolean;
   /** With group by, keeps only the groups this returns true for (level 0 is the outermost). */
   groupFilter?: (group: GroupInfo<T>, level: number) => boolean;
-  treeData?: TreeDataOptions | boolean;
+  treeData?: TreeDataOptions<T> | boolean;
   /**
    * Rows slide to their new place after sorting, filtering, opening or closing a group, moving,
    * adding or removing rows. Rows coming from outside the viewport just appear; nothing moves

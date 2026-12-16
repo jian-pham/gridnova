@@ -23,6 +23,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `getRowId`                                                  | `(row) => string \| number`                                                                    | generated                          | Stable row ids. Needed for `getNode`, `setValue`, `deleteRows([id])`.                                                                                                                                                                                                                                                         |
 | `dataSource`                                                | `{ getRows(params) }`                                                                          |                                    | Rows from a server, loaded in blocks as they scroll into view. See [Server-side data](#server-side-data).                                                                                                                                                                                                                     |
 | `serverBlockSize` / `serverMaxBlocks` / `serverMaxRequests` | `number`                                                                                       | `100` / `100` / `2`                | Rows per request, blocks kept in memory, requests at the same time.                                                                                                                                                                                                                                                           |
+| `viewportSource` / `viewportDebounce`                       | `{ subscribe(range, push) => unsubscribe }` / `number`                                         | / `100`                            | Live values for the rows in view. See [Live viewport data](#live-viewport-data).                                                                                                                                                                                                                                              |
 | `getChildCount`                                             | `(groupRow) => number`                                                                         |                                    | With `dataSource` and `groupBy`: the number of rows in a group row from the server, shown next to its label.                                                                                                                                                                                                                  |
 | `defaultColumn`                                             | `Partial<ColumnDef>`                                                                           |                                    | Defaults merged into every column.                                                                                                                                                                                                                                                                                            |
 | `rowHeight` / `headerHeight`                                | `number`                                                                                       | `34` / `38`                        | Pixels.                                                                                                                                                                                                                                                                                                                       |
@@ -52,6 +53,8 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `filterMenu`                                                | `boolean`                                                                                      | `true`                             | A filter button in each header that opens the Excel-style filter popup. See [Filter popup](#filter-popup).                                                                                                                                                                                                                    |
 | `filterBuilder`                                             | `boolean`                                                                                      | `false`                            | Adds **Filter builder…** to the header menu and the side panel's filters panel. See [Filter builder](#filter-builder). The API works without it.                                                                                                                                                                              |
 | `footer`                                                    | `boolean`                                                                                      | auto                               | Totals row. On when a column has `aggregate`.                                                                                                                                                                                                                                                                                 |
+| `groupTotalRow`                                             | `'top' \| 'bottom'`                                                                            | `'top'`                            | With group by: `'bottom'` puts each open group's totals in a row under its rows. See [Total rows](#total-rows).                                                                                                                                                                                                               |
+| `grandTotalRow`                                             | `'top' \| 'bottom' \| 'pinnedBottom'`                                                          |                                    | A row with the totals of every row: first or last in the list, or the footer. See [Total rows](#total-rows).                                                                                                                                                                                                                  |
 | `groupBy`                                                   | `string[]`                                                                                     | `[]`                               | Column ids or fields to group by.                                                                                                                                                                                                                                                                                             |
 | `groupPanel`                                                | `boolean`                                                                                      | `false`                            | A bar above the header to group rows by dragging headers onto it. See [Group panel](#group-panel).                                                                                                                                                                                                                            |
 | `spreadsheet`                                               | `boolean \| SpreadsheetOptions`                                                                | `false`                            | Column letters, row numbers, a name box and a formula bar. See [Spreadsheet mode](#spreadsheet-mode).                                                                                                                                                                                                                         |
@@ -66,7 +69,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `groupFilter`                                               | `(group, level) => boolean`                                                                    |                                    | With group by, keeps only the groups this returns true for.                                                                                                                                                                                                                                                                   |
 | `pagination`                                                | `boolean`                                                                                      | `false`                            | Shows rows a page at a time, with a page bar under the grid. See [Pagination](#pagination).                                                                                                                                                                                                                                   |
 | `pageSize` / `pageSizes`                                    | `number` / `number[]`                                                                          | `100` / `[20, 50, 100, 500]`       | Rows per page, and the choices in the page bar (`[]` hides them).                                                                                                                                                                                                                                                             |
-| `treeData`                                                  | `boolean \| { childrenField?, parentIdField?, idField?, defaultExpanded?, aggregateParents? }` |                                    | Tree rows. See [Tree totals](#tree-totals).                                                                                                                                                                                                                                                                                   |
+| `treeData`                                                  | `boolean \| { childrenField?, parentIdField?, idField?, defaultExpanded?, aggregateParents? }` |                                    | Tree rows. See [Tree totals](#tree-totals). `getChildren` and `isParent` load children lazily: see [Lazy tree children](#lazy-tree-children).                                                                                                                                                                                 |
 | `hideDeletedRows`                                           | `boolean`                                                                                      | `false`                            | Hide deleted rows instead of striking them through.                                                                                                                                                                                                                                                                           |
 | `inferTypes`                                                | `boolean \| number`                                                                            | `false`                            | Columns without `type` take one from their values (number, date, boolean, else text) in the first 20 rows, or that many. See [Data types and hidden rows](#data-types-and-hidden-rows).                                                                                                                                       |
 | `undoLimit`                                                 | `number`                                                                                       | `100`                              |                                                                                                                                                                                                                                                                                                                               |
@@ -133,7 +136,8 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `editor`                                     | `'text' \| 'number' \| 'date' \| 'select' \| 'checkbox' \| string \| EditorFactory` | Built-in or registered name, or a factory.                                                                                                                                                                                                                                                                                               |
 | `options`                                    | `Array<{ value, label } \| string \| number> \| (row) => that list`                 | For `select` and `combo`. A function gives each row its own list (country → port). See [Dependent options](#dependent-options).                                                                                                                                                                                                          |
 | `lookup`                                     | `{ search(text, row, { signal }), minLength?, delay?, label?(value, row) }`         | Turns the `combo` editor (the default with a lookup) into a server search. See [Server lookups](#server-lookups).                                                                                                                                                                                                                        |
-| `filter`                                     | `'text' \| 'number' \| 'date' \| 'select' \| false`                                 | Filter-row input kind.                                                                                                                                                                                                                                                                                                                   |
+| `filter`                                     | `'text' \| 'number' \| 'date' \| 'select' \| 'multi' \| false`                      | Filter-row input kind. `'multi'` combines several filters in the popup; see [Combined filters](#combined-filters).                                                                                                                                                                                                                       |
+| `filterParts`                                | `Array<'text' \| 'number' \| 'date' \| 'values'>`                                   | The parts of a `'multi'` filter, in order. Default: the type's conditions, then the values.                                                                                                                                                                                                                                              |
 | `filterMenu`                                 | `boolean`                                                                           | `false` hides the column's filter button and popup. `filter: false` hides them too.                                                                                                                                                                                                                                                      |
 | `filterValues`                               | `unknown[]`                                                                         | Values for the filter popup's list. With `dataSource` the list shows only when this is set.                                                                                                                                                                                                                                              |
 | `comparator`                                 | `(a, b, rowA, rowB) => number`                                                      |                                                                                                                                                                                                                                                                                                                                          |
@@ -224,7 +228,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Find and replace:** `openFind(query?, { replace })`, `closeFind()`, `find(query, { matchCase, wholeCell })` → `{ rowId, colId }[]`, `findNext(1 | -1)`, `replace(text, { all })` → cells changed. See [Find and replace](#find-and-replace).
 
-**Data source:** `refreshServerRows()` loads the rows again, keeping the scroll position. See [Server-side data](#server-side-data).
+**Data source:** `refreshServerRows({ purge?, route?, parentId? })` loads the rows again, keeping the scroll position; `applyServerTransaction(tx, { flash })` adds, updates and removes loaded rows without a reload. See [Server-side data](#server-side-data) and [Cache, refresh and server transactions](#cache-refresh-and-server-transactions). `refreshChildren(id)` loads one row's children again (lazy tree children, or an open tree or group row of a data source). See [Lazy tree children](#lazy-tree-children).
 
 **Pages:** `setPage(page)` (from 0), `getPage()`, `getPageCount()`, `setPageSize(n)`, `getPageSize()`. See [Pagination](#pagination).
 
@@ -286,6 +290,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Editing                 | `beforeEdit`, `editStart`, `editStop` (`cancelled`), `rowEditStart` (`node`), `rowEditStop` (`node`, `cancelled`), `validationError` (`rejected`: the value was not written)                                                                                                                                                                                                                                                                                            |
 | Clipboard and fill      | `copy` (`range`, `text`, `cut`), `beforePaste`, `paste` (`range`, `changes`), `beforeFill`, `fill` (`source`, `target`, `changes`)                                                                                                                                                                                                                                                                                                                                      |
 | Rows                    | `beforeRowsAdd`, `rowsAdded`, `beforeRowsDelete`, `rowsDeleted`, `rowsRestored`, `beforeRowMove`, `rowsMoved` (`nodes`, `target`, `position`), `rowDetailToggled` (`node`, `open`), `beforeImport`, `imported`, `rowDataChanged`, `changesCommitted`, `changesReverted`, `historyChanged`, `rowsRemoved` (`nodes`), `cellConflict` (`node`, `colId`, `localValue`, `serverValue`), `transactionApplied` (`added`, `updated`, `removed`), `hiddenRowsChanged` (`rowIds`) |
+| Tree                    | `childrenLoaded` (`node`, `children`), `childrenLoadError` (`node`, `error`); `rowsLoaded` / `rowsLoadError` carry `parentId` for a tree level                                                                                                                                                                                                                                                                                                                          |
 | Saving and the row form | `beforeSave`, `saveStart`, `saveEnd`, `rowFormOpen` (`node`, null when adding), `rowFormClose` (`node`, `row`: null when cancelled)                                                                                                                                                                                                                                                                                                                                     |
 | Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                                                                  |
 | View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`)                                                  |
@@ -313,6 +318,30 @@ Each header has a filter button (shown on hover, and always while the column is 
 The header menu has the same popup under **Filter…**. Ticking values gives an `in` filter; with conditions as well, the result is `{ op: 'and', conditions: [condition, { op: 'in', values }] }`, so `getFilterModel()` / `setFilterModel()` save and restore it, and the popup reads it back when it opens again. The filter row and the popup edit the same filter.
 
 Turn it off with `filterMenu: false` on the grid or a column. Open it from code with `openFilterMenu(colId, at?)`, where `at` is a `{ x, y }` point or an element to place it under. Texts are in `localeText` (`filterSelectAll`, `filterBlanks`, `opContains`, …).
+
+### Combined filters
+
+`filter: 'multi'` gives a column several filters in one popup, each under its own heading, joined by **and**. `filterParts` says which and in what order: `'text'`, `'number'` and `'date'` are up to two conditions that test the cell as that kind, `'values'` is the list of values to tick. Without it a column gets its type's conditions, then the values (`select` and `boolean` columns: the values only).
+
+```ts
+columns: [
+  { field: 'customer', filter: 'multi' }, // text conditions + values
+  // search order numbers as text ("starts with 12") and as numbers (> 1000), or tick them
+  { field: 'code', type: 'number', filter: 'multi', filterParts: ['text', 'number', 'values'] },
+];
+
+grid.setColumnFilter('code', {
+  op: 'multi',
+  filters: [{ op: 'startsWith', value: '12' }, null, { op: 'in', values: [120, 125] }],
+});
+```
+
+- The model is `{ op: 'multi', filters }`: one entry per part, in the order of `filterParts`, `null` for a part that does not filter. A popup with nothing set in any part clears the filter. A `'text'` part on a number or date column matches the shown (formatted) text.
+- The value list shows the values left by the other columns' filters **and** the column's own condition parts, as they were applied when the popup opened.
+- The filter row edits the first condition part (or the values, when there is none) and keeps the others.
+- A plain filter set by code on such a column (`{ op: 'in', … }`, a condition) shows in the values part or the first condition part.
+- It is saved in the state like any column filter, works in an advanced filter condition, and a `dataSource` gets it as it is in `filter`: test each non-null part with the kind of its `filterParts` entry.
+- Headings are `filterPartText`, `filterPartNumber`, `filterPartDate` and `filterPartValues` in `localeText`; each part is a `role="group"` labelled by its heading, class `gn-fm-part gn-fm-part-<kind>`.
 
 ## Filter builder
 
@@ -401,9 +430,33 @@ createGrid(el, {
 - Editing, undo, validation, change tracking and `save()` work on loaded rows. Changed rows keep their edits when they load again, and stay in `getChanges()` until saved. New rows go on top. After a save the rows load again from the server.
 - The filter popup lists values only for columns with `filterValues` (the grid does not have every row); conditions work for every column.
 - Pagination works with a data source: each page loads the blocks it needs.
-- Not available with a data source: `treeData` (the grid shows a flat list) and `hideDeletedRows`. Export and `getRowData()` cover the loaded rows; export on the server for the whole table.
+- Not available with a data source: `hideDeletedRows`, and `treeData` without `isParent` (the grid shows a flat list; with `isParent` it loads the tree level by level, see [Lazy tree children](#lazy-tree-children)). Export and `getRowData()` cover the loaded rows; export on the server for the whole table.
 - A failed request leaves its rows as placeholders, shows a "Could not load rows" chip and fires `rowsLoadError`. `refreshServerRows()` tries again.
 - In React, keep the `dataSource` object stable (`useMemo`): a new object reloads the rows.
+
+### Cache, refresh and server transactions
+
+Loaded blocks stay in a cache of `serverMaxBlocks` blocks (100). When it is full the blocks seen longest ago are dropped first and load again if they scroll back; blocks on screen are never dropped, so a small cache cannot make the grid reload what it shows.
+
+```ts
+grid.refreshServerRows(); // every level again: placeholders until the answers come
+grid.refreshServerRows({ purge: false }); // keep the rows on screen, replace them as they come
+grid.refreshServerRows({ route: ['North'] }); // one group level (its groupKeys), and the levels below
+grid.refreshServerRows({ parentId: 'folder-7' }); // one tree level
+
+// the server says what changed (a WebSocket message, say): no reload
+grid.applyServerTransaction(
+  { route: ['North'], add: [newOrder], addIndex: 0, update: [{ id: 12, qty: 4 }], remove: [31] },
+  { flash: true },
+);
+// → { status: 'applied' | 'notLoaded', added, updated, removed, notFound }
+```
+
+- Every refresh keeps the scroll position and the open groups and tree rows. `purge` (the default, as before) clears the loaded rows; `purge: false` marks them stale: they stay on screen and the blocks in view load again, the others when they scroll into view. Answers to requests made before the refresh are dropped. `route` or `parentId` reloads that level only and returns `false` when it has not loaded.
+- `applyServerTransaction` changes the loaded blocks of one level, the top one unless `route` (group keys) or `parentId` (tree) names another: `remove` takes rows out and the rows after them move up; `add` puts rows at `addIndex` (default: the end) and the rows after them move down; the row count follows. Where a block can no longer be filled from the next loaded one, it is marked stale and loads again when it shows, so tell the server first.
+- `update` works as in [Transactions](#transactions), on any loaded row: the user's unsaved values win and conflicts are marked. An `add` whose id the level has is an update.
+- Rows of a group level are groups: `add` and `remove` apply to data levels only. A level that has not loaded (a group never opened) gives `status: 'notLoaded'` and nothing changes; its rows come from the server when it opens.
+- Nothing becomes a change or an undo step; `transactionApplied` fires with `added`, `updated` and `removed`, and `rowsRemoved` for removed rows. `{ flash: true }` flashes the updated cells and the added rows.
 
 ### Grouping on the server
 
@@ -425,6 +478,32 @@ createGrid(el, {
 - Group rows load in blocks like data rows, and opening a group loads its rows the same way: only what is on screen. `rowCount` at a group level is the number of groups.
 - Sort and filters are sent with every level; sort the groups by their column when `sort` names it. Open groups stay open across a new sort or filter (their rows load again), and `expandAll()`, `collapseAll()`, `toggleNode()` and the saved `expanded` state work as usual. Group row ids are `__sgroup:` followed by the JSON array of keys, e.g. `__sgroup:["North","Pens"]`.
 - Group rows are not selectable as a whole (the grid does not have their rows), and their totals come from the server; edits do not change them until the rows load again.
+
+## Live viewport data
+
+For values that change all the time (prices, sensor readings), the grid can tell your server which rows are on screen so it sends updates for those rows only:
+
+```ts
+createGrid(el, {
+  columns: [{ field: 'symbol' }, { field: 'price', type: 'number', flash: true }],
+  rowData: instruments, // or a dataSource
+  getRowId: (r) => r.id,
+  viewportSource: {
+    subscribe({ rowIds }, push) {
+      socket.send(JSON.stringify({ watch: rowIds }));
+      const onMessage = (e: MessageEvent) => push(JSON.parse(e.data)); // [{ id, price }, …]
+      socket.addEventListener('message', onMessage);
+      return () => socket.removeEventListener('message', onMessage); // the view moved on
+    },
+  },
+});
+```
+
+- `subscribe(range, push)` is called once the rows in view (with the few rows drawn around them) have stayed the same for `viewportDebounce` ms (100), after scrolling, filtering, sorting, opening groups, new rows or a new page. `range` has `firstRow`, `lastRow` (display indexes, counting earlier pages), `rowIds` and `rows` of the data rows; group and loading rows are left out. The function it returns is called before the next `subscribe`, when the option changes and on destroy; pushes of an ended subscription are ignored.
+- `push(changes)` takes partial rows: the id (as `getRowId` reads it) and the fields that changed. Pushes are merged by row and applied once per frame, as `applyTransaction` updates: not the user's changes, not undoable, the user's unsaved values win and conflicts are marked, `transactionApplied` fires. Cells flash as `flashChanges` and the columns' `flash` say.
+- Each frame redraws only the rows that changed and moves the footer and group totals; sort and filters catch up on the next refresh (a sort, a filter, an edit), so rows do not jump under the pointer while values tick.
+- Values for a row with an open editor wait until the editor closes, so closing it does not write the old value back.
+- Works with `rowData` and with a `dataSource` (pushes update the loaded rows). `getRowId` is required.
 
 ## Pagination
 
@@ -1019,6 +1098,78 @@ With `stickyGroupRows: true`, while the rows of an open group scroll under the h
 - Click a sticky row to collapse its group; the body first scrolls so the real group row sits where the sticky one was.
 - The sticky rows are drawn copies over the body (`.gn-sticky-groups`, hidden from screen readers: the real rows stay in the grid). Keyboard moves and `ensureVisible` keep the focused row below them.
 - Off by default.
+
+## Total rows
+
+The footer (`footer`, on when a column has `aggregate`) totals every row that passes the filters and stays above the bottom edge; group rows show their group's totals. Two options put totals in rows of their own instead:
+
+```ts
+createGrid(el, {
+  columns: [
+    { field: 'region' },
+    { field: 'product' },
+    { field: 'amount', type: 'number', aggregate: 'sum' },
+  ],
+  rowData,
+  groupBy: ['region'],
+  groupTotalRow: 'bottom', // "Total North" under North's rows
+  grandTotalRow: 'bottom', // "Grand total" as the last row
+});
+```
+
+- `groupTotalRow: 'bottom'`: each open group gets a total row after its rows (after its subgroups when groups nest), labelled `localeText.groupTotal` (`'Total {group}'`). While a group is open its own row leaves the total cells empty; closed, it shows them again and has no total row. `'top'`, the default, keeps the totals in the group row only.
+- `grandTotalRow: 'top' | 'bottom'`: one row with the totals of every row that passes the filters, first or last in the list, scrolling with the rows, labelled `localeText.grandTotal`. `'pinnedBottom'` is the footer. Unless `footer` is set as well, the footer shows only for `'pinnedBottom'`.
+- Total rows are not data rows: `node.total` is `'group'` or `'grand'`, `node.group` holds the label and the totals (`node.parent` is the group of a group total), and they cannot be edited, selected, opened or dragged. They are left out of `getDisplayedRows()`, but are rows on screen (`getNodeAt`, keyboard, pages).
+- They follow edits, filters and transactions like the footer. Export (CSV, Excel, print, PDF) writes them with their labels and totals; copy gives their label, as for group rows.
+- With a `dataSource`, `grandTotalRow` shows the server's `totals`; group total rows are not drawn (the server's group rows carry the totals).
+- Classes: `gn-row-total` with `gn-row-group-total` or `gn-row-grand-total`, and `gn-cell-total` on their cells.
+
+## Lazy tree children
+
+A tree too big to send at once can load each row's children when it opens. In memory, give `treeData.getChildren`; with a `dataSource`, the data source gets the open row's id as `parentId`. Either way `isParent` says which rows can open before their children are known.
+
+```ts
+// rows in memory, children fetched on demand
+createGrid(el, {
+  columns: [
+    { field: 'name', tree: true },
+    { field: 'size', type: 'number' },
+  ],
+  rowData: await fetchTop(),
+  getRowId: (r) => r.id,
+  treeData: {
+    isParent: (r) => r.hasChildren,
+    getChildren: (parent, { signal }) =>
+      fetch(`/api/folders/${parent.id}/children`, { signal }).then((r) => r.json()),
+  },
+});
+
+// a data source: one request per open row and block, like a group level
+createGrid(el, {
+  columns,
+  getRowId: (r) => r.id,
+  treeData: { isParent: (r) => r.hasChildren },
+  dataSource: {
+    async getRows({ parentId, startRow, endRow, sort, filter }) {
+      const { rows, total } = await api.children(parentId ?? null, {
+        startRow,
+        endRow,
+        sort,
+        filter,
+      });
+      return { rows, rowCount: total };
+    },
+  },
+});
+```
+
+- **In memory** (`getChildren`): opening a row with `isParent` true and no children calls it once; a loading row (grey bars, `aria-busy` on the parent) shows until it resolves. The rows become the row's children with their own `isParent`, so they open the same way. Closing and opening again does not ask again. A row whose children come back empty becomes a leaf.
+- On failure the parent shows an error row, "Could not load the rows" with a **Retry** button (Enter on the row does the same), and `childrenLoadError` fires. `childrenLoaded` fires with the new nodes. `node.childrenState` is `'loading'`, `'error'` or `'loaded'`.
+- The children are the server's rows: no row state (I/U/D), no undo step, as with `applyTransaction`. The user can still edit, add and delete them as usual. Rows open by default (`defaultExpanded`) or restored open load as soon as they show. `expandAll()` opens the rows already loaded.
+- Filters and sort work on the rows loaded so far, as for any tree.
+- **With a `dataSource`** (`treeData.isParent`, no `groupBy`): each open row's children load in blocks of `serverBlockSize` with `parentId` set (and the sort and filters), the top level without it. `getChildCount(row)` can size a level before it loads. `rowsLoaded` and `rowsLoadError` carry `parentId`. Open rows stay open across a new sort or filter, and are part of the saved state.
+- `refreshChildren(id)` loads a row's children again (in memory, it opens the row; with a data source, it reloads that level and forgets the levels below it, also for a group row's id).
+- Texts are `childrenLoadError` and `childrenRetry` in `localeText`; classes `gn-children-error`, `gn-children-retry`.
 
 ## Group panel
 

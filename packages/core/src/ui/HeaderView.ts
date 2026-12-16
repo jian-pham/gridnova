@@ -2,10 +2,18 @@
 import type { ColumnDef } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
-import { parseFilterText } from '../model/filter';
+import type { FilterCondition } from '../types';
+import {
+  filterPartsOf,
+  isMultiFilter,
+  multiParts,
+  parseFilterText,
+  withPart,
+} from '../model/filter';
 import { isBlank } from '../utils/value';
 import { PANES } from './Frame';
 import { appendContent, checkbox } from './CellView';
+import { filterKind } from './FilterMenu';
 import { addIcon } from './icons';
 import { clear, el } from './elements';
 
@@ -287,22 +295,41 @@ export class HeaderView<T> {
 
   private filterInput(col: Column<T>): HTMLElement {
     const { g } = this;
-    const kind =
-      col.def.filter ?? (col.type === 'select' || col.type === 'boolean' ? 'select' : col.type);
+    let kind: string = filterKind(col);
+    // a multi filter: the filter row edits its first condition part (or its values) and
+    // keeps the other parts
+    let current: FilterCondition | undefined = g.state.filter[col.colId];
+    let write = (cond: FilterCondition | null, fromInput?: boolean) =>
+      g.view.setColumnFilter(col.colId, cond, fromInput);
+    let as: 'text' | 'number' | 'date' | undefined;
+    if (isMultiFilter(col)) {
+      const parts = filterPartsOf(col);
+      let part = parts.findIndex((p) => p !== 'values');
+      if (part < 0) part = parts.indexOf('values');
+      const p = parts[part];
+      kind = p === 'values' ? 'select' : p;
+      if (p !== 'values') as = p;
+      current = multiParts(col, current)[part] ?? undefined;
+      write = (cond, fromInput) =>
+        g.view.setColumnFilter(
+          col.colId,
+          withPart(col, g.state.filter[col.colId], part, cond),
+          fromInput,
+        );
+    }
 
     if (kind === 'select') {
       const sel = el('select', 'gn-filter-input gn-filter-select');
       sel.appendChild(new Option(g.text('filterAll'), ''));
       const values = this.choices(col);
       values.forEach((v, i) => sel.appendChild(new Option(v.label, String(i))));
-      const current = g.state.filter[col.colId];
       if (current?.op === 'in' && current.values?.length === 1) {
         const i = values.findIndex((v) => v.value === current.values![0]);
         if (i >= 0) sel.value = String(i);
       }
       sel.addEventListener('change', () => {
         const v = sel.value === '' ? null : values[Number(sel.value)].value;
-        g.view.setColumnFilter(col.colId, v === null ? null : { op: 'in', values: [v] });
+        write(v === null ? null : { op: 'in', values: [v] });
       });
       return sel;
     }
@@ -326,7 +353,7 @@ export class HeaderView<T> {
       g.state.filterText[col.colId] = input.value;
       clearTimeout(this.filterTimer);
       this.filterTimer = window.setTimeout(() => {
-        g.view.setColumnFilter(col.colId, parseFilterText(input.value, col), true);
+        write(parseFilterText(input.value, col, as), true);
       }, 200);
     });
     return input;

@@ -1,4 +1,11 @@
-import type { DataSourceParams, DataSourceResult, RowNode } from '../types';
+import type {
+  DataSourceParams,
+  DataSourceResult,
+  RowNode,
+  ServerTransaction,
+  ServerTransactionResult,
+  TransactionOptions,
+} from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { isBlank } from '../utils/value';
@@ -7,6 +14,11 @@ interface Block<T> {
   nodes: RowNode<T>[];
   /** Last time the block was on screen, for dropping the oldest blocks first. */
   used: number;
+  /**
+   * Shown, but to load again when it is in view: after `refreshServerRows({ purge: false })`,
+   * or when a server transaction left it a row short.
+   */
+  stale?: boolean;
 }
 
 /**
@@ -20,6 +32,8 @@ interface Store<T> {
   keys: unknown[];
   /** `keys.length`. Below `groupBy.length` the rows are groups, else data rows. */
   level: number;
+  /** Tree data: the id of the row whose children these are. */
+  parentId?: string;
   blocks: Map<number, Block<T>>;
   pending: Map<number, AbortController>;
   failed: Set<number>;
@@ -110,11 +124,27 @@ export class ServerRows<T> {
       .filter((c): c is Column<T> => !!c);
   }
 
-  private newStore(keys: unknown[], parent?: RowNode<T>): Store<T> {
+  /**
+   * Tree data from the server: `treeData` with `isParent`, no grouping or pivot. Rows that
+   * can open load their children with `parentId`.
+   */
+  get isTree(): boolean {
+    const t = this.g.opts.treeData;
+    return (
+      this.active &&
+      !!t &&
+      typeof t === 'object' &&
+      !!t.isParent &&
+      !this.g.opts.groupBy.length &&
+      !this.g.pivot.active
+    );
+  }
+
+  private newStore(keys: unknown[], parent?: RowNode<T>, level = keys.length): Store<T> {
     return {
       parent,
       keys,
-      level: keys.length,
+      level,
       blocks: new Map(),
       pending: new Map(),
       failed: new Set(),
@@ -150,20 +180,67 @@ export class ServerRows<T> {
     this.rebuild();
   }
 
-  /** Loads every level again, keeping open groups, row counts and the scroll position. */
-  refresh(): void {
-    this.generation++;
-    this.requests = 0;
-    for (const store of this.allStores()) {
+  /**
+   * Loads every level again (or one, `route`), keeping open groups, row counts and the scroll
+   * position. `purge` (the default) drops the loaded rows, so placeholders show until the
+   * answers come; without it the rows stay on screen and are replaced as they come back.
+   * False when `route` names no loaded level.
+   */
+  refresh(opts: { purge?: boolean; route?: unknown[]; parentId?: string } = {}): boolean {
+    const purge = opts.purge !== false;
+    const one = opts.route !== undefined || opts.parentId !== undefined;
+    const target = one ? this.findStore(opts.route, opts.parentId) : this.root;
+    if (!target) return false;
+    if (!one) {
+      // answers to the old requests are dropped
+      this.generation++;
+      this.requests = 0;
+    }
+    const stores = one ? this.storesBelow(target) : this.allStores();
+    for (const store of stores) {
       for (const c of store.pending.values()) c.abort();
       store.pending.clear();
-      store.blocks.clear();
       store.failed.clear();
+      if (purge) store.blocks.clear();
+      else for (const block of store.blocks.values()) block.stale = true;
+    }
+    if (one && purge) {
+      // the levels below are asked for again when their groups show
+      for (const s of stores) if (s !== target) this.forgetStore(s);
+      target.rowCount = null;
+      target.seen = 0;
     }
     this.g.frame.setStatus(null);
-    this.queue = [{ store: this.root, b: 0 }];
+    this.queue = purge ? [{ store: target, b: 0 }] : [];
     queueMicrotask(() => this.pump());
     this.redraw();
+    return true;
+  }
+
+  /** The level of a route: group keys from the top, or a tree row's id. */
+  private findStore(route: unknown[] | undefined, parentId?: string): Store<T> | undefined {
+    if (parentId !== undefined) return this.stores.get(parentId);
+    if (!route?.length) return this.root;
+    const key = JSON.stringify(route);
+    for (const s of this.stores.values())
+      if (s.parentId === undefined && JSON.stringify(s.keys) === key) return s;
+    return undefined;
+  }
+
+  /** A store and the stores of the open rows in it, deepest last. */
+  private storesBelow(store: Store<T>): Store<T>[] {
+    const out = [store];
+    for (let i = 0; i < out.length; i++)
+      for (const block of out[i].blocks.values())
+        for (const n of block.nodes) {
+          const child = this.stores.get(n.id);
+          if (child && !out.includes(child)) out.push(child);
+        }
+    return out;
+  }
+
+  private forgetStore(store: Store<T>): void {
+    for (const [id, s] of this.stores) if (s === store) this.stores.delete(id);
   }
 
   /** A new query: every level starts over. */
@@ -171,6 +248,7 @@ export class ServerRows<T> {
     this.generation++;
     this.requests = 0;
     for (const store of this.allStores()) for (const c of store.pending.values()) c.abort();
+    this.rememberOpenTreeRows();
     this.root = this.newStore([]);
     this.stores.clear();
     this.queue = [{ store: this.root, b: 0 }];
@@ -193,6 +271,7 @@ export class ServerRows<T> {
     const segments: Segment<T>[] = [];
     const size = this.blockSize;
     const dataLevel = this.groupCols.length;
+    const tree = this.isTree;
 
     const walk = (store: Store<T>) => {
       const count = this.count(store);
@@ -216,7 +295,8 @@ export class ServerRows<T> {
           if (node.loading) continue;
           if (!node.group) {
             leaves.push(node);
-            continue;
+            // a tree row that is open: its children follow it
+            if (!tree || !node.expanded || !g.canOpen(node)) continue;
           }
           if (!node.expanded) continue;
           segments.push({ start: runStart, store, from: runFrom, to: i + 1 });
@@ -244,6 +324,14 @@ export class ServerRows<T> {
   /** The child store of an open group, made on first use. */
   private storeOf(node: RowNode<T>): Store<T> {
     let store = this.stores.get(node.id);
+    if (!store && !node.group) {
+      // tree data: the children of an open row
+      store = this.newStore([], node, node.level + 1);
+      store.parentId = node.id;
+      const count = this.g.opts.getChildCount?.(node.data);
+      if (typeof count === 'number' && count >= 0) store.rowCount = count;
+      this.stores.set(node.id, store);
+    }
     if (!store) {
       const keys: unknown[] = [];
       for (let n: RowNode<T> | undefined = node; n?.group; n = n.parent) keys.unshift(n.group.key);
@@ -262,6 +350,7 @@ export class ServerRows<T> {
     const size = this.blockSize;
     const now = Date.now();
     const missing: Array<{ store: Store<T>; b: number }> = [];
+    this.inView = new Set();
     for (const seg of this.segments) {
       const length = seg.to - seg.from;
       if (seg.start + length <= first || seg.start >= last) continue;
@@ -270,7 +359,8 @@ export class ServerRows<T> {
       for (let b = Math.floor(from / size); b * size < to; b++) {
         const block = seg.store.blocks.get(b);
         if (block) block.used = now;
-        else if (!seg.store.pending.has(b) && !seg.store.failed.has(b))
+        this.inView.add(`${this.storeKey(seg.store)}#${b}`);
+        if ((!block || block.stale) && !seg.store.pending.has(b) && !seg.store.failed.has(b))
           missing.push({ store: seg.store, b });
       }
     }
@@ -283,7 +373,8 @@ export class ServerRows<T> {
     const max = Math.max(1, this.g.opts.serverMaxRequests ?? 2);
     while (this.requests < max && this.queue.length) {
       const { store, b } = this.queue.shift()!;
-      if (!store.blocks.has(b) && !store.pending.has(b)) this.load(store, b);
+      const block = store.blocks.get(b);
+      if ((!block || block.stale) && !store.pending.has(b)) this.load(store, b);
     }
   }
 
@@ -306,11 +397,13 @@ export class ServerRows<T> {
       groupKeys: [...store.keys],
       signal: control.signal,
     };
+    if (store.parentId !== undefined) params.parentId = store.parentId;
     if (g.state.advancedFilter) params.advancedFilter = structuredClone(g.state.advancedFilter);
     const pivot = g.pivot.serverParams();
     if (pivot) params.pivot = pivot;
     const done = () => {
-      store.pending.delete(b);
+      // a block asked for again (refreshChildren) has a new request in its place
+      if (store.pending.get(b) === control) store.pending.delete(b);
       this.requests = Math.max(0, this.requests - 1);
     };
     Promise.resolve()
@@ -322,6 +415,7 @@ export class ServerRows<T> {
         (result) => {
           if (generation !== this.generation || g.destroyed) return;
           done();
+          if (control.signal.aborted) return;
           this.receive(store, b, result);
         },
         (error: unknown) => {
@@ -334,6 +428,7 @@ export class ServerRows<T> {
             startRow: params.startRow,
             endRow: params.endRow,
             groupKeys: params.groupKeys,
+            ...(store.parentId !== undefined ? { parentId: store.parentId } : {}),
             error,
           });
         },
@@ -356,7 +451,11 @@ export class ServerRows<T> {
       nodes = data.map((row) => g.pivot.serverNode(row, store.level));
     } else {
       nodes = g.rows.adopt(data);
-      for (const n of nodes) n.level = store.level;
+      for (const n of nodes) {
+        n.level = store.level;
+        // a tree row that was open before a new sort or filter opens again
+        if (this.treeOpen.has(n.id)) n.expanded = true;
+      }
     }
     if (result.pivotKeys && store === this.root) g.pivot.receiveKeys(result.pivotKeys);
     store.blocks.set(b, { nodes, used: Date.now() });
@@ -372,6 +471,7 @@ export class ServerRows<T> {
       endRow: start + data.length,
       rowCount: store.rowCount,
       groupKeys: [...store.keys],
+      ...(store.parentId !== undefined ? { parentId: store.parentId } : {}),
     });
   }
 
@@ -417,9 +517,182 @@ export class ServerRows<T> {
     return this.groups.get(id);
   }
 
-  /** Ids of the open groups that have loaded. */
+  /** Ids of the open groups that have loaded, and of open tree rows. */
   expandedIds(): string[] {
-    return [...this.groups.values()].filter((n) => n.expanded).map((n) => n.id);
+    const out = [...this.groups.values()].filter((n) => n.expanded).map((n) => n.id);
+    for (const [id, store] of this.stores) {
+      if (store.parentId !== undefined && this.g.rows.get(id)?.expanded) out.push(id);
+    }
+    return out;
+  }
+
+  /**
+   * Loads the children of an open group or tree row again (`refreshChildren`), and forgets
+   * the levels below it. False when the row has no loaded children.
+   */
+  refreshChildren(id: string): boolean {
+    return this.stores.has(id) && this.refresh({ parentId: id });
+  }
+
+  // ------------------------------------------------------------ server transactions
+
+  /**
+   * `applyServerTransaction`: adds and removes rows in the loaded blocks of one level, so
+   * the rows after them move up or down without a reload; updates go through the normal
+   * transaction path (the user's unsaved values win). Blocks that can no longer be filled
+   * from the blocks next to them load again when they show.
+   */
+  applyTransaction(
+    tx: ServerTransaction<T>,
+    options: TransactionOptions = {},
+  ): ServerTransactionResult<T> {
+    const { g } = this;
+    g.editing.commitQuietly();
+    const parentId = tx.parentId === undefined ? undefined : String(tx.parentId);
+    const store = this.findStore(tx.route, parentId);
+    const idOf = (ref: unknown): string | undefined => {
+      if (typeof ref === 'string' || typeof ref === 'number') return String(ref);
+      const getRowId = g.opts.getRowId;
+      return ref && typeof ref === 'object' && getRowId ? String(getRowId(ref as T)) : undefined;
+    };
+    const updates = [...(tx.update ?? [])];
+    const removed: RowNode<T>[] = [];
+    const added: RowNode<T>[] = [];
+    const notFound: string[] = [];
+    // rows of a group level are groups: only data levels take rows
+    const dataLevel = !!store && store.level >= this.groupCols.length && !g.pivot.active;
+    if (store && dataLevel) {
+      for (const ref of tx.remove ?? []) {
+        const id = idOf(ref);
+        const at = id === undefined ? -1 : this.indexIn(store, id);
+        if (at < 0) {
+          notFound.push(id ?? '');
+          continue;
+        }
+        removed.push(...this.removeAt(store, at));
+      }
+      const fresh: T[] = [];
+      for (const row of tx.add ?? []) {
+        const id = idOf(row);
+        // a row the grid has: the server sent it again, so update it
+        if (id !== undefined && this.indexIn(store, id) >= 0) updates.push(row as Partial<T>);
+        else fresh.push(row);
+      }
+      if (fresh.length) {
+        const nodes = g.rows.adopt(fresh);
+        for (const n of nodes) n.level = store.level;
+        const count = store.rowCount ?? store.seen;
+        const at = Math.max(0, Math.min(count, tx.addIndex ?? count));
+        this.insertAt(store, at, nodes);
+        added.push(...nodes);
+      }
+      if (removed.length) {
+        const gone = new Set<RowNode<T>>(removed);
+        g.rows.remove(removed.filter((n) => g.rows.roots.includes(n)));
+        for (const n of gone) {
+          n.selected = false;
+          g.edits.async.drop(n);
+          this.stores.delete(n.id);
+        }
+        g.history.forget(gone);
+        g.edits.emitHistory();
+      }
+    } else if (store) {
+      for (const ref of tx.remove ?? []) notFound.push(idOf(ref) ?? '');
+    }
+    const result = g.transactions.apply({ update: updates }, options, {
+      added,
+      removed,
+      notFound,
+    });
+    if (removed.length) g.events.emit('rowsRemoved', { nodes: removed });
+    return { ...result, status: store ? 'applied' : 'notLoaded' };
+  }
+
+  /** Position of a row in a level's loaded blocks, or -1. */
+  private indexIn(store: Store<T>, id: string): number {
+    const size = this.blockSize;
+    for (const [b, block] of store.blocks) {
+      const i = block.nodes.findIndex((n) => n.id === id);
+      if (i >= 0) return b * size + i;
+    }
+    return -1;
+  }
+
+  /** Loaded blocks after block `b` hold rows that moved: load them again when they show. */
+  private staleAfter(store: Store<T>, b: number): void {
+    for (const [k, block] of store.blocks) if (k > b) block.stale = true;
+  }
+
+  /** Takes the row at a position out of a level, pulling the rows after it up. */
+  private removeAt(store: Store<T>, at: number): RowNode<T>[] {
+    const size = this.blockSize;
+    let b = Math.floor(at / size);
+    const block = store.blocks.get(b);
+    const out = block ? block.nodes.splice(at - b * size, 1) : [];
+    if (store.rowCount !== null) store.rowCount = Math.max(0, store.rowCount - 1);
+    else store.seen = Math.max(0, store.seen - 1);
+    if (!block) {
+      this.staleAfter(store, b);
+      return out;
+    }
+    // each block takes the first row of the next, as far as they are loaded
+    for (;;) {
+      const cur = store.blocks.get(b)!;
+      const next = store.blocks.get(b + 1);
+      if (next?.nodes.length) {
+        cur.nodes.push(next.nodes.shift()!);
+        b++;
+        continue;
+      }
+      // rows that belong at the end of this block come from the server
+      if (cur.nodes.length < Math.min(size, this.count(store) - b * size)) cur.stale = true;
+      this.staleAfter(store, b);
+      break;
+    }
+    return out;
+  }
+
+  /** Puts rows into a level at a position, pushing the rows after it down. */
+  private insertAt(store: Store<T>, at: number, nodes: RowNode<T>[]): void {
+    const size = this.blockSize;
+    const before = this.count(store);
+    const known = store.rowCount !== null;
+    if (known) store.rowCount = (store.rowCount ?? 0) + nodes.length;
+    else store.seen += nodes.length;
+    let b = Math.floor(at / size);
+    let block = store.blocks.get(b);
+    if (!block && at === 0 && known && before === 0) {
+      // the first rows of an empty level
+      block = { nodes: [], used: Date.now() };
+      store.blocks.set(0, block);
+    }
+    if (!block && at > 0 && at % size === 0 && store.blocks.get(b - 1)) {
+      // right after a full block: that block grows, and overflows below
+      b--;
+      block = store.blocks.get(b);
+    }
+    if (!block) {
+      this.staleAfter(store, b);
+      return;
+    }
+    block.nodes.splice(at - b * size, 0, ...nodes);
+    for (;;) {
+      const cur = store.blocks.get(b)!;
+      if (cur.nodes.length <= size) break;
+      const overflow = cur.nodes.splice(size);
+      const next = store.blocks.get(b + 1);
+      if (next) {
+        next.nodes.unshift(...overflow);
+        b++;
+        continue;
+      }
+      // the end of what is loaded: keep the rows only when nothing follows them
+      if (known && (b + 1) * size >= before)
+        store.blocks.set(b + 1, { nodes: overflow, used: Date.now() });
+      else this.staleAfter(store, b);
+      break;
+    }
   }
 
   /** Opens the listed groups (also ones that load later) and closes the others. */
@@ -438,11 +711,41 @@ export class ServerRows<T> {
   private evict(): void {
     const max = Math.max(1, this.g.opts.serverMaxBlocks ?? 100);
     const all: Array<{ store: Store<T>; b: number; used: number }> = [];
+    // blocks on screen stay, even past the limit: dropping them would load them again at once
     for (const store of this.allStores())
-      for (const [b, block] of store.blocks) all.push({ store, b, used: block.used });
+      for (const [b, block] of store.blocks)
+        if (!this.inView.has(`${this.storeKey(store)}#${b}`))
+          all.push({ store, b, used: block.used });
+    const kept = [...this.allStores()].reduce((k, s) => k + s.blocks.size, 0) - all.length;
+    if (all.length + kept <= max) return;
     if (all.length <= max) return;
     all.sort((a, b) => a.used - b.used);
-    for (const { store, b } of all.slice(0, all.length - max)) store.blocks.delete(b);
+    const drop = Math.min(all.length, all.length + kept - max);
+    for (const { store, b } of all.slice(0, drop)) store.blocks.delete(b);
+  }
+
+  /** Ids of open tree rows, kept across a new query (their nodes are made again). */
+  private treeOpen = new Set<string>();
+
+  private rememberOpenTreeRows(): void {
+    if (!this.isTree) {
+      this.treeOpen.clear();
+      return;
+    }
+    for (const store of this.allStores())
+      for (const block of store.blocks.values())
+        for (const n of block.nodes) {
+          if (n.loading || n.group) continue;
+          if (n.expanded) this.treeOpen.add(n.id);
+          else this.treeOpen.delete(n.id);
+        }
+  }
+
+  /** Blocks in the rows last on screen, as `store#block`. */
+  private inView = new Set<string>();
+
+  private storeKey(store: Store<T>): string {
+    return store === this.root ? '' : (store.parent?.id ?? JSON.stringify(store.keys));
   }
 
   /** Shows newly loaded rows. Waits while a cell is being edited. */

@@ -4,7 +4,7 @@ import type { GridApi } from '../api/Grid';
 import type { ColumnType, PinSide, RowData, SelectOption } from './common';
 import type { RowNode } from './row';
 import type { BuiltinEditor, EditorFactory } from './editor';
-import type { FilterCondition } from './filter';
+import type { FilterCondition, FilterPart } from './filter';
 
 export type AggregateName = 'sum' | 'avg' | 'min' | 'max' | 'count';
 export type AggregateFn<T = RowData> = (values: any[], rows: T[]) => any;
@@ -189,8 +189,18 @@ export interface ColumnDef<T = RowData> {
   sortable?: boolean;
   resizable?: boolean;
   movable?: boolean;
-  /** Filter kind for the filter row and the filter popup. `false` disables both. */
-  filter?: 'text' | 'number' | 'date' | 'select' | false;
+  /**
+   * Filter kind for the filter row and the filter popup. `false` disables both. `'multi'`
+   * combines several filters (`filterParts`) with AND in one popup.
+   */
+  filter?: 'text' | 'number' | 'date' | 'select' | 'multi' | false;
+  /**
+   * With `filter: 'multi'`: the filters the popup shows, in order. `'values'` is the list of
+   * values to tick; `'text'`, `'number'` and `'date'` are conditions that test the cell as
+   * that kind (a `'text'` part on a number column matches the shown text). Default: the
+   * column type's conditions, then the values.
+   */
+  filterParts?: FilterPart[];
   /** Shows the header's filter button (the Excel-style popup). Default true. */
   filterMenu?: boolean;
   /**
