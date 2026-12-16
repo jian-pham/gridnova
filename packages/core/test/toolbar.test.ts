@@ -111,13 +111,14 @@ describe('toolbar', () => {
     expect(seen).toEqual(['compact']);
   });
 
-  it('offers the export formats; Word only when the grid can write it', () => {
+  it('offers the export formats, Word included now that the grid writes it', () => {
     make({ toolbar: ['export'] });
     item('export')!.click();
     expect(menuLabels()).toEqual([
       'Download as CSV',
       'Download as Excel',
       'Download as PDF',
+      'Download as Word',
       'Print',
     ]);
     const csv = vi.spyOn(grid, 'exportCsv').mockImplementation(() => {});

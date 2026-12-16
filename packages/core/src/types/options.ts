@@ -10,6 +10,7 @@ import type { GridPlugin } from '../core/plugin';
 import type { LocaleText } from '../core/locale';
 import type { KeyBindings } from './keys';
 import type { GridApi } from '../api/Grid';
+import type { QueryAssistant } from './query';
 
 export interface TreeDataOptions<T = RowData> {
   /** Field that holds child rows (nested data). Default `children`. */
@@ -277,6 +278,15 @@ export interface GridOptions<T = RowData> {
    * average, as in a spreadsheet. Default false.
    */
   statusBar?: boolean | StatusBarOptions;
+  /**
+   * Natural-language queries: turns a question ("orders over 1,000 in Hanoi, newest first")
+   * into a view (sort, filters, grouping, pivot) that the grid checks and applies as one undo
+   * step. Typically calls the app's own language model; the grid has no provider or network.
+   * Used by `grid.ask()` and by an input in the status bar. See `QueryAssistant`.
+   */
+  queryAssistant?: QueryAssistant;
+  /** With `queryAssistant`: show the question input in the status bar. Default true. */
+  queryBar?: boolean;
   /** Extra rows rendered above and below the viewport. */
   rowBuffer?: number;
   /** Grid-wide default for `editable`. */
@@ -618,11 +628,39 @@ export interface PdfOptions extends Omit<PrintOptions, 'fontSize' | 'orientation
   margin?: number;
   /**
    * TrueType fonts to embed, for text outside Latin-1 (Vietnamese, CJK, …). Without them the
-   * built-in Helvetica is used and characters it cannot show print as `?`. The whole file is
-   * embedded (no subsetting), so the PDF grows by the font's size. Without `bold`, bold text
-   * is drawn by stroking the regular font.
+   * built-in Helvetica is used and characters it cannot show print as `?`. Only the glyphs
+   * the document draws are embedded (see `subsetFonts`). Without `bold`, bold text is drawn
+   * by stroking the regular font.
    */
   fonts?: { regular: PdfFontData; bold?: PdfFontData };
+  /**
+   * Embed only the glyphs used from `fonts` (a subset font), not the whole file. Default
+   * true; `false` embeds the files as given, e.g. for a PDF that is edited afterwards.
+   */
+  subsetFonts?: boolean;
+  /** Flate-compress the page contents and the embedded fonts. Default true. */
+  compress?: boolean;
+}
+
+/** `getWordBytes()` / `exportWord()`: the print options, plus paper and font. */
+export interface WordOptions extends Omit<PrintOptions, 'fontSize' | 'orientation'> {
+  /** Download name; `.docx` is added when missing. Default `export.docx`. */
+  fileName?: string;
+  /** Paper size. Default `'a4'`. */
+  pageSize?: 'a4' | 'letter';
+  /**
+   * Page orientation. Default: portrait, or landscape when the columns at their grid widths
+   * would not fit a portrait page.
+   */
+  orientation?: 'portrait' | 'landscape';
+  /** Text size in points. Default 9. */
+  fontSize?: number;
+  /** Page margin in points. Default 34 (12 mm). */
+  margin?: number;
+  /** Font family; Word substitutes a similar font when the reader does not have it. Default `'Calibri'`. */
+  fontFamily?: string;
+  /** "Page x of y" in the footer (`localeText.pdfPageNumber`). Default true. */
+  pageNumbers?: boolean;
 }
 
 export interface ExportOptions {

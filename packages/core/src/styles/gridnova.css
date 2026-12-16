@@ -2571,6 +2571,80 @@
   user-select: text;
 }
 
+/* ------------------------------------------------------------------ question input (queryAssistant) */
+
+.gn-ask {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.gn-ask[hidden] {
+  display: none;
+}
+
+.gn-ask-input {
+  flex: 0 1 280px;
+  min-width: 80px;
+  height: 20px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font: inherit;
+}
+
+.gn-ask-input:focus {
+  outline: none;
+  border-color: var(--gn-accent);
+  box-shadow: 0 0 0 2px var(--gn-accent-ring);
+}
+
+.gn-ask-button,
+.gn-ask-undo {
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.gn-ask-undo[hidden] {
+  display: none;
+}
+
+.gn-ask-status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gn-ask-status.gn-ask-error {
+  color: var(--gn-invalid);
+}
+
+.gn-ask-busy .gn-ask-button {
+  opacity: 0.6;
+}
+
+/* no gap before the input when the bar shows no row count */
+.gn-statusbar-rows:empty {
+  display: none;
+}
+
+/* the input takes the free space, so the spacer does not */
+.gn-ask:not([hidden]) + .gn-pager-grow {
+  flex: 0 0 0;
+}
+
 /* ------------------------------------------------------------------ pinned rows */
 
 .gn-pinned-rows {

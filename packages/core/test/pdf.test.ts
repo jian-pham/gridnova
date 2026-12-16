@@ -3,7 +3,9 @@ import { createGrid, type Grid } from '../src';
 import { helveticaWidth, toWinAnsi } from '../src/export/pdf/helvetica';
 import { buildPdf, fitText, StandardFont, toUnicodeCMap } from '../src/export/pdf/pdf';
 import type { PrintTable } from '../src/export/pdf/table';
+import { subsetTrueType } from '../src/export/pdf/subset';
 import { parseTrueType } from '../src/export/pdf/ttf';
+import { adler32, codeLengths, deflateRaw, zlib } from '../src/export/deflate';
 
 // ------------------------------------------------------------------ helpers
 
@@ -29,6 +31,36 @@ function checkStructure(bytes: Uint8Array): string {
   });
   expect(s).toContain(`/Size ${count}`);
   return s;
+}
+
+/** Inflates zlib data with the platform's DecompressionStream (an independent decoder). */
+async function inflate(
+  data: Uint8Array,
+  format: CompressionFormat = 'deflate',
+): Promise<Uint8Array> {
+  const ds = new DecompressionStream(format);
+  const writer = ds.writable.getWriter();
+  void writer.write(data as BufferSource);
+  void writer.close();
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+}
+
+/**
+ * Checks the file like `checkStructure`, then returns it as text with every /FlateDecode
+ * stream replaced by its inflated content, so the tests can read the drawing operators.
+ */
+async function expand(bytes: Uint8Array): Promise<string> {
+  const s = checkStructure(bytes);
+  let out = '';
+  let last = 0;
+  for (const m of s.matchAll(/\/Filter \/FlateDecode \/Length (\d+) >>\nstream\n/g)) {
+    const start = m.index + m[0].length;
+    const end = start + Number(m[1]);
+    expect(s.slice(end, end + 10)).toBe('\nendstream');
+    out += s.slice(last, m.index) + latin1(await inflate(bytes.slice(start, end)));
+    last = end;
+  }
+  return out + s.slice(last);
 }
 
 const pageCount = (s: string) => (s.match(/\/Type \/Page /g) ?? []).length;
@@ -61,9 +93,14 @@ function table(rows: number, cols = 2): PrintTable {
 
 /**
  * A minimal TrueType file: head, hhea, maxp, hmtx, name and a cmap with a format 4 and,
- * when asked, a format 12 subtable. No outlines: the parser does not read them.
+ * when asked, a format 12 subtable. With `outlines`, glyf and loca too: each glyph a tiny
+ * one-point contour whose x is its glyph id, and glyph 4 (à) a composite of glyphs 3 and 1.
  */
-function buildTtf(chars: Array<[cp: number, advance: number]>, format12 = false): Uint8Array {
+function buildTtf(
+  chars: Array<[cp: number, advance: number]>,
+  format12 = false,
+  outlines = false,
+): Uint8Array {
   const u16 = (n: number) => [(n >> 8) & 0xff, n & 0xff];
   const u32 = (n: number) => [(n >>> 24) & 0xff, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff];
   const numGlyphs = chars.length + 1;
@@ -136,8 +173,33 @@ function buildTtf(chars: Array<[cp: number, advance: number]>, format12 = false)
   const name = [...u16(0), ...u16(1), ...u16(18), ...u16(3), ...u16(1), ...u16(0x409)];
   name.push(...u16(6), ...u16(nameStr.length), ...u16(0), ...nameStr);
 
+  const glyf: number[] = [];
+  const loca: number[] = [];
+  if (outlines) {
+    for (let g = 0; g < numGlyphs; g++) {
+      loca.push(...u16(glyf.length / 2));
+      if (g === 4) {
+        // composite: glyph 3 then glyph 1, byte offsets, MORE_COMPONENTS on the first
+        glyf.push(...u16(0xffff), ...u16(0), ...u16(0), ...u16(10), ...u16(10));
+        glyf.push(...u16(0x0020), ...u16(3), 0, 0);
+        glyf.push(...u16(0x0000), ...u16(1), 5, 5);
+      } else {
+        // one contour, one on-curve point at (g, 0) (y "same"), no instructions: 16 bytes
+        glyf.push(...u16(1), ...u16(g), ...u16(0), ...u16(g), ...u16(0));
+        glyf.push(...u16(0), ...u16(0), 0x01 | 0x02 | 0x10 | 0x20, g);
+      }
+    }
+    loca.push(...u16(glyf.length / 2));
+  }
+
   const tables: Array<[string, number[]]> = [
     ['cmap', cmap],
+    ...(outlines
+      ? ([
+          ['glyf', glyf],
+          ['loca', loca],
+        ] as Array<[string, number[]]>)
+      : []),
     ['head', head],
     ['hhea', hhea],
     ['hmtx', hmtx],
@@ -313,7 +375,7 @@ describe('TrueType fonts', () => {
       rowData: [{ id: 1, name: 'Hà ệ😀', ok: true }],
       getRowId: (r) => r.id,
     });
-    const bytes = grid.getPdfBytes({ fonts: { regular: ttf } });
+    const bytes = grid.getPdfBytes({ fonts: { regular: ttf }, compress: false });
     const s = checkStructure(bytes);
     expect(s).toContain('/Subtype /Type0 /BaseFont /TestSans-Regular /Encoding /Identity-H');
     expect(s).toContain('/Subtype /CIDFontType2');
@@ -333,6 +395,69 @@ describe('TrueType fonts', () => {
     expect(s).toContain('2 Tr BT /F2');
   });
 
+  it('subsets a font to the glyphs used, with the components of composite glyphs', () => {
+    const ttf = parseTrueType(buildTtf(chars, false, true));
+    // keep .notdef, H (2) and à (4, a composite of 3 and 1)
+    const sub = subsetTrueType(ttf, [0, 2, 4])!;
+    expect(sub.length).toBeLessThan(ttf.data.length);
+    const f = parseTrueType(sub);
+    // the components come after the glyphs asked for: 3 → 3, 1 → 4
+    expect(f.numGlyphs).toBe(5);
+    expect([0, 1, 2, 3, 4].map((g) => f.advance(g))).toEqual([1000, 1500, 1200, 1200, 1100]);
+    const view = new DataView(sub.buffer);
+    const glyf = f.tables.glyf.offset;
+    const loca = f.tables.loca.offset;
+    const at = (g: number) => glyf + view.getUint32(loca + g * 4);
+    expect(view.getInt16(at(1) + 2)).toBe(2); // H, xMin 2 as in the source font
+    expect(view.getInt16(at(2))).toBe(-1); // à is still composite ...
+    expect(view.getUint16(at(2) + 12)).toBe(3); // ... of the new glyph 3 (was 3)
+    expect(view.getUint16(at(2) + 18)).toBe(4); // ... and the new glyph 4 (was 1)
+    expect(view.getInt16(f.tables.head.offset + 50)).toBe(1); // long loca
+    // every table 4-byte aligned, and the whole file sums to the magic number
+    let sum = 0;
+    for (let i = 0; i < sub.length; i += 4) sum = (sum + view.getUint32(i)) >>> 0;
+    expect(sub.length % 4).toBe(0);
+    expect(sum).toBe(0xb1b0afba);
+    // a font without outlines cannot be subset
+    expect(subsetTrueType(parseTrueType(buildTtf(chars)), [0, 2])).toBeUndefined();
+  });
+
+  it('embeds a compressed subset by default, with ids in the order of first use', async () => {
+    const ttf = buildTtf(chars, true, true);
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    grid = createGrid<{ id: number; name: string }>(host, {
+      columns: [{ field: 'name', header: 'aH' }],
+      rowData: [{ id: 1, name: 'Hà' }],
+      getRowId: (r) => r.id,
+    });
+    const bytes = grid.getPdfBytes({ fonts: { regular: ttf } });
+    const raw = latin1(bytes);
+    expect(raw).not.toContain(latin1(ttf));
+    expect(raw).toMatch(/\/BaseFont \/[A-Z]{6}\+TestSans-Regular /);
+    const s = await expand(bytes);
+    // header "aH": a → 1, H → 2; then the cell "Hà": H → 2, à → 3; the page number later
+    expect(s).toContain('<00010002> Tj');
+    expect(s).toContain('<00020003> Tj');
+    expect(s).toContain('<0001> <0061>');
+    expect(s).toContain('<0003> <00E0>');
+    expect(s).toMatch(/\/W \[1 \[586 732 586/);
+    // the embedded subset parses, and holds the glyphs used plus à's component '?'
+    const file = /\/Length1 (\d+) \/Filter \/FlateDecode \/Length (\d+) >>\nstream\n/.exec(raw)!;
+    const start = file.index + file[0].length;
+    const font = await inflate(bytes.slice(start, start + Number(file[2])));
+    expect(font.length).toBe(Number(file[1]));
+    const sub = parseTrueType(font);
+    expect(sub.numGlyphs).toBeLessThan(parseTrueType(ttf).numGlyphs + 1);
+    expect(sub.advance(2)).toBe(1500); // H
+    // turning both off gives the old output: the whole file, uncompressed
+    const whole = latin1(
+      grid.getPdfBytes({ fonts: { regular: ttf }, subsetFonts: false, compress: false }),
+    );
+    expect(whole).toContain(latin1(ttf));
+    expect(whole).not.toContain('FlateDecode');
+  });
+
   it('writes the ToUnicode CMap in blocks of at most 100', () => {
     const used = new Map(
       Array.from({ length: 150 }, (_, i) => [i + 1, 0x41 + i] as [number, number]),
@@ -341,6 +466,63 @@ describe('TrueType fonts', () => {
     expect(cmap).toContain('100 beginbfchar');
     expect(cmap).toContain('50 beginbfchar');
     expect(cmap).toContain('<0001> <0041>');
+  });
+});
+
+// ------------------------------------------------------------------ deflate
+
+describe('deflate', () => {
+  // copied into this realm's Uint8Array (jsdom's TextEncoder returns its own)
+  const text = new Uint8Array(
+    new TextEncoder().encode(
+      Array.from({ length: 400 }, (_, i) => `row ${i}: Nguyễn Văn An, Hà Nội, ${i * 37}\n`).join(
+        '',
+      ),
+    ),
+  );
+  let seed = 1;
+  const noise = Uint8Array.from(
+    { length: 70_000 },
+    () => (seed = (seed * 16807) % 2147483647) & 0xff,
+  );
+  const cases: Array<[string, Uint8Array]> = [
+    ['empty', new Uint8Array(0)],
+    ['one byte', new Uint8Array([42])],
+    ['a long run', new Uint8Array(100_000).fill(7)],
+    ['text', text],
+    ['random bytes, several blocks', noise],
+  ];
+
+  it.each(cases)('round-trips %s through an independent inflater', async (_, data) => {
+    // compared by hand: a deep equality over 100k elements takes seconds
+    const firstDiff = (a: Uint8Array) => {
+      if (a.length !== data.length) return -2;
+      for (let i = 0; i < a.length; i++) if (a[i] !== data[i]) return i;
+      return -1;
+    };
+    expect(firstDiff(await inflate(zlib(data)))).toBe(-1);
+    expect(firstDiff(await inflate(deflateRaw(data), 'deflate-raw'))).toBe(-1);
+  });
+
+  it('compresses repetitive text well', () => {
+    expect(zlib(text).length).toBeLessThan(text.length / 4);
+    expect(zlib(new Uint8Array(100_000)).length).toBeLessThan(300);
+  });
+
+  it('limits code lengths and keeps at least two codes', () => {
+    // Fibonacci frequencies make the deepest plain Huffman tree
+    const fib = [1, 1];
+    while (fib.length < 30) fib.push(fib[fib.length - 1] + fib[fib.length - 2]);
+    const lengths = codeLengths(fib, 15);
+    expect(Math.max(...lengths)).toBeLessThanOrEqual(15);
+    expect(Math.max(...codeLengths(fib, 7))).toBeLessThanOrEqual(7);
+    // Kraft sum of a complete code is exactly 1
+    expect(lengths.reduce((s, l) => s + 2 ** -l, 0)).toBe(1);
+    expect(codeLengths([0, 0, 5], 7).filter(Boolean)).toHaveLength(2);
+  });
+
+  it('computes Adler-32', () => {
+    expect(adler32(new TextEncoder().encode('Wikipedia'))).toBe(0x11e60398);
   });
 });
 
@@ -385,9 +567,9 @@ function make(rows = 3): Grid<Row> {
 }
 
 describe('grid.getPdfBytes', () => {
-  it('prints every page of rows, formatted, with the total row and page numbers', () => {
+  it('prints every page of rows, formatted, with the total row and page numbers', async () => {
     grid = make(3);
-    const s = checkStructure(grid.getPdfBytes({ title: 'Orders' }));
+    const s = await expand(grid.getPdfBytes({ title: 'Orders' }));
     const text = shownText(s);
     expect(text).toEqual(
       expect.arrayContaining([
@@ -405,7 +587,7 @@ describe('grid.getPdfBytes', () => {
     expect(text).toContain('Page 1 of 1');
   });
 
-  it('uses localeText for the page numbers and follows the print options', () => {
+  it('uses localeText for the page numbers and follows the print options', async () => {
     host = document.createElement('div');
     document.body.appendChild(host);
     grid = createGrid<Row>(host, {
@@ -418,19 +600,19 @@ describe('grid.getPdfBytes', () => {
       groupBy: ['city'],
       localeText: { pdfPageNumber: 'Trang {page}/{pages}' },
     });
-    const text = shownText(latin1(grid.getPdfBytes({ columns: ['name', 'qty'] })));
+    const text = shownText(await expand(grid.getPdfBytes({ columns: ['name', 'qty'] })));
     expect(text).toContain('Trang 1/1');
     expect(text).not.toContain('city');
-    const groups = shownText(latin1(grid.getPdfBytes({ includeGroupRows: false })));
+    const groups = shownText(await expand(grid.getPdfBytes({ includeGroupRows: false })));
     expect(groups.some((t) => t.startsWith('Hanoi ('))).toBe(false);
   });
 
-  it('matches the rows print() shows', () => {
+  it('matches the rows print() shows', async () => {
     grid = make(5);
     const html = grid.getPrintHtml();
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const cells = [...doc.querySelectorAll('tbody td')].map((td) => td.textContent ?? '');
-    const text = shownText(latin1(grid.getPdfBytes()));
+    const text = shownText(await expand(grid.getPdfBytes()));
     for (const c of cells.filter(Boolean)) expect(text).toContain(c);
   });
 

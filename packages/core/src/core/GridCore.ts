@@ -76,6 +76,7 @@ import { Adaptive } from '../ui/Adaptive';
 
 /** How much `density` scales row and header heights. */
 const DENSITY_SCALE: Record<Density, number> = { compact: 0.75, standard: 1, comfortable: 1.3 };
+import { QueryService } from '../services/QueryService';
 
 /** Sort, filter and quick filter currently applied. */
 export interface ViewState {
@@ -196,6 +197,7 @@ export class GridCore<T = RowData> {
   readonly toolbar: Toolbar<T>;
   /** Columns hidden for lack of room (`responsive`). */
   readonly adaptive: Adaptive<T>;
+  readonly query: QueryService<T>;
 
   private pluginCleanups: Array<() => void> = [];
 
@@ -252,6 +254,7 @@ export class GridCore<T = RowData> {
     this.align = new AlignService(this);
     this.toolbar = new Toolbar(this);
     this.adaptive = new Adaptive(this);
+    this.query = new QueryService(this);
     this.frame.root.prepend(this.groupPanel.el);
     this.sheetBar = new SheetBar(this);
     this.frame.root.prepend(this.sheetBar.el);
@@ -505,6 +508,7 @@ export class GridCore<T = RowData> {
     this.renderer.dispose();
     this.statusBar.dispose();
     this.toolbar.dispose();
+    this.query.dispose();
     this.flash.destroy();
     this.header.dispose();
     this.frame.dispose();

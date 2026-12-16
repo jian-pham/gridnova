@@ -87,6 +87,71 @@ export class Column<T = RowData> {
     return this.isFormulaText(raw) ? this.evaluate(raw.slice(1), row) : raw;
   }
 
+  private formatCache?: {
+    locale?: string;
+    numberFormat: unknown;
+    dateFormat: unknown;
+    number: Intl.NumberFormat;
+    date: Intl.DateTimeFormat;
+    dates: Map<string | number, string>;
+    numbers: Map<number, string>;
+  };
+  /**
+   * The number and date formatters of this column for a locale, kept while its formats and
+   * the locale stay the same: building the lookup key on every cell cost more than formatting.
+   */
+  formatters(locale?: string): {
+    number: Intl.NumberFormat;
+    date: Intl.DateTimeFormat;
+    dates: Map<string | number, string>;
+    numbers: Map<number, string>;
+  } {
+    const c = this.formatCache;
+    const nf = this.def.numberFormat;
+    const df = this.def.dateFormat;
+    if (c && c.locale === locale && c.numberFormat === nf && c.dateFormat === df) return c;
+    const nKey = `${locale}|${JSON.stringify(nf ?? {})}`;
+    let number = numberFormats.get(nKey);
+    if (!number) numberFormats.set(nKey, (number = new Intl.NumberFormat(locale, nf)));
+    const dKey = `${locale}|${JSON.stringify(df ?? {})}`;
+    let date = dateFormats.get(dKey);
+    if (!date) dateFormats.set(dKey, (date = new Intl.DateTimeFormat(locale, df)));
+    this.formatCache = {
+      locale,
+      numberFormat: nf,
+      dateFormat: df,
+      number,
+      date,
+      dates: new Map(),
+      numbers: new Map(),
+    };
+    return this.formatCache;
+  }
+
+  private reader?: { def: ColumnDef<T>; fn: (row: T) => any };
+  /**
+   * `getValue` as a function, for loops over many rows: a plain field reads the property
+   * directly, without the checks `getValue` makes for formulas and paths on every call.
+   */
+  get read(): (row: T) => any {
+    const def = this.def;
+    if (this.reader?.def === def) return this.reader.fn;
+    let fn: (row: T) => any;
+    const field = def.field;
+    if (
+      def.formula === undefined &&
+      !def.formulas &&
+      !def.valueGetter &&
+      field &&
+      !field.includes('.')
+    )
+      fn = (row) => (row == null ? undefined : (row as any)[field]);
+    else if (def.formula === undefined && !def.formulas && def.valueGetter) fn = def.valueGetter;
+    else fn = (row) => this.getValue(row);
+    this.reader = { def, fn };
+    return fn;
+  }
+
   /** The stored value, before any typed formula is worked out. */
   getRaw(row: T): any {
     if (this.def.valueGetter) return this.def.valueGetter(row);
@@ -262,20 +327,35 @@ export function defaultFormat(
   if (col.labelled) return col.labelOf(value, row as any);
   switch (col.type) {
     case 'number': {
-      const n = toNumber(value);
+      const n = typeof value === 'number' && value === value ? value : toNumber(value);
       if (n === null) return String(value);
-      const key = `${locale}|${JSON.stringify(col.def.numberFormat ?? {})}`;
-      let f = numberFormats.get(key);
-      if (!f) numberFormats.set(key, (f = new Intl.NumberFormat(locale, col.def.numberFormat)));
-      return f.format(n);
+      // Intl formatting costs more than a lookup; quantities and prices repeat
+      const fm = col.formatters(locale);
+      if (n === 0) return fm.number.format(n); // the map would merge 0 and -0
+      const hit = fm.numbers.get(n);
+      if (hit !== undefined) return hit;
+      const text = fm.number.format(n);
+      if (fm.numbers.size > 50_000) fm.numbers.clear();
+      fm.numbers.set(n, text);
+      return text;
     }
     case 'date': {
+      // dates repeat a lot (exports of a million rows): format each distinct one once
+      const memo = col.formatters(locale).dates;
+      const key =
+        typeof value === 'string' ? value : value instanceof Date ? value.getTime() : null;
+      if (key !== null) {
+        const hit = memo.get(key);
+        if (hit !== undefined) return hit;
+      }
       const d = toDate(value);
       if (!d) return String(value);
-      const key = `${locale}|${JSON.stringify(col.def.dateFormat ?? {})}`;
-      let f = dateFormats.get(key);
-      if (!f) dateFormats.set(key, (f = new Intl.DateTimeFormat(locale, col.def.dateFormat)));
-      return f.format(d);
+      const text = col.formatters(locale).date.format(d);
+      if (key !== null) {
+        if (memo.size > 50_000) memo.clear();
+        memo.set(key, text);
+      }
+      return text;
     }
     case 'boolean':
       return value ? 'true' : 'false';

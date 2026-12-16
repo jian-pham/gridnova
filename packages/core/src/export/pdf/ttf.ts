@@ -1,7 +1,7 @@
 /**
  * The parts of a TrueType font a PDF needs: the character to glyph map (cmap formats 4 and
- * 12), glyph advances (hmtx) and the metrics of the font descriptor. Outlines are not read:
- * the whole file is embedded and the viewer draws it.
+ * 12), glyph advances (hmtx) and the metrics of the font descriptor. Outlines are not read
+ * here: `subsetTrueType` (subset.ts) copies the glyphs a document uses into a smaller font.
  */
 export interface TrueTypeFont {
   /** The font file as given. */
@@ -16,6 +16,8 @@ export interface TrueTypeFont {
   italicAngle: number;
   fixedPitch: boolean;
   numGlyphs: number;
+  /** Where each table of the file is: tag → byte offset and length. */
+  tables: Record<string, { offset: number; length: number }>;
   /** Glyph id of a Unicode code point; 0 (.notdef) when the font has none. */
   glyphId(cp: number): number;
   /** Advance width of a glyph in font units. */
@@ -39,11 +41,13 @@ export function parseTrueType(input: ArrayBuffer | Uint8Array): TrueTypeFont {
   if (u32(0) !== 0x00010000 && tag !== 'true') throw new Error('Not a TrueType font');
 
   const tables: Record<string, number> = {};
+  const directory: Record<string, { offset: number; length: number }> = {};
   const numTables = u16(4);
   for (let i = 0; i < numTables; i++) {
     const p = 12 + i * 16;
     const name = String.fromCharCode(data[p], data[p + 1], data[p + 2], data[p + 3]);
     tables[name] = u32(p + 8);
+    directory[name] = { offset: u32(p + 8), length: u32(p + 12) };
   }
   const need = (name: string) => {
     const at = tables[name];
@@ -101,6 +105,7 @@ export function parseTrueType(input: ArrayBuffer | Uint8Array): TrueTypeFont {
     italicAngle,
     fixedPitch,
     numGlyphs,
+    tables: directory,
     glyphId(cp) {
       let g = cache.get(cp);
       if (g === undefined) {

@@ -218,7 +218,9 @@ describe('row spans', () => {
       qty: i,
     }));
     make({ rowData: rows });
-    const pdf = Array.from(grid.getPdfBytes(), (c) => String.fromCharCode(c)).join('');
+    const pdf = Array.from(grid.getPdfBytes({ compress: false }), (c) =>
+      String.fromCharCode(c),
+    ).join('');
     const pages = (pdf.match(/\/Type \/Page /g) ?? []).length;
     expect(pages).toBeGreaterThan(1);
     // once per page, not once per row

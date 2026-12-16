@@ -212,12 +212,16 @@ function sheetXml(
   }
   const first = r;
   const bold = new Set(sheet.boldRows ?? []);
+  // per column, looked up once and in the order the cells first need them (as before)
+  const names = sheet.columns.map((_, c) => colName(c));
+  const numStyle: number[] = [];
+  const dateStyle: number[] = [];
   sheet.rows.forEach((row, i) => {
     const cells: string[] = [];
     const b = bold.has(i);
     // styles as before formats existed: bold rows keep only their bold, dates their format
     const style = (c: number, numFmtId: number, plain: number) => {
-      const f = formats.get(`${i}:${c}`);
+      const f = formats.size ? formats.get(`${i}:${c}`) : undefined;
       return f ? styles.cell(numFmtId, b, f) : plain;
     };
     const s = (n: number) => (n ? ` s="${n}"` : '');
@@ -227,20 +231,20 @@ function sheetXml(
     );
     for (let c = 0; c < width; c++) {
       const v = row[c];
-      const ref = `${colName(c)}${r}`;
+      const ref = `${names[c] ?? colName(c)}${r}`;
       if (v === null || v === undefined || v === '') {
         const n = style(c, 0, b ? 2 : 0);
         if (n) cells.push(`<c r="${ref}"${s(n)}/>`);
       } else if (typeof v === 'number' && Number.isFinite(v)) {
         cells.push(
-          `<c r="${ref}"${s(style(c, b ? 0 : colFmt[c], b ? 2 : styles.cell(colFmt[c], false)))}><v>${v}</v></c>`,
+          `<c r="${ref}"${s(style(c, b ? 0 : colFmt[c], b ? 2 : (numStyle[c] ??= styles.cell(colFmt[c] ?? 0, false))))}><v>${v}</v></c>`,
         );
       } else if (typeof v === 'boolean') {
         cells.push(`<c r="${ref}" t="b"${s(style(c, 0, b ? 2 : 0))}><v>${v ? 1 : 0}</v></c>`);
       } else if (v instanceof Date && !Number.isNaN(v.getTime())) {
         const fmt = colFmt[c] || 14;
         cells.push(
-          `<c r="${ref}"${s(style(c, fmt, styles.cell(fmt, false)))}><v>${excelDate(v)}</v></c>`,
+          `<c r="${ref}"${s(style(c, fmt, (dateStyle[c] ??= styles.cell(fmt, false))))}><v>${excelDate(v)}</v></c>`,
         );
       } else {
         cells.push(

@@ -34,6 +34,8 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `isRowMaster`                                               | `(row) => boolean`                                                                             | every row                          | Which rows can be opened.                                                                                                                                                                                                                                                                                                     |
 | `findBar`                                                   | `boolean`                                                                                      | `true`                             | Ctrl+F opens the find bar, Ctrl+H find and replace.                                                                                                                                                                                                                                                                           |
 | `statusBar`                                                 | `boolean                                                                                       | { rows, aggregates }`              | `false`                                                                                                                                                                                                                                                                                                                       | A bar with the row count and the count / sum / average of the selected range. See [Status bar](#status-bar). |
+| `queryAssistant`                                            | `(question, context) => GridQuery \| Promise<GridQuery>`                                       |                                    | Natural-language queries: `grid.ask()` and an input in the status bar. See [Natural-language queries](#natural-language-queries).                                                                                                                                                                                             |
+| `queryBar`                                                  | `boolean`                                                                                      | `true`                             | With `queryAssistant`, the question input in the status bar.                                                                                                                                                                                                                                                                  |
 | `sidePanel`                                                 | `boolean                                                                                       | { panels, open, width }`           | `false`                                                                                                                                                                                                                                                                                                                       | Tabs at the right edge for Columns, Filters and (when listed) Pivot panels. See [Side panel](#side-panel).   |
 | `toolbar`                                                   | `boolean \| ToolbarItem[] \| { items, exportFormats, exportOptions, searchDelay }`             | `false`                            | A bar above the grid: quick search, Columns, Filters, Density and Export menus, print, undo / redo and items of your own. See [Toolbar](#toolbar).                                                                                                                                                                            |
 | `density`                                                   | `'compact' \| 'standard' \| 'comfortable'`                                                     | `'standard'`                       | Row and header height: `compact` is 0.75 times `rowHeight` / `headerHeight`, `comfortable` 1.3 times. `setDensity(d)`, `getDensity()`, event `densityChanged`.                                                                                                                                                                |
@@ -204,6 +206,8 @@ Filter operators: `contains`, `notContains`, `equals`, `notEquals`, `startsWith`
 
 Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20` (inclusive); text takes `abc` (contains), `=exact`, `!not`, `^start` and `end$`. Join terms with `&` (and) and `|` (or); `&` binds first, so `<0 | >10 & <50` means "below 0, or between 10 and 50". In text columns put a space on each side (`^a | ^b`), so `R&D` is still searched as typed. The filter applies to data rows; with group by, groups show the rows that pass and their aggregates are computed from those rows; to filter groups by their totals, see [Filtering groups](#filtering-groups).
 
+**Queries:** `ask(question)` → `Promise<AskResult>`, `applyQuery(query)` → errors, `getQuery()`. See [Natural-language queries](#natural-language-queries).
+
 **Pivot:** `setPivot(config | null)`, `getPivot()`, `computePivot(config)`. See [Pivot](#pivot).
 
 **Charts:** `openChart({ type, range, container, title, series, types })` → handle, `getChartData(range?)`, `openPivotChart({ pivot?, type, … })` → handle. See [Range charts](#range-charts).
@@ -223,6 +227,8 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 **Print:** `print({ title, orientation, fontSize, onlySelected, columns, includeGroupRows })` prints every page of rows with the header repeated on each printed page; `getPrintHtml(opts)` returns that page. See [Printing](#printing).
 
 **PDF:** `getPdfBytes(opts)` → `Uint8Array`, `exportPdf(opts)` (downloads `export.pdf`). The print options plus `fileName`, `pageSize`, `margin` and `fonts`. See [PDF export](#pdf-export).
+
+**Word:** `getWordBytes(opts)` → `Uint8Array`, `exportWord(opts)` (downloads `export.docx`). The print options plus `fileName`, `pageSize`, `margin`, `fontFamily` and `pageNumbers`. See [Word export](#word-export).
 
 **Import:** `importFile(file, opts)`, `importRows(table, opts)`, `openImportDialog(opts)`. See [Importing files](#importing-files).
 
@@ -297,6 +303,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`, `columnGroupOpened`                                                                                                                                                                                                                                                                                                                                              |
 | Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`)                                                                                                                                                                                                                                                                                                                         |
 | Layout                  | `densityChanged` (`density`), `responsiveColumnsChanged` (`hidden`), `listViewChanged` (`active`)                                                                                                                                                                                                                                                                                                                                                                       |
+| Queries                 | `queryAnswered` (`question`, `query`, `applied`, `errors`)                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 Notes:
 
@@ -379,6 +386,64 @@ grid.setAdvancedFilter(null); // clears it
 The dialog is modal: focus moves into it, Tab stays inside, and focus goes back to where it was when it closes. Every control has a label. With `filterBuilder: true`, the header menu gets a **Filter builder…** item (id `filterBuilder`, checked while a filter is set) and the side panel's filters panel an entry with the same name; the panel also lists the advanced filter whenever one is set, with a button to clear it, and **Clear all** clears it too. The status bar's row count (`3 of 5 rows`) includes it.
 
 Texts are in `localeText`: `filterBuilderTitle`, `menuFilterBuilder`, `filterBuilderAll`, `filterBuilderAny`, `filterBuilderJoin`, `filterBuilderGroup`, `filterBuilderColumn`, `filterBuilderOperator`, `filterBuilderValueTo`, `filterBuilderCustom`, `filterBuilderAddCondition`, `filterBuilderAddGroup`, `filterBuilderRemoveCondition`, `filterBuilderRemoveGroup`, `filterBuilderEmpty`, `sideFilterBuilderOn`.
+
+## Natural-language queries
+
+`queryAssistant` lets users ask for a view in their own words ("paid orders in the North over
+1,000, newest first"). The grid hands the question and a description of its columns to the
+function; the function, usually a call to the app's own language model, answers with a
+`GridQuery`; the grid checks the answer and applies it as one undo step. The grid ships no
+provider, no key and makes no network call: that is the app's choice.
+
+```ts
+const grid = createGrid(el, {
+  columns,
+  rowData,
+  statusBar: true,
+  async queryAssistant(question, { columns, current, today, signal }) {
+    const res = await fetch('/api/grid-query', {
+      method: 'POST',
+      body: JSON.stringify({ question, columns, current, today }),
+      signal, // aborted when a newer question is asked
+    });
+    return res.json(); // { sort?, filter?, advancedFilter?, quickFilter?, groupBy?, pivot?, message? }
+  },
+});
+
+const result = await grid.ask('group by region, largest amount first');
+// { question, query, applied: true, errors: [] }
+```
+
+| `GridQuery` part | Shape                                          | Meaning                                       |
+| ---------------- | ---------------------------------------------- | --------------------------------------------- |
+| `sort`           | `[{ colId, dir }]`                             | The sort, as `setSortModel` takes it.         |
+| `filter`         | `{ [colId]: { op, value, value2?, values? } }` | Column filters; replaces all of them.         |
+| `advancedFilter` | `{ op: 'and' \| 'or', conditions }`            | The cross-column filter (see Filter builder). |
+| `quickFilter`    | `string`                                       | The quick filter text.                        |
+| `groupBy`        | `colId[]`                                      | Grouping.                                     |
+| `pivot`          | `{ rows, columns?, values }`                   | Pivot mode, as `setPivot` takes it.           |
+| `message`        | `string`                                       | Shown next to the input once applied.         |
+
+- A part left out stays as it is; `null` clears it. Column ids may also be given as fields.
+- **Checked before anything changes.** Unknown columns, unknown operators, sorting or
+  filtering a column with `sortable: false` / `filter: false`, and unknown parts reject the
+  whole answer: `applied` is false and `errors` says why (`localeText.askUnknownColumn`,
+  ...). A thrown error or rejected promise is reported the same way.
+- On select columns `in` takes option values and the text operators compare labels; the grid
+  swaps a label given to `in` for its value and a value given to `equals` for its label.
+- **Undo.** The applied view is one step in the grid's undo history: `grid.undo()`, Ctrl+Z
+  and the input's Undo button bring the earlier sort, filters, grouping and pivot back.
+- A newer question aborts the older one (`context.signal`); its answer is dropped.
+- `context` holds `columns` (`colId`, `header`, `field`, `type`, select `options`,
+  `hidden`, `sortable`, `filterable`), `current` (the view now, in the answer's shape),
+  `locale` and `today` (`YYYY-MM-DD`). Send no more to a model than the app allows; row data
+  is not included.
+- The input sits in the status bar (which shows even with `statusBar` off) and can be left out
+  with `queryBar: false`. Its texts are `localeText.askLabel`, `askPlaceholder`, `askButton`,
+  `askUndo`, `askWorking`, `askApplied` and `askFailed`.
+- `grid.applyQuery(query)` checks and applies an answer obtained some other way, and
+  `grid.getQuery()` returns the current view in the same shape.
+- With a `dataSource` the answer goes to the server like any sort or filter change.
 
 ## Filtering groups
 
@@ -1508,6 +1573,8 @@ const bytes = grid.getPdfBytes({ title: 'Đơn hàng', fonts: { regular, bold } 
 | `fontSize`                                    | `9`        | In points (`print()` takes px).                                                  |
 | `margin`                                      | `34`       | Page margin in points (12 mm).                                                   |
 | `fonts`                                       | Helvetica  | `{ regular, bold? }`: `.ttf` files as `ArrayBuffer` or `Uint8Array`.             |
+| `subsetFonts`                                 | `true`     | Embed only the glyphs the document draws; `false` embeds the whole files.        |
+| `compress`                                    | `true`     | Flate-compress page contents and fonts; `false` writes them as plain bytes.      |
 | `fileName`                                    | `'export'` | `exportPdf` only; `.pdf` is added.                                               |
 | `onlySelected`, `columns`, `includeGroupRows` |            | As for `print()` and the other exports.                                          |
 
@@ -1523,14 +1590,54 @@ const bytes = grid.getPdfBytes({ title: 'Đơn hàng', fonts: { regular, bold } 
   is embedded (Type0 / CIDFontType2, Identity-H) with a ToUnicode map, so the text can be
   searched and copied. Any `.ttf` with the letters works, for example Noto Sans or Roboto.
   Without `bold`, bold text is drawn by stroking the regular font.
-- **File size.** The font is embedded whole (no subsetting), so the PDF is about as large as
-  the font files: a few hundred KB for Noto Sans, more for CJK fonts. Fetch the font only when
-  the user asks for a PDF.
+- **File size.** Only the glyphs the document draws are embedded: the grid writes a subset
+  TrueType font (outlines, metrics and hinting of those glyphs, plus the glyphs that accented
+  letters are built from) named `ABCDEF+FontName` as PDF requires. Page contents and fonts
+  are Flate-compressed by the grid's own deflate (no dependency). A one-page Vietnamese table
+  with Arial regular and bold comes to about 40 KB, against 2 MB with the whole files. The
+  font files still have to be fetched, so fetch them only when the user asks for a PDF.
+- `subsetFonts: false` embeds the files as given and `compress: false` leaves the streams
+  readable, which helps when a PDF is post-processed or debugged. A font without `glyf`
+  outlines is always embedded whole.
 - Not supported: CFF-based `.otf` fonts and `.ttc` collections (an error is thrown), right-
-  to-left shaping, ligatures and kerning, cell colours and conditional formats, images. Content
-  streams are not compressed.
+  to-left shaping, ligatures and kerning, cell colours and conditional formats, images.
 - The font's embedding permissions (OS/2 `fsType`) are not checked: make sure its licence
   allows embedding (Noto and Roboto do).
+
+## Word export
+
+`grid.getWordBytes()` returns a Word document (`.docx`) of the same table `print()` prints,
+built by the grid's own writer (no dependency); `grid.exportWord()` downloads it. Word,
+LibreOffice and Google Docs open it as an editable table.
+
+```ts
+grid.exportWord({ fileName: 'orders', title: 'Đơn hàng tháng Năm', orientation: 'landscape' });
+const bytes = grid.getWordBytes({ columns: ['code', 'qty'], fontFamily: 'Arial' }); // upload it
+```
+
+| Option                                        | Default     | Meaning                                                                          |
+| --------------------------------------------- | ----------- | -------------------------------------------------------------------------------- |
+| `title`                                       |             | Heading above the table, and the document title.                                 |
+| `pageSize`                                    | `'a4'`      | `'a4'` or `'letter'`.                                                            |
+| `orientation`                                 | auto        | Portrait, unless the columns at their grid widths would not fit; then landscape. |
+| `fontSize`                                    | `9`         | In points.                                                                       |
+| `margin`                                      | `34`        | Page margin in points (12 mm).                                                   |
+| `fontFamily`                                  | `'Calibri'` | The document font; Word substitutes a similar one when the reader lacks it.      |
+| `pageNumbers`                                 | `true`      | "Page x of y" in the footer (`localeText.pdfPageNumber`), as Word fields.        |
+| `includeCellFormats`                          | `true`      | [Cell formats](#cell-formats): bold, italic, underline, text color, fill, align. |
+| `fileName`                                    | `'export'`  | `exportWord` only; `.docx` is added.                                             |
+| `onlySelected`, `columns`, `includeGroupRows` |             | As for `print()` and the other exports.                                          |
+
+- The column headers (header groups spanning their columns) are marked as header rows, so
+  Word repeats them at the top of each page; rows do not break across pages. Columns keep
+  their relative grid widths, scaled to the page width.
+- Numbers are right-aligned as in the grid (a column's `align` or a cell format wins); group
+  rows are shaded and bold, tree levels indented, the totals row bold under a rule.
+- Unlike the PDF, text wraps inside its cell, and any Unicode text works without a font file:
+  the reader's Word draws it.
+- Colors go into the file when they are `#rgb`, `#rrggbb` or `rgb()`, as in the Excel export.
+- The parts are compressed with the grid's own deflate. Not exported: notes, conditional
+  formats, `cellStyle`, cell renderers and images.
 
 ## Side panel
 
@@ -2038,6 +2145,40 @@ createGrid(el, { columns, rowData, localeText: vi, locale });
 - Switch language at run time with `setOptions({ localeText, locale })`.
 - Texts with `{placeholders}` keep the same names in every language. The package's tests check that each translation has exactly the English keys and the same placeholders, so a new English text cannot ship without its translations.
 - Column headers, options and messages of your own are your texts: the grid does not translate them.
+
+## Performance
+
+`pnpm --filter gridnova bench` runs the benchmark in `packages/core/bench` (100,000 rows; set `ROWS=1000000` for a million). Median milliseconds at 1,000,000 rows and six columns, Node 20 with jsdom on one laptop, before and after the performance pass:
+
+| Case                                   | Before | After |
+| -------------------------------------- | -----: | ----: |
+| create grid                            |  1,507 | 1,026 |
+| sort text (customer)                   |  1,633 |   253 |
+| sort select (region)                   |  1,036 |   184 |
+| sort whole numbers (qty)               |  1,102 |   152 |
+| sort computed decimals (amount)        |  1,500 |   678 |
+| sort date                              |  1,285 |   207 |
+| quick filter, first key                |  6,095 | 3,249 |
+| quick filter, next keys                |    319 |   107 |
+| column filter on + off                 |  1,001 |   459 |
+| setValue one cell while sorted         |  1,937 |   633 |
+| group by region + ungroup              |  2,726 |   551 |
+| sort formula column                    |  5,597 | 1,798 |
+| filter formula column on + off         |  9,765 | 3,657 |
+| computePivot region × qty              |  5,503 | 4,412 |
+| getCsv                                 | 18,773 | 7,750 |
+| getExcelBytes                          | 17,330 | 7,714 |
+| create tree grid, parent totals        |  4,196 | 2,859 |
+| setValue under a parent, parent totals |  3,076 |     3 |
+
+What changed, none of it visible in the API:
+
+- Sorting without a custom `comparator` reads every value once, turns it into a number (text through one shared collator), ranks the numbers and orders the rows with counting sorts, one per sorted column: no comparison callback. A `comparator` keeps the comparison sort.
+- Built-in totals (`sum`, `avg`, `min`, `max`) are worked out in one pass over the rows; footer totals are kept while only the order changes.
+- Number and date formatting reuses one `Intl` formatter per column and remembers recent results; Excel export looks styles up once per column; the zip CRC reads four bytes at a time.
+- Editing under `treeData: { aggregateParents: true }` moves the totals of the edited row's parents instead of working the whole tree out again, unless a sort or filter is active (rows may then move).
+
+Not measured here: scroll frame time in a real browser. Rendering only draws the visible rows, so it does not grow with the row count.
 
 ## Theming
 

@@ -261,17 +261,24 @@ export class EditService<T> {
     snap: AggregateSnapshot<T> | null,
   ): void {
     const { g } = this;
-    // parent totals depend on every row below them: work the view out again
-    // and so may formulas that read cells by address (`B3`), in any row
+    // parent totals depend on every row below them: move them along the ancestors, or
+    // work the view out again when rows may move; formulas that read cells by address
+    // (`B3`) may change in any row
     const sheet = g.columns.formulas.usesCells;
-    if (g.rows.parentTotals || sheet) g.view.compute();
-    else g.view.updateAggregates(snap);
+    let parents: RowNode<T>[] = [];
+    if (sheet) g.view.compute();
+    else if (g.rows.parentTotals) {
+      const moved = g.view.updateParentTotals(snap);
+      if (moved) parents = moved;
+      else g.view.compute();
+    } else g.view.updateAggregates(snap);
+    const touched = [...changes.map((c) => c.node as RowNode<T>), ...parents];
     if (sheet) g.view.forgetText();
-    else g.view.forgetText(changes.map((c) => c.node as RowNode<T>));
+    else g.view.forgetText(touched);
     // data bars and color scales of a column depend on all its values: redraw every row
     if (sheet || changes.some((c) => usesColumnRange(g.dataColumn(c.colId))))
       g.renderer.invalidate();
-    else g.renderer.invalidateRows(changes.map((c) => c.node as RowNode<T>));
+    else g.renderer.invalidateRows(touched);
     const list = toEventChanges<T>(changes, source === 'undo');
     for (const c of list) g.events.emit('cellValueChanged', { ...c, source });
     g.events.emit('cellValuesChanged', { changes: list, source });
@@ -372,6 +379,11 @@ export class EditService<T> {
 
   private replay(entry: HistoryEntry, undo: boolean): void {
     const { g } = this;
+    if (entry.kind === 'view') {
+      g.query.set(undo ? entry.before : entry.after);
+      this.emitHistory();
+      return;
+    }
     if (entry.kind === 'notes' || entry.kind === 'formats') {
       if (entry.kind === 'notes') g.notes.replay(entry.changes, undo);
       else g.formats.replay(entry.changes, undo);

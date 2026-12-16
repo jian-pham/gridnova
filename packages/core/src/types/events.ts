@@ -9,6 +9,7 @@ import type { Column } from '../model/ColumnModel';
 import type { Density, SavePayload, SaveResult } from './options';
 import type { GridState } from './state';
 import type { ImportResult } from './import';
+import type { AskResult } from './query';
 import type { PivotConfig } from './pivot';
 import type { CellFormat, CellMetaSource } from './cells';
 
@@ -234,6 +235,10 @@ export interface GridEventPayloads<T = RowData> {
     }>;
     source: CellMetaSource;
   };
+
+  // ---- natural-language queries
+  /** `grid.ask()` or the question input got an answer: applied, or rejected with errors. */
+  queryAnswered: AskResult;
 }
 
 /** Fields every event payload has. */
@@ -362,4 +367,5 @@ export const GRID_EVENTS = [
   'stateChanged',
   'noteChanged',
   'cellFormatChanged',
+  'queryAnswered',
 ] as const satisfies readonly GridEventName[];
