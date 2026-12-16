@@ -117,6 +117,11 @@ export function fillCell<T>(
   if (node.original && node.state === 'changed' && !isSame(col.getValue(node.original), value)) {
     classes.push('gn-cell-changed');
   }
+  // filled cells are reused: set or clear, never only set
+  if (g.edits.async.isPending(node, col.colId)) {
+    classes.push('gn-cell-validating');
+    cell.setAttribute('aria-busy', 'true');
+  } else cell.removeAttribute('aria-busy');
   const err = node.errors?.[col.colId];
   if (err) {
     classes.push('gn-cell-invalid');

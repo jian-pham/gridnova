@@ -33,7 +33,20 @@ export class SaveService<T> {
 
     g.editing.commitQuietly();
     if (options.validate !== false) {
-      const invalid = g.edits.validateAll({ onlyChanged: true, focus: true });
+      const waits = g.edits.async.used;
+      let invalid = g.edits.validateAll({ onlyChanged: true, focus: !waits });
+      if (waits) {
+        // the first pass starts the async checks it needs; wait for them, then count again
+        if (!invalid.length && g.edits.async.busy) {
+          this.setBusy(true);
+          try {
+            await g.edits.async.settle();
+          } finally {
+            this.setBusy(false);
+          }
+        }
+        invalid = g.edits.validateAll({ onlyChanged: true, focus: true });
+      }
       if (invalid.length) {
         return this.finish({
           ok: false,

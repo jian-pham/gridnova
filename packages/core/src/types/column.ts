@@ -253,6 +253,18 @@ export interface ColumnDef<T = RowData> {
   validationMode?: ValidationMode;
   /** Return `true`/`undefined` when valid, or an error message. */
   validator?: (value: any, row: T) => true | string | undefined | void;
+  /**
+   * A check that needs an answer from elsewhere, such as the server saying a code is taken.
+   * Runs when the value passes every other check and is not blank; the editor closes at once
+   * and the cell is marked when the answer comes. `save()` waits for running checks. Abort
+   * your request on `signal`: it fires when the value changed again. A rejected promise
+   * marks the cell, so a failed check never lets a row through.
+   */
+  asyncValidator?: (
+    value: any,
+    row: T,
+    context: { signal: AbortSignal },
+  ) => Promise<true | string | undefined | void>;
   comparator?: (a: any, b: any, rowA: T, rowB: T) => number;
   /** A built-in aggregate, the name of a registered one, or a function. */
   aggregate?: AggregateName | (string & {}) | AggregateFn<T>;

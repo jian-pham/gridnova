@@ -395,6 +395,24 @@ export class Grid<T = RowData> {
   }
 
   /**
+   * Like `validate`, but waits for `asyncValidator` answers first, so the result includes
+   * them. `save()` does this itself.
+   */
+  async validateAsync(
+    options: { onlyChanged?: boolean; focus?: boolean } = {},
+  ): Promise<ValidationError[]> {
+    const { edits } = this.core;
+    edits.validateAll({ ...options, focus: false });
+    await edits.async.settle();
+    return edits.validateAll(options);
+  }
+
+  /** Whether an `asyncValidator` is still waiting for its answer. */
+  get isValidating(): boolean {
+    return this.core.edits.async.busy;
+  }
+
+  /**
    * Validates, sends the changes to `handler` (or the `onSave` option) and commits on success.
    * Server errors returned by the handler are shown on their rows and nothing is committed.
    */

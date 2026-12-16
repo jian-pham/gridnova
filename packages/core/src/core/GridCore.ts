@@ -333,6 +333,7 @@ export class GridCore<T = RowData> {
     if (this.destroyed) return;
     this.editing.commitQuietly();
     this.stateSvc.dispose();
+    this.edits.async.dispose();
     this.destroyed = true;
     this.pluginCleanups.forEach((f) => f());
     this.form.close();

@@ -83,6 +83,7 @@
 | `dependsOn`                                  | `string[]`                                                                          | Column ids whose changes recheck this column on the same row. `compare` rules add theirs.                                                                                                                                                                                                                                                |
 | `validationMode`                             | `'blocking' \| 'highlight'`                                                         | Overrides the grid's `validationMode` for this column.                                                                                                                                                                                                                                                                                   |
 | `validator`                                  | `(value, row) => true \| string`                                                    | Return an error message to reject a value.                                                                                                                                                                                                                                                                                               |
+| `asyncValidator`                             | `(value, row, { signal }) => Promise<true \| string \| void>`                       | A check that needs an answer from elsewhere, such as the server. See [Asynchronous checks](#asynchronous-checks).                                                                                                                                                                                                                        |
 | `valueGetter` / `valueSetter`                | functions                                                                           | Computed or custom-stored values.                                                                                                                                                                                                                                                                                                        |
 | `formula` / `formulas`                       | string / boolean                                                                    | A computed column (`'qty * price'`), or cells that accept typed formulas (`=qty*price`). See [Formulas](#formulas).                                                                                                                                                                                                                      |
 | `sparkline` / `dataBar`                      | objects                                                                             | Options of the built-in `renderer: 'sparkline'` and `renderer: 'bar'`. See [Sparklines and data bars](#sparklines-and-data-bars).                                                                                                                                                                                                        |
@@ -134,7 +135,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Change tracking:** `getChanges()` → `{ added, changed, deleted }`, `getSaveData()` → rows with `_status` I/U/D, `hasChanges()`, `commitChanges()`, `revertChanges()`.
 
-**Forms, validation and saving:** `openRowForm(rowId?, { title, initial })`, `validateRow(row)` → `{ colId: message }`, `validate({ onlyChanged, focus })`, `save(handler?, { validate })` → `SaveResult`, `isSaving`. See [Saving changes](#saving-changes).
+**Forms, validation and saving:** `openRowForm(rowId?, { title, initial })`, `validateRow(row)` → `{ colId: message }`, `validate({ onlyChanged, focus })`, `validateAsync({ onlyChanged, focus })` → `Promise<ValidationError[]>`, `isValidating`, `save(handler?, { validate })` → `SaveResult`, `isSaving`. See [Saving changes](#saving-changes).
 
 **Extending:** `use(plugin)`, `registerEditor(name, factory)`, `registerRenderer(name, fn)`, `registerAggregate(name, fn)`, `registerFunction(name, fn)`, `evaluateFormula(formula, row)` (see [Formulas](#formulas)), `registerPreset(name, columnDef)`, `addHook('cell' | 'header', fn)` (returns a remover), `elements` (`root`, `scroller`, `header`, `body`, `footer`). See [Extending](#extending).
 
@@ -453,6 +454,32 @@ Each cell is checked in this order, and the first failure gives its message: `re
   - `'highlight'`: the value is written and the cell is marked; the editor closes. `validationError` fires with `rejected: false`.
   - unset (default): the editor blocks, every other write highlights, and only the editor fires `validationError`.
   - Either way `save()` refuses rows that are still invalid. A column's own `validationMode` wins over the grid's.
+
+#### Asynchronous checks
+
+Use `asyncValidator` for a check that needs the server, such as a code that must be unique:
+
+```ts
+{
+  field: 'code',
+  header: 'Code',
+  required: true,
+  rules: [{ type: 'pattern', value: /^[A-Z]{3}$/ }],
+  asyncValidator: async (value, row, { signal }) => {
+    const res = await fetch(`/api/codes/${value}?id=${row.id}`, { signal });
+    if (!res.ok) throw new Error(res.statusText); // marks the cell 'Could not check Code'
+    return (await res.json()).taken ? `${value} is already used` : true;
+  },
+}
+```
+
+- It runs only when the value is not blank and passes `required`, `rules` and `validator`, so the server is not asked about values the grid can already reject.
+- The editor closes at once; the cell shows a moving stripe (`gn-cell-validating`, `aria-busy`) until the answer comes, then is marked like any invalid cell and `validationError` fires with `rejected: false`. `validationMode` does not apply: an answer can only mark.
+- A newer value for the cell aborts the older request through `signal`, and its answer is ignored.
+- Answers are remembered per cell and value, so undo, redo and saving again do not ask again. A change to a column in `dependsOn` asks again.
+- A rejected promise or a throw marks the cell with `localeText.asyncValidationFailed`, so a check that could not run never lets a row through.
+- `save()` starts the checks it is missing, waits for every running one (the grid shows as busy), then refuses the save if any answer is an error. `validateAsync()` does the same without saving; `isValidating` says whether a check is still running.
+- The row form checks only the synchronous rules before it closes; its async answers mark the row afterwards, like any other write.
 
 ## Custom content and icons
 

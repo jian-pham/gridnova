@@ -91,6 +91,18 @@ const orderColumns: ColumnDef<Row>[] = [
         header: 'Name',
         width: 170,
         required: true,
+        // a pretend server that takes a moment and knows one blocked name
+        asyncValidator: (value, _row, { signal }) =>
+          new Promise((resolve, reject) => {
+            const timer = setTimeout(
+              () => resolve(/^blocked$/i.test(value) ? `${value} is on the blocked list` : true),
+              600,
+            );
+            signal.addEventListener('abort', () => {
+              clearTimeout(timer);
+              reject(signal.reason);
+            });
+          }),
         form: { span: 2 },
         // the full name when the column is too narrow for it
         tooltip: 'overflow',

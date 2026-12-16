@@ -16,6 +16,7 @@ import type { RowPlace } from '../model/RowModel';
 import { isBlank, isSame } from '../utils/value';
 import { fillValues } from '../model/fill';
 import { checkRules } from '../editing/rules';
+import { AsyncValidation } from './AsyncValidation';
 
 export interface CellUpdate<T> {
   node: RowNode<T>;
@@ -25,7 +26,12 @@ export interface CellUpdate<T> {
 
 /** Writing values: validation, change tracking, undo / redo. */
 export class EditService<T> {
-  constructor(private readonly g: GridCore<T>) {}
+  /** Columns' `asyncValidator` checks. */
+  readonly async: AsyncValidation<T>;
+
+  constructor(private readonly g: GridCore<T>) {
+    this.async = new AsyncValidation(g);
+  }
 
   /**
    * Checks one value against the column's `required`, `rules` and `validator`, in that
@@ -199,10 +205,16 @@ export class EditService<T> {
     return kept;
   }
 
-  private markError(node: RowNode<T>, col: Column<T>, value: any): void {
+  /**
+   * Marks or unmarks a cell after its value or its row changed, and starts its
+   * `asyncValidator` when the other checks pass (`fresh`: ask again for the same value).
+   */
+  private markError(node: RowNode<T>, col: Column<T>, value: any, fresh = false): void {
     const err = this.validateValue(node.data, col, value);
     if (err) (node.errors ??= {})[col.colId] = err;
     else if (node.errors) delete node.errors[col.colId];
+    if (err) this.async.cancel(node, col.colId);
+    else this.async.check(node, col, fresh);
   }
 
   /**
@@ -223,11 +235,16 @@ export class EditService<T> {
       if (wholeRow) {
         const errors = this.validateRow(node.data);
         node.errors = Object.keys(errors).length ? errors : undefined;
+        for (const col of columns) {
+          if (!col.def.asyncValidator) continue;
+          if (errors[col.colId]) this.async.cancel(node, col.colId);
+          else this.async.check(node, col, !ids.has(col.colId) && dependsOnAny(col, ids));
+        }
         continue;
       }
       for (const col of columns) {
-        if (!ids.has(col.colId) && [...ids].some((id) => dependsOn(col, id))) {
-          this.markError(node, col, col.getValue(node.data));
+        if (!ids.has(col.colId) && dependsOnAny(col, ids)) {
+          this.markError(node, col, col.getValue(node.data), true);
         }
       }
     }
@@ -275,16 +292,31 @@ export class EditService<T> {
     this.apply(items, 'clear');
   }
 
-  /** Checks `required`, `rules` and `validator` on every row that is not deleted, and marks invalid cells. */
+  /**
+   * Checks `required`, `rules` and `validator` on every row that is not deleted, and marks
+   * invalid cells. `asyncValidator` answers count when known; missing ones start, and
+   * `async.settle()` waits for them.
+   */
   validateAll(options: { onlyChanged?: boolean; focus?: boolean }): ValidationError[] {
     const { g } = this;
     g.editing.commitQuietly();
     const errors: ValidationError[] = [];
+    const asyncColumns = g.columns.all.filter((c) => c.isData && c.def.asyncValidator);
     for (const node of g.rows.allNodes()) {
       node.errors = undefined;
       if (node.state === 'deleted') continue;
       if (options.onlyChanged && node.state === 'normal') continue;
       const rowErrors = this.validateRow(node.data);
+      // a cell that passes the other checks counts its async answer, or starts asking
+      for (const col of asyncColumns) {
+        if (rowErrors[col.colId]) {
+          this.async.cancel(node, col.colId);
+          continue;
+        }
+        const known = this.async.known(node, col);
+        if (known) rowErrors[col.colId] = known;
+        else if (known === undefined) this.async.check(node, col);
+      }
       for (const [colId, message] of Object.entries(rowErrors)) {
         (node.errors ??= {})[colId] = message;
         errors.push({ rowId: node.id, rowIndex: g.pipeline.rows.indexOf(node), colId, message });
@@ -364,6 +396,12 @@ export class EditService<T> {
     g.renderer.refresh();
     this.emitHistory();
   }
+}
+
+/** Whether a change to any of `colIds` can make `col` valid or invalid. */
+function dependsOnAny<T>(col: Column<T>, colIds: Set<string>): boolean {
+  for (const id of colIds) if (dependsOn(col, id)) return true;
+  return false;
 }
 
 /** Whether a change to `colId` can make `col` valid or invalid. */
