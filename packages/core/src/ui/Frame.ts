@@ -106,6 +106,7 @@ export class Frame<T> {
 
   get headerHeight(): number {
     const { opts, columns } = this.g;
+    if (columns.listMode) return 0; // cards have no header
     const hh = this.g.headerHeight;
     return columns.headerDepth * hh + (opts.filterRow ? hh : 0);
   }
@@ -185,6 +186,8 @@ export class Frame<T> {
       set.right.style.display = right ? '' : 'none';
     }
     this.header.el.style.height = `${this.headerHeight}px`;
+    this.header.el.style.display = columns.listMode ? 'none' : '';
+    this.root.classList.toggle('gn-list-view', columns.listMode);
     this.footer.el.style.height = `${this.footerHeight}px`;
     // pinned rows stick under the header and above the footer
     for (const [set, side] of [
@@ -312,7 +315,10 @@ export class Frame<T> {
       const { opts, columns } = this.g;
       if (
         widthChanged &&
-        (opts.fitColumns || opts.responsive || columns.displayed.some((c) => c.def.flex))
+        (opts.fitColumns ||
+          opts.responsive ||
+          opts.listView ||
+          columns.displayed.some((c) => c.def.flex))
       )
         this.g.renderer.redraw();
       else if (this.layout()) this.g.renderer.redraw();

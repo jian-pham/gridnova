@@ -56,7 +56,13 @@ export function fillCell<T>(
     // a data source row on its way: a grey bar instead of the value
     classes.push('gn-cell-loading');
     if (col.special === 'rownum') fillSpecial(g, cell, node, col, rowIndex, classes);
-    else if (col.isData) el('span', 'gn-skeleton', cell);
+    else if (col.isData || col.special === 'list') el('span', 'gn-skeleton', cell);
+    cell.className = classes.join(' ');
+    return;
+  }
+
+  if (col.special === 'list') {
+    fillListItem(g, cell, node, rowIndex, classes);
     cell.className = classes.join(' ');
     return;
   }
@@ -253,6 +259,28 @@ function fillSpecial<T>(
       btn.textContent = g.text(ROW_ACTION_TEXT[action]);
     }
   }
+}
+
+/** A row as a card (`listView`): the app's renderer, or a group's label and count. */
+function fillListItem<T>(
+  g: GridCore<T>,
+  cell: HTMLElement,
+  node: RowNode<T>,
+  rowIndex: number,
+  classes: string[],
+): void {
+  classes.push('gn-cell-list');
+  // tree and group rows keep their indent and toggle
+  const target = g.hierarchical ? addTreeParts(g, cell, node, classes) : cell;
+  if (node.group) {
+    el('span', 'gn-group-label', target).textContent = node.group.label;
+    if (node.group.leafCount >= 0)
+      el('span', 'gn-group-count', target).textContent = String(node.group.leafCount);
+    return;
+  }
+  const render = g.opts.listView?.renderer;
+  if (render)
+    appendContent(g, target, render({ data: node.data, node, rowIndex, api: g.api }), cell);
 }
 
 /** Indent + toggle before the content of the tree column. Returns the content span. */

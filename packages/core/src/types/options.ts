@@ -167,6 +167,28 @@ export interface ToolbarOptions<T = RowData> {
   searchDelay?: number;
 }
 
+/** What a list view item is drawn for (`listView.renderer`). */
+export interface ListItemParams<T = RowData> {
+  data: T;
+  node: RowNode<T>;
+  /** Index of the row among the displayed rows (of the page shown). */
+  rowIndex: number;
+  api: GridApi<T>;
+}
+
+/** Rows as cards instead of table rows (`listView`). */
+export interface ListViewOptions<T = RowData> {
+  /** Draws one row: an element, `{ html }`, `{ mount }` (a framework component) or text. */
+  renderer: (params: ListItemParams<T>) => CellRendererResult;
+  /**
+   * Grid width in pixels below which rows show as cards; at or above it the grid is a table.
+   * Leave it out to always show cards.
+   */
+  breakpoint?: number;
+  /** Height of a card in pixels, or `'auto'` to fit each card's content. Default 3 rows. */
+  rowHeight?: number | 'auto';
+}
+
 /** What a detail panel is drawn for (`detailRenderer`, `detailHeight`). */
 export interface DetailParams<T = RowData> {
   data: T;
@@ -230,6 +252,11 @@ export interface GridOptions<T = RowData> {
    * column. See [Responsive columns](#responsive-columns). Default false.
    */
   responsive?: boolean;
+  /**
+   * Shows rows as cards drawn by `renderer`, below `breakpoint` pixels or always. Sort, filter,
+   * selection, grouping and virtual scrolling keep working. See [List view](#list-view).
+   */
+  listView?: ListViewOptions<T>;
   /** Accessible name of the grid, read by screen readers ("Orders"). */
   ariaLabel?: string;
   /**

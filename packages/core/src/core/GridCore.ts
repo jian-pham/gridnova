@@ -299,9 +299,15 @@ export class GridCore<T = RowData> {
     return this.pivot.active ? (this.pivot.model as RowModel<T>) : this.rows;
   }
 
-  /** Column that shows tree / group toggles. */
+  /** Column that shows tree / group toggles: in list view, the cards' column. */
   get treeColumn(): Column<T> | undefined {
-    const shown = this.columns.displayed;
+    if (this.columns.listMode) return this.columns.displayed.find((c) => c.special === 'list');
+    return this.dataTreeColumn;
+  }
+
+  /** The data column that holds the tree / group labels, also in list view (exports). */
+  get dataTreeColumn(): Column<T> | undefined {
+    const shown = this.columns.shown;
     return shown.find((c) => c.def.tree) ?? shown.find((c) => c.isData);
   }
 
@@ -349,6 +355,7 @@ export class GridCore<T = RowData> {
   }
 
   get showFooter(): boolean {
+    if (this.columns.listMode) return false;
     return this.opts.footer ?? this.columns.all.some((c) => !!c.def.aggregate);
   }
 

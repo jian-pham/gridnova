@@ -1058,6 +1058,7 @@ export class Grid<T = RowData> {
       'rowEditActions',
       'defaultColumn',
       'responsive',
+      'listView',
     ].some((k) => k in options);
     const rowsChanged = 'treeData' in options || 'getRowId' in options;
     Object.assign(core.opts, options);
@@ -1095,6 +1096,11 @@ export class Grid<T = RowData> {
 
   getDensity(): Density {
     return this.core.opts.density ?? 'standard';
+  }
+
+  /** With `listView`: true while rows show as cards. */
+  isListView(): boolean {
+    return this.core.columns.listMode;
   }
 
   /** With `responsive`: ids of the columns hidden because they do not fit, in display order. */

@@ -3698,3 +3698,30 @@
 .gn-detail-responsive {
   overflow: hidden;
 }
+
+/* ------------------------------------------------------------------ list view */
+
+/* a card fills its row; the app's renderer lays out what is inside */
+.gn-cell-list {
+  padding: 8px 12px;
+  white-space: normal;
+  line-height: 1.4;
+  border-right: 0;
+}
+
+/* group and tree rows: indent and toggle beside the content */
+.gn-cell-list.gn-cell-tree {
+  display: flex;
+  align-items: center;
+}
+
+.gn-cell-list.gn-cell-tree > .gn-cell-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.gn-list-view .gn-cell-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

@@ -37,6 +37,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `toolbar`                                                   | `boolean \| ToolbarItem[] \| { items, exportFormats, exportOptions, searchDelay }`             | `false`                            | A bar above the grid: quick search, Columns, Filters, Density and Export menus, print, undo / redo and items of your own. See [Toolbar](#toolbar).                                                                                                                                                                            |
 | `density`                                                   | `'compact' \| 'standard' \| 'comfortable'`                                                     | `'standard'`                       | Row and header height: `compact` is 0.75 times `rowHeight` / `headerHeight`, `comfortable` 1.3 times. `setDensity(d)`, `getDensity()`, event `densityChanged`.                                                                                                                                                                |
 | `responsive`                                                | `boolean`                                                                                      | `false`                            | Columns that do not fit the width hide (lowest `hidingPriority` first) and show in an expandable row detail. See [Responsive columns](#responsive-columns).                                                                                                                                                                   |
+| `listView`                                                  | `{ renderer, breakpoint, rowHeight }`                                                          |                                    | Rows as cards drawn by `renderer`, below `breakpoint` px or always. See [List view](#list-view).                                                                                                                                                                                                                              |
 | `pinnedTopRowData` / `pinnedBottomRowData`                  | `T[]`                                                                                          |                                    | Rows that stay under the header / above the footer: not sorted, filtered, paged or edited.                                                                                                                                                                                                                                    |
 | `ariaLabel`                                                 | `string`                                                                                       |                                    | Accessible name of the grid.                                                                                                                                                                                                                                                                                                  |
 | `editable`                                                  | `boolean`                                                                                      | `false`                            | Grid-wide default for `column.editable`.                                                                                                                                                                                                                                                                                      |
@@ -175,7 +176,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Toolbar and density:** `setDensity(density)`, `getDensity()` (see [Toolbar](#toolbar)).
 
-**Responsive columns:** `getResponsiveHidden()` (see [Responsive columns](#responsive-columns)).
+**Responsive columns and list view:** `getResponsiveHidden()` (see [Responsive columns](#responsive-columns)), `isListView()` (see [List view](#list-view)).
 
 **Columns:** `setColumns(defs)`, `getColumns()`, `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`.
 
@@ -273,7 +274,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                                  |
 | View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`)                  |
 | Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`                                                                                                                                                                                                                                                                                                                                   |
-| Layout                  | `densityChanged` (`density`), `responsiveColumnsChanged` (`hidden`)                                                                                                                                                                                                                                                                                                                                                                     |
+| Layout                  | `densityChanged` (`density`), `responsiveColumnsChanged` (`hidden`), `listViewChanged` (`active`)                                                                                                                                                                                                                                                                                                                                       |
 | Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`)                                                                                                                                                                                                                                                                                         |
 
 Notes:
@@ -1092,6 +1093,42 @@ createGrid(el, {
 - Texts: `localeText.responsiveExpand` / `responsiveCollapse` (the button's name) and
   `responsiveDetailLabel` (the panel's). Restyle with `.gn-expand-toggle`, `.gn-responsive-detail`,
   `.gn-responsive-label` and `.gn-responsive-value`.
+
+## List view
+
+`listView` shows each row as a card drawn by your renderer instead of a row of cells, for phones
+and narrow panels (MUI X calls it list view). The grid keeps everything else: sort, filters, the
+quick filter, grouping and tree data (group rows keep their toggle), selection (click, the
+checkbox column, Shift and Ctrl), the keyboard (↑ ↓ move between cards), pagination and virtual
+scrolling.
+
+```ts
+createGrid(el, {
+  columns,
+  rowData: orders,
+  toolbar: ['search', 'spacer', 'columns', 'export'], // the header is gone: sort and filter here
+  listView: {
+    breakpoint: 600, // cards below 600 px, the table from 600 px; leave out for cards always
+    rowHeight: 88, // or 'auto' to fit each card
+    renderer: ({ data }) => ({
+      html: `<b>${escape(data.customer)}</b><br>${escape(data.code)} · ${data.qty} pcs`,
+    }),
+  },
+});
+```
+
+- `renderer({ data, node, rowIndex, api })` returns an element, `{ html }`, `{ mount }` (a
+  framework component; React and Vue wrappers take components) or text. `{ html }` is not
+  sanitized.
+- `rowHeight` defaults to three table rows (102 px at the default `rowHeight`); `'auto'` measures
+  each card as it comes into view. Group rows keep the table's row height.
+- The breakpoint is compared with the grid's own width, so a grid in a narrow side panel switches
+  too. The `listViewChanged` event (`active`) and `grid.isListView()` tell which is shown.
+- The header, filter row and footer are hidden while cards show; the checkbox column stays. Use
+  the [toolbar](#toolbar), the side panel or the API for sort and filters. Cells are not edited
+  in a card (use `openRowForm`).
+- Exports, the quick filter and `getColumns()` still work on the columns.
+- Restyle with `.gn-list-view` (on the root) and `.gn-cell-list` (each card's cell).
 
 ## Find and replace
 

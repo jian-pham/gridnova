@@ -135,6 +135,7 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
   @Output() responsiveColumnsChanged = new EventEmitter<
     GridEvents<T>['responsiveColumnsChanged']
   >();
+  @Output() listViewChanged = new EventEmitter<GridEvents<T>['listViewChanged']>();
   @Output() columnsChanged = new EventEmitter<GridEvents<T>['columnsChanged']>();
   @Output() beforeColumnMove = new EventEmitter<GridEvents<T>['beforeColumnMove']>();
   @Output() columnResized = new EventEmitter<GridEvents<T>['columnResized']>();

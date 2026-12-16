@@ -165,6 +165,8 @@ export interface GridEventPayloads<T = RowData> {
   densityChanged: { density: Density };
   /** With `responsive`: the columns hidden because they did not fit changed. */
   responsiveColumnsChanged: { hidden: string[] };
+  /** With `listView`: the grid switched between cards (`active`) and the table. */
+  listViewChanged: { active: boolean };
 
   // ---- columns
   columnsChanged: { columns: Column<T>[] };

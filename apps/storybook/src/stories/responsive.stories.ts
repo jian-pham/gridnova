@@ -83,3 +83,48 @@ export const ResponsiveColumns: StoryObj<ResponsiveArgs> = {
       grid.on('responsiveColumnsChanged', (e) => s.log(`hidden: ${e.hidden.join(', ') || 'none'}`));
     }),
 };
+
+const escapeHtml = (s: unknown) =>
+  String(s ?? '').replace(
+    /[&<>"]/g,
+    (c) => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot' }[c]};`,
+  );
+
+export const ListView: StoryObj<ResponsiveArgs & { breakpoint: number }> = {
+  name: 'List view',
+  args: { width: 380, breakpoint: 600 },
+  argTypes: {
+    width: { control: { type: 'range', min: 280, max: 1100, step: 20 } },
+    breakpoint: { control: { type: 'range', min: 0, max: 1200, step: 50 } },
+  },
+  parameters: describe(
+    'listView: below the breakpoint each row is a card from the renderer; from the breakpoint up it is the table again (move the width control). Search, sort, the Columns menu and export stay in the toolbar; the checkbox column selects cards, ↑ ↓ move between them.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const box = document.createElement('div');
+      box.style.width = `${args.width}px`;
+      box.style.maxWidth = '100%';
+      s.root.appendChild(box);
+      const status = (v: string) => STATUSES.find((x) => x.value === v)?.label ?? v;
+      const grid = s.grid(
+        {
+          columns,
+          rowData: makeOrders(1000),
+          getRowId: (r) => r.id,
+          checkboxColumn: true,
+          toolbar: ['search', 'spacer', 'columns', 'export'],
+          listView: {
+            breakpoint: args.breakpoint,
+            rowHeight: 76,
+            renderer: ({ data }) => ({
+              html: `<div class="sb-card"><div class="sb-card-top"><b>${escapeHtml(data.customer)}</b><span class="sb-card-status sb-status-${escapeHtml(data.status)}">${escapeHtml(status(data.status))}</span></div><div class="sb-card-meta">${escapeHtml(data.code)} · ${escapeHtml(data.product)} × ${data.qty} · ${escapeHtml(data.region)}</div><div class="sb-card-meta">${escapeHtml(data.date)} · ${Number(data.price).toFixed(2)}</div></div>`,
+            }),
+          },
+        },
+        { parent: box, height: 520 },
+      );
+      grid.setSortModel([{ colId: 'customer', dir: 'asc' }]);
+      grid.on('listViewChanged', (e) => s.log(e.active ? 'cards' : 'table'));
+    }),
+};

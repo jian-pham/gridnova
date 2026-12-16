@@ -3,7 +3,7 @@ import type { CellParams, ColumnDef, ColumnType, PinSide, RowData, SelectOption 
 import { getPath, setPath, toDate, toNumber } from '../utils/value';
 import { FormulaEngine, FormulaError, isErrorCode } from '../formula/formula';
 
-export type SpecialColumn = 'rownum' | 'status' | 'check' | 'actions' | 'expand';
+export type SpecialColumn = 'rownum' | 'status' | 'check' | 'actions' | 'expand' | 'list';
 
 /** A leaf column, resolved from a ColumnDef. */
 export class Column<T = RowData> {
@@ -298,6 +298,11 @@ export class ColumnModel<T = RowData> {
    * ones that do not fit. Exports and the quick filter use these.
    */
   shown: Column<T>[] = [];
+  /**
+   * List view (`listView`): rows show as cards in one column, with the checkbox column if any,
+   * instead of the columns.
+   */
+  listMode = false;
   panes: PaneColumns<T> = { left: [], center: [], right: [] };
   widths = { left: 0, center: 0, right: 0 };
   /** Number of header rows taken by header groups and leaves. */
@@ -398,6 +403,15 @@ export class ColumnModel<T = RowData> {
         filter: false,
         align: 'center',
       },
+      list: {
+        header: '',
+        width: 300,
+        flex: 1,
+        resizable: false,
+        sortable: false,
+        movable: false,
+        filter: false,
+      },
       actions: {
         header: '',
         width: 116,
@@ -460,9 +474,13 @@ export class ColumnModel<T = RowData> {
 
   refresh(): void {
     const vis = this.all.filter((c) => !c.hidden);
-    const shown = splitPanes(vis.filter((c) => c.special !== 'expand'));
+    const shown = splitPanes(vis.filter((c) => c.special !== 'expand' && c.special !== 'list'));
     this.shown = [...shown.left, ...shown.center, ...shown.right];
-    this.panes = splitPanes(vis.filter((c) => !c.autoHidden));
+    this.panes = splitPanes(
+      this.listMode
+        ? vis.filter((c) => c.special === 'check' || c.special === 'list')
+        : vis.filter((c) => !c.autoHidden && c.special !== 'list'),
+    );
     this.displayed = [...this.panes.left, ...this.panes.center, ...this.panes.right];
     this.layout();
   }

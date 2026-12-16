@@ -16,8 +16,12 @@ export class ColumnService<T> {
     if (opts.rowNumbers) specials.push('rownum');
     if (opts.statusColumn) specials.push('status');
     if (opts.responsive) specials.push('expand');
+    if (opts.listView) specials.push('list');
     if (opts.rowEditActions) specials.push('actions');
     this.g.columns.setColumns(opts.columns, opts.defaultColumn, specials, this.g.registry.presets);
+    // cards that fit their content are measured like autoHeight cells
+    const list = this.g.columns.get('__list');
+    if (list) list.def.autoHeight = opts.listView?.rowHeight === 'auto';
   }
 
   setColumns(columns: ColumnDef<T>[]): void {

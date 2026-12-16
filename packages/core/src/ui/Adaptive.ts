@@ -3,7 +3,8 @@ import type { Column } from '../model/ColumnModel';
 
 /**
  * Fits the grid to its width: with `responsive`, the columns that do not fit hide (lowest
- * `hidingPriority` first) and a + column opens their values under the row.
+ * `hidingPriority` first) and a + column opens their values under the row; with `listView`,
+ * rows turn into cards below a breakpoint.
  */
 export class Adaptive<T> {
   /** Ids of the columns hidden for lack of room, last reported. */
@@ -18,7 +19,8 @@ export class Adaptive<T> {
 
   /** True while `responsive` hides some column: the + column and its details show. */
   get active(): boolean {
-    return !!this.g.opts.responsive && this.g.columns.shown.some((c) => c.autoHidden);
+    const { opts, columns } = this.g;
+    return !!opts.responsive && !columns.listMode && columns.shown.some((c) => c.autoHidden);
   }
 
   /**
@@ -29,14 +31,14 @@ export class Adaptive<T> {
   update(width: number): boolean {
     const { g } = this;
     const { columns } = g;
-    if (width <= 0) return false;
+    const list = this.wantsList(width);
+    const listChanged = list !== columns.listMode;
+    columns.listMode = list;
     const before = columns.all.map((c) => c.autoHidden);
-    const wanted = g.opts.responsive ? this.toHide(width) : new Set<Column<T>>();
-    for (const c of columns.all) {
-      if (c.special === 'expand') c.autoHidden = !wanted.size;
-      else c.autoHidden = wanted.has(c);
-    }
-    const changed = columns.all.some((c, i) => c.autoHidden !== before[i]);
+    // cards show no columns: nothing to hide
+    if (list || !g.opts.responsive) this.setHidden(new Set());
+    else if (width > 0) this.setHidden(this.toHide(width));
+    const changed = listChanged || columns.all.some((c, i) => c.autoHidden !== before[i]);
     if (!changed) return false;
     columns.refresh();
     g.selection.clamp(g.display.rows.length, columns.displayed.length);
@@ -44,7 +46,36 @@ export class Adaptive<T> {
     g.details.forgetHeights();
     g.heights.invalidate();
     this.report();
+    if (listChanged)
+      queueMicrotask(() => {
+        if (!g.destroyed) g.events.emit('listViewChanged', { active: list });
+      });
     return true;
+  }
+
+  private setHidden(hide: Set<Column<T>>): void {
+    for (const c of this.g.columns.all) {
+      if (c.special === 'expand') c.autoHidden = !hide.size;
+      else c.autoHidden = hide.has(c);
+    }
+  }
+
+  /**
+   * Cards (`listView`): always without a breakpoint, else while the grid is narrower than it.
+   * Unknown width (hidden, not laid out): no change.
+   */
+  private wantsList(width: number): boolean {
+    const { g } = this;
+    const lv = g.opts.listView;
+    if (!lv) return false;
+    if (lv.breakpoint === undefined) return true;
+    const w = g.root.clientWidth || width;
+    return w > 0 ? w < lv.breakpoint : g.columns.listMode;
+  }
+
+  /** True while rows show as cards. */
+  get listMode(): boolean {
+    return this.g.columns.listMode;
   }
 
   /** Emits `responsiveColumnsChanged` after the redraw that caused it. */

@@ -47,7 +47,7 @@ export class ExportService<T> {
   csv(o: ExportOptions = {}): string {
     const cols = this.columns(o);
     const formatted = o.formatted ?? true;
-    const tree = this.g.treeColumn;
+    const tree = this.g.dataTreeColumn;
     const lines: string[][] = [cols.map((c) => c.header)];
     for (const node of this.rows(o)) {
       lines.push(
@@ -84,7 +84,7 @@ export class ExportService<T> {
     const { g } = this;
     const cols = this.columns(o);
     const formatted = o.formatted ?? false;
-    const tree = g.treeColumn;
+    const tree = g.dataTreeColumn;
 
     const value = (c: Column<T>, v: any, node?: RowNode<T>): XlsxCell => {
       if (v === null || v === undefined) return null;
@@ -162,7 +162,7 @@ export class ExportService<T> {
   printTable(o: PrintOptions = {}, check = '\u2713'): PrintTable {
     const { g } = this;
     const cols = this.columns(o);
-    const tree = g.treeColumn;
+    const tree = g.dataTreeColumn;
     const align = (c: Column<T>): PrintAlign =>
       c.def.align ?? (c.type === 'number' ? 'right' : c.type === 'boolean' ? 'center' : 'left');
     const indent = (node: RowNode<T>, c: Column<T>) =>
