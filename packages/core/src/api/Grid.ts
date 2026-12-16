@@ -695,6 +695,14 @@ export class Grid<T = RowData> {
     return this.core.view.getAdvancedFilter();
   }
 
+  /** Opens the filter builder: a dialog to edit the cross-column filter. */
+  openFilterBuilder(): void {
+    this.core.filterBuilder.open();
+  }
+
+  closeFilterBuilder(): void {
+    this.core.filterBuilder.close();
+  }
 
   /**
    * Lights cells up for a moment, as `flashChanges` does after a change: every cell of the

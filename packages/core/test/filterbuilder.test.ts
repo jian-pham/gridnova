@@ -265,3 +265,161 @@ describe('data source', () => {
     expect(calls[calls.length - 1].advancedFilter).toEqual(sample());
   });
 });
+
+// ------------------------------------------------------------------ dialog
+
+const dialog = () => host.querySelector<HTMLDialogElement>('.gn-filter-builder');
+const conds = () => [...dialog()!.querySelectorAll<HTMLElement>('.gn-fb-cond')];
+const set = (control: HTMLSelectElement | HTMLInputElement, value: string) => {
+  control.value = value;
+  control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input'));
+};
+const fill = (row: HTMLElement, colId: string, op: string, value = '', value2 = '') => {
+  set(row.querySelector<HTMLSelectElement>('.gn-fb-col')!, colId);
+  set(row.querySelector<HTMLSelectElement>('.gn-fb-op')!, op);
+  const [a, b] = row.querySelectorAll<HTMLInputElement>('.gn-fb-value');
+  set(a, value);
+  set(b, value2);
+};
+const apply = () => dialog()!.querySelector<HTMLButtonElement>('.gn-fb-apply')!.click();
+const key = (target: Element, k: string, shift = false) =>
+  target.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey: shift, bubbles: true }));
+
+describe('filter builder dialog', () => {
+  it('opens with one empty condition and labelled controls', () => {
+    grid = make();
+    grid.openFilterBuilder();
+    const d = dialog()!;
+    expect(d).not.toBeNull();
+    const title = d.querySelector(`#${d.getAttribute('aria-labelledby')}`)!;
+    expect(title.textContent).toBe('Filter builder');
+    expect(conds()).toHaveLength(1);
+    for (const c of d.querySelectorAll('select, input, button.gn-fb-remove'))
+      expect(c.getAttribute('aria-label') || c.textContent).toBeTruthy();
+    // focus starts in the dialog
+    expect(d.contains(document.activeElement)).toBe(true);
+  });
+
+  it('builds a filter with a nested group and applies it', () => {
+    grid = make();
+    grid.openFilterBuilder();
+    const d = dialog()!;
+    fill(conds()[0], 'team', 'equals', 'A');
+    set(d.querySelector<HTMLSelectElement>('.gn-fb-join')!, 'or');
+    d.querySelector<HTMLButtonElement>('.gn-fb-root > .gn-fb-add .gn-fb-add-group')!.click();
+    const inner = conds()[1];
+    expect(inner.closest('.gn-fb-group:not(.gn-fb-root)')).not.toBeNull();
+    fill(inner, 'qty', 'between', '4', '9');
+    apply();
+    expect(dialog()).toBeNull();
+    expect(grid.getAdvancedFilter()).toEqual({
+      op: 'or',
+      conditions: [
+        { colId: 'team', op: 'equals', value: 'A' },
+        { op: 'and', conditions: [{ colId: 'qty', op: 'between', value: '4', value2: '9' }] },
+      ],
+    });
+    expect(ids()).toEqual([1, 3, 4, 5]);
+  });
+
+  it('shows the current filter, keeps conditions it cannot show, and drops unfinished ones', () => {
+    grid = make();
+    grid.setAdvancedFilter({
+      op: 'and',
+      conditions: [
+        { colId: 'qty', op: 'gte', value: 2 },
+        { colId: 'team', op: 'in', values: ['A', 'B'] },
+      ],
+    });
+    grid.openFilterBuilder();
+    const [first, second] = conds();
+    expect(first.querySelector<HTMLSelectElement>('.gn-fb-col')!.value).toBe('qty');
+    expect(first.querySelector<HTMLSelectElement>('.gn-fb-op')!.value).toBe('gte');
+    expect(first.querySelector<HTMLInputElement>('.gn-fb-value')!.value).toBe('2');
+    expect(first.querySelector<HTMLInputElement>('.gn-fb-value')!.type).toBe('number');
+    expect(second.querySelector<HTMLSelectElement>('.gn-fb-op')!.selectedOptions[0].text).toBe(
+      '(custom condition)',
+    );
+    // a new condition without a value is left out
+    dialog()!.querySelector<HTMLButtonElement>('.gn-fb-add-condition')!.click();
+    expect(conds()).toHaveLength(3);
+    expect(document.activeElement).toBe(conds()[2].querySelector('.gn-fb-col'));
+    apply();
+    expect(grid.getAdvancedFilter()).toEqual({
+      op: 'and',
+      conditions: [
+        { colId: 'qty', op: 'gte', value: '2' },
+        { colId: 'team', op: 'in', values: ['A', 'B'] },
+      ],
+    });
+    expect(ids()).toEqual([2, 3, 4]);
+  });
+
+  it('removes conditions and groups', () => {
+    grid = make();
+    grid.setAdvancedFilter(sample());
+    grid.openFilterBuilder();
+    dialog()!
+      .querySelector<HTMLButtonElement>('.gn-fb-group:not(.gn-fb-root) .gn-fb-remove')!
+      .click();
+    expect(conds()).toHaveLength(1);
+    conds()[0].querySelector<HTMLButtonElement>('.gn-fb-remove')!.click();
+    expect(conds()).toHaveLength(0);
+    expect(dialog()!.querySelector<HTMLElement>('.gn-fb-empty')!.hidden).toBe(false);
+    apply();
+    expect(grid.getAdvancedFilter()).toBeNull();
+  });
+
+  it('Escape and Cancel close without changes; Clear clears', () => {
+    grid = make();
+    grid.setAdvancedFilter(sample());
+    grid.openFilterBuilder();
+    fill(conds()[0], 'team', 'equals', 'C');
+    key(conds()[0].querySelector('.gn-fb-value')!, 'Escape');
+    expect(dialog()).toBeNull();
+    expect(grid.getAdvancedFilter()).toEqual(sample());
+    grid.openFilterBuilder();
+    dialog()!.querySelector<HTMLButtonElement>('.gn-fb-cancel')!.click();
+    expect(grid.getAdvancedFilter()).toEqual(sample());
+    grid.openFilterBuilder();
+    dialog()!.querySelector<HTMLButtonElement>('.gn-fb-clear')!.click();
+    expect(dialog()).toBeNull();
+    expect(grid.getAdvancedFilter()).toBeNull();
+  });
+
+  it('keeps Tab inside the dialog and gives focus back on close', () => {
+    grid = make();
+    grid.root.focus();
+    grid.openFilterBuilder();
+    const d = dialog()!;
+    const apply = d.querySelector<HTMLButtonElement>('.gn-fb-apply')!;
+    apply.focus();
+    key(apply, 'Tab');
+    expect(document.activeElement).toBe(d.querySelector('.gn-fb-join'));
+    key(document.activeElement!, 'Tab', true);
+    expect(document.activeElement).toBe(apply);
+    grid.closeFilterBuilder();
+    expect(document.activeElement).toBe(grid.root);
+  });
+
+  it('offers the entry in the header menu and side panel only with the option', () => {
+    grid = make({ sidePanel: { open: 'filters', panels: ['filters'] } });
+    grid.openHeaderMenu('name');
+    expect(document.querySelector('[data-id="filterBuilder"]')).toBeNull();
+    expect(host.querySelector('.gn-side-builder')).toBeNull();
+    grid.closeMenu();
+    grid.destroy();
+    host.remove();
+
+    grid = make({ filterBuilder: true, sidePanel: { open: 'filters', panels: ['filters'] } });
+    const entry = host.querySelector<HTMLElement>('.gn-side-builder .gn-side-filter-open')!;
+    entry.click();
+    expect(dialog()).not.toBeNull();
+    fill(conds()[0], 'name', 'contains', 'a');
+    apply();
+    expect(ids()).toEqual([1, 5]);
+    expect(host.querySelector('.gn-side-builder')!.classList.contains('gn-active')).toBe(true);
+    host.querySelector<HTMLButtonElement>('.gn-side-builder .gn-side-chip-remove')!.click();
+    expect(grid.getAdvancedFilter()).toBeNull();
+  });
+});
