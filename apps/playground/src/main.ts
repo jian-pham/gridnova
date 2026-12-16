@@ -617,7 +617,13 @@ function load(name: string) {
     log(
       result.ok
         ? `saved ${result.saved} row(s)`
-        : `not saved (${result.reason}) ${result.error ?? ''}`,
+        : `not saved (${result.reason}) ${result.error ?? ''}${
+            result.errors.length
+              ? JSON.stringify(
+                  result.errors.map((e) => ({ row: e.rowId, col: e.colId, error: e.message })),
+                )
+              : ''
+          }`,
     ),
   );
   for (const ev of [
