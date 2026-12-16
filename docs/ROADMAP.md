@@ -8,20 +8,57 @@ How to use a feature: see [API.md](API.md). This file says what is planned and w
 
 ## Status
 
-| #   | Item                                         | Status  | Docs (API.md)                          |
-| --- | -------------------------------------------- | ------- | -------------------------------------- |
-| 1   | Dependent options and server lookups         | planned | Column definition, Dependent options   |
-| 2   | Transactions: server updates without dirt    | planned | Transactions                           |
-| 3   | Full-row editing                             | planned | Full-row editing                       |
-| 4   | Loading overlay                              | planned | Loading overlay                        |
-| 5   | Filter builder (cross-column AND/OR)         | planned | Filter builder                         |
-| 6   | PDF export                                   | planned | PDF export                             |
-| 7   | Custom keyboard shortcuts                    | planned | Keyboard                               |
-| 8   | Timeout for `asyncValidator`                 | planned | Asynchronous checks                    |
-| 9   | Angular, Svelte and Web Component adapters   | planned | Frameworks; each package's README      |
-| 10  | Spreadsheet features: notes, formats, sheets | planned | Cell notes, Cell formats, Excel export |
-| 11  | Real-time collaboration hooks                | planned | Collaboration                          |
-| 12  | Storybook                                    | planned | apps/storybook; CONTRIBUTING.md        |
+| #   | Item                                         | Status      | Docs (API.md)                          |
+| --- | -------------------------------------------- | ----------- | -------------------------------------- |
+| 1   | Dependent options and server lookups         | done        | Column definition, Dependent options   |
+| 2   | Transactions: server updates without dirt    | done        | Transactions                           |
+| 3   | Full-row editing                             | done        | Full-row editing                       |
+| 4   | Loading overlay                              | done        | Loading overlay                        |
+| 5   | Filter builder (cross-column AND/OR)         | done        | Filter builder                         |
+| 6   | PDF export                                   | done        | PDF export                             |
+| 7   | Custom keyboard shortcuts                    | done        | Keyboard                               |
+| 8   | Timeout for `asyncValidator`                 | done        | Asynchronous checks                    |
+| 9   | Angular, Svelte and Web Component adapters   | done        | Frameworks; each package's README      |
+| 10  | Spreadsheet features: notes, formats, sheets | done        | Cell notes, Cell formats, Excel export |
+| 11  | Real-time collaboration hooks                | done        | Collaboration                          |
+| 12  | Storybook                                    | in progress | apps/storybook; CONTRIBUTING.md        |
+
+## What changed against the plan
+
+Decisions taken while building, beyond what the items above say. Details are in each
+feature's section of API.md and in the commit bodies.
+
+- **Keyboard (7): one default changed.** Modifiers now match exactly, so Ctrl+Alt+Z (AltGr+Z
+  on some layouts), Ctrl+Shift+F/H/A/Y and Delete/F2 with modifiers no longer run grid
+  actions. Redo keeps both Ctrl+Y and Ctrl+Shift+Z. Accepted because the loose matching fired
+  actions on AltGr characters.
+- **Adapters (9): Node and TypeScript.** Angular 22 and ng-packagr need Node 22.22 or later,
+  so `engines` is `>=22.22` and CI runs Node 24 (Node 20 is past end of life). The Angular
+  package has its own TypeScript 6.0; the rest stays on 5.9. ng-packagr is marked deprecated
+  in favour of the Angular CLI library builder; switching needs an `angular.json` and is
+  left for later. Every new core event needs an output added in `gridnova-angular` (its build
+  fails until then), the other adapters pick events up by themselves.
+- **Transactions (2):** `update` rows are partial; an `add` whose id exists is an update;
+  with a `dataSource` only `update` applies, to loaded rows.
+- **Notes and formats (10)** are data kept by row id, not view state: not in `getState`, not
+  sent by `save()`. Copy, paste and fill move values only. The cell right-click menu exists
+  only when `notes` or `userFormatting` is on.
+- **PDF (6):** fonts are embedded whole (no subsetting) and content streams are not
+  compressed, so a PDF with Arial regular and bold is about 2 MB. Text is cut with an
+  ellipsis, not wrapped.
+- **Filter builder (5):** opt-in menu entries (`filterBuilder: true`); the advanced filter is
+  part of the saved state by default, like the column filters.
+- **Collaboration (11):** `applyRemoteChanges` leaves an open editor open; an untouched editor
+  over a remotely changed cell is marked stale and never writes its old value back.
+
+## Known gaps after this round
+
+- Row form: no server search for `lookup` columns.
+- No font subsetting or stream compression in PDF; no `.otf` / `.ttc` fonts.
+- No `cellMenu(params) => items` option to combine the built-in cell menu with an app's own.
+- Shortcuts do not fire inside editors or the find bar.
+- Adapters: server rendering untested; no CDN build of the element; icons cannot be framework
+  components in Svelte and Angular.
 
 ## Rules for every item
 
