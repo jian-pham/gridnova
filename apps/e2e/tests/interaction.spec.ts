@@ -1,0 +1,470 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { box, cell, center, drag, header, openStory, watchErrors } from './support';
+
+/** Display row indexes of the body rows in the page. */
+async function bodyRows(grid: Locator): Promise<number[]> {
+  return grid
+    .locator('.gn-body .gn-pane-center .gn-row')
+    .evaluateAll((els) => els.map((e) => Number((e as HTMLElement).dataset.r)));
+}
+
+/** Width of the scroller without its scrollbar, and the width the columns take. */
+async function widths(grid: Locator): Promise<{ client: number; content: number }> {
+  return grid.evaluate((root) => {
+    const scroller = root.querySelector<HTMLElement>('.gn-scroller')!;
+    const content = root.querySelector<HTMLElement>('.gn-content')!;
+    return { client: scroller.clientWidth, content: content.getBoundingClientRect().width };
+  });
+}
+
+async function scrollGrid(grid: Locator, to: { top?: number; left?: number }): Promise<void> {
+  await grid.evaluate((root, to) => {
+    const s = root.querySelector<HTMLElement>('.gn-scroller')!;
+    if (to.top !== undefined) s.scrollTop = to.top;
+    if (to.left !== undefined) s.scrollLeft = to.left;
+  }, to);
+  // the grid repaints on the next frame after the scroll event
+  await grid
+    .page()
+    .evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
+/** The display column index of a header. */
+async function colIndex(grid: Locator, text: string): Promise<number> {
+  return Number(await header(grid, text).getAttribute('data-c'));
+}
+
+/** Texts of a column's cells in the body rows in the page, top to bottom. */
+async function columnTexts(grid: Locator, col: number): Promise<string[]> {
+  return grid.locator('.gn-body .gn-row').evaluateAll(
+    (rows, col) =>
+      rows
+        .map((r) => ({
+          r: Number((r as HTMLElement).dataset.r),
+          cell: r.querySelector<HTMLElement>(`.gn-cell[data-c="${col}"]`),
+        }))
+        .filter((x) => x.cell)
+        .sort((a, b) => a.r - b.r)
+        .map((x) => x.cell!.textContent!.trim()),
+    col,
+  );
+}
+
+let errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors = watchErrors(page);
+});
+test.afterEach(() => {
+  expect(errors).toEqual([]);
+});
+
+test.describe('scrolling', () => {
+  test('vertical scroll renders only the rows in view', async ({ page }) => {
+    const grid = await openStory(page, 'basics--basic-grid'); // 10,000 rows
+    const first = await bodyRows(grid);
+    expect(Math.min(...first)).toBe(0);
+    expect(first.length).toBeGreaterThan(5);
+    expect(first.length).toBeLessThan(60);
+    const scrollHeight = await grid.evaluate(
+      (r) => r.querySelector<HTMLElement>('.gn-scroller')!.scrollHeight,
+    );
+    expect(scrollHeight).toBeGreaterThan(10_000 * 30);
+
+    await scrollGrid(grid, { top: 170_000 }); // about row 5,000
+    await expect.poll(async () => Math.min(...(await bodyRows(grid)))).toBeGreaterThan(4_900);
+    const later = await bodyRows(grid);
+    expect(later.length).toBeLessThan(60);
+    // the rows drawn are the rows on screen
+    const row = grid
+      .locator(`.gn-body .gn-pane-center .gn-row[data-r="${Math.min(...later) + 8}"]`)
+      .first();
+    const rowBox = await box(row);
+    const gridBox = await box(grid);
+    expect(rowBox.y).toBeGreaterThan(gridBox.y);
+    expect(rowBox.y + rowBox.height).toBeLessThan(gridBox.y + gridBox.height);
+    await expect(row).toContainText(/SO-00\d{4}/);
+  });
+
+  test('pinned columns stay while the center scrolls sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 900, height: 720 });
+    const grid = await openStory(page, 'layout--pinned-columns-and-rows');
+    const order = header(grid, 'Order');
+    const status = header(grid, 'Status');
+    const customer = header(grid, 'Customer');
+    const [o0, s0, c0] = [await box(order), await box(status), await box(customer)];
+    const gridBox = await box(grid);
+    // Status is pinned right: its right edge is at the grid's right, before the scrollbar
+    expect(s0.x + s0.width).toBeGreaterThan(gridBox.x + gridBox.width - 30);
+
+    await scrollGrid(grid, { left: 300 });
+    const [o1, s1, c1] = [await box(order), await box(status), await box(customer)];
+    expect(o1.x).toBeCloseTo(o0.x, 0);
+    expect(s1.x).toBeCloseTo(s0.x, 0);
+    expect(c1.x).toBeCloseTo(c0.x - 300, 0);
+    // the pinned body cells follow their header, the center ones scroll under them
+    const firstOrder = cell(grid, 0, await colIndex(grid, 'Order'));
+    expect((await box(firstOrder)).x).toBeCloseTo(o1.x, 0);
+  });
+});
+
+test.describe('column sizing', () => {
+  test('fitColumns fills the width and follows the viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 720 });
+    const grid = await openStory(page, 'basics--basic-grid');
+    for (const width of [1600, 1200, 1500]) {
+      await page.setViewportSize({ width, height: 720 });
+      await expect
+        .poll(async () => {
+          const w = await widths(grid);
+          return Math.abs(w.content - w.client);
+        })
+        .toBeLessThan(1);
+      const w = await widths(grid);
+      expect(w.client).toBeGreaterThan(width - 80);
+      // the last header ends at the right edge of the scroller
+      const last = grid.locator('.gn-header .gn-header-leaf').last();
+      const lastBox = await box(last);
+      const scroller = await box(grid.locator('.gn-scroller'));
+      const right = scroller.x + (await widths(grid)).client;
+      expect(Math.abs(lastBox.x + lastBox.width - right)).toBeLessThan(2);
+    }
+  });
+
+  test('dragging a header edge resizes the column and its cells', async ({ page }) => {
+    const grid = await openStory(page, 'basics--sorting');
+    const customer = header(grid, 'Customer');
+    const before = await box(customer);
+    const handle = customer.locator('.gn-resize');
+    const hb = await box(handle);
+    await drag(page, center(hb), { x: center(hb).x + 120, y: center(hb).y });
+    const after = await box(customer);
+    expect(after.width).toBeGreaterThan(before.width + 100);
+    expect(after.width).toBeLessThan(before.width + 140);
+    const c = cell(grid, 0, await colIndex(grid, 'Customer'));
+    expect((await box(c)).width).toBeCloseTo(after.width, 0);
+    // the columns now overflow the width: the grid scrolls sideways instead of squeezing
+    const w = await widths(grid);
+    expect(w.content).toBeGreaterThanOrEqual(w.client - 1);
+  });
+});
+
+test.describe('sorting and filtering', () => {
+  test('clicking a header sorts, again sorts descending', async ({ page }) => {
+    const grid = await openStory(page, 'basics--sorting');
+    const qty = header(grid, 'Qty');
+    const ci = await colIndex(grid, 'Qty');
+    const numbers = async () => (await columnTexts(grid, ci)).map(Number);
+
+    await qty.click();
+    await expect(qty.locator('.gn-sort-asc')).toBeVisible();
+    let values = await numbers();
+    expect(values.length).toBeGreaterThan(5);
+    expect(values).toEqual([...values].sort((a, b) => a - b));
+
+    await qty.click();
+    await expect(qty.locator('.gn-sort-desc')).toBeVisible();
+    values = await numbers();
+    expect(values).toEqual([...values].sort((a, b) => b - a));
+    await expect(page.locator('.sb-log')).toContainText('"dir":"desc"');
+  });
+
+  test('typing in the filter row filters the rows', async ({ page }) => {
+    const grid = await openStory(page, 'filtering--filter-row-and-popup');
+    const ci = await colIndex(grid, 'Qty');
+    // the filter cell under the Qty header
+    const hx = (await box(header(grid, 'Qty'))).x;
+    const cells = grid.locator('.gn-filter-cell');
+    let input: Locator | undefined;
+    for (let i = 0; i < (await cells.count()); i++) {
+      if (Math.abs((await box(cells.nth(i))).x - hx) < 1) input = cells.nth(i).locator('input');
+    }
+    expect(input, 'a filter input under Qty').toBeDefined();
+    await input!.fill('>15');
+    await expect(page.locator('.sb-log')).toContainText('filterChanged');
+    await expect
+      .poll(async () => (await columnTexts(grid, ci)).map(Number).every((n) => n > 15))
+      .toBe(true);
+    expect((await columnTexts(grid, ci)).length).toBeGreaterThan(5);
+  });
+
+  test('the filter popup filters by the values picked', async ({ page }) => {
+    const grid = await openStory(page, 'filtering--filter-row-and-popup');
+    const region = header(grid, 'Region');
+    await region.hover();
+    await region.locator('.gn-filter-btn').click();
+    const popup = grid.locator('.gn-filter-menu');
+    await expect(popup).toBeVisible();
+    // the popup is inside the page, under its header
+    const pb = await box(popup);
+    expect(pb.width).toBeGreaterThan(100);
+    expect(pb.y).toBeGreaterThanOrEqual((await box(region)).y);
+
+    await popup.locator('.gn-fm-all input').uncheck();
+    await popup.locator('.gn-fm-item', { hasText: 'North' }).locator('input').check();
+    await popup.locator('.gn-fm-apply, .gn-btn-primary').first().click();
+    await expect(popup).toBeHidden();
+
+    const texts = await columnTexts(grid, await colIndex(grid, 'Region'));
+    expect(texts.length).toBeGreaterThan(5);
+    expect(new Set(texts)).toEqual(new Set(['North']));
+    await expect(region).toHaveClass(/gn-filtered/);
+  });
+});
+
+test.describe('editing', () => {
+  test('Enter edits a cell and Enter commits it', async ({ page }) => {
+    const grid = await openStory(page, 'editing-validation--cell-editing');
+    const c = cell(grid, 0, await colIndex(grid, 'Customer'));
+    await c.click();
+    await page.keyboard.press('Enter');
+    const editor = grid.locator('.gn-editor input, input.gn-editor').first();
+    await expect(editor).toBeFocused();
+    // the editor sits on the cell
+    const eb = await box(editor);
+    const cb = await box(c);
+    expect(Math.abs(eb.y - cb.y)).toBeLessThan(cb.height);
+    await editor.fill('Playwright Ltd');
+    await page.keyboard.press('Enter');
+    await expect(editor).toBeHidden();
+    await expect(c).toHaveText('Playwright Ltd');
+    await expect(c).toHaveClass(/gn-cell-changed/);
+    await expect(page.locator('.sb-toolbar')).toContainText('1 changed');
+  });
+
+  /** Opens the cell's editor with Enter, types `value` and presses Enter. */
+  async function typeInto(page: Page, c: Locator, value: string): Promise<Locator> {
+    await c.click();
+    await page.keyboard.press('Enter');
+    const editor = page.locator('.gn-editor input, input.gn-editor').first();
+    await expect(editor).toBeFocused();
+    await editor.fill(value);
+    await page.keyboard.press('Enter');
+    return editor;
+  }
+
+  test('the editor refuses a bad value by default', async ({ page }) => {
+    const grid = await openStory(page, 'editing-validation--validation-rules');
+    const c = cell(grid, 0, await colIndex(grid, 'Qty'));
+    const old = (await c.textContent())!.trim();
+    const editor = await typeInto(page, c, '3');
+    // the editor stays open and marked
+    await expect(editor).toBeFocused();
+    await expect(grid.locator('.gn-editor-invalid')).toBeVisible();
+    await expect(page.locator('.sb-log')).toContainText('validationError qty');
+    await expect(page.locator('.sb-log')).toContainText('(rejected)');
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeHidden();
+    await expect(c).toHaveText(old);
+    await expect(c).not.toHaveClass(/gn-cell-invalid/);
+  });
+
+  test('in highlight mode a bad value marks the cell and shows a tooltip', async ({ page }) => {
+    const grid = await openStory(page, 'editing-validation--validation-rules', {
+      validationMode: 'highlight',
+    });
+    const c = cell(grid, 0, await colIndex(grid, 'Qty'));
+    await typeInto(page, c, '3');
+    await expect(c).toHaveText('3');
+    await expect(c).toHaveClass(/gn-cell-invalid/);
+    // the keyboard is on the cell, so its message shows without hovering
+    const tip = grid.locator('.gn-tooltip.gn-tooltip-error');
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText('even');
+    const tb = await box(tip);
+    const cb = await box(c);
+    expect(tb.width).toBeGreaterThan(20);
+    // next to its cell, not somewhere else in the page
+    expect(Math.abs(tb.y - (cb.y + cb.height))).toBeLessThan(cb.height * 2);
+    await expect(page.locator('.sb-log')).toContainText('validationError qty');
+  });
+});
+
+test.describe('ranges', () => {
+  async function selectRange(page: Page, from: Locator, to: Locator): Promise<void> {
+    await drag(page, center(await box(from)), center(await box(to)));
+  }
+
+  test('dragging selects a range and Ctrl+C copies it as TSV', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const grid = await openStory(page, 'editing-validation--undo-clipboard-fill');
+    const c0 = await colIndex(grid, 'Customer');
+    await selectRange(page, cell(grid, 0, c0), cell(grid, 2, c0 + 1));
+    await expect(
+      grid.locator('.gn-body .gn-cell-range, .gn-body .gn-cell-range-active'),
+    ).toHaveCount(6);
+
+    await page.keyboard.press('Control+c');
+    await expect(page.locator('.sb-log')).toContainText('copy');
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    const lines = text.replace(/\r?\n$/, '').split(/\r?\n/);
+    expect(lines).toHaveLength(3);
+    for (const line of lines) expect(line.split('\t')).toHaveLength(2);
+    expect(lines[0]!.split('\t')[0]).toBe((await cell(grid, 0, c0).textContent())!.trim());
+  });
+
+  test('Ctrl+V pastes TSV from the clipboard, Ctrl+Z undoes it', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const grid = await openStory(page, 'editing-validation--undo-clipboard-fill');
+    const ci = await colIndex(grid, 'Customer');
+    const old = [
+      (await cell(grid, 4, ci).textContent())!,
+      (await cell(grid, 5, ci).textContent())!,
+    ];
+    await page.evaluate(() => navigator.clipboard.writeText('Pasted A\t7\nPasted B\t8\n'));
+    await cell(grid, 4, ci).click();
+    await page.keyboard.press('Control+v');
+    await expect(cell(grid, 4, ci)).toHaveText('Pasted A');
+    await expect(cell(grid, 5, ci)).toHaveText('Pasted B');
+    await expect(page.locator('.sb-log')).toContainText('paste 4 cells');
+    await page.keyboard.press('Control+z');
+    await expect(cell(grid, 4, ci)).toHaveText(old[0]!.trim());
+    await expect(cell(grid, 5, ci)).toHaveText(old[1]!.trim());
+  });
+
+  test('dragging the fill handle copies the value down', async ({ page }) => {
+    const grid = await openStory(page, 'editing-validation--undo-clipboard-fill');
+    const ci = await colIndex(grid, 'Region');
+    const source = cell(grid, 0, ci);
+    const value = (await source.textContent())!.trim();
+    await source.click();
+    const knob = grid.locator('.gn-range-handle');
+    await expect(knob).toBeVisible();
+    const target = await box(cell(grid, 3, ci));
+    await drag(page, center(await box(knob)), center(target));
+    for (const r of [1, 2, 3]) {
+      await expect(cell(grid, r, ci)).toHaveText(value);
+      await expect(cell(grid, r, ci)).toHaveClass(/gn-cell-changed|gn-cell-range/);
+    }
+    await expect(page.locator('.sb-log')).toContainText('fill');
+  });
+});
+
+test.describe('rows', () => {
+  test('dragging a row by its handle moves it', async ({ page }) => {
+    const grid = await openStory(page, 'data--row-drag');
+    const names = () => columnTexts(grid, 0);
+    const before = await names();
+    expect(before.indexOf('Finance')).toBeGreaterThan(before.indexOf('Engineering'));
+    const finance = grid.locator('.gn-body .gn-row', { hasText: 'Finance' });
+    const engineering = grid.locator('.gn-body .gn-row', { hasText: 'Engineering' });
+    const handle = finance.locator('.gn-row-drag');
+    const eb = await box(engineering);
+    // the top quarter of a row drops before it
+    await drag(page, center(await box(handle)), { x: eb.x + eb.width / 2, y: eb.y + 3 }, 20);
+    await expect(page.locator('.sb-log')).toContainText('rowsMoved 9 before 2');
+    const after = await names();
+    expect(after.indexOf('Finance')).toBe(after.indexOf('Engineering') - 1);
+  });
+
+  test('merged cells under a spanning row are drawn as one tall cell', async ({ page }) => {
+    const grid = await openStory(page, 'layout--column-groups-and-spans');
+    const rowHeight = (await box(grid.locator('.gn-body .gn-row').first())).height;
+    for (const region of ['North', 'South', 'East']) {
+      // bring the section row of the region to the top
+      const index = await grid.evaluate((root, region) => {
+        const rows = [...root.querySelectorAll<HTMLElement>('.gn-body .gn-row')];
+        const hit = rows.find((r) => r.textContent?.includes(`${region} region`));
+        return hit ? Number(hit.dataset.r) : -1;
+      }, region);
+      if (index < 0) {
+        const all = ['North', 'South', 'East', 'West'];
+        await scrollGrid(grid, { top: all.indexOf(region) * 7 * rowHeight });
+      } else await scrollGrid(grid, { top: index * rowHeight });
+      const merged = grid.locator('.gn-body .gn-cell-merged', {
+        hasText: new RegExp(`^${region}$`),
+      });
+      await expect(merged).toBeVisible();
+      const mb = await box(merged);
+      expect(mb.height).toBeGreaterThan(rowHeight * 4);
+      expect(mb.width).toBeGreaterThan(50);
+    }
+    const section = grid.locator('.gn-body .gn-cell', { hasText: /^East region$/ });
+    expect((await box(section)).width).toBeGreaterThan(300);
+  });
+});
+
+test.describe('tooltips', () => {
+  test('a cut-off cell shows its text on hover, a computed tooltip its own', async ({ page }) => {
+    const grid = await openStory(page, 'basics--tooltips', { tooltipDelay: 0 });
+    const tip = grid.locator('.gn-tooltip');
+    const ci = await colIndex(grid, 'Customer');
+    // the first Customer cell whose text does not fit
+    const row = await grid.evaluate((root, ci) => {
+      const cells = [...root.querySelectorAll<HTMLElement>(`.gn-body .gn-cell[data-c="${ci}"]`)];
+      const cut = cells.find((c) => {
+        const content = c.querySelector<HTMLElement>('.gn-cell-content') ?? c;
+        return content.scrollWidth > content.clientWidth;
+      });
+      return cut ? Number(cut.parentElement!.dataset.r) : -1;
+    }, ci);
+    expect(row, 'a Customer cell is cut off').toBeGreaterThanOrEqual(0);
+    const c = cell(grid, row, ci);
+    await c.hover();
+    await expect(tip).toBeVisible();
+    await expect(tip).toHaveText((await c.textContent())!.trim());
+
+    const amount = cell(grid, 1, await colIndex(grid, 'Amount'));
+    await amount.hover();
+    await expect(tip).toHaveText(/^\d+ × [\d.]+$/);
+    const tb = await box(tip);
+    const ab = await box(amount);
+    // next to the cell it belongs to
+    expect(Math.abs(tb.y - (ab.y + ab.height))).toBeLessThan(ab.height * 2);
+  });
+});
+
+test.describe('right to left', () => {
+  test('columns run from the right and pinned columns stay put', async ({ page }) => {
+    // the story sets dir="rtl" on its root, as an Arabic or Hebrew page would
+    await page.setViewportSize({ width: 900, height: 720 });
+    const grid = await openStory(page, 'layout--right-to-left');
+    const scroller = await box(grid.locator('.gn-scroller'));
+    const order = header(grid, 'Order'); // pinned left: the right edge in rtl
+    const customer = header(grid, 'Customer');
+    const o0 = await box(order);
+    const c0 = await box(customer);
+    expect(o0.x).toBeGreaterThan(scroller.x + scroller.width / 2);
+    expect(c0.x + c0.width).toBeCloseTo(o0.x, 0);
+    const rownum = await box(grid.locator('.gn-header .gn-header-leaf').first());
+    expect(rownum.x + rownum.width).toBeCloseTo(scroller.x + scroller.width, 0);
+
+    await scrollGrid(grid, { left: 100 });
+    expect((await box(order)).x).toBeCloseTo(o0.x, 0);
+    expect((await box(customer)).x).toBeCloseTo(c0.x + 100, 0);
+
+    // a click lands on the cell under the mouse; dragging an edge to the left widens
+    const ci = await colIndex(grid, 'Region');
+    await cell(grid, 1, ci).click();
+    await expect(cell(grid, 1, ci)).toHaveClass(/gn-cell-focus/);
+    const region = header(grid, 'Region');
+    const w0 = (await box(region)).width;
+    const hb = await box(region.locator('.gn-resize'));
+    expect(hb.x).toBeLessThan((await box(region)).x + 10); // its edge is on the left
+    await drag(page, center(hb), { x: center(hb).x - 60, y: center(hb).y });
+    expect((await box(region)).width).toBeCloseTo(w0 + 60, 0);
+  });
+});
+
+test.describe('keyboard', () => {
+  test('arrow keys move the focus and keep it in view', async ({ page }) => {
+    const grid = await openStory(page, 'basics--basic-grid');
+    const ci = await colIndex(grid, 'Customer');
+    await cell(grid, 0, ci).click();
+    await expect(cell(grid, 0, ci)).toHaveClass(/gn-cell-focus/);
+    await page.keyboard.press('ArrowDown');
+    await expect(cell(grid, 1, ci)).toHaveClass(/gn-cell-focus/);
+    await page.keyboard.press('ArrowRight');
+    await expect(cell(grid, 1, ci + 1)).toHaveClass(/gn-cell-focus/);
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowUp');
+    await expect(cell(grid, 0, ci)).toHaveClass(/gn-cell-focus/);
+    for (let i = 0; i < 30; i++) await page.keyboard.press('ArrowDown');
+    const focused = cell(grid, 30, ci);
+    await expect(focused).toHaveClass(/gn-cell-focus/);
+    const fb = await box(focused);
+    const gb = await box(grid);
+    expect(fb.y + fb.height).toBeLessThanOrEqual(gb.y + gb.height);
+    expect(fb.y).toBeGreaterThan(gb.y);
+    await expect(grid.locator('.gn-cell-focus')).toHaveCount(1);
+  });
+});

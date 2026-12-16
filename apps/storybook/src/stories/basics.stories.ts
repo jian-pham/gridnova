@@ -187,7 +187,8 @@ export const Tooltips: StoryObj<{ tooltipDelay: number }> = {
             tooltip: (p) => `${p.row.qty} × ${p.row.price}`,
             headerTooltip: 'Qty × price',
           },
-          { field: 'note', header: 'Note', width: 200, tooltip: true },
+          // Note takes the spare width, so fitColumns leaves Customer narrow enough to cut off
+          { field: 'note', header: 'Note', width: 200, flex: 1, tooltip: true },
         ],
         rowData: rows,
         getRowId: (r) => r.id,

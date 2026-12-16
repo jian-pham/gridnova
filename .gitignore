@@ -7,3 +7,6 @@ coverage
 *.tsbuildinfo
 .svelte-kit
 storybook-static
+test-results
+playwright-report
+blob-report
