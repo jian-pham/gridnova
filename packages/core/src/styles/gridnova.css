@@ -1797,16 +1797,23 @@
   font-size: 12px;
 }
 
-/* a multi filter (filter: 'multi'): one titled part per filter */
-.gn-fm-part {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 0;
+/* a multi filter (filter: 'multi'): one titled part per filter; the popup scrolls when tall */
+.gn-filter-menu-multi {
+  width: 280px;
+  max-height: min(640px, calc(100vh - 8px));
+  overflow-y: auto;
 }
 
-.gn-fm-part-values {
-  flex: 1 1 auto;
+.gn-fm-part {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gn-fm-part-values .gn-fm-list {
+  min-height: 80px;
+  max-height: 180px;
 }
 
 .gn-fm-part-title {

@@ -155,6 +155,7 @@ export class FilterMenu<T> {
     const sections: Array<{ read: () => FilterCondition | null; focus: HTMLElement | null }> = [];
     let readPlain: (() => FilterCondition | null) | null = null;
     if (multi) {
+      popup.classList.add('gn-filter-menu-multi');
       const parts = filterPartsOf(col);
       const now = multiParts(col, current);
       // the value list shows what the column's other parts leave, as the other columns do
