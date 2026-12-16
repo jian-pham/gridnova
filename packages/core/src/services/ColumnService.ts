@@ -1,0 +1,133 @@
+import type { ColumnDef, ColumnState, PinSide } from '../types';
+import type { SpecialColumn } from '../model/ColumnModel';
+import type { GridCore } from '../core/GridCore';
+import { TREE_INDENT } from '../ui/CellView';
+import { el } from '../ui/elements';
+
+/** Column definitions, visibility, pinning, width and order. */
+export class ColumnService<T> {
+  constructor(private readonly g: GridCore<T>) {}
+
+  /** Builds leaf columns from the options, with the built-in special columns first. */
+  setup(): void {
+    const { opts } = this.g;
+    const specials: SpecialColumn[] = [];
+    if (opts.checkboxColumn) specials.push('check');
+    if (opts.rowNumbers) specials.push('rownum');
+    if (opts.statusColumn) specials.push('status');
+    this.g.columns.setColumns(opts.columns, opts.defaultColumn, specials, this.g.registry.presets);
+  }
+
+  setColumns(columns: ColumnDef<T>[]): void {
+    this.g.editing.commitQuietly();
+    this.g.opts.columns = columns;
+    this.setup();
+    this.g.view.forgetText();
+    this.g.renderer.refresh();
+    this.g.events.emit('columnsChanged', { columns: [...this.g.columns.all] });
+  }
+
+  getColumns(): ColumnState<T>[] {
+    const { columns } = this.g;
+    return [...columns.displayed, ...columns.all.filter((c) => c.hidden)]
+      .filter((c) => c.isData)
+      .map((c) => ({
+        colId: c.colId,
+        header: c.header,
+        width: c.width,
+        pinned: c.pinned,
+        hidden: c.hidden,
+        def: c.def,
+      }));
+  }
+
+  setVisible(colId: string, visible: boolean): void {
+    const { g } = this;
+    const col = g.columns.get(colId);
+    if (!col || col.hidden === !visible) return;
+    g.editing.commitQuietly();
+    col.hidden = !visible;
+    g.columns.refresh();
+    g.selection.clamp(g.display.rows.length, g.columns.displayed.length);
+    g.renderer.redraw();
+    g.events.emit('columnVisible', { colId, visible });
+  }
+
+  setPinned(colId: string, pinned: PinSide | undefined | null): void {
+    const { g } = this;
+    const col = g.columns.get(colId);
+    if (!col) return;
+    g.editing.commitQuietly();
+    col.pinned = pinned ?? undefined;
+    g.columns.refresh();
+    g.renderer.redraw();
+    g.events.emit('columnPinned', { colId, pinned: col.pinned });
+  }
+
+  setWidth(colId: string, width: number): void {
+    const col = this.g.columns.get(colId);
+    if (!col) return;
+    col.width = Math.max(col.minWidth, Math.min(col.maxWidth, width));
+    this.g.columns.layout();
+    this.g.renderer.redraw();
+    this.g.events.emit('columnResized', { colId, width: col.width });
+  }
+
+  move(colId: string, toIndex: number): void {
+    if (!this.g.events.ask('beforeColumnMove', { colId, toIndex })) return;
+    this.g.columns.move(colId, toIndex);
+    this.g.renderer.redraw();
+    this.g.events.emit('columnMoved', {
+      colId,
+      toIndex: this.g.columns.displayed.findIndex((c) => c.colId === colId),
+    });
+  }
+
+  /**
+   * Moves a column before another one in the full column order (hidden columns included),
+   * or to the end with null. Pinned columns stay on their side.
+   */
+  moveBefore(colId: string, beforeId: string | null): void {
+    const { g } = this;
+    const col = g.columns.get(colId);
+    if (!col || colId === beforeId) return;
+    const all = g.columns.all;
+    const rest = all.filter((c) => c !== col);
+    const target = beforeId === null ? -1 : rest.findIndex((c) => c.colId === beforeId);
+    const order = [...rest];
+    order.splice(target < 0 ? order.length : target, 0, col);
+    const toIndex = order.filter((c) => !c.hidden).indexOf(col);
+    if (!g.events.ask('beforeColumnMove', { colId, toIndex })) return;
+    g.editing.commitQuietly();
+    all.splice(0, all.length, ...order);
+    g.columns.refresh();
+    g.renderer.redraw();
+    g.events.emit('columnMoved', {
+      colId,
+      toIndex: g.columns.displayed.findIndex((c) => c.colId === colId),
+    });
+  }
+
+  /** Fits each column to its header and the first 200 displayed rows. */
+  autoSize(colIds?: string[]): void {
+    const { g } = this;
+    const measure = el('span', 'gn-measure', g.root);
+    const sample = g.display.rows.slice(0, 200);
+    for (const col of g.columns.displayed) {
+      if (!col.isData || (colIds && !colIds.includes(col.colId))) continue;
+      measure.textContent = col.header;
+      let w = measure.offsetWidth + 40;
+      const indented = col === g.treeColumn && g.hierarchical;
+      for (const node of sample) {
+        measure.textContent = node.group
+          ? node.group.label
+          : col.format(col.getValue(node.data), g.cellParams(node, col, -1), g.opts.locale);
+        w = Math.max(w, measure.offsetWidth + 24 + (indented ? (node.level + 1) * TREE_INDENT : 0));
+      }
+      if (w > 24) col.width = Math.max(col.minWidth, Math.min(col.maxWidth, Math.ceil(w)));
+    }
+    measure.remove();
+    g.columns.layout();
+    g.renderer.redraw();
+  }
+}

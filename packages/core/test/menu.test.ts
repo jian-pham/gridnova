@@ -1,0 +1,220 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createGrid, type Grid, type GridOptions } from '../src';
+
+interface Row {
+  id: number;
+  name: string;
+  team: string;
+  qty: number;
+}
+
+let host: HTMLElement;
+let grid: Grid<Row>;
+
+function make(options: Partial<GridOptions<Row>> = {}): Grid<Row> {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  return createGrid<Row>(host, {
+    columns: [{ field: 'name' }, { field: 'team' }, { field: 'qty', type: 'number' }],
+    rowData: [
+      { id: 1, name: 'b', team: 'x', qty: 2 },
+      { id: 2, name: 'a', team: 'y', qty: 1 },
+    ],
+    getRowId: (r) => r.id,
+    ...options,
+  });
+}
+
+afterEach(() => {
+  grid.destroy();
+  host.remove();
+});
+
+const header = (colId: string) =>
+  host.querySelector<HTMLElement>(`.gn-header-leaf[data-col-id="${colId}"]`)!;
+const rightClick = (target: HTMLElement) => {
+  const e = new MouseEvent('contextmenu', {
+    bubbles: true,
+    cancelable: true,
+    clientX: 10,
+    clientY: 10,
+  });
+  target.dispatchEvent(e);
+  return e;
+};
+const menu = () => host.querySelector<HTMLElement>('.gn-menu');
+const item = (id: string, root: ParentNode = host) =>
+  root.querySelector<HTMLElement>(`.gn-menu-item[data-id="${id}"]`)!;
+const ids = () =>
+  [...menu()!.querySelectorAll<HTMLElement>(':scope > .gn-menu-item')].map((i) => i.dataset.id);
+
+describe('header menu', () => {
+  it('opens on right click with the built-in items', () => {
+    grid = make();
+    const e = rightClick(header('name'));
+    expect(e.defaultPrevented).toBe(true);
+    expect(ids()).toEqual([
+      'sortAsc',
+      'sortDesc',
+      'clearSort',
+      'filter',
+      'pinLeft',
+      'pinRight',
+      'unpin',
+      'autosize',
+      'autosizeAll',
+      'groupBy',
+      'hide',
+      'columns',
+    ]);
+    expect(item('clearSort').classList.contains('gn-disabled')).toBe(true);
+  });
+
+  it('runs actions and closes', () => {
+    grid = make();
+    rightClick(header('name'));
+    item('sortDesc').click();
+    expect(grid.getSortModel()).toEqual([{ colId: 'name', dir: 'desc' }]);
+    expect(menu()).toBeNull();
+
+    rightClick(header('name'));
+    expect(item('sortDesc').getAttribute('aria-checked')).toBe('true');
+    item('pinLeft').click();
+    expect(grid.getColumns().find((c) => c.colId === 'name')?.pinned).toBe('left');
+
+    rightClick(header('team'));
+    item('groupBy').click();
+    expect(grid.getGroupBy()).toEqual(['team']);
+
+    rightClick(header('qty'));
+    item('hide').click();
+    expect(grid.getColumns().find((c) => c.colId === 'qty')?.hidden).toBe(true);
+  });
+
+  it('shows and hides columns from the submenu', () => {
+    grid = make();
+    grid.setColumnVisible('qty', false);
+    rightClick(header('name'));
+    item('columns').click();
+    const sub = host.querySelectorAll<HTMLElement>('.gn-menu')[1];
+    expect(item('column:qty', sub).getAttribute('aria-checked')).toBe('false');
+    item('column:qty', sub).click();
+    expect(grid.getColumns().find((c) => c.colId === 'qty')?.hidden).toBe(false);
+  });
+
+  it('can be turned off, customized, or replaced by a handler', () => {
+    grid = make({ headerMenu: false });
+    expect(rightClick(header('name')).defaultPrevented).toBe(false);
+    expect(menu()).toBeNull();
+    grid.destroy();
+    host.remove();
+
+    const action = vi.fn();
+    grid = make({
+      headerMenu: ({ items, column }) => [
+        ...items.filter((i) => i === 'separator' || !i.id?.startsWith('pin')),
+        'separator',
+        { id: 'copy', label: `Copy ${column.colId}`, action },
+      ],
+    });
+    rightClick(header('team'));
+    expect(ids()).not.toContain('pinLeft');
+    item('copy').click();
+    expect(action).toHaveBeenCalledOnce();
+
+    grid.on('headerContextMenu', (e) => e.event.preventDefault());
+    rightClick(header('team'));
+    expect(menu()).toBeNull();
+  });
+
+  it('moves with the keyboard and closes on Escape', () => {
+    grid = make();
+    rightClick(header('name'));
+    const key = (k: string) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: k, bubbles: true }),
+      );
+    expect((document.activeElement as HTMLElement).dataset.id).toBe('sortAsc');
+    key('ArrowDown');
+    expect((document.activeElement as HTMLElement).dataset.id).toBe('sortDesc');
+    key('ArrowDown'); // clearSort is disabled: skipped
+    expect((document.activeElement as HTMLElement).dataset.id).toBe('filter');
+    key('Escape');
+    expect(menu()).toBeNull();
+  });
+});
+
+describe('openMenu', () => {
+  it('shows any items in the grid style', () => {
+    grid = make();
+    const action = vi.fn();
+    grid.openMenu([{ label: 'Hello', icon: '<b>★</b>', hint: 'Ctrl+H', action }], { x: 5, y: 5 });
+    expect(menu()?.querySelector('.gn-menu-icon b')?.textContent).toBe('★');
+    (menu()!.querySelector('.gn-menu-item') as HTMLElement).click();
+    expect(action).toHaveBeenCalledOnce();
+    grid.openMenu([{ label: 'x' }], { x: 5, y: 5 });
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(menu()).toBeNull();
+  });
+});
+
+describe('group header menu', () => {
+  const grouped = (options: Partial<GridOptions<Row>> = {}) =>
+    make({
+      columns: [
+        { field: 'name' },
+        { header: 'Detail', children: [{ field: 'team' }, { field: 'qty', type: 'number' }] },
+      ],
+      ...options,
+    });
+  const groupHeader = () => host.querySelector<HTMLElement>('.gn-header-group')!;
+  const pinnedOf = () => grid.getColumns().map((c) => `${c.colId}:${c.pinned ?? '-'}`);
+
+  it('pins, autosizes and hides the whole group', () => {
+    grid = grouped();
+    expect(rightClick(groupHeader()).defaultPrevented).toBe(true);
+    expect(ids()).toEqual([
+      'pinLeft',
+      'pinRight',
+      'unpin',
+      'autosize',
+      'autosizeAll',
+      'hide',
+      'columns',
+    ]);
+    item('pinLeft').click();
+    expect(pinnedOf()).toEqual(['team:left', 'qty:left', 'name:-']);
+
+    rightClick(groupHeader());
+    expect(item('pinLeft').getAttribute('aria-checked')).toBe('true');
+    item('hide').click();
+    expect(
+      grid
+        .getColumns()
+        .filter((c) => !c.hidden)
+        .map((c) => c.colId),
+    ).toEqual(['name']);
+  });
+
+  it('can be changed, replaced or turned off', () => {
+    grid = grouped({
+      headerGroupMenu: ({ group, columns, items }) => [
+        ...items.filter((i) => i === 'separator' || i.id !== 'hide'),
+        { id: 'info', label: `${group.header}: ${columns.length}` },
+      ],
+    });
+    rightClick(groupHeader());
+    expect(ids()).not.toContain('hide');
+    expect(item('info').textContent).toContain('Detail: 2');
+    grid.closeMenu();
+
+    const off = grid.on('headerGroupContextMenu', (e) => e.event.preventDefault());
+    rightClick(groupHeader());
+    expect(menu()).toBeNull();
+    off();
+
+    grid.setOptions({ headerGroupMenu: false });
+    rightClick(groupHeader());
+    expect(menu()).toBeNull();
+  });
+});

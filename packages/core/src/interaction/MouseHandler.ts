@@ -1,0 +1,249 @@
+import type { CellRange } from '../types';
+import type { GridCore } from '../core/GridCore';
+import type { CellHit } from '../ui/BodyView';
+
+/** Clicks, double clicks and drag-selection in the body. */
+export class MouseHandler<T> {
+  private dragging = false;
+  /** The range a fill-handle drag started from, while it lasts. */
+  private fillSource: CellRange | null = null;
+
+  constructor(private readonly g: GridCore<T>) {}
+
+  attach(): void {
+    const { g } = this;
+    const body = g.frame.body.el;
+    g.listeners.on<MouseEvent>(body, 'mousedown', (e) => this.onMouseDown(e));
+    g.listeners.on<MouseEvent>(body, 'click', (e) => this.onClick(e));
+    g.listeners.on<MouseEvent>(body, 'dblclick', (e) => this.onDblClick(e));
+    g.listeners.on<MouseEvent>(body, 'contextmenu', (e) => this.onContextMenu(e));
+    g.listeners.on<MouseEvent>(body, 'mouseover', (e) => {
+      if (!g.owns(e.target)) return g.body.setHover(-1);
+      const row = (e.target as Element).closest?.<HTMLElement>('.gn-row');
+      g.body.setHover(row?.dataset.r ? Number(row.dataset.r) : -1);
+    });
+    g.listeners.on(body, 'mouseleave', () => g.body.setHover(-1));
+    g.listeners.on<MouseEvent>(document, 'mousemove', (e) => this.onDragMove(e));
+    g.listeners.on<MouseEvent>(document, 'mouseup', (e) => this.endDrag(e));
+    g.listeners.on(
+      g.frame.scroller,
+      'scroll',
+      () => {
+        g.renderer.schedule();
+        const s = g.frame.scroller;
+        g.events.emit('scroll', { top: s.scrollTop, left: s.scrollLeft });
+      },
+      { passive: true },
+    );
+  }
+
+  /** Ends a range or fill drag. */
+  endDrag(e: MouseEvent): void {
+    this.dragging = false;
+    this.g.select.endCheckDrag();
+    if (this.fillSource) this.endFill(e);
+  }
+
+  /** Until then, a native double click is a repeat of a double tap already handled. */
+  ignoreDblClickUntil = 0;
+
+  onMouseDown(e: MouseEvent): void {
+    const { g } = this;
+    if (e.button !== 0 || !g.owns(e.target)) return;
+    const target = e.target as Element;
+    if (g.editing.current && target.closest('.gn-editor')) return;
+    if (target.closest('.gn-range-handle') && g.selection.range) {
+      e.preventDefault();
+      if (g.editing.current && !g.editing.stop()) return;
+      g.root.focus({ preventScroll: true });
+      this.fillSource = { ...g.selection.range };
+      this.dragging = true;
+      return;
+    }
+    const hit = g.body.cellAt(e.target, e.clientY);
+    if (!hit) return;
+    if (g.editing.current && !g.editing.stop()) return;
+    const node = g.display.rows[hit.rowIndex];
+    const col = g.columns.displayed[hit.colIndex];
+    e.preventDefault();
+    g.root.focus({ preventScroll: true });
+
+    if (target.closest('.gn-detail-toggle')) {
+      g.select.setFocus({ rowIndex: hit.rowIndex, colIndex: hit.colIndex }, false);
+      g.details.set(node);
+      return;
+    }
+    if (target.closest('.gn-toggle') && !target.closest('.gn-toggle-leaf')) {
+      g.view.toggleNode(node);
+      return;
+    }
+    if (col.special === 'check') {
+      g.select.setFocus({ rowIndex: hit.rowIndex, colIndex: hit.colIndex }, false);
+      g.select.startCheckDrag(hit.rowIndex, e.shiftKey);
+      return;
+    }
+    if (col.special === 'rownum' && g.opts.enableRangeSelection) {
+      const anchor = e.shiftKey && g.selection.anchor ? g.selection.anchor.rowIndex : hit.rowIndex;
+      g.select.selectRowRange(anchor, hit.rowIndex);
+      return;
+    }
+    g.select.setFocus(
+      { rowIndex: hit.rowIndex, colIndex: hit.colIndex },
+      e.shiftKey && g.opts.enableRangeSelection,
+    );
+    this.dragging = g.opts.enableRangeSelection;
+    if (g.opts.rowSelection !== 'none' && !g.opts.checkboxColumn && !node.group) {
+      g.select.selectNodes([node], true, e.ctrlKey || e.metaKey);
+    }
+  }
+
+  /** Extends the range while dragging, and scrolls when the pointer leaves the body. */
+  onDragMove(e: MouseEvent): void {
+    const { g } = this;
+    const checking = g.select.checkDragging;
+    if (!this.dragging && !checking) return;
+    const s = g.frame.scroller;
+    const rect = s.getBoundingClientRect();
+    const top = rect.top + g.frame.bodyTop;
+    const bottom = rect.bottom - g.frame.bodyBottom - (s.offsetHeight - s.clientHeight);
+    // Auto-scroll only while the pointer is outside the grid. Over a pinned pane the pointer
+    // is still inside: the range just extends into the pinned columns, nothing scrolls.
+    // right to left the grid is mirrored: its scrollbar is at the left, scrolling runs backwards
+    const rtl = g.rtl;
+    const left = rtl ? rect.right - s.clientWidth : rect.left;
+    const right = left + s.clientWidth;
+    const dir = rtl ? -1 : 1;
+    if (e.clientY > bottom) s.scrollTop += Math.min(40, e.clientY - bottom);
+    else if (e.clientY < top) s.scrollTop -= Math.min(40, top - e.clientY);
+    if (checking) {
+      // only the row matters: read it at the pointer's height, whatever column it is over
+      const y = Math.max(top + 1, Math.min(bottom - 2, e.clientY));
+      const x = Math.max(left + 1, Math.min(right - 2, e.clientX));
+      const hit = g.body.cellAt(document.elementFromPoint?.(x, y) ?? null, y);
+      if (hit) g.select.moveCheckDrag(hit.rowIndex);
+      return;
+    }
+    if (e.clientX > right) s.scrollLeft += dir * Math.min(40, e.clientX - right);
+    else if (e.clientX < left) s.scrollLeft -= dir * Math.min(40, left - e.clientX);
+
+    const x = Math.max(left + 1, Math.min(right - 2, e.clientX));
+    const y = Math.max(top + 1, Math.min(bottom - 2, e.clientY));
+    const hit = g.body.cellAt(document.elementFromPoint?.(x, y) ?? null, y);
+    if (hit && this.fillSource) return this.previewFill(hit);
+    if (!hit || g.columns.displayed[hit.colIndex]?.special) return;
+    const f = g.selection.focus;
+    if (f && f.rowIndex === hit.rowIndex && f.colIndex === hit.colIndex) return;
+    g.selection.set({ rowIndex: hit.rowIndex, colIndex: hit.colIndex }, true);
+    g.select.afterChange(false);
+  }
+
+  /**
+   * Shows the cells a fill drag will write: the side the pointer has moved furthest past
+   * (down, up, right or left), as wide or tall as the source range.
+   */
+  private previewFill(hit: CellHit): void {
+    const s = this.fillSource!;
+    const down = hit.rowIndex - s.endRow;
+    const up = s.startRow - hit.rowIndex;
+    const right = hit.colIndex - s.endCol;
+    const left = s.startCol - hit.colIndex;
+    const v = Math.max(down, up, 0);
+    const h = Math.max(right, left, 0);
+    let p: CellRange | null = null;
+    if (v > 0 && v >= h) {
+      p =
+        down > 0
+          ? { ...s, startRow: s.endRow + 1, endRow: hit.rowIndex }
+          : { ...s, startRow: hit.rowIndex, endRow: s.startRow - 1 };
+    } else if (h > 0) {
+      p =
+        right > 0
+          ? { ...s, startCol: s.endCol + 1, endCol: hit.colIndex }
+          : { ...s, startCol: hit.colIndex, endCol: s.startCol - 1 };
+    }
+    const prev = this.g.body.fillPreview;
+    if (JSON.stringify(prev) === JSON.stringify(p)) return;
+    this.g.body.fillPreview = p;
+    this.g.renderer.paint();
+  }
+
+  /** Writes the fill and selects the source and the filled cells together. */
+  private endFill(e: MouseEvent): void {
+    const { g } = this;
+    const source = this.fillSource!;
+    const target = g.body.fillPreview;
+    this.fillSource = null;
+    g.body.fillPreview = null;
+    if (!target) {
+      g.renderer.paint();
+      return;
+    }
+    if (!g.edits.fill(source, target, e.ctrlKey || e.metaKey)) {
+      g.renderer.paint();
+      return;
+    }
+    g.selection.range = {
+      startRow: Math.min(source.startRow, target.startRow),
+      endRow: Math.max(source.endRow, target.endRow),
+      startCol: Math.min(source.startCol, target.startCol),
+      endCol: Math.max(source.endCol, target.endCol),
+    };
+    g.select.afterChange(false);
+  }
+
+  private onClick(e: MouseEvent): void {
+    const { g } = this;
+    const hit = g.body.cellAt(e.target, e.clientY);
+    if (!hit) return;
+    const node = g.display.rows[hit.rowIndex];
+    const col = g.columns.displayed[hit.colIndex];
+    if (!node || !col || !col.isData || node.group) return;
+    // a click on a boolean checkbox toggles it right away
+    const onBox = (e.target as Element).closest('.gn-bool');
+    if (
+      onBox &&
+      col.type === 'boolean' &&
+      !col.def.editor &&
+      g.isEditable(node, col, hit.rowIndex)
+    ) {
+      g.edits.apply([{ node, col, value: !col.getValue(node.data) }], 'edit');
+    }
+    g.events.emit('cellClick', { ...g.cellParams(node, col, hit.rowIndex), event: e });
+  }
+
+  onContextMenu(e: MouseEvent): void {
+    const { g } = this;
+    const hit = g.body.cellAt(e.target, e.clientY);
+    if (!hit) return;
+    const node = g.display.rows[hit.rowIndex];
+    const col = g.columns.displayed[hit.colIndex];
+    if (!node || !col) return;
+    // right click outside the range moves the focus there first
+    if (!g.selection.inRange(hit.rowIndex, hit.colIndex)) {
+      g.select.setFocus({ rowIndex: hit.rowIndex, colIndex: hit.colIndex }, false);
+    }
+    g.events.emit('cellContextMenu', { ...g.cellParams(node, col, hit.rowIndex), event: e });
+  }
+
+  onDblClick(e: MouseEvent): void {
+    const { g } = this;
+    if (e.type === 'dblclick' && Date.now() < this.ignoreDblClickUntil) return;
+    const hit = g.body.cellAt(e.target, e.clientY);
+    if (!hit) return;
+    const node = g.display.rows[hit.rowIndex];
+    const col = g.columns.displayed[hit.colIndex];
+    if (!node || !col) return;
+    const treeToggle =
+      g.rows.isTree &&
+      col === g.treeColumn &&
+      !!node.children?.length &&
+      !g.isEditable(node, col, hit.rowIndex);
+    if (node.group || treeToggle) {
+      g.view.toggleNode(node);
+      return;
+    }
+    if (col.isData)
+      g.events.emit('cellDoubleClick', { ...g.cellParams(node, col, hit.rowIndex), event: e });
+    if (col.type !== 'boolean') g.editing.start(hit.rowIndex, hit.colIndex);
+  }
+}

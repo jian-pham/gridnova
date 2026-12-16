@@ -1,0 +1,321 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { ColumnDef, ExportOptions, PrintOptions, RowNode } from '../types';
+import type { Column } from '../model/ColumnModel';
+import type { GridCore } from '../core/GridCore';
+import { toDelimited } from '../export/delimited';
+import { buildXlsx, XLSX_MIME, type XlsxCell } from '../export/xlsx';
+import { downloadBlob } from '../ui/elements';
+import { toDate, toDateInputValue } from '../utils/value';
+
+/** CSV and Excel export of what is displayed. */
+export class ExportService<T> {
+  constructor(private readonly g: GridCore<T>) {}
+
+  private columns(o: ExportOptions): Column<T>[] {
+    const { g } = this;
+    let cols = g.columns.displayed.filter((c) => c.isData);
+    if (o.columns)
+      cols = o.columns.map((id) => g.columns.get(id)).filter((c): c is Column<T> => !!c);
+    const r = g.selection.range;
+    if (o.onlySelected && r) {
+      cols = cols.filter((c) => {
+        const i = g.columns.displayed.indexOf(c);
+        return i >= r.startCol && i <= r.endCol;
+      });
+    }
+    return cols;
+  }
+
+  private rows(o: ExportOptions): RowNode<T>[] {
+    // every page, or the selected cells of the page on screen
+    let rows = this.g.pipeline.rows;
+    const r = this.g.selection.range;
+    if (o.onlySelected && r) rows = this.g.display.rows.slice(r.startRow, r.endRow + 1);
+    if (o.includeGroupRows === false) rows = rows.filter((n) => !n.group);
+    if (this.g.server.active) rows = rows.filter((n) => !n.loading); // only loaded rows
+    return rows;
+  }
+
+  private format(c: Column<T>, v: any, node?: RowNode<T>): string {
+    const params = node ? this.g.cellParams(node, c, -1) : ({ value: v } as any);
+    return c.format(v, params, this.g.opts.locale);
+  }
+
+  csv(o: ExportOptions = {}): string {
+    const cols = this.columns(o);
+    const formatted = o.formatted ?? true;
+    const tree = this.g.treeColumn;
+    const lines: string[][] = [cols.map((c) => c.header)];
+    for (const node of this.rows(o)) {
+      lines.push(
+        cols.map((c) => {
+          if (node.group) {
+            if (c === tree) return `${node.group.label} (${node.group.leafCount})`;
+            const v = node.group.aggregates[c.colId];
+            if (v === undefined || v === null) return '';
+            return formatted ? this.format(c, v) : String(v);
+          }
+          const v = c.valueOf(node);
+          if (formatted) return this.format(c, v, node);
+          if (v === null || v === undefined) return '';
+          return c.type === 'date' ? toDateInputValue(v) : String(v);
+        }),
+      );
+    }
+    return toDelimited(lines, o.separator ?? ',', '\r\n');
+  }
+
+  downloadCsv(o: ExportOptions = {}): void {
+    // BOM so Excel reads UTF-8 (accents, CJK) correctly
+    const blob = new Blob(['﻿', this.csv(o)], { type: 'text/csv;charset=utf-8' });
+    downloadBlob(blob, withExt(o.fileName ?? 'export', 'csv'));
+  }
+
+  /** .xlsx bytes: header groups, group rows (outlined), totals, number and date formats. */
+  excel(o: ExportOptions = {}): Uint8Array {
+    const { g } = this;
+    const cols = this.columns(o);
+    const formatted = o.formatted ?? false;
+    const tree = g.treeColumn;
+
+    const value = (c: Column<T>, v: any, node?: RowNode<T>): XlsxCell => {
+      if (v === null || v === undefined) return null;
+      if (formatted) return this.format(c, v, node);
+      if (c.type === 'number') return typeof v === 'number' ? v : Number(v);
+      if (c.type === 'date') return toDate(v);
+      if (c.type === 'boolean') return !!v;
+      if (c.type === 'select') return c.options.find((op) => op.value === v)?.label ?? String(v);
+      if (c.def.formatter && node) return this.format(c, v, node);
+      return typeof v === 'number' || typeof v === 'boolean' ? v : String(v);
+    };
+
+    const rows: XlsxCell[][] = [];
+    const bold: number[] = [];
+    const outline: number[] = [];
+    for (const node of this.rows(o)) {
+      outline.push(g.hierarchical ? node.level : 0);
+      if (node.group) {
+        const grp = node.group;
+        bold.push(rows.length);
+        rows.push(
+          cols.map((c) =>
+            c === tree ? `${grp.label} (${grp.leafCount})` : value(c, grp.aggregates[c.colId]),
+          ),
+        );
+      } else {
+        rows.push(cols.map((c) => value(c, c.valueOf(node), node)));
+      }
+    }
+    if (g.showFooter && !o.onlySelected) {
+      bold.push(rows.length);
+      outline.push(0);
+      const labelCol = cols.find((c) => !c.def.aggregate);
+      rows.push(
+        cols.map((c) =>
+          c.def.aggregate
+            ? value(c, g.display.totals[c.colId])
+            : c === labelCol
+              ? g.text('total')
+              : null,
+        ),
+      );
+    }
+    return buildXlsx({
+      name: o.sheetName ?? 'Sheet1',
+      columns: cols.map((c) => ({
+        header: c.header,
+        width: c.width,
+        numFmt: c.type === 'number' ? excelNumFmt(c) : c.type === 'date' ? 'yyyy-mm-dd' : undefined,
+      })),
+      headerRows: headerRows(cols),
+      rows,
+      boldRows: bold,
+      outline,
+    });
+  }
+
+  /**
+   * The rows as a printable HTML page: a table whose header repeats on every printed page,
+   * group rows, totals, and the grid's alignment and number formats.
+   */
+  printHtml(o: PrintOptions = {}): string {
+    const { g } = this;
+    const cols = this.columns(o);
+    const tree = g.treeColumn;
+    const align = (c: Column<T>) =>
+      c.def.align ?? (c.type === 'number' ? 'right' : c.type === 'boolean' ? 'center' : 'left');
+    const cell = (c: Column<T>, text: string, extra = '') =>
+      `<td class="a-${align(c)}"${extra}>${html(text)}</td>`;
+    const indent = (node: RowNode<T>, c: Column<T>) =>
+      g.hierarchical && c === tree ? ` style="padding-left:${8 + node.level * 16}px"` : '';
+
+    const head = headerRows(cols)
+      .map(
+        (row, level, all) =>
+          `<tr>${row
+            .map(
+              (h, i) =>
+                `<th${h.span ? ` colspan="${h.span}"` : ''}${level === all.length - 1 ? ` class="a-${align(cols[i])}"` : ''}>${html(h.text)}</th>`,
+            )
+            .join('')}</tr>`,
+      )
+      .join('');
+
+    const body: string[] = [];
+    for (const node of this.rows(o)) {
+      if (node.group) {
+        const grp = node.group;
+        body.push(
+          `<tr class="group">${cols
+            .map((c) => {
+              if (c === tree)
+                return cell(
+                  c,
+                  grp.leafCount >= 0 ? `${grp.label} (${grp.leafCount})` : grp.label,
+                  indent(node, c),
+                );
+              const v = grp.aggregates[c.colId];
+              return cell(c, v === undefined || v === null ? '' : this.format(c, v));
+            })
+            .join('')}</tr>`,
+        );
+      } else {
+        body.push(
+          `<tr>${cols
+            .map((c) => {
+              const v = c.valueOf(node);
+              const text =
+                c.type === 'boolean' && !c.def.formatter ? (v ? '✓' : '') : this.format(c, v, node);
+              return cell(c, text, indent(node, c));
+            })
+            .join('')}</tr>`,
+        );
+      }
+    }
+    if (g.showFooter && !o.onlySelected) {
+      const labelCol = cols.find((c) => !c.def.aggregate);
+      body.push(
+        `<tr class="total">${cols
+          .map((c) => {
+            const v = c.def.aggregate ? g.display.totals[c.colId] : undefined;
+            if (v !== undefined && v !== null) return cell(c, this.format(c, v));
+            return cell(c, c === labelCol ? g.text('total') : '');
+          })
+          .join('')}</tr>`,
+      );
+    }
+
+    const title = o.title ?? '';
+    const size =
+      o.orientation === 'landscape'
+        ? 'landscape'
+        : o.orientation === 'portrait'
+          ? 'portrait'
+          : 'auto';
+    const fontSize = o.fontSize ?? 11;
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${html(title)}</title><style>
+@page { size: ${size}; margin: 12mm; }
+* { box-sizing: border-box; }
+body { margin: 0; font: ${fontSize}px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; color: #000; }
+h1 { font-size: ${fontSize + 5}px; margin: 0 0 8px; }
+table { width: 100%; border-collapse: collapse; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+th, td { border: 1px solid #999; padding: 3px 8px; vertical-align: top; overflow-wrap: anywhere; }
+th { background: #eee; font-weight: 600; }
+.a-right { text-align: right; } .a-center { text-align: center; } .a-left { text-align: left; }
+th[colspan] { text-align: center; }
+tr.group td { background: #f4f4f4; font-weight: 600; }
+tr.total td { font-weight: 700; border-top: 2px solid #000; }
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+</style></head><body>${title ? `<h1>${html(title)}</h1>` : ''}<table><thead>${head}</thead><tbody>${body.join('')}</tbody></table></body></html>`;
+  }
+
+  /** Prints the rows through a hidden frame, so the page itself is not changed. */
+  print(o: PrintOptions = {}): Promise<void> {
+    const frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText =
+      'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(frame);
+    const win = frame.contentWindow;
+    const doc = frame.contentDocument;
+    if (!win || !doc) {
+      frame.remove();
+      return Promise.resolve();
+    }
+    doc.open();
+    doc.write(this.printHtml(o));
+    doc.close();
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        setTimeout(() => frame.remove(), 0);
+        resolve();
+      };
+      win.addEventListener('afterprint', finish);
+      try {
+        win.focus();
+        const started = Date.now();
+        win.print();
+        // print() waits for the dialog in most browsers; where it does not, wait for afterprint
+        if (Date.now() - started > 300) finish();
+        else setTimeout(finish, 60_000);
+      } catch {
+        finish(); // printing not available (sandboxed frames)
+      }
+    });
+  }
+
+  downloadExcel(o: ExportOptions = {}): void {
+    const blob = new Blob([this.excel(o) as BlobPart], { type: XLSX_MIME });
+    downloadBlob(blob, withExt(o.fileName ?? 'export', 'xlsx'));
+  }
+}
+
+/** Escapes text for HTML. */
+const html = (s: unknown) =>
+  String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+/** Header rows for Excel, with group headers spanning their columns. */
+function headerRows<T>(cols: Column<T>[]): Array<Array<{ text: string; span?: number }>> {
+  const depth = Math.max(1, ...cols.map((c) => c.groups.length + 1));
+  const out: Array<Array<{ text: string; span?: number }>> = [];
+  for (let level = 0; level < depth; level++) {
+    const row: Array<{ text: string; span?: number; group?: ColumnDef<T> }> = [];
+    for (const c of cols) {
+      const grp = level < c.groups.length ? c.groups[level] : undefined;
+      const prev = row[row.length - 1];
+      if (grp && prev?.group === grp) prev.span = (prev.span ?? 1) + 1;
+      else
+        row.push({
+          text: grp ? (grp.header ?? '') : level === depth - 1 ? c.header : '',
+          group: grp,
+        });
+    }
+    out.push(row.map(({ text, span }) => ({ text, span })));
+  }
+  return out;
+}
+
+function withExt(name: string, ext: string): string {
+  return name.toLowerCase().endsWith(`.${ext}`) ? name : `${name}.${ext}`;
+}
+
+/** Excel number format matching the column's `numberFormat`. */
+function excelNumFmt(col: Column<any>): string | undefined {
+  const f = col.def.numberFormat;
+  if (!f) return undefined;
+  const min = f.minimumFractionDigits ?? 0;
+  const max = f.maximumFractionDigits ?? min;
+  const decimals = Math.max(min, Math.min(max, 6));
+  const base = f.useGrouping === false ? '0' : '#,##0';
+  const frac = decimals ? `.${'0'.repeat(decimals)}` : '';
+  return f.style === 'percent' ? `0${frac}%` : `${base}${frac}`;
+}

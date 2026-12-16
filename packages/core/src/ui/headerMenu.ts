@@ -1,0 +1,174 @@
+import type { Column } from '../model/ColumnModel';
+import type { GridCore } from '../core/GridCore';
+import type { ColumnDef, MenuItem } from '../types';
+
+type TextKey = Parameters<GridCore<unknown>['text']>[0];
+
+/** Collects item groups with separators between them. */
+function sections(): { items: MenuItem[]; add(list: MenuItem[]): void } {
+  const items: MenuItem[] = [];
+  return {
+    items,
+    add(list) {
+      if (!list.length) return;
+      if (items.length) items.push('separator');
+      items.push(...list);
+    },
+  };
+}
+
+/** Pin left / right / unpin for a set of columns (one column, or a group's columns). */
+function pinItems<T>(g: GridCore<T>, cols: Column<T>[], t: (k: TextKey) => string): MenuItem[] {
+  const all = (side: 'left' | 'right') => cols.every((c) => c.pinned === side);
+  const pin = (side: 'left' | 'right' | null) => () => {
+    for (const c of cols) if ((c.pinned ?? null) !== side) g.cols.setPinned(c.colId, side);
+  };
+  return [
+    { id: 'pinLeft', label: t('menuPinLeft'), checked: all('left'), action: pin('left') },
+    { id: 'pinRight', label: t('menuPinRight'), checked: all('right'), action: pin('right') },
+    {
+      id: 'unpin',
+      label: t('menuUnpin'),
+      disabled: !cols.some((c) => c.pinned),
+      action: pin(null),
+    },
+  ];
+}
+
+/** "Columns" submenu: show or hide any data column. */
+function columnsItem<T>(g: GridCore<T>, t: (k: TextKey) => string): MenuItem {
+  const dataCols = g.columns.all.filter((c) => c.isData);
+  const visible = dataCols.filter((c) => !c.hidden);
+  return {
+    id: 'columns',
+    label: t('menuColumns'),
+    items: [
+      ...dataCols.map((c): MenuItem => ({
+        id: `column:${c.colId}`,
+        label: c.header,
+        checked: !c.hidden,
+        // never hide the last visible column
+        disabled: !c.hidden && visible.length <= 1,
+        action: () => g.cols.setVisible(c.colId, c.hidden),
+      })),
+      'separator',
+      {
+        id: 'showAll',
+        label: t('menuShowAll'),
+        disabled: visible.length === dataCols.length,
+        action: () => dataCols.forEach((c) => c.hidden && g.cols.setVisible(c.colId, true)),
+      },
+    ],
+  };
+}
+
+/** Hides `cols`, unless that would hide every visible column. */
+function hideItem<T>(g: GridCore<T>, cols: Column<T>[], label: string): MenuItem {
+  const visible = g.columns.all.filter((c) => c.isData && !c.hidden);
+  return {
+    id: 'hide',
+    label,
+    disabled: visible.every((c) => cols.includes(c)),
+    action: () => cols.forEach((c) => !c.hidden && g.cols.setVisible(c.colId, false)),
+  };
+}
+
+/**
+ * The built-in header menu of a column. Every item has an `id`, so a `headerMenu`
+ * function can find and change them: sortAsc, sortDesc, clearSort, filter, pinLeft, pinRight,
+ * unpin, autosize, autosizeAll, groupBy, hide, columns.
+ */
+export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
+  const menu = sections();
+  const t = (key: TextKey) => g.text(key, { column: col.header });
+
+  if (g.view.isSortable(col)) {
+    const dir = g.state.sort.find((s) => s.colId === col.colId)?.dir;
+    const sortBy = (d: 'asc' | 'desc' | null) => () => {
+      const others = g.state.sort.filter((s) => s.colId !== col.colId);
+      // keep a multi-column sort when this column is already part of it
+      const keep = g.state.sort.length > 1 && dir ? others : [];
+      g.view.setSort(d ? [...keep, { colId: col.colId, dir: d }] : others);
+    };
+    menu.add([
+      { id: 'sortAsc', label: t('menuSortAsc'), checked: dir === 'asc', action: sortBy('asc') },
+      { id: 'sortDesc', label: t('menuSortDesc'), checked: dir === 'desc', action: sortBy('desc') },
+      { id: 'clearSort', label: t('menuClearSort'), disabled: !dir, action: sortBy(null) },
+    ]);
+  }
+
+  if (g.filterMenu.enabled(col)) {
+    menu.add([{ id: 'filter', label: t('menuFilter'), action: () => g.filterMenu.open(col) }]);
+  }
+
+  if (col.isData) {
+    menu.add(pinItems(g, [col], t));
+    menu.add([
+      { id: 'autosize', label: t('menuAutosize'), action: () => g.cols.autoSize([col.colId]) },
+      { id: 'autosizeAll', label: t('menuAutosizeAll'), action: () => g.cols.autoSize() },
+    ]);
+
+    if (!g.rows.isTree) {
+      const groupBy = g.opts.groupBy;
+      const grouped = groupBy.includes(col.colId) || (!!col.field && groupBy.includes(col.field));
+      menu.add([
+        {
+          id: 'groupBy',
+          label: t(grouped ? 'menuUngroup' : 'menuGroupBy'),
+          action: () =>
+            g.view.setGroupBy(
+              grouped
+                ? groupBy.filter((x) => x !== col.colId && x !== col.field)
+                : [...groupBy, col.colId],
+            ),
+        },
+      ]);
+    }
+
+    menu.add([hideItem(g, [col], t('menuHide')), columnsItem(g, t)]);
+  }
+  return menu.items;
+}
+
+/**
+ * The built-in menu of a group header (a column with `children`): pin, autosize and hide
+ * the group's columns, and the Columns submenu. Ids: pinLeft, pinRight, unpin, autosize,
+ * autosizeAll, hide, columns.
+ */
+export function headerGroupMenuItems<T>(g: GridCore<T>, group: ColumnDef<T>): MenuItem[] {
+  const menu = sections();
+  const t = (key: TextKey) => g.text(key, { column: group.header ?? '' });
+  const cols = groupColumns(g, group);
+  if (!cols.length) return [];
+  const shown = cols.filter((c) => !c.hidden).map((c) => c.colId);
+  menu.add(pinItems(g, cols, t));
+  menu.add([
+    { id: 'autosize', label: t('menuAutosizeGroup'), action: () => g.cols.autoSize(shown) },
+    { id: 'autosizeAll', label: t('menuAutosizeAll'), action: () => g.cols.autoSize() },
+  ]);
+  menu.add([hideItem(g, cols, t('menuHideGroup')), columnsItem(g, t)]);
+  return menu.items;
+}
+
+/** Data columns under a group header, hidden ones included. */
+export function groupColumns<T>(g: GridCore<T>, group: ColumnDef<T>): Column<T>[] {
+  return g.columns.all.filter((c) => c.isData && c.groups.includes(group));
+}
+
+/** The items to show: built-in, then passed through the `headerMenu` option. */
+export function resolveHeaderMenu<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
+  const option = g.opts.headerMenu;
+  if (option === false) return [];
+  const items = headerMenuItems(g, col);
+  return typeof option === 'function' ? option({ column: col, items }) : items;
+}
+
+/** The group header menu: built-in, then passed through the `headerGroupMenu` option. */
+export function resolveHeaderGroupMenu<T>(g: GridCore<T>, group: ColumnDef<T>): MenuItem[] {
+  const option = g.opts.headerGroupMenu;
+  if (option === false || g.opts.headerMenu === false) return [];
+  const items = headerGroupMenuItems(g, group);
+  return typeof option === 'function'
+    ? option({ group, columns: groupColumns(g, group), items })
+    : items;
+}

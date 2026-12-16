@@ -1,0 +1,54 @@
+{
+  "name": "gridnova-vue",
+  "version": "1.0.0",
+  "description": "Vue 3 component for the gridnova data grid.",
+  "keywords": [
+    "vue",
+    "vue3",
+    "datagrid",
+    "data-grid",
+    "grid",
+    "table",
+    "gridnova"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --format esm,cjs --dts --sourcemap --clean --external vue --external gridnova",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "gridnova": "workspace:^",
+    "vue": ">=3.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "gridnova": "workspace:^",
+    "vue": "^3.5.47"
+  }
+}

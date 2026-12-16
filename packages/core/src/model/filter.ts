@@ -1,0 +1,154 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { FilterCondition } from '../types';
+import type { Column } from './ColumnModel';
+import { compareValues, isBlank, toDate, toNumber } from '../utils/value';
+
+/** Key of a blank value (null, undefined, '', NaN) in `in` filters and the filter popup. */
+export const BLANK_KEY = '\u0000blank';
+
+/** Key a value is listed and matched under: `in` filters compare these keys. */
+export function valueKey(v: unknown): string {
+  return isBlank(v) ? BLANK_KEY : String(v);
+}
+
+/** `in` conditions as key sets, built once per condition: a row test is then one lookup. */
+const inSets = new WeakMap<FilterCondition, Set<string>>();
+function inSet(cond: FilterCondition): Set<string> {
+  let set = inSets.get(cond);
+  if (!set) inSets.set(cond, (set = new Set((cond.values ?? []).map(valueKey))));
+  return set;
+}
+
+/** Tests one value against a condition. Text matching ignores case. */
+export function matches(
+  col: Column<any>,
+  value: any,
+  cond: FilterCondition,
+  /** Shown text of the value, or a function giving it: only text tests read it. */
+  text: string | (() => string),
+): boolean {
+  const type = col.type;
+  switch (cond.op) {
+    case 'and':
+      return (cond.conditions ?? []).every((c) => matches(col, value, c, text));
+    case 'or':
+      return (cond.conditions ?? []).some((c) => matches(col, value, c, text));
+    case 'blank':
+      return isBlank(value);
+    case 'notBlank':
+      return !isBlank(value);
+    case 'in':
+      return inSet(cond).has(valueKey(value));
+  }
+  if (type === 'number' || type === 'date') {
+    if (isBlank(value)) return cond.op === 'notEquals';
+    const a = type === 'number' ? toNumber(value) : toDate(value)?.getTime();
+    const conv = (v: any) => (type === 'number' ? toNumber(v) : toDate(v)?.getTime());
+    const b = conv(cond.value);
+    if (a == null || b == null) return false;
+    switch (cond.op) {
+      case 'equals':
+      case 'contains':
+        return type === 'date' ? sameDay(a, b) : a === b;
+      case 'notEquals':
+        return type === 'date' ? !sameDay(a, b) : a !== b;
+      case 'gt':
+        return a > b;
+      case 'gte':
+        return a >= b;
+      case 'lt':
+        return a < b;
+      case 'lte':
+        return a <= b;
+      case 'between': {
+        const c = conv(cond.value2);
+        return c != null && a >= b && a <= c;
+      }
+      default:
+        return compareValues(a, b, 'number') === 0;
+    }
+  }
+  const hay = (typeof text === 'function' ? text() : text).toLowerCase();
+  const needle = String(cond.value ?? '').toLowerCase();
+  switch (cond.op) {
+    case 'contains':
+      return hay.includes(needle);
+    case 'notContains':
+      return !hay.includes(needle);
+    case 'equals':
+      return hay === needle;
+    case 'notEquals':
+      return hay !== needle;
+    case 'startsWith':
+      return hay.startsWith(needle);
+    case 'endsWith':
+      return hay.endsWith(needle);
+    default:
+      return hay.includes(needle);
+  }
+}
+
+function sameDay(a: number, b: number): boolean {
+  const x = new Date(a);
+  const y = new Date(b);
+  return (
+    x.getFullYear() === y.getFullYear() &&
+    x.getMonth() === y.getMonth() &&
+    x.getDate() === y.getDate()
+  );
+}
+
+/**
+ * Reads the text typed in a filter row cell.
+ * Numbers and dates accept `>10`, `<=5`, `!=3`, `=7`, `10..20`; text accepts `=exact`, `!text`, `^start`, `end$`.
+ * Terms combine with `&` (and) and `|` (or), `&` binding first: `>10 & <50`, `<0 | >100`.
+ * In text columns the joiners need a space on each side, so `R&D` is still searched as typed.
+ */
+export function parseFilterText(text: string, col: Column<any>): FilterCondition | null {
+  const numeric = col.type === 'number' || col.type === 'date';
+  const or = numeric ? /\|/ : /\s\|\s/;
+  const and = numeric ? /&/ : /\s&\s/;
+  const join = (op: 'and' | 'or', parts: Array<FilterCondition | null>): FilterCondition | null => {
+    const conditions = parts.filter((c): c is FilterCondition => !!c);
+    return conditions.length > 1 ? { op, conditions } : (conditions[0] ?? null);
+  };
+  return join(
+    'or',
+    text.split(or).map((any) =>
+      join(
+        'and',
+        any.split(and).map((t) => parseTerm(t, col)),
+      ),
+    ),
+  );
+}
+
+function parseTerm(text: string, col: Column<any>): FilterCondition | null {
+  const s = text.trim();
+  if (!s) return null;
+  if (s === '(blank)') return { op: 'blank' };
+  if (s === '(not blank)') return { op: 'notBlank' };
+  if (col.type === 'number' || col.type === 'date') {
+    const range = /^(.+?)\.\.(.+)$/.exec(s);
+    if (range) return { op: 'between', value: range[1].trim(), value2: range[2].trim() };
+    const m = /^(>=|<=|!=|<>|>|<|=)\s*(.*)$/.exec(s);
+    if (m) {
+      const ops: Record<string, FilterCondition['op']> = {
+        '>=': 'gte',
+        '<=': 'lte',
+        '!=': 'notEquals',
+        '<>': 'notEquals',
+        '>': 'gt',
+        '<': 'lt',
+        '=': 'equals',
+      };
+      return { op: ops[m[1]], value: m[2] };
+    }
+    return { op: 'equals', value: s };
+  }
+  if (s.startsWith('=')) return { op: 'equals', value: s.slice(1) };
+  if (s.startsWith('!')) return { op: 'notContains', value: s.slice(1) };
+  if (s.startsWith('^')) return { op: 'startsWith', value: s.slice(1) };
+  if (s.endsWith('$') && s.length > 1) return { op: 'endsWith', value: s.slice(0, -1) };
+  return { op: 'contains', value: s };
+}

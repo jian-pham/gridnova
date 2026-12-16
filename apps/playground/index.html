@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>gridnova playground</title>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">grid<span>nova</span></div>
+      <select id="demo" aria-label="Demo">
+        <option value="orders">Orders · 100,000 rows</option>
+        <option value="server">Server-side data · 200,000 rows</option>
+        <option value="group">Grouping + totals</option>
+        <option value="pivot">Pivot · region × product</option>
+        <option value="tree">Tree data · drag rows</option>
+        <option value="transfer">Two grids · drag rows across</option>
+        <option value="detail">Master–detail · row heights</option>
+        <option value="custom">Custom cells · badges, icons, merge</option>
+        <option value="widgets">Cell widgets · select badges, colors, sliders</option>
+        <option value="events">Events · live log and rules</option>
+      </select>
+      <input id="quick" type="search" placeholder="Search…" aria-label="Quick filter" />
+      <span class="grow"></span>
+      <label class="switch"
+        >Icons
+        <select id="icons" aria-label="Icon set"></select
+      ></label>
+      <label class="switch"><input id="dark" type="checkbox" /> Dark</label>
+      <label class="switch"><input id="striped" type="checkbox" /> Striped</label>
+      <label class="switch"><input id="paged" type="checkbox" /> Pages</label>
+      <label class="switch"><input id="rtl" type="checkbox" /> RTL</label>
+    </header>
+    <nav class="toolbar">
+      <div class="group">
+        <button data-act="add" class="primary">+ Add</button>
+        <button data-act="edit">Edit</button>
+        <button data-act="delete">Delete</button>
+      </div>
+      <div class="group">
+        <button data-act="undo" title="Ctrl+Z">Undo</button>
+        <button data-act="redo" title="Ctrl+Y">Redo</button>
+      </div>
+      <div class="group">
+        <button data-act="save" class="primary">Save</button>
+        <button data-act="revert">Discard</button>
+        <span id="dirty" class="badge" hidden></span>
+      </div>
+      <span class="grow"></span>
+      <div class="group">
+        <button data-act="find" title="Ctrl+F">Find</button>
+        <button
+          data-act="chart"
+          title="Chart the selected cells (select a text column and number columns)"
+        >
+          Chart
+        </button>
+        <button data-act="live" title="Change prices of the rows on screen every half second">
+          Live prices
+        </button>
+      </div>
+      <div class="group">
+        <button data-act="import" title="Read a CSV or Excel file into the grid">Import</button>
+        <button data-act="csv">CSV</button>
+        <button data-act="xlsx">Excel</button>
+        <button data-act="print">Print</button>
+      </div>
+      <div class="group">
+        <button data-act="reset" title="Forget the saved column layout, sort and filters">
+          Reset layout
+        </button>
+      </div>
+    </nav>
+    <main><div id="grid"></div></main>
+    <pre id="log"></pre>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

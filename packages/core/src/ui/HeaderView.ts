@@ -1,0 +1,258 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { ColumnDef } from '../types';
+import type { Column } from '../model/ColumnModel';
+import type { GridCore } from '../core/GridCore';
+import { parseFilterText } from '../model/filter';
+import { isBlank } from '../utils/value';
+import { PANES } from './Frame';
+import { appendContent, checkbox } from './CellView';
+import { addIcon } from './icons';
+import { clear, el } from './elements';
+
+/** Column headers, header groups and the filter row. */
+export class HeaderView<T> {
+  private filterTimer = 0;
+  /** Group header cells and the group definition each one shows. */
+  private groupCells = new WeakMap<Element, ColumnDef<T>>();
+
+  constructor(private readonly g: GridCore<T>) {}
+
+  render(): void {
+    const { g } = this;
+    const hh = g.opts.headerHeight;
+    const depth = g.columns.headerDepth;
+    const offsets = {
+      left: 0,
+      center: g.columns.centerStart,
+      right: g.columns.centerStart + g.columns.panes.center.length,
+    };
+    for (const p of PANES) {
+      const pane = g.frame.header[p];
+      g.mounts.disposeWithin(pane);
+      clear(pane);
+      pane.style.height = `${g.frame.headerHeight}px`;
+      const cols = g.columns.panes[p];
+      this.renderGroups(pane, cols, depth, hh, offsets[p]);
+      cols.forEach((col, i) => {
+        pane.appendChild(this.leafCell(col, offsets[p] + i, depth, hh));
+        if (g.opts.filterRow) pane.appendChild(this.filterCell(col, depth, hh));
+      });
+    }
+  }
+
+  /** Header groups, merged over neighbouring columns that share the same group. */
+  private renderGroups(
+    pane: HTMLElement,
+    cols: Column<T>[],
+    depth: number,
+    hh: number,
+    offset: number,
+  ): void {
+    for (let level = 0; level < depth - 1; level++) {
+      let seg: { group: ColumnDef<T>; width: number; cell: HTMLElement } | null = null;
+      cols.forEach((col, i) => {
+        const ci = offset + i;
+        const grp = col.groups[level];
+        if (!grp) {
+          seg = null;
+          return;
+        }
+        if (seg && seg.group === grp) {
+          seg.width += col.width;
+          seg.cell.style.width = `${seg.width}px`;
+          seg.cell.dataset.c1 = String(ci); // last display column under this group cell
+          return;
+        }
+        const cell = el('div', 'gn-header-cell gn-header-group', pane);
+        // a band over its columns, not a column: the column headers are the header row
+        cell.setAttribute('role', 'presentation');
+        cell.dataset.c0 = cell.dataset.c1 = String(ci);
+        cell.style.left = `${col.left}px`;
+        cell.style.width = `${col.width}px`;
+        cell.style.top = `${level * hh}px`;
+        cell.style.height = `${hh}px`;
+        el('span', 'gn-header-label', cell).textContent = grp.header ?? '';
+        if (grp.headerClass) cell.classList.add(grp.headerClass);
+        this.groupCells.set(cell, grp);
+        seg = { group: grp, width: col.width, cell };
+      });
+    }
+  }
+
+  /** The group header under an event target, with the shown columns under it. */
+  groupAt(target: EventTarget | null): { group: ColumnDef<T>; columns: Column<T>[] } | null {
+    const cell = (target as Element | null)?.closest?.('.gn-header-group');
+    const group = cell && this.groupCells.get(cell);
+    if (!group) return null;
+    return { group, columns: this.g.columns.displayed.filter((c) => c.groups.includes(group)) };
+  }
+
+  private leafCell(col: Column<T>, colIndex: number, depth: number, hh: number): HTMLElement {
+    const { g } = this;
+    const top = col.groups.length * hh;
+    const cell = el('div', 'gn-header-cell gn-header-leaf');
+    cell.dataset.c = String(colIndex);
+    cell.dataset.colId = col.colId;
+    cell.setAttribute('role', 'columnheader');
+    cell.setAttribute('aria-colindex', String(colIndex + 1));
+    cell.style.left = `${col.left}px`;
+    cell.style.width = `${col.width}px`;
+    cell.style.top = `${top}px`;
+    cell.style.height = `${depth * hh - top}px`;
+    if (col.def.headerClass) cell.classList.add(col.def.headerClass);
+
+    if (col.special === 'check') {
+      cell.classList.add('gn-header-check');
+      if (g.opts.rowSelection === 'multiple') cell.appendChild(checkbox(g, false));
+    } else {
+      const label = el('span', 'gn-header-label', cell);
+      const custom = col.def.headerRenderer?.(col);
+      if (custom === undefined || custom === null) label.textContent = col.header;
+      else appendContent(g, label, custom, cell);
+      if (col.def.required) el('span', 'gn-required', cell).textContent = '*';
+      const sortIdx = g.state.sort.findIndex((s) => s.colId === col.colId);
+      if (sortIdx >= 0) {
+        const s = g.state.sort[sortIdx];
+        const ind = el('span', `gn-sort gn-sort-${s.dir}`, cell);
+        const own = s.dir === 'desc' && g.opts.icons?.sortDesc;
+        addIcon(g, ind, own ? 'sortDesc' : 'sort');
+        if (g.state.sort.length > 1)
+          el('sup', 'gn-sort-order', ind).textContent = String(sortIdx + 1);
+        cell.setAttribute('aria-sort', s.dir === 'asc' ? 'ascending' : 'descending');
+      }
+      if (g.view.isSortable(col)) cell.classList.add('gn-sortable');
+      if (col.def.align === 'right' || (col.type === 'number' && !col.def.align)) {
+        cell.classList.add('gn-align-right');
+      }
+      if (g.state.filter[col.colId]) cell.classList.add('gn-filtered');
+      if (g.filterMenu.enabled(col)) {
+        const btn = el('span', 'gn-header-tool gn-filter-btn', cell);
+        btn.setAttribute('role', 'button');
+        btn.setAttribute('aria-label', g.text('filterButton'));
+        btn.setAttribute('aria-haspopup', 'dialog');
+        btn.title = g.text('filterButton');
+        addIcon(g, btn, 'filter');
+      }
+    }
+    if (col.def.resizable !== false) el('span', 'gn-resize', cell);
+    for (const hook of g.registry.headerHooks) hook(cell, col);
+    return cell;
+  }
+
+  private filterCell(col: Column<T>, depth: number, hh: number): HTMLElement {
+    const fc = el('div', 'gn-filter-cell');
+    fc.style.left = `${col.left}px`;
+    fc.style.width = `${col.width}px`;
+    fc.style.top = `${depth * hh}px`;
+    fc.style.height = `${hh}px`;
+    if (col.isData && col.def.filter !== false) fc.appendChild(this.filterInput(col));
+    return fc;
+  }
+
+  private filterInput(col: Column<T>): HTMLElement {
+    const { g } = this;
+    const kind =
+      col.def.filter ?? (col.type === 'select' || col.type === 'boolean' ? 'select' : col.type);
+
+    if (kind === 'select') {
+      const sel = el('select', 'gn-filter-input gn-filter-select');
+      sel.appendChild(new Option(g.text('filterAll'), ''));
+      const values = this.choices(col);
+      values.forEach((v, i) => sel.appendChild(new Option(v.label, String(i))));
+      const current = g.state.filter[col.colId];
+      if (current?.op === 'in' && current.values?.length === 1) {
+        const i = values.findIndex((v) => v.value === current.values![0]);
+        if (i >= 0) sel.value = String(i);
+      }
+      sel.addEventListener('change', () => {
+        const v = sel.value === '' ? null : values[Number(sel.value)].value;
+        g.view.setColumnFilter(col.colId, v === null ? null : { op: 'in', values: [v] });
+      });
+      return sel;
+    }
+
+    const input = el('input', 'gn-filter-input');
+    input.type = 'text';
+    input.placeholder = g.text(
+      kind === 'number' || kind === 'date' ? 'filterRangePlaceholder' : 'filterPlaceholder',
+    );
+    const agg = col.def.aggregate;
+    if (g.opts.groupAggFiltering && g.opts.groupBy.length && agg) {
+      // this input filters groups by their aggregate, not rows
+      input.classList.add('gn-filter-group');
+      input.placeholder = g.text('filterGroupPlaceholder');
+      input.title = g.text('filterGroupTitle', {
+        aggregate: typeof agg === 'string' ? agg : 'aggregate',
+      });
+    }
+    input.value = g.state.filterText[col.colId] ?? '';
+    input.addEventListener('input', () => {
+      g.state.filterText[col.colId] = input.value;
+      clearTimeout(this.filterTimer);
+      this.filterTimer = window.setTimeout(() => {
+        g.view.setColumnFilter(col.colId, parseFilterText(input.value, col), true);
+      }, 200);
+    });
+    return input;
+  }
+
+  /** Values offered by a select filter. */
+  private choices(col: Column<T>): Array<{ value: any; label: string }> {
+    if (col.type === 'select') return col.options.map((o) => ({ value: o.value, label: o.label }));
+    if (col.type === 'boolean') {
+      return [
+        { value: true, label: this.g.text('yes') },
+        { value: false, label: this.g.text('no') },
+      ];
+    }
+    return distinct(this.g.rows.allNodes().map((n) => col.getValue(n.data))).map((v) => ({
+      value: v,
+      label: col.format(v, { value: v } as any, this.g.opts.locale),
+    }));
+  }
+
+  /** Highlights headers of selected columns and updates the select-all checkbox. */
+  paint(): void {
+    const { g } = this;
+    const r = g.selection.range;
+    const filtering = g.filterMenu.column?.colId;
+    g.frame.header.el.querySelectorAll<HTMLElement>('.gn-header-leaf').forEach((h) => {
+      const ci = Number(h.dataset.c);
+      h.classList.toggle('gn-header-active', !!r && ci >= r.startCol && ci <= r.endCol);
+      h.classList.toggle('gn-filter-open', h.dataset.colId === filtering);
+    });
+    // a group header is active when the range covers all its columns, partly active when some
+    g.frame.header.el.querySelectorAll<HTMLElement>('.gn-header-group').forEach((h) => {
+      const c0 = Number(h.dataset.c0);
+      const c1 = Number(h.dataset.c1);
+      const full = !!r && r.startCol <= c0 && r.endCol >= c1;
+      const some = !!r && r.startCol <= c1 && r.endCol >= c0;
+      h.classList.toggle('gn-header-active', full);
+      h.classList.toggle('gn-header-partial', some && !full);
+    });
+    const check = g.frame.header.el.querySelector('.gn-header-check .gn-checkbox');
+    if (check) {
+      const leaves = g.display.leaves;
+      const n = leaves.filter((x) => x.selected).length;
+      check.classList.toggle('gn-checked', n > 0 && n === leaves.length);
+      check.classList.toggle('gn-indeterminate', n > 0 && n < leaves.length);
+    }
+  }
+
+  dispose(): void {
+    clearTimeout(this.filterTimer);
+  }
+}
+
+function distinct(values: any[]): any[] {
+  const seen = new Set<string>();
+  const out: any[] = [];
+  for (const v of values) {
+    if (isBlank(v)) continue;
+    const k = v instanceof Date ? `d${v.getTime()}` : `${typeof v}:${String(v)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(v);
+  }
+  return out.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, 500);
+}

@@ -1,0 +1,295 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { CellRange, CellValueChange, RowNode, ValidationError, ValueSource } from '../types';
+import type { Column } from '../model/ColumnModel';
+import type { GridCore } from '../core/GridCore';
+import type { AggregateSnapshot } from './ViewService';
+import { usesColumnRange } from '../ui/conditional';
+import type { CellChange, HistoryEntry } from '../model/History';
+import type { RowPlace } from '../model/RowModel';
+import { isBlank, isSame } from '../utils/value';
+import { fillValues } from '../model/fill';
+
+export interface CellUpdate<T> {
+  node: RowNode<T>;
+  col: Column<T>;
+  value: any;
+}
+
+/** Writing values: validation, change tracking, undo / redo. */
+export class EditService<T> {
+  constructor(private readonly g: GridCore<T>) {}
+
+  /** Checks one value against the column's `required` and `validator`. */
+  validateValue(row: T, col: Column<T>, value: any): string | null {
+    // rules apply to what a typed formula gives
+    if (col.isFormulaText(value)) value = col.evaluate(value.slice(1), row);
+    if (col.def.required && isBlank(value)) {
+      return this.g.text('required', { column: col.header });
+    }
+    if (col.def.validator) {
+      const out = col.def.validator(value, row);
+      if (typeof out === 'string' && out) return out;
+    }
+    return null;
+  }
+
+  /**
+   * Checks a whole row (from the grid or from your own form): every column rule, then
+   * `rowValidator`. Returns messages keyed by column id; empty when valid.
+   */
+  validateRow(row: T): Record<string, string> {
+    const errors: Record<string, string> = {};
+    for (const col of this.g.columns.all) {
+      if (!col.isData || !(col.def.required || col.def.validator)) continue;
+      const message = this.validateValue(row, col, col.getValue(row));
+      if (message) errors[col.colId] = message;
+    }
+    const extra = this.g.opts.rowValidator?.(row);
+    if (extra) for (const [k, v] of Object.entries(extra)) if (v) errors[k] ??= v;
+    return errors;
+  }
+
+  /**
+   * Fill handle: writes the values of `source` into `target`, the cells right next to it
+   * (below, above, right or left), continuing series (see `fillValues`). One undo step.
+   * Group rows, non-data columns and read-only cells are skipped.
+   * Returns the changes, or null when a `beforeFill` handler cancelled.
+   */
+  fill(source: CellRange, target: CellRange, invert = false): CellChange[] | null {
+    const { g } = this;
+    const ask = { source: { ...source }, target: { ...target }, invert };
+    if (!g.events.ask('beforeFill', ask)) return null;
+    const rows = g.display.rows;
+    const cols = g.columns.displayed;
+    const vertical = target.startCol === source.startCol && target.endCol === source.endCol;
+    const backwards = vertical ? target.endRow < source.startRow : target.endCol < source.startCol;
+    // indexes from..to, nearest the source first when `outward`
+    const span = (from: number, to: number, outward: boolean) => {
+      const out: number[] = [];
+      for (let i = from; i <= to; i++) out.push(i);
+      return outward && backwards ? out.reverse() : out;
+    };
+    const dataRows = (from: number, to: number, outward = false) =>
+      span(from, to, outward).filter((r) => rows[r] && !rows[r].group);
+    const dataCols = (from: number, to: number, outward = false) =>
+      span(from, to, outward).filter((c) => cols[c]?.isData);
+    const items: CellUpdate<T>[] = [];
+    const put = (r: number, c: number, value: unknown) => {
+      const node = rows[r];
+      const col = cols[c];
+      if (g.isEditable(node, col, r)) items.push({ node, col, value });
+    };
+    if (vertical) {
+      const src = dataRows(source.startRow, source.endRow);
+      const dst = dataRows(target.startRow, target.endRow, true);
+      for (const c of dataCols(source.startCol, source.endCol)) {
+        const col = cols[c];
+        const values = fillValues(
+          src.map((r) => col.getValue(rows[r].data)),
+          dst.length,
+          backwards,
+          ask.invert,
+        );
+        dst.forEach((r, i) => put(r, c, values[i]));
+      }
+    } else {
+      const src = dataCols(source.startCol, source.endCol);
+      const dst = dataCols(target.startCol, target.endCol, true);
+      for (const r of dataRows(source.startRow, source.endRow)) {
+        const data = rows[r].data;
+        const values = fillValues(
+          src.map((c) => cols[c].getValue(data)),
+          dst.length,
+          backwards,
+          ask.invert,
+        );
+        dst.forEach((c, i) => put(r, c, values[i]));
+      }
+    }
+    const changes = this.apply(items, 'fill');
+    g.events.emit('fill', { source, target, changes: toEventChanges(changes) });
+    return changes;
+  }
+
+  /**
+   * Sets values as one undo step and redraws. A `beforeCellValueChange` handler sees the
+   * changes first and may alter or drop them, or cancel them all.
+   */
+  apply(items: CellUpdate<T>[], source: ValueSource): CellChange[] {
+    const { g } = this;
+    let pending: CellValueChange<T>[] = [];
+    for (const { node, col, value } of items) {
+      const oldValue = col.getValue(node.data);
+      if (!isSame(oldValue, value))
+        pending.push({ node, colId: col.colId, oldValue, newValue: value });
+    }
+    if (pending.length && g.events.has('beforeCellValueChange')) {
+      const ask = { changes: pending, source };
+      if (!g.events.ask('beforeCellValueChange', ask)) pending = [];
+      else pending = ask.changes.filter((c) => !isSame(c.oldValue, c.newValue));
+    }
+    if (!pending.length) {
+      g.renderer.invalidateRows(items.map((x) => x.node));
+      return [];
+    }
+    const changes: CellChange[] = [];
+    const snap = g.view.snapshotAggregates(pending.map((x) => x.node));
+    for (const { node, colId, oldValue, newValue } of pending) {
+      const col = g.dataColumn(colId);
+      if (!col) continue;
+      g.rows.setValue(node, col, newValue);
+      this.markError(node, col, newValue);
+      changes.push({ node, colId, oldValue, newValue });
+    }
+    g.history.push({ kind: 'cells', changes });
+    this.afterChange(changes, source, snap);
+    return changes;
+  }
+
+  private markError(node: RowNode<T>, col: Column<T>, value: any): void {
+    const err = this.validateValue(node.data, col, value);
+    if (err) (node.errors ??= {})[col.colId] = err;
+    else if (node.errors) delete node.errors[col.colId];
+  }
+
+  private afterChange(
+    changes: CellChange[],
+    source: ValueSource,
+    snap: AggregateSnapshot<T> | null,
+  ): void {
+    const { g } = this;
+    // parent totals depend on every row below them: work the view out again
+    if (g.rows.parentTotals) g.view.compute();
+    else g.view.updateAggregates(snap);
+    g.view.forgetText(changes.map((c) => c.node as RowNode<T>));
+    // data bars and color scales of a column depend on all its values: redraw every row
+    if (changes.some((c) => usesColumnRange(g.dataColumn(c.colId)))) g.renderer.invalidate();
+    else g.renderer.invalidateRows(changes.map((c) => c.node as RowNode<T>));
+    const list = toEventChanges<T>(changes, source === 'undo');
+    for (const c of list) g.events.emit('cellValueChanged', { ...c, source });
+    g.events.emit('cellValuesChanged', { changes: list, source });
+    this.emitHistory();
+  }
+
+  emitHistory(): void {
+    const h = this.g.history;
+    this.g.events.emit('historyChanged', { canUndo: h.canUndo, canRedo: h.canRedo });
+  }
+
+  /** Clears the values in the selected range. */
+  clearRange(): void {
+    const { g } = this;
+    const r = g.selection.range;
+    if (!r) return;
+    const items: CellUpdate<T>[] = [];
+    for (let i = r.startRow; i <= r.endRow; i++) {
+      const node = g.display.rows[i];
+      for (let c = r.startCol; c <= r.endCol; c++) {
+        const col = g.columns.displayed[c];
+        if (!node || !col || !g.isEditable(node, col, i)) continue;
+        const empty = col.type === 'boolean' ? false : col.type === 'text' ? '' : null;
+        items.push({ node, col, value: empty });
+      }
+    }
+    this.apply(items, 'clear');
+  }
+
+  /** Checks `required` and `validator` on every row that is not deleted, and marks invalid cells. */
+  validateAll(options: { onlyChanged?: boolean; focus?: boolean }): ValidationError[] {
+    const { g } = this;
+    g.editing.commitQuietly();
+    const errors: ValidationError[] = [];
+    for (const node of g.rows.allNodes()) {
+      node.errors = undefined;
+      if (node.state === 'deleted') continue;
+      if (options.onlyChanged && node.state === 'normal') continue;
+      const rowErrors = this.validateRow(node.data);
+      for (const [colId, message] of Object.entries(rowErrors)) {
+        (node.errors ??= {})[colId] = message;
+        errors.push({ rowId: node.id, rowIndex: g.pipeline.rows.indexOf(node), colId, message });
+      }
+    }
+    g.renderer.invalidate();
+    if (errors.length && options.focus !== false) {
+      const first = errors.find((e) => e.rowIndex >= 0);
+      const ci = first ? g.columns.displayed.findIndex((c) => c.colId === first.colId) : -1;
+      const node = first && g.rows.get(first.rowId);
+      const ri = node ? g.view.reveal(node) : -1;
+      if (ri >= 0 && ci >= 0) g.select.setFocus({ rowIndex: ri, colIndex: ci }, false);
+    }
+    return errors;
+  }
+
+  // ------------------------------------------------------------ undo / redo
+
+  undo(): void {
+    this.g.editing.commitQuietly();
+    const e = this.g.history.popUndo();
+    if (e) this.replay(e, true);
+  }
+
+  redo(): void {
+    this.g.editing.commitQuietly();
+    const e = this.g.history.popRedo();
+    if (e) this.replay(e, false);
+  }
+
+  private replay(entry: HistoryEntry, undo: boolean): void {
+    const { g } = this;
+    if (entry.kind === 'cells') {
+      const snap = g.view.snapshotAggregates(entry.changes.map((c) => c.node as RowNode<T>));
+      for (const c of entry.changes) {
+        const col = g.columns.get(c.colId);
+        if (!col) continue;
+        const value = undo ? c.oldValue : c.newValue;
+        g.rows.setValue(c.node as RowNode<T>, col, value);
+        this.markError(c.node as RowNode<T>, col, value);
+      }
+      this.afterChange(entry.changes, undo ? 'undo' : 'redo', snap);
+      const first = entry.changes[0];
+      const ri = g.view.reveal(first.node as RowNode<T>);
+      const ci = g.columns.displayed.findIndex((c) => c.colId === first.colId);
+      if (ri >= 0 && ci >= 0) g.select.setFocus({ rowIndex: ri, colIndex: ci }, false);
+      return;
+    }
+    if (entry.kind === 'move') {
+      g.rows.place((undo ? entry.from : entry.to) as RowPlace<T>[]);
+      g.renderer.refresh();
+      const first = entry.from[0]?.node as RowNode<T> | undefined;
+      const ri = first ? g.view.reveal(first) : -1;
+      if (ri >= 0)
+        g.select.setFocus(
+          { rowIndex: ri, colIndex: g.selection.focus?.colIndex ?? g.firstDataCol() },
+          false,
+        );
+      this.emitHistory();
+      return;
+    }
+    if (entry.kind === 'add') {
+      if (undo) g.rows.remove(entry.entries.map((x) => x.node as RowNode<T>));
+      else g.rows.restore(entry.entries as any);
+    } else if (undo) {
+      g.rows.unmarkDeleted(entry.marked as RowNode<T>[]);
+      g.rows.restore(entry.removed as any);
+    } else {
+      const again = g.rows.markDeleted([
+        ...entry.marked,
+        ...entry.removed.map((r) => r.node),
+      ] as RowNode<T>[]);
+      entry.marked = again.marked;
+      entry.removed = again.removed;
+    }
+    g.renderer.refresh();
+    this.emitHistory();
+  }
+}
+
+/** History changes as event payloads; `swap` turns them around for undo. */
+export function toEventChanges<T>(changes: CellChange[], swap = false): CellValueChange<T>[] {
+  return changes.map((c) => ({
+    node: c.node as RowNode<T>,
+    colId: c.colId,
+    oldValue: swap ? c.newValue : c.oldValue,
+    newValue: swap ? c.oldValue : c.newValue,
+  }));
+}

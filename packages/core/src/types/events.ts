@@ -1,0 +1,275 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { GridApi } from '../api/Grid';
+import type { CellPosition, CellRange, PinSide, RowData } from './common';
+import type { CellParams, ColumnDef } from './column';
+import type { FilterModel, SortItem } from './filter';
+import type { MenuEntry } from './menu';
+import type { RowNode } from './row';
+import type { Column } from '../model/ColumnModel';
+import type { SavePayload, SaveResult } from './options';
+import type { GridState } from './state';
+import type { ImportResult } from './import';
+import type { PivotConfig } from './pivot';
+
+/** One cell write, as `beforeCellValueChange` and `cellValuesChanged` report it. */
+export interface CellValueChange<T = RowData> {
+  node: RowNode<T>;
+  colId: string;
+  oldValue: any;
+  /** In `beforeCellValueChange`, set it to write another value. */
+  newValue: any;
+}
+
+/**
+ * What wrote a value: `edit` (in the cell), `paste`, `fill`, `clear` (Delete key or cut),
+ * `form` (row form), `api` (`setValue` / `updateRow`), `undo`, `redo`, `replace` (find and
+ * replace), `import` (`importRows` updating rows).
+ */
+export type ValueSource =
+  'edit' | 'paste' | 'fill' | 'clear' | 'form' | 'api' | 'undo' | 'redo' | 'replace' | 'import';
+
+/** Event payloads, without the fields every event gets (see {@link EventBase}). */
+export interface GridEventPayloads<T = RowData> {
+  ready: Record<string, never>;
+  destroy: Record<string, never>;
+
+  // ---- mouse and keyboard
+  cellClick: CellParams<T> & { event: MouseEvent };
+  cellDoubleClick: CellParams<T> & { event: MouseEvent };
+  /** Right click on a cell. Call `event.preventDefault()` to replace the browser menu. */
+  cellContextMenu: CellParams<T> & { event: MouseEvent };
+  /** A key on the focused cell, before the grid handles it. `event.preventDefault()` stops the grid. */
+  cellKeyDown: CellParams<T> & { event: KeyboardEvent };
+  /** A click (not a drag) on a column header. */
+  headerClick: { column: Column<T>; event: MouseEvent };
+  headerDoubleClick: { column: Column<T>; event: MouseEvent };
+  /** Right click on a header. `event.preventDefault()` replaces the built-in menu. */
+  headerContextMenu: { column: Column<T>; event: MouseEvent };
+  /** A click on a group header (a column with `children`); `columns` are the shown leaves under it. */
+  headerGroupClick: { group: ColumnDef<T>; columns: Column<T>[]; event: MouseEvent };
+  headerGroupContextMenu: { group: ColumnDef<T>; columns: Column<T>[]; event: MouseEvent };
+  /** An item chosen in a grid menu (header menu or `openMenu`), before its action runs. */
+  menuItemClick: { item: MenuEntry };
+
+  // ---- values
+  /** Cancelable. Before values are written. Change `newValue`, or remove entries to skip them. */
+  beforeCellValueChange: { changes: CellValueChange<T>[]; source: ValueSource };
+  /** One per changed cell. */
+  cellValueChanged: CellValueChange<T> & { source: ValueSource };
+  /** Once per operation (one edit, paste, fill, undo, ...) with every changed cell. */
+  cellValuesChanged: { changes: CellValueChange<T>[]; source: ValueSource };
+
+  // ---- editing
+  /** Cancelable. Before an editor opens. */
+  beforeEdit: CellParams<T>;
+  editStart: { node: RowNode<T>; colId: string };
+  editStop: { node: RowNode<T>; colId: string; cancelled: boolean };
+  validationError: { node: RowNode<T>; colId: string; message: string; value: any };
+
+  // ---- clipboard and fill
+  /** After a copy or cut put the range on the clipboard. */
+  copy: { range: CellRange; text: string; cut: boolean };
+  /** Cancelable. Before a paste. Edit `data` (rows of cell texts) to change what is pasted. */
+  beforePaste: { range: CellRange; data: string[][] };
+  paste: { range: CellRange; changes: CellValueChange<T>[] };
+  /** Cancelable. Before a fill-handle drag writes `target` from `source`. */
+  beforeFill: { source: CellRange; target: CellRange; invert: boolean };
+  fill: { source: CellRange; target: CellRange; changes: CellValueChange<T>[] };
+
+  // ---- rows
+  /** Cancelable. Before rows are added. Edit `rows` to change what is added. */
+  beforeRowsAdd: { rows: T[] };
+  /** Cancelable. Rows read from a file, before they go in. Edit `rows` to change them. */
+  beforeImport: { rows: T[]; mode: 'append' | 'replace' | 'update' };
+  /** A file or table was imported. */
+  imported: ImportResult;
+  rowsAdded: { nodes: RowNode<T>[] };
+  /** Cancelable. Before rows are deleted (marked, or removed when new). */
+  beforeRowsDelete: { nodes: RowNode<T>[] };
+  rowsDeleted: { nodes: RowNode<T>[] };
+  rowsRestored: { nodes: RowNode<T>[] };
+  /** Cancelable. Before rows are moved by dragging or `grid.moveRows`. */
+  beforeRowMove: { nodes: RowNode<T>[]; target: RowNode<T>; position: RowDropPosition };
+  /** A row's detail panel was opened or closed. */
+  rowDetailToggled: { node: RowNode<T>; open: boolean };
+  rowsMoved: { nodes: RowNode<T>[]; target: RowNode<T>; position: RowDropPosition };
+  rowDataChanged: { rowCount: number };
+  /** Pivot mode turned on, changed or (with `pivot: null`) off. */
+  pivotChanged: { pivot: PivotConfig<T> | null };
+  changesCommitted: Record<string, never>;
+  changesReverted: Record<string, never>;
+  historyChanged: { canUndo: boolean; canRedo: boolean };
+
+  // ---- saving and the row form
+  /** Cancelable. After validation, before the save handler runs. */
+  beforeSave: { payload: SavePayload<T> };
+  saveStart: { payload: SavePayload<T> };
+  saveEnd: { result: SaveResult };
+  rowFormOpen: { node: RowNode<T> | null };
+  /** `row` is the saved row, or null when the form was cancelled. */
+  rowFormClose: { node: RowNode<T> | null; row: T | null };
+
+  // ---- selection
+  selectionChanged: { selected: T[] };
+  rangeChanged: { range: CellRange | null };
+  focusChanged: { position: CellPosition | null };
+
+  // ---- view
+  /** Cancelable. Edit `sort` to sort differently. */
+  beforeSort: { sort: SortItem[] };
+  sortChanged: { sort: SortItem[] };
+  /** Cancelable. Edit `filter` / `quickFilter` to filter differently. */
+  beforeFilter: { filter: FilterModel; quickFilter: string };
+  filterChanged: { filter: FilterModel; quickFilter: string };
+  groupByChanged: { groupBy: string[] };
+  rowToggled: { node: RowNode<T>; expanded: boolean };
+  /** `expandAll()` / `collapseAll()`. */
+  allRowsToggled: { expanded: boolean };
+  /** The scroll position changed. */
+  scroll: { top: number; left: number };
+  /** The rows in view changed (from scrolling, resizing or new rows). Indexes are inclusive. */
+  viewportChanged: { firstRow: number; lastRow: number; rowCount: number };
+
+  // ---- columns
+  columnsChanged: { columns: Column<T>[] };
+  /** Cancelable. Before a column moves (header drag or `moveColumn`). */
+  beforeColumnMove: { colId: string; toIndex: number };
+  columnResized: { colId: string; width: number };
+  columnMoved: { colId: string; toIndex: number };
+  columnPinned: { colId: string; pinned: PinSide | undefined };
+  columnVisible: { colId: string; visible: boolean };
+
+  // ---- data source
+  /** A block of rows came from the `dataSource`. `rowCount` is null while the total is unknown. */
+  rowsLoaded: { startRow: number; endRow: number; rowCount: number | null; groupKeys: unknown[] };
+  /** The `dataSource` failed. The block stays a placeholder until `refreshServerRows()`. */
+  rowsLoadError: { startRow: number; endRow: number; groupKeys: unknown[]; error: unknown };
+
+  // ---- pages
+  /** The page, the page size or the page count changed (`pagination: true`). Pages count from 0. */
+  pageChanged: { page: number; pageSize: number; pageCount: number; rowCount: number };
+
+  // ---- state
+  /**
+   * Something saved by `getState` changed (columns, sort, filter, grouping, open rows,
+   * selection, focus, scroll). Fired 300 ms after the last change.
+   */
+  stateChanged: { state: GridState };
+}
+
+/** Fields every event payload has. */
+export interface EventBase<T = RowData> {
+  /** The event name. */
+  type: GridEventName;
+  /**
+   * `'api'` when the event comes from a call to the grid's API (`setSortModel`, `setValue`,
+   * ...), `'user'` when it comes from the user (click, key, drag, paste).
+   */
+  origin: 'user' | 'api';
+  api: GridApi<T>;
+}
+
+/** Added to cancelable events (the `before…` ones). */
+export interface Cancelable {
+  /** Stops the operation. */
+  cancel(): void;
+  /** True once a handler called `cancel()`. */
+  readonly cancelled: boolean;
+}
+
+/** Where dropped rows go: before or after the target row, or inside it as its last children. */
+export type RowDropPosition = 'before' | 'after' | 'inside';
+
+/** Events whose handlers can call `cancel()`. */
+export type CancelableEventName =
+  | 'beforeCellValueChange'
+  | 'beforeEdit'
+  | 'beforePaste'
+  | 'beforeFill'
+  | 'beforeRowsAdd'
+  | 'beforeImport'
+  | 'beforeRowsDelete'
+  | 'beforeRowMove'
+  | 'beforeSave'
+  | 'beforeSort'
+  | 'beforeFilter'
+  | 'beforeColumnMove';
+
+/** Event names and their payloads. Subscribe with `grid.on(name, handler)`. */
+export type GridEvents<T = RowData> = {
+  [K in keyof GridEventPayloads<T>]: GridEventPayloads<T>[K] &
+    EventBase<T> &
+    (K extends CancelableEventName ? Cancelable : unknown);
+};
+
+export type GridEventName = keyof GridEventPayloads;
+
+/** Every event name, for wrappers that forward all events. */
+export const GRID_EVENTS = [
+  'ready',
+  'destroy',
+  'cellClick',
+  'cellDoubleClick',
+  'cellContextMenu',
+  'cellKeyDown',
+  'headerClick',
+  'headerDoubleClick',
+  'headerContextMenu',
+  'headerGroupClick',
+  'headerGroupContextMenu',
+  'menuItemClick',
+  'beforeCellValueChange',
+  'cellValueChanged',
+  'cellValuesChanged',
+  'beforeEdit',
+  'editStart',
+  'editStop',
+  'validationError',
+  'copy',
+  'beforePaste',
+  'paste',
+  'beforeFill',
+  'fill',
+  'beforeRowsAdd',
+  'beforeImport',
+  'imported',
+  'rowsAdded',
+  'beforeRowsDelete',
+  'rowsDeleted',
+  'rowsRestored',
+  'beforeRowMove',
+  'rowsMoved',
+  'rowDetailToggled',
+  'rowDataChanged',
+  'pivotChanged',
+  'changesCommitted',
+  'changesReverted',
+  'historyChanged',
+  'beforeSave',
+  'saveStart',
+  'saveEnd',
+  'rowFormOpen',
+  'rowFormClose',
+  'selectionChanged',
+  'rangeChanged',
+  'focusChanged',
+  'beforeSort',
+  'sortChanged',
+  'beforeFilter',
+  'filterChanged',
+  'groupByChanged',
+  'rowToggled',
+  'allRowsToggled',
+  'scroll',
+  'viewportChanged',
+  'columnsChanged',
+  'beforeColumnMove',
+  'columnResized',
+  'columnMoved',
+  'columnPinned',
+  'columnVisible',
+  'rowsLoaded',
+  'rowsLoadError',
+  'pageChanged',
+  'stateChanged',
+] as const satisfies readonly GridEventName[];

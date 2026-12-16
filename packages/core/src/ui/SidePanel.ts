@@ -1,0 +1,440 @@
+import type { PivotConfig, SidePanelName, SidePanelOptions } from '../types';
+import type { GridCore } from '../core/GridCore';
+import type { Column } from '../model/ColumnModel';
+import { cssEscape } from '../utils/value';
+import { el } from './elements';
+
+const ALL_PANELS: SidePanelName[] = ['columns', 'filters', 'pivot'];
+const DEFAULT_PANELS: SidePanelName[] = ['columns', 'filters'];
+const PIVOT_AGGREGATES = ['sum', 'avg', 'min', 'max', 'count'] as const;
+const TAB_TEXT = { columns: 'sideColumns', filters: 'sideFilters', pivot: 'sidePivot' } as const;
+
+/**
+ * A panel at the right of the grid (`sidePanel`), opened from tabs on its edge:
+ * - Columns: show / hide, find, drag to reorder, group rows by a column;
+ * - Filters: the columns with a filter, to open or clear them;
+ * - Pivot: turns pivot mode on and picks its rows, columns and values.
+ */
+export class SidePanel<T> {
+  readonly el: HTMLElement;
+  private readonly tabs: HTMLElement;
+  private readonly body: HTMLElement;
+  private current: SidePanelName | null = null;
+  private search = '';
+
+  constructor(private readonly g: GridCore<T>) {
+    this.el = el('div', 'gn-side');
+    this.el.hidden = true;
+    this.tabs = el('div', 'gn-side-tabs', this.el);
+    this.tabs.setAttribute('role', 'tablist');
+    this.tabs.setAttribute('aria-orientation', 'vertical');
+    this.body = el('div', 'gn-side-body', this.el);
+    this.body.setAttribute('role', 'tabpanel');
+    const redraw = () => this.current && this.fill();
+    for (const name of [
+      'columnsChanged',
+      'columnVisible',
+      'columnMoved',
+      'columnPinned',
+      'groupByChanged',
+      'filterChanged',
+      'pivotChanged',
+    ] as const)
+      g.events.on(name, redraw);
+  }
+
+  private get options(): SidePanelOptions | null {
+    const o = this.g.opts.sidePanel;
+    return o ? (o === true ? {} : o) : null;
+  }
+
+  private get panels(): SidePanelName[] {
+    const list = this.options?.panels ?? DEFAULT_PANELS;
+    return list.filter((p) => ALL_PANELS.includes(p));
+  }
+
+  /** Shows the tabs (and the panel open at start); called on every redraw of the grid. */
+  render(): void {
+    const { g } = this;
+    const o = this.options;
+    this.el.hidden = !o;
+    g.root.classList.toggle('gn-has-side', !!o);
+    if (!o) {
+      this.current = null;
+      g.root.classList.remove('gn-side-open');
+      return;
+    }
+    if (this.current === null && o.open && !this.started) this.current = o.open;
+    this.started = true;
+    g.root.style.setProperty('--gn-side-width', `${o.width ?? 260}px`);
+    this.tabs.replaceChildren(
+      ...this.panels.map((name) => {
+        const tab = el('button', 'gn-side-tab');
+        (tab as HTMLButtonElement).type = 'button';
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-selected', String(this.current === name));
+        tab.dataset.panel = name;
+        // the label turns sideways inside a plain button: buttons size vertical text badly
+        el('span', 'gn-side-tab-label', tab).textContent = g.text(TAB_TEXT[name]);
+        tab.classList.toggle('gn-active', this.current === name);
+        tab.addEventListener('click', () => this.toggle(name));
+        return tab;
+      }),
+    );
+    g.root.classList.toggle('gn-side-open', !!this.current);
+    this.body.hidden = !this.current;
+    if (this.current) this.fill();
+  }
+
+  private started = false;
+
+  get open(): SidePanelName | null {
+    return this.current;
+  }
+
+  /** Opens a panel (or closes it when it is open already and `name` is not forced). */
+  toggle(name: SidePanelName | null, force?: boolean): void {
+    if (!this.options) return;
+    const next = name && (force || this.current !== name) ? name : null;
+    if (next === this.current) return;
+    this.current = next && this.panels.includes(next) ? next : null;
+    // the grid gets narrower or wider: lay it out again
+    this.g.renderer.redraw();
+  }
+
+  private fill(): void {
+    // the lists redraw after every change: give the keyboard focus back to the same control
+    const active = document.activeElement as HTMLElement | null;
+    const inside = active && this.body.contains(active) ? active : null;
+    const colId = inside?.closest<HTMLElement>('[data-col-id]')?.dataset.colId;
+    const cls = inside?.className.split(' ')[0];
+    if (this.current === 'columns') this.fillColumns();
+    else if (this.current === 'filters') this.fillFilters();
+    else if (this.current === 'pivot') this.fillPivot();
+    if (inside && !inside.isConnected && cls) {
+      const sel = colId ? `[data-col-id="${cssEscape(colId)}"] .${cls}` : `.${cls}`;
+      this.body.querySelector<HTMLElement>(sel)?.focus();
+    }
+  }
+
+  // ------------------------------------------------------------ columns
+
+  private fillColumns(): void {
+    const { g } = this;
+    const body = this.body;
+    // keep the search box (and its focus) while the list redraws
+    let input = body.querySelector<HTMLInputElement>('.gn-side-search');
+    if (!input || body.dataset.panel !== 'columns') {
+      body.replaceChildren();
+      body.dataset.panel = 'columns';
+      input = el('input', 'gn-side-search', body) as HTMLInputElement;
+      input.type = 'search';
+      input.placeholder = g.text('sideSearch');
+      input.setAttribute('aria-label', g.text('sideSearch'));
+      input.value = this.search;
+      input.addEventListener('input', () => {
+        this.search = input!.value;
+        this.fillColumns();
+      });
+      el('div', 'gn-side-groups', body);
+      el('div', 'gn-side-list', body).setAttribute('role', 'list');
+    }
+    this.fillGroups(body.querySelector('.gn-side-groups')!);
+
+    const list = body.querySelector<HTMLElement>('.gn-side-list')!;
+    const q = this.search.trim().toLowerCase();
+    const cols = g.columns.all.filter(
+      (c) => c.isData && !c.special && (!q || this.label(c).toLowerCase().includes(q)),
+    );
+    const grouped = new Set(g.opts.groupBy);
+    list.replaceChildren(
+      ...cols.map((col) => {
+        const item = el('div', 'gn-side-item');
+        item.setAttribute('role', 'listitem');
+        item.dataset.colId = col.colId;
+        const movable = col.def.movable !== false && !q;
+        if (movable) {
+          const grip = el('span', 'gn-side-grip', item);
+          grip.setAttribute('aria-hidden', 'true');
+          grip.addEventListener('pointerdown', (e) => this.dragColumn(e, col, list));
+        }
+        const label = el('label', 'gn-side-label', item);
+        const box = el('input', 'gn-side-check', label) as HTMLInputElement;
+        box.type = 'checkbox';
+        box.checked = !col.hidden;
+        box.addEventListener('change', () => g.api.setColumnVisible(col.colId, box.checked));
+        el('span', 'gn-side-name', label).textContent = this.label(col);
+        if (col.pinned)
+          el('span', 'gn-side-pin', item).textContent = col.pinned === 'left' ? '⇤' : '⇥';
+        if (!g.rows.isTree) {
+          const on = grouped.has(col.colId) || (!!col.field && grouped.has(col.field));
+          const btn = el('button', `gn-side-group${on ? ' gn-active' : ''}`, item);
+          (btn as HTMLButtonElement).type = 'button';
+          btn.textContent = '⊞';
+          btn.title = g.text(on ? 'menuUngroup' : 'menuGroupBy', { column: col.header });
+          btn.setAttribute('aria-label', btn.title);
+          btn.setAttribute('aria-pressed', String(on));
+          btn.addEventListener('click', () => this.toggleGroup(col));
+        }
+        return item;
+      }),
+    );
+  }
+
+  /** Header text, with the header groups it sits under. */
+  private label(col: Column<T>): string {
+    const path = col.groups.map((g) => g.header).filter(Boolean);
+    return [...path, col.header].join(' › ');
+  }
+
+  private fillGroups(box: HTMLElement): void {
+    const { g } = this;
+    box.replaceChildren();
+    if (g.rows.isTree) return;
+    el('div', 'gn-side-heading', box).textContent = g.text('sideRowGroups');
+    const ids = g.opts.groupBy;
+    if (!ids.length) {
+      el('div', 'gn-side-hint', box).textContent = g.text('sideRowGroupsEmpty');
+      return;
+    }
+    const chips = el('div', 'gn-side-chips', box);
+    for (const id of ids) {
+      const col = g.columns.get(id) ?? g.columns.all.find((c) => c.field === id);
+      const chip = el('span', 'gn-side-chip', chips);
+      el('span', '', chip).textContent = col?.header ?? id;
+      const x = el('button', 'gn-side-chip-remove', chip) as HTMLButtonElement;
+      x.type = 'button';
+      x.textContent = '×';
+      x.setAttribute('aria-label', g.text('menuUngroup', { column: col?.header ?? id }));
+      x.addEventListener('click', () => g.api.setGroupBy(ids.filter((v) => v !== id)));
+    }
+  }
+
+  private toggleGroup(col: Column<T>): void {
+    const ids = this.g.opts.groupBy;
+    const on = ids.includes(col.colId) || (!!col.field && ids.includes(col.field));
+    this.g.api.setGroupBy(
+      on ? ids.filter((x) => x !== col.colId && x !== col.field) : [...ids, col.colId],
+    );
+  }
+
+  /** Drags a column in the list by its grip: a line shows where it goes. */
+  private dragColumn(e: PointerEvent, col: Column<T>, list: HTMLElement): void {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const { g } = this;
+    const items = [...list.querySelectorAll<HTMLElement>('.gn-side-item')];
+    const from = items.find((i) => i.dataset.colId === col.colId)!;
+    from.classList.add('gn-dragging');
+    const line = el('div', 'gn-side-drop', list);
+    line.hidden = true;
+    let before: string | null | undefined;
+    const move = (ev: PointerEvent) => {
+      before = undefined;
+      for (const item of items) {
+        const r = item.getBoundingClientRect();
+        if (ev.clientY < r.top + r.height / 2) {
+          before = item.dataset.colId!;
+          line.style.top = `${item.offsetTop - 1}px`;
+          break;
+        }
+      }
+      if (before === undefined && items.length) {
+        const last = items[items.length - 1];
+        before = null;
+        line.style.top = `${last.offsetTop + last.offsetHeight - 1}px`;
+      }
+      line.hidden = false;
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+      from.classList.remove('gn-dragging');
+      line.remove();
+      if (before !== undefined && before !== col.colId) g.cols.moveBefore(col.colId, before);
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+  }
+
+  // ------------------------------------------------------------ pivot
+
+  /** Pivot settings being put together; applied as soon as they have a value. */
+  private draft: PivotConfig<T> = { rows: [], columns: [], values: [] };
+  private pivotWanted = false;
+
+  private fillPivot(): void {
+    const { g } = this;
+    const body = this.body;
+    body.replaceChildren();
+    body.dataset.panel = 'pivot';
+    const live = g.pivot.config;
+    if (live) {
+      this.draft = { ...live, columns: live.columns ?? [] };
+      this.pivotWanted = true;
+    }
+    // turned off from outside (the API, a saved state): the box follows
+    else if (this.draft.values.length) this.pivotWanted = false;
+    const source = g.pivot.sourceColumns();
+    const fields = source.all.filter((c) => c.isData && !c.special);
+    const nameOf = (id: string) =>
+      (source.get(id) ?? fields.find((c) => c.field === id))?.header ?? id;
+
+    const mode = el('label', 'gn-side-pivot-mode', body);
+    const box = el('input', 'gn-side-check', mode) as HTMLInputElement;
+    box.type = 'checkbox';
+    box.checked = this.pivotWanted;
+    el('span', '', mode).textContent = g.text('sidePivotMode');
+    box.addEventListener('change', () => {
+      this.pivotWanted = box.checked;
+      this.applyPivot();
+    });
+
+    const zone = (
+      key: 'rows' | 'columns' | 'values',
+      title: 'sidePivotRows' | 'sidePivotColumns' | 'sidePivotValues',
+    ) => {
+      el('div', 'gn-side-heading', body).textContent = g.text(title);
+      const chips = el('div', 'gn-side-chips gn-side-pivot-zone', body);
+      chips.dataset.zone = key;
+      const list = this.draft[key] ?? [];
+      if (!list.length) el('span', 'gn-side-hint', chips).textContent = '—';
+      list.forEach((entry, i) => {
+        const id = typeof entry === 'string' ? entry : entry.field;
+        const chip = el('span', 'gn-side-chip', chips);
+        el('span', '', chip).textContent = nameOf(id);
+        if (key === 'values') {
+          const spec = typeof entry === 'string' ? { field: entry } : entry;
+          const sel = el('select', 'gn-side-agg', chip) as HTMLSelectElement;
+          sel.setAttribute('aria-label', nameOf(id));
+          const current =
+            typeof spec.aggregate === 'string'
+              ? spec.aggregate
+              : source.get(id)?.type === 'number'
+                ? 'sum'
+                : 'count';
+          for (const a of PIVOT_AGGREGATES) {
+            const opt = el('option', '', sel) as HTMLOptionElement;
+            opt.value = a;
+            opt.textContent = g.text(`agg${a[0].toUpperCase()}${a.slice(1)}` as 'aggSum');
+            opt.selected = a === current;
+          }
+          sel.addEventListener('change', () => {
+            const values = [...this.draft.values];
+            values[i] = { field: id, aggregate: sel.value };
+            this.draft = { ...this.draft, values };
+            this.applyPivot();
+          });
+        }
+        const x = el('button', 'gn-side-chip-remove', chip) as HTMLButtonElement;
+        x.type = 'button';
+        x.textContent = '×';
+        x.setAttribute('aria-label', g.text('sidePivotRemove', { column: nameOf(id) }));
+        x.addEventListener('click', () => {
+          this.draft = { ...this.draft, [key]: list.filter((_, j) => j !== i) };
+          this.applyPivot();
+        });
+      });
+    };
+    zone('rows', 'sidePivotRows');
+    zone('columns', 'sidePivotColumns');
+    zone('values', 'sidePivotValues');
+
+    el('div', 'gn-side-heading', body).textContent = g.text('sidePivotFields');
+    const list = el('div', 'gn-side-list', body);
+    list.setAttribute('role', 'list');
+    const has = (key: 'rows' | 'columns', id: string) => (this.draft[key] ?? []).includes(id);
+    for (const col of fields) {
+      const item = el('div', 'gn-side-item gn-side-pivot-field', list);
+      item.setAttribute('role', 'listitem');
+      item.dataset.colId = col.colId;
+      el('span', 'gn-side-name', item).textContent = this.label(col);
+      const add = (
+        key: 'rows' | 'columns' | 'values',
+        mark: string,
+        label: 'sidePivotAddRow' | 'sidePivotAddColumn' | 'sidePivotAddValue',
+      ) => {
+        const btn = el(
+          'button',
+          `gn-side-pivot-add gn-side-pivot-${key}`,
+          item,
+        ) as HTMLButtonElement;
+        btn.type = 'button';
+        btn.textContent = mark;
+        btn.title = g.text(label, { column: col.header });
+        btn.setAttribute('aria-label', btn.title);
+        btn.disabled = key !== 'values' && has(key, col.colId);
+        btn.addEventListener('click', () => {
+          const d = this.draft;
+          // a field is a row or a column, not both
+          const rows = d.rows.filter((x) => x !== col.colId);
+          const columns = (d.columns ?? []).filter((x) => x !== col.colId);
+          if (key === 'rows') this.draft = { ...d, rows: [...rows, col.colId], columns };
+          else if (key === 'columns') this.draft = { ...d, rows, columns: [...columns, col.colId] };
+          else this.draft = { ...d, values: [...d.values, col.colId] };
+          if (!this.pivotWanted && this.draft.values.length) this.pivotWanted = true;
+          this.applyPivot();
+        });
+      };
+      add('rows', '≡', 'sidePivotAddRow');
+      add('columns', '⦀', 'sidePivotAddColumn');
+      add('values', 'Σ', 'sidePivotAddValue');
+    }
+    if (!this.draft.values.length)
+      el('div', 'gn-side-hint', body).textContent = g.text('sidePivotEmpty');
+  }
+
+  /** Shows the draft (pivot mode needs at least one value), or the rows again. */
+  private applyPivot(): void {
+    const { g } = this;
+    const on = this.pivotWanted && this.draft.values.length > 0;
+    if (on) g.api.setPivot({ ...g.pivot.config, ...this.draft });
+    else if (g.pivot.active) g.api.setPivot(null);
+    else this.fill();
+  }
+
+  // ------------------------------------------------------------ filters
+
+  private fillFilters(): void {
+    const { g } = this;
+    const body = this.body;
+    body.replaceChildren();
+    body.dataset.panel = 'filters';
+    const filter = g.state.filter;
+    const active = Object.keys(filter).filter((id) => filter[id]);
+    const head = el('div', 'gn-side-heading', body);
+    head.textContent = g.text('sideFilters');
+    if (active.length || g.state.quickFilter) {
+      const clear = el('button', 'gn-side-clear', head) as HTMLButtonElement;
+      clear.type = 'button';
+      clear.textContent = g.text('sideClearFilters');
+      clear.addEventListener('click', () => {
+        g.api.setFilterModel({});
+        g.api.setQuickFilter('');
+      });
+    }
+    const list = el('div', 'gn-side-list', body);
+    list.setAttribute('role', 'list');
+    for (const col of g.columns.all) {
+      if (!col.isData || col.special || !g.filterMenu.enabled(col)) continue;
+      const on = !!filter[col.colId];
+      const item = el('div', `gn-side-item gn-side-filter${on ? ' gn-active' : ''}`, list);
+      item.setAttribute('role', 'listitem');
+      item.dataset.colId = col.colId;
+      const open = el('button', 'gn-side-filter-open', item) as HTMLButtonElement;
+      open.type = 'button';
+      el('span', 'gn-side-name', open).textContent = this.label(col);
+      if (on) el('span', 'gn-side-badge', open).textContent = g.text('sideFiltered');
+      open.addEventListener('click', () => g.filterMenu.open(col, item));
+      if (on) {
+        const x = el('button', 'gn-side-chip-remove', item) as HTMLButtonElement;
+        x.type = 'button';
+        x.textContent = '×';
+        x.setAttribute('aria-label', g.text('sideClearFilter', { column: col.header }));
+        x.addEventListener('click', () => g.api.setColumnFilter(col.colId, null));
+      }
+    }
+  }
+}

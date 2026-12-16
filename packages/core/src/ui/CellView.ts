@@ -1,0 +1,227 @@
+import type { CellRendererResult, CellStyle, RowNode } from '../types';
+import type { Column } from '../model/ColumnModel';
+import type { GridCore } from '../core/GridCore';
+import { isSame } from '../utils/value';
+import { isErrorCode } from '../formula/formula';
+import { BUILTIN_RENDERERS } from './sparkline';
+import { conditionalFormat } from './conditional';
+import { el } from './elements';
+import { addIcon } from './icons';
+
+const STATUS_TEXT = { added: 'I', changed: 'U', deleted: 'D', normal: '' } as const;
+const INDENT = 18;
+
+export function createCell<T>(
+  g: GridCore<T>,
+  node: RowNode<T>,
+  col: Column<T>,
+  rowIndex: number,
+  colIndex: number,
+): HTMLElement {
+  const cell = el('div', 'gn-cell');
+  cell.dataset.c = String(colIndex);
+  cell.setAttribute('role', 'gridcell');
+  cell.setAttribute('aria-colindex', String(colIndex + 1));
+  cell.style.left = `${col.left}px`;
+  cell.style.width = `${col.width}px`;
+  fillCell(g, cell, node, col, rowIndex);
+  return cell;
+}
+
+/** Writes a cell's content and classes. */
+export function fillCell<T>(
+  g: GridCore<T>,
+  cell: HTMLElement,
+  node: RowNode<T>,
+  col: Column<T>,
+  rowIndex: number,
+): void {
+  const classes = ['gn-cell'];
+  const align =
+    col.def.align ??
+    (col.type === 'number' ? 'right' : col.type === 'boolean' ? 'center' : undefined);
+  if (align) classes.push(`gn-align-${align}`);
+
+  if (node.loading) {
+    // a data source row on its way: a grey bar instead of the value
+    classes.push('gn-cell-loading');
+    if (col.special === 'rownum') fillSpecial(g, cell, node, col, rowIndex, classes);
+    else if (col.isData) el('span', 'gn-skeleton', cell);
+    cell.className = classes.join(' ');
+    return;
+  }
+
+  if (col.special) {
+    fillSpecial(g, cell, node, col, rowIndex, classes);
+    cell.className = classes.join(' ');
+    return;
+  }
+
+  const isTreeCol = g.hierarchical && col === g.treeColumn;
+  const params = g.cellParams(node, col, rowIndex);
+  if (col.def.wrapText || col.def.autoHeight) classes.push('gn-cell-wrap');
+  if (col.def.rowDrag && !node.group && !node.pinned && g.canDragRows) {
+    const handle = el('span', 'gn-row-drag', cell);
+    handle.setAttribute('aria-hidden', 'true');
+    classes.push('gn-cell-has-drag');
+  }
+  if (g.details.enabled && col === g.details.toggleColumn && g.details.isMaster(node)) {
+    const open = g.details.isOpen(node);
+    const toggle = el('span', `gn-toggle gn-detail-toggle ${open ? 'gn-open' : 'gn-closed'}`, cell);
+    toggle.setAttribute('aria-expanded', String(open));
+    addIcon(g, toggle, 'toggle');
+  }
+  const target = isTreeCol ? addTreeParts(g, cell, node, classes) : cell;
+
+  if (node.group) {
+    const grp = node.group;
+    if (isTreeCol) {
+      el('span', 'gn-group-label', target).textContent = grp.label;
+      // a data source may not say how many rows a group has
+      if (grp.leafCount >= 0)
+        el('span', 'gn-group-count', target).textContent = String(grp.leafCount);
+    } else if (col.def.aggregate && grp.aggregates[col.colId] !== undefined) {
+      const v = grp.aggregates[col.colId];
+      target.textContent = col.format(v, { ...params, value: v }, g.opts.locale);
+      classes.push('gn-cell-aggregate');
+    }
+    cell.className = classes.join(' ');
+    return;
+  }
+
+  const value = params.value;
+  const name = typeof col.def.renderer === 'string' ? col.def.renderer : undefined;
+  const builtin = name && !g.registry.renderers.has(name) ? BUILTIN_RENDERERS[name] : undefined;
+  const renderer = builtin
+    ? (p: typeof params) => builtin(g, p)
+    : name
+      ? g.registry.renderers.get(name)
+      : (col.def.renderer as Exclude<typeof col.def.renderer, string>);
+  if (renderer) {
+    // elements and HTML have their own heights: center them with flexbox, not line-height
+    if (appendContent(g, target, renderer(params), cell)) {
+      if (target === cell) classes.push('gn-cell-rich');
+      else target.classList.add('gn-content-rich');
+    }
+  } else if (col.type === 'boolean' && !col.def.formatter) {
+    target.appendChild(checkbox(g, !!value, 'gn-bool'));
+  } else {
+    target.appendChild(document.createTextNode(col.format(value, params, g.opts.locale)));
+  }
+
+  if (g.isEditable(node, col, rowIndex)) classes.push('gn-cell-editable');
+  if (node.aggregates && col.colId in node.aggregates) classes.push('gn-cell-aggregate');
+  if (col.def.formulas && col.isFormulaText(col.getRaw(node.data))) classes.push('gn-cell-formula');
+  if ((col.computed || col.def.formulas) && isErrorCode(value))
+    classes.push('gn-cell-formula-error');
+  if (node.original && node.state === 'changed' && !isSame(col.getValue(node.original), value)) {
+    classes.push('gn-cell-changed');
+  }
+  const err = node.errors?.[col.colId];
+  if (err) {
+    classes.push('gn-cell-invalid');
+    cell.setAttribute('aria-invalid', 'true'); // the message shows as a tooltip
+  }
+  const extra =
+    typeof col.def.cellClass === 'function' ? col.def.cellClass(params) : col.def.cellClass;
+  if (extra) classes.push(extra);
+  const ruled = conditionalFormat(g, params, classes);
+  g.flash.decorate(node, col, classes, cell);
+  cell.className = classes.join(' ');
+  if (ruled) applyStyle(cell, ruled);
+  const style =
+    typeof col.def.cellStyle === 'function' ? col.def.cellStyle(params) : col.def.cellStyle;
+  if (style) applyStyle(cell, style);
+  for (const hook of g.registry.cellHooks) hook(cell, params);
+}
+
+function fillSpecial<T>(
+  g: GridCore<T>,
+  cell: HTMLElement,
+  node: RowNode<T>,
+  col: Column<T>,
+  rowIndex: number,
+  classes: string[],
+): void {
+  classes.push(`gn-cell-${col.special}`);
+  if (col.special === 'check') {
+    if (g.opts.rowSelection === 'none') return;
+    const on = node.group ? node.group.leaves.every((n) => n.selected) : node.selected;
+    cell.appendChild(checkbox(g, on));
+  } else if (col.special === 'rownum') {
+    const no = g.display.rowNumbers[rowIndex];
+    cell.textContent = no ? String(no) : '';
+  } else if (col.special === 'status') {
+    if (node.group || node.state === 'normal') return;
+    const badge = el('span', `gn-status gn-status-${node.state}`, cell);
+    badge.textContent = STATUS_TEXT[node.state];
+  }
+}
+
+/** Indent + toggle before the content of the tree column. Returns the content span. */
+function addTreeParts<T>(
+  g: GridCore<T>,
+  cell: HTMLElement,
+  node: RowNode<T>,
+  classes: string[],
+): HTMLElement {
+  classes.push('gn-cell-tree');
+  const indent = el('span', 'gn-indent', cell);
+  indent.style.width = `${node.level * INDENT}px`;
+  const hasKids = node.group ? true : !!node.children?.length;
+  const toggle = el('span', `gn-toggle${hasKids ? '' : ' gn-toggle-leaf'}`, cell);
+  if (hasKids) {
+    toggle.classList.add(node.expanded ? 'gn-open' : 'gn-closed');
+    toggle.setAttribute('aria-expanded', String(node.expanded));
+    addIcon(g, toggle, 'toggle');
+  }
+  return el('span', 'gn-cell-content', cell);
+}
+
+/**
+ * Puts renderer output in an element: a node, `{ html }` markup, `{ mount }` content or
+ * plain text. `owner` is the cell that keeps mounted content's cleanup.
+ * Returns true for rich content (anything but text).
+ */
+export function appendContent<T>(
+  g: GridCore<T>,
+  target: HTMLElement,
+  raw: unknown,
+  owner: HTMLElement,
+): boolean {
+  if (raw === false) return false; // `cond && content` in a renderer
+  const out = (g.opts.adaptContent ? g.opts.adaptContent(raw) : raw) as CellRendererResult;
+  if (out === null || out === undefined) return false;
+  if (out instanceof Node) target.appendChild(out);
+  else if (typeof out === 'object' && 'mount' in out) {
+    const host = el('span', 'gn-mount', target);
+    const cleanup = out.mount(host);
+    if (typeof cleanup === 'function') g.mounts.add(owner, cleanup);
+  } else if (typeof out === 'object') target.insertAdjacentHTML('beforeend', out.html);
+  else {
+    target.appendChild(document.createTextNode(String(out)));
+    return false;
+  }
+  return true;
+}
+
+/** Sets inline styles; keys starting with `--` are custom properties. */
+export function applyStyle(target: HTMLElement, style: CellStyle): void {
+  for (const [k, v] of Object.entries(style)) {
+    if (v === undefined || v === null) continue;
+    if (k.startsWith('--')) target.style.setProperty(k, String(v));
+    else (target.style as unknown as Record<string, string>)[k] = String(v);
+  }
+}
+
+export function checkbox<T>(g: GridCore<T>, checked: boolean, extra = ''): HTMLElement {
+  const box = document.createElement('span');
+  box.className = `gn-checkbox${extra ? ` ${extra}` : ''}${checked ? ' gn-checked' : ''}`;
+  addIcon(g, box, 'check');
+  addIcon(g, box, 'indeterminate');
+  box.setAttribute('role', 'checkbox');
+  box.setAttribute('aria-checked', String(checked));
+  return box;
+}
+
+export const TREE_INDENT = INDENT;

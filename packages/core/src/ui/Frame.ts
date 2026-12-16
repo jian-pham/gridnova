@@ -1,0 +1,272 @@
+import type { GridCore } from '../core/GridCore';
+import type { GridIconName } from '../types';
+import { addIcon, ICON_VARS, iconUrl, isMaskIcon } from './icons';
+import { el } from './elements';
+
+export type Pane = 'left' | 'center' | 'right';
+
+export const PANES: Pane[] = ['left', 'center', 'right'];
+
+/** A horizontal band (header, body or footer) split into pinned-left, center and pinned-right panes. */
+export interface PaneSet {
+  el: HTMLElement;
+  left: HTMLElement;
+  center: HTMLElement;
+  right: HTMLElement;
+}
+
+/**
+ * The grid skeleton and its geometry.
+ *
+ * ```
+ * .gn-root
+ *   .gn-scroller            native scrollbars
+ *     .gn-content           full width of all columns
+ *       .gn-header          sticky top     → left | center | right panes
+ *       .gn-body            virtual rows   → left | center | right panes
+ *       .gn-footer          sticky bottom  → left | center | right panes
+ *   .gn-overlay             "no rows" message
+ * ```
+ * Pinned panes use `position: sticky`, so horizontal scroll needs no JavaScript.
+ */
+export class Frame<T> {
+  readonly root: HTMLElement;
+  readonly scroller: HTMLElement;
+  readonly content: HTMLElement;
+  readonly header: PaneSet;
+  readonly body: PaneSet;
+  /** Rows pinned under the header and above the footer. */
+  readonly pinnedTop: PaneSet;
+  readonly pinnedBottom: PaneSet;
+  readonly footer: PaneSet;
+  readonly overlay: HTMLElement;
+  /** Small status chip (e.g. "Saving…") over the grid. */
+  readonly status: HTMLElement;
+  private lastWidth = -1;
+  private resizeObserver?: ResizeObserver;
+
+  constructor(private readonly g: GridCore<T>) {
+    this.root = el('div', 'gn-root');
+    this.root.tabIndex = 0;
+    this.root.setAttribute('role', 'grid');
+    this.scroller = el('div', 'gn-scroller', this.root);
+    this.content = el('div', 'gn-content', this.scroller);
+    this.header = this.paneSet('gn-header');
+    this.pinnedTop = this.paneSet('gn-pinned-rows gn-pinned-top');
+    this.body = this.paneSet('gn-body');
+    this.pinnedBottom = this.paneSet('gn-pinned-rows gn-pinned-bottom');
+    this.footer = this.paneSet('gn-footer');
+    this.pinnedTop.el.setAttribute('role', 'rowgroup');
+    this.pinnedBottom.el.setAttribute('role', 'rowgroup');
+    // the header and footer are one row each; their panes only split it for pinning
+    this.header.el.setAttribute('role', 'row');
+    this.header.el.setAttribute('aria-rowindex', '1');
+    this.body.el.setAttribute('role', 'rowgroup');
+    this.footer.el.setAttribute('role', 'row');
+    this.overlay = el('div', 'gn-overlay', this.root);
+    this.status = el('div', 'gn-status-chip', this.root);
+    this.status.setAttribute('role', 'status');
+    this.status.hidden = true;
+  }
+
+  private paneSet(cls: string): PaneSet {
+    const wrap = el('div', cls, this.content);
+    const pane = (side: string) => {
+      const p = el('div', `gn-pane gn-pane-${side}`, wrap);
+      p.setAttribute('role', 'presentation');
+      return p;
+    };
+    return { el: wrap, left: pane('left'), center: pane('center'), right: pane('right') };
+  }
+
+  applyRootStyle(): void {
+    const o = this.g.opts;
+    this.root.className = `gn-root${o.rtl ? ' gn-rtl' : ''}${o.theme ? ` ${o.theme}` : ''}`;
+    this.root.style.setProperty('--gn-row-height', `${o.rowHeight}px`);
+    this.root.style.setProperty('--gn-header-height', `${o.headerHeight}px`);
+    for (const [name, prop] of Object.entries(ICON_VARS)) {
+      const icon = o.icons?.[name as GridIconName];
+      if (icon && isMaskIcon(icon)) {
+        this.root.style.setProperty(prop, iconUrl(icon as string | Element));
+      } else this.root.style.removeProperty(prop);
+    }
+    // a separate descending icon is drawn as is, not as the turned ascending one
+    this.root.classList.toggle('gn-own-sort-desc', !!o.icons?.sortDesc);
+  }
+
+  // ------------------------------------------------------------ geometry
+
+  get headerHeight(): number {
+    const { opts, columns } = this.g;
+    return columns.headerDepth * opts.headerHeight + (opts.filterRow ? opts.headerHeight : 0);
+  }
+
+  /** From the top of the grid to the first scrolling row: header and top pinned rows. */
+  get bodyTop(): number {
+    return this.headerHeight + this.g.pinned.height('top');
+  }
+
+  /** From the last scrolling row to the bottom: bottom pinned rows and footer. */
+  get bodyBottom(): number {
+    return this.footerHeight + this.g.pinned.height('bottom');
+  }
+
+  get footerHeight(): number {
+    return this.g.showFooter ? this.g.opts.rowHeight : 0;
+  }
+
+  /** Height available to rows between header and footer. */
+  get bodyViewportHeight(): number {
+    const h = this.scroller.clientHeight - this.bodyTop - this.bodyBottom;
+    // without layout (tests, hidden containers) render a sensible amount
+    return h > 0 ? h : this.g.opts.rowHeight * 30;
+  }
+
+  /** Rows to render: [first, end). */
+  visibleRowRange(): [number, number] {
+    const buf = this.g.opts.rowBuffer;
+    const { heights } = this.g;
+    const n = this.g.display.rows.length;
+    if (!n) return [0, 0];
+    const top = this.scroller.scrollTop;
+    const r0 = Math.max(0, heights.indexAt(top) - buf);
+    const r1 = Math.min(n, heights.indexAt(top + this.bodyViewportHeight) + 1 + buf);
+    return [r0, r1];
+  }
+
+  /** Center columns to render: [first, end), as indexes into the center pane. */
+  visibleCenterRange(): [number, number] {
+    const { columns } = this.g;
+    const { left, right } = columns.widths;
+    const sl = this.scroller.scrollLeft;
+    let w = this.scroller.clientWidth - left - right;
+    if (w <= 0) w = 2000;
+    const [c0, c1] = columns.centerRange(sl, sl + w);
+    return [Math.max(0, c0 - 2), Math.min(columns.panes.center.length, c1 + 2)];
+  }
+
+  /** Sizes the content and panes to the current columns and rows. */
+  layout(): void {
+    const { columns } = this.g;
+    const width = this.scroller.clientWidth;
+    columns.applyFlex(width);
+    this.lastWidth = width;
+    this.sizeBody();
+    // a vertical scrollbar may have appeared and narrowed the viewport
+    if (this.scroller.clientWidth !== width) {
+      columns.applyFlex(this.scroller.clientWidth);
+      this.lastWidth = this.scroller.clientWidth;
+    }
+    const { left, center, right } = columns.widths;
+    const total = left + center + right;
+    this.content.style.width = `${total}px`;
+    for (const set of [this.header, this.pinnedTop, this.body, this.pinnedBottom, this.footer]) {
+      set.el.style.width = `${total}px`;
+      set.left.style.width = `${left}px`;
+      set.center.style.width = `${center}px`;
+      set.right.style.width = `${right}px`;
+      set.left.style.display = left ? '' : 'none';
+      set.right.style.display = right ? '' : 'none';
+    }
+    this.header.el.style.height = `${this.headerHeight}px`;
+    this.footer.el.style.height = `${this.footerHeight}px`;
+    // pinned rows stick under the header and above the footer
+    for (const [set, side] of [
+      [this.pinnedTop, 'top'],
+      [this.pinnedBottom, 'bottom'],
+    ] as const) {
+      const h = this.g.pinned.height(side);
+      set.el.style.height = `${h}px`;
+      set.el.style.display = h ? '' : 'none';
+    }
+    this.pinnedTop.el.style.top = `${this.headerHeight}px`;
+    this.pinnedBottom.el.style.bottom = `${this.footerHeight}px`;
+    this.footer.el.style.display = this.g.showFooter ? '' : 'none';
+    this.updateAria();
+    this.root.classList.toggle('gn-has-left', left > 0);
+    this.root.classList.toggle('gn-has-right', right > 0);
+  }
+
+  /**
+   * Tells assistive technology the grid's full size: only rows in view exist in the page,
+   * so rows and cells carry their place (`aria-rowindex`, `aria-colindex`) in it.
+   */
+  updateAria(): void {
+    const { g } = this;
+    const r = this.root;
+    const rows = g.pipeline.rows.length;
+    r.setAttribute('role', g.hierarchical ? 'treegrid' : 'grid');
+    const pinned = g.pinned.count('top') + g.pinned.count('bottom');
+    r.setAttribute('aria-rowcount', String(1 + pinned + rows + (g.showFooter ? 1 : 0)));
+    r.setAttribute('aria-colcount', String(g.columns.displayed.length));
+    const multi = g.opts.enableRangeSelection || g.opts.rowSelection === 'multiple';
+    r.setAttribute('aria-multiselectable', String(!!multi));
+    if (g.opts.ariaLabel) r.setAttribute('aria-label', g.opts.ariaLabel);
+    else r.removeAttribute('aria-label');
+    this.footer.el.setAttribute('aria-rowindex', String(2 + pinned + rows));
+  }
+
+  /** Sets the body's height to the rows' total height (at least the viewport). */
+  sizeBody(): void {
+    const bodyH = Math.max(
+      this.g.heights.total,
+      this.scroller.clientHeight - this.bodyTop - this.bodyBottom,
+    );
+    this.body.el.style.height = `${bodyH}px`;
+  }
+
+  updateOverlay(): void {
+    const empty = this.g.display.rows.length === 0;
+    this.overlay.textContent = empty ? this.g.text('noRows') : '';
+    this.overlay.classList.remove('gn-has-icon');
+    if (empty && addIcon(this.g, this.overlay, 'empty')) {
+      this.overlay.prepend(this.overlay.lastChild!); // icon above the text
+    }
+    this.overlay.style.display = empty ? '' : 'none';
+    // the group panel (when shown) sits above the scroller
+    this.overlay.style.top = `${this.bodyTop + this.scroller.offsetTop}px`;
+  }
+
+  setStatus(text: string | null): void {
+    this.status.textContent = text ?? '';
+    this.status.hidden = !text;
+  }
+
+  /** Scrolls so the cell is in view, clear of the pinned panes, header and footer. */
+  ensureVisible(rowIndex: number, colIndex?: number): void {
+    const y = this.g.heights.top(rowIndex);
+    const rh = this.g.heights.heightOf(rowIndex);
+    const vh = this.bodyViewportHeight;
+    const s = this.scroller;
+    if (y < s.scrollTop) s.scrollTop = y;
+    else if (y + rh > s.scrollTop + vh) s.scrollTop = y + rh - vh;
+    if (colIndex === undefined) return;
+    const col = this.g.columns.displayed[colIndex];
+    if (!col || col.pinned) return;
+    const { left, right } = this.g.columns.widths;
+    const view = s.clientWidth - left - right;
+    if (col.left < s.scrollLeft) s.scrollLeft = col.left;
+    else if (col.left + col.width > s.scrollLeft + view) s.scrollLeft = col.left + col.width - view;
+  }
+
+  observeResize(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+    this.resizeObserver = new ResizeObserver(() => {
+      if (this.g.destroyed) return;
+      const widthChanged = this.scroller.clientWidth !== this.lastWidth;
+      if (widthChanged && this.g.columns.displayed.some((c) => c.def.flex))
+        this.g.renderer.redraw();
+      else {
+        this.layout();
+        this.g.body.render();
+        this.g.renderer.paint();
+      }
+    });
+    this.resizeObserver.observe(this.root);
+  }
+
+  dispose(): void {
+    this.resizeObserver?.disconnect();
+    this.root.remove();
+  }
+}

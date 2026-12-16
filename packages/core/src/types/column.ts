@@ -1,0 +1,230 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { Column } from '../model/ColumnModel';
+import type { GridApi } from '../api/Grid';
+import type { ColumnType, PinSide, RowData, SelectOption } from './common';
+import type { RowNode } from './row';
+import type { BuiltinEditor, EditorFactory } from './editor';
+import type { FilterCondition } from './filter';
+
+export type AggregateName = 'sum' | 'avg' | 'min' | 'max' | 'count';
+export type AggregateFn<T = RowData> = (values: any[], rows: T[]) => any;
+
+/** What renderers, formatters and callbacks receive about a cell. */
+export interface CellParams<T = RowData> {
+  value: any;
+  row: T;
+  node: RowNode<T>;
+  column: Column<T>;
+  rowIndex: number;
+  api: GridApi<T>;
+}
+
+/**
+ * What a cell renderer returns: text (shown as text, never parsed), a DOM node,
+ * or `{ html }` to insert markup as is.
+ *
+ * `{ html }` is NOT sanitized: escape values that come from users before putting them in.
+ */
+/** Options of the built-in `renderer: 'sparkline'`. */
+export interface SparklineOptions {
+  /** `line` (default), `area`, `bar` (columns), or `winloss` (up for positive, down for negative). */
+  type?: 'line' | 'area' | 'bar' | 'winloss';
+  /** Line and bar color. Default: the theme accent (`--gn-spark-color`). */
+  color?: string;
+  /** Color of negative bars. Default `--gn-spark-negative`. */
+  negativeColor?: string;
+  /** Fixed scale; by default each cell scales to its own values. */
+  min?: number;
+  max?: number;
+  /** Chart height in pixels (at most the row height). Default 22. */
+  height?: number;
+  /**
+   * Line and area points: `true` (default) marks the lowest, highest and last; `'all'`
+   * marks every point; `false` none.
+   */
+  markers?: boolean | 'all';
+  /** Names of the points for their tooltips, such as month names. */
+  labels?: string[];
+}
+
+/** Options of the built-in `renderer: 'bar'`. */
+export interface DataBarOptions {
+  /** Scale. By default 0 to the column's highest value (or from its lowest negative one). */
+  min?: number;
+  max?: number;
+  color?: string;
+  negativeColor?: string;
+  /** Shows the formatted number over the bar. Default true. */
+  showValue?: boolean;
+}
+
+/** One rule of `conditionalFormats`. Give one test (or none for always) and what to apply. */
+export interface ConditionalFormat<T = RowData> {
+  /** A test on the cell value, like a filter: `{ op: 'gt', value: 1000 }`, `{ op: 'blank' }`. */
+  condition?: FilterCondition;
+  /** A test on the row as a formula: `'qty > 10 AND status = "late"'`. */
+  formula?: string;
+  /** A test in code. */
+  when?: (params: CellParams<T>) => boolean;
+  /** Class added to the cell. Built-in: `gn-cf-good`, `gn-cf-bad`, `gn-cf-warn`, `gn-cf-strong`. */
+  className?: string;
+  style?: CellStyle;
+  /**
+   * Background from the first color (lowest value) to the last (highest), through the middle
+   * one if there are three. The range is the column's, over the rows that pass the filters,
+   * unless `min` / `max` are set.
+   */
+  colorScale?: { colors: [string, string] | [string, string, string]; min?: number; max?: number };
+  /** Rules after this one are skipped when it applies. */
+  stop?: boolean;
+}
+
+export type CellRendererResult =
+  string | number | Node | { html: string } | MountedContent | null | undefined;
+
+/**
+ * Content that mounts itself into the cell (a framework component, a chart, a widget).
+ * `mount` gets an empty element; the cleanup it returns runs when the cell is thrown away
+ * (row scrolled out, redraw, grid destroyed). The React and Vue wrappers produce this for
+ * you when a renderer returns JSX or a vnode.
+ */
+export interface MountedContent {
+  mount: (el: HTMLElement) => void | (() => void);
+}
+
+/** Inline styles: CSS properties in camelCase, or custom properties like `--my-color`. */
+export type CellStyle = Partial<Record<keyof CSSStyleDeclaration | `--${string}`, string>>;
+
+export interface ColumnDef<T = RowData> {
+  /** Property of the row, dot paths allowed (`address.city`). */
+  field?: string;
+  /** Unique id. Defaults to `field`, or the header. */
+  colId?: string;
+  header?: string;
+  /** Child columns: makes this a header group. */
+  children?: ColumnDef<T>[];
+  type?: ColumnType;
+  width?: number;
+  minWidth?: number;
+  maxWidth?: number;
+  /** Share of the remaining width, like CSS flex-grow. */
+  flex?: number;
+  pinned?: PinSide;
+  hidden?: boolean;
+  align?: 'left' | 'center' | 'right';
+  sortable?: boolean;
+  resizable?: boolean;
+  movable?: boolean;
+  /** Filter kind for the filter row and the filter popup. `false` disables both. */
+  filter?: 'text' | 'number' | 'date' | 'select' | false;
+  /** Shows the header's filter button (the Excel-style popup). Default true. */
+  filterMenu?: boolean;
+  /**
+   * Values for the filter popup's list. With `dataSource` the grid does not have every row,
+   * so the list shows only when this is set.
+   */
+  filterValues?: unknown[];
+  editable?: boolean | ((params: CellParams<T>) => boolean);
+  required?: boolean;
+  valueGetter?: (row: T) => any;
+  valueSetter?: (row: T, value: any) => void;
+  /**
+   * Computes the column from other fields of the row, such as `'qty * price'` or
+   * `'ROUND(total * 1.1, 2)'`. Names are fields, column ids or `[Header text]`; other
+   * formula columns may be used too. The column is read-only. See `registerFunction`.
+   */
+  formula?: string;
+  /**
+   * Lets users type a formula into a cell: text starting with `=` (`=qty*price`) is stored
+   * as is and the cell shows its result. The editor shows the formula again.
+   */
+  formulas?: boolean;
+  /** Lights the cell up when its value changes. Default: the grid's `flashChanges`. */
+  flash?: boolean;
+  /** Turns a value into display text. */
+  formatter?: (value: any, params: CellParams<T>) => string;
+  /** Turns pasted or typed text into a value. */
+  parser?: (text: string) => any;
+  /** Custom cell content: a function returning text or a DOM node, or the name of a registered renderer. */
+  renderer?: string | ((params: CellParams<T>) => CellRendererResult);
+  /** Options of `renderer: 'sparkline'`, a small chart of the numbers in the cell (an array). */
+  sparkline?: SparklineOptions;
+  /** Options of `renderer: 'bar'`, a bar behind the number sized by its value. */
+  dataBar?: DataBarOptions;
+  /** Custom header content: text, a DOM node, `{ html }` (not sanitized) or `{ mount }`. */
+  headerRenderer?: (column: Column<T>) => CellRendererResult;
+  /**
+   * Merges cells down the column while neighbouring rows have the same value
+   * (or while `(a, b) => boolean` says so). Blank values and group rows never merge.
+   * Merging is visual: each row keeps its own value.
+   */
+  merge?: boolean | ((a: T, b: T) => boolean);
+  /** Name of a registered column preset to start from (see `grid.registerPreset`). */
+  preset?: string;
+  /** Row form settings. `false` leaves the column out of the form. */
+  form?: false | { span?: 1 | 2; placeholder?: string };
+  cellClass?: string | ((params: CellParams<T>) => string | undefined);
+  /**
+   * Cell tooltip: `'overflow'` shows the cell text when it is cut off, `true` always shows it,
+   * a function returns the text (or null for none). Set it in `defaultColumn` for every column.
+   */
+  tooltip?: boolean | 'overflow' | ((params: CellParams<T>) => string | null | undefined);
+  /**
+   * Lets a cell span this many columns to the right (within its pinned side). The cells it
+   * covers are not drawn; the keyboard steps over them. Example: a section title row.
+   */
+  colSpan?: (params: CellParams<T>) => number;
+  /** Puts the master–detail toggle in this column (default: the first data column). */
+  detailToggle?: boolean;
+  /** Wraps long text onto more lines instead of cutting it off. */
+  wrapText?: boolean;
+  /**
+   * Grows the row to fit this cell's content (wrapped text, rich content). Heights are
+   * measured as rows come into view. Implies `wrapText`.
+   */
+  autoHeight?: boolean;
+  /**
+   * Shows a drag handle in the cell: drag it to move the row up or down, or (tree data)
+   * into another row. Rows cannot be moved while sorted, grouped or loaded from a data source.
+   */
+  rowDrag?: boolean;
+  /** Header tooltip. Without it, the header text shows when it is cut off. */
+  headerTooltip?: string;
+  /**
+   * Inline styles for the cell element, e.g. `{ color: 'red', fontWeight: '600' }`, or a
+   * function of the cell. Position and size (left, width, height) are the grid's: leave them.
+   */
+  cellStyle?: CellStyle | ((params: CellParams<T>) => CellStyle | undefined);
+  /**
+   * Formatting rules, as in a spreadsheet: a class or style for cells that meet a condition,
+   * or a color scale over the column's values. Every rule that applies is used, in order,
+   * until one with `stop: true`.
+   */
+  conditionalFormats?: ConditionalFormat<T>[];
+  headerClass?: string;
+  /** A built-in editor, the name of a registered one, or a factory. */
+  editor?: BuiltinEditor | (string & {}) | EditorFactory<T>;
+  /** Choices for `select` columns. */
+  options?: Array<SelectOption | string | number>;
+  /** Return `true`/`undefined` when valid, or an error message. */
+  validator?: (value: any, row: T) => true | string | undefined | void;
+  comparator?: (a: any, b: any, rowA: T, rowB: T) => number;
+  /** A built-in aggregate, the name of a registered one, or a function. */
+  aggregate?: AggregateName | (string & {}) | AggregateFn<T>;
+  /** Show the tree / group toggle in this column. Defaults to the first data column. */
+  tree?: boolean;
+  /** Options for the default number formatter. */
+  numberFormat?: Intl.NumberFormatOptions;
+  /** Options for the default date formatter. */
+  dateFormat?: Intl.DateTimeFormatOptions;
+}
+
+/** Column summary returned by `getColumns()`. */
+export interface ColumnState<T = RowData> {
+  colId: string;
+  header: string;
+  width: number;
+  pinned?: PinSide;
+  hidden: boolean;
+  def: ColumnDef<T>;
+}

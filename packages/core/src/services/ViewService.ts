@@ -1,0 +1,416 @@
+import type { FilterCondition, FilterModel, RowNode, SortItem } from '../types';
+import type { Column } from '../model/ColumnModel';
+import type { GridCore } from '../core/GridCore';
+import type { PipelineResult } from '../model/RowModel';
+import { adjustAggregate, avgCounts, computeAggregates } from '../model/aggregate';
+import { isSame } from '../utils/value';
+
+/** Aggregate column values of some rows, read before an edit. */
+export interface AggregateSnapshot<T> {
+  cols: Column<T>[];
+  before: Map<RowNode<T>, unknown[]>;
+}
+
+/** What is shown: sort, filters, grouping, tree expansion, totals. */
+export class ViewService<T> {
+  /** Lower-cased row text for the quick filter, built once per row and reused while typing. */
+  private quickText = new WeakMap<RowNode<T>, string>();
+  private quickKey = '';
+  /** Lookups for incremental totals, rebuilt lazily for each new `g.display`. */
+  private index: {
+    display: PipelineResult<T>;
+    leaves: Set<RowNode<T>>;
+    groups: Map<RowNode<T>, RowNode<T>[]>;
+  } | null = null;
+
+  constructor(private readonly g: GridCore<T>) {}
+
+  /** Runs the row pipeline (filter → sort → group → flatten) into `g.display`. */
+  compute(): void {
+    const { g } = this;
+    if (g.server.active) {
+      g.server.sync();
+      g.pipeline = {
+        rows: g.server.rows,
+        rowNumbers: g.server.rowNumbers,
+        leaves: g.server.leaves,
+        totals: g.server.totals,
+      };
+      this.slice();
+      return;
+    }
+    g.pivot.sync();
+    g.pipeline = g.viewRows.compute({
+      columns: g.columns,
+      sort: g.state.sort,
+      filter: g.state.filter,
+      quickFilter: g.state.quickFilter,
+      groupBy: g.opts.groupBy,
+      groupDefaultExpanded: g.opts.groupDefaultExpanded,
+      groupAggFiltering: g.opts.groupAggFiltering,
+      groupFilter: g.opts.groupFilter,
+      hideDeleted: g.opts.hideDeletedRows,
+      aggregates: g.registry.aggregates,
+      textOf: (col, node) => this.textOf(col, node),
+      quickTextOf: (node, cols) => this.quickTextOf(node, cols),
+    });
+    this.slice();
+  }
+
+  // ------------------------------------------------------------ pages
+
+  get paged(): boolean {
+    return !!this.g.opts.pagination;
+  }
+
+  pageCount(): number {
+    const { g } = this;
+    return this.paged ? Math.max(1, Math.ceil(g.pipeline.rows.length / g.state.pageSize)) : 1;
+  }
+
+  /** Cuts the current page out of `g.pipeline` into `g.display`. */
+  private slice(): void {
+    const { g } = this;
+    const full = g.pipeline;
+    if (!this.paged) g.display = full;
+    else {
+      const size = g.state.pageSize;
+      g.state.page = Math.max(0, Math.min(this.pageCount() - 1, g.state.page));
+      const from = g.state.page * size;
+      g.display = {
+        ...full,
+        rows: full.rows.slice(from, from + size),
+        rowNumbers: full.rowNumbers.slice(from, from + size),
+      };
+    }
+    g.selection.clamp(g.display.rows.length, g.columns.displayed.length);
+    this.emitPage();
+  }
+
+  private lastPage = '';
+
+  private emitPage(): void {
+    const { g } = this;
+    if (!this.paged) {
+      this.lastPage = '';
+      return;
+    }
+    const info = {
+      page: g.state.page,
+      pageSize: g.state.pageSize,
+      pageCount: this.pageCount(),
+      rowCount: g.pipeline.rows.length,
+    };
+    const key = JSON.stringify(info);
+    if (key === this.lastPage) return;
+    const first = !this.lastPage;
+    this.lastPage = key;
+    if (!first || g.started) g.events.emit('pageChanged', info);
+  }
+
+  /** Shows another page. Clears the cell selection, and scrolls to the top. */
+  setPage(page: number): void {
+    const { g } = this;
+    if (!this.paged) return;
+    const p = Math.max(0, Math.min(this.pageCount() - 1, Math.floor(page)));
+    if (p === g.state.page || !Number.isFinite(p)) return g.pager.render();
+    this.showPage(p);
+  }
+
+  setPageSize(size: number): void {
+    const { g } = this;
+    const n = Math.max(1, Math.floor(size));
+    if (!Number.isFinite(n) || n === g.state.pageSize) return;
+    const firstRow = g.state.page * g.state.pageSize;
+    g.state.pageSize = n;
+    this.showPage(Math.floor(firstRow / n)); // keep the first row of the page in view
+  }
+
+  private showPage(page: number): void {
+    const { g } = this;
+    g.editing.commitQuietly();
+    g.state.page = page;
+    g.selection.clear();
+    this.slice();
+    g.frame.scroller.scrollTop = 0;
+    g.renderer.redraw();
+  }
+
+  /**
+   * Position of a row on screen, switching to its page when it is on another one.
+   * -1 when the row is not displayed (filtered out or in a closed group).
+   */
+  reveal(node: RowNode<T>): number {
+    const { g } = this;
+    const at = g.pipeline.rows.indexOf(node);
+    if (at < 0 || !this.paged) return at;
+    const page = Math.floor(at / g.state.pageSize);
+    if (page !== g.state.page) this.showPage(page);
+    return at - page * g.state.pageSize;
+  }
+
+  /** Cell text as the user reads it, for filters and quick filter. */
+  textOf(col: Column<T>, node: RowNode<T>): string {
+    if (node.group) return '';
+    const v = col.getValue(node.data);
+    if (col.def.formatter)
+      return col.format(v, this.g.cellParams(node, col, -1), this.g.opts.locale);
+    if (v === null || v === undefined) return '';
+    if (col.type === 'select') return col.options.find((o) => o.value === v)?.label ?? String(v);
+    return String(v);
+  }
+
+  /** All searchable text of a row, lower-cased. Cached until the row or the columns change. */
+  quickTextOf(node: RowNode<T>, cols: Column<T>[]): string {
+    const key = `${this.g.opts.locale ?? ''}|${cols.map((c) => c.colId).join(',')}`;
+    if (key !== this.quickKey) {
+      this.quickKey = key;
+      this.quickText = new WeakMap();
+      this.g.rows.touch(); // text changed, so earlier filter results are stale
+    }
+    let text = this.quickText.get(node);
+    if (text === undefined) {
+      text = cols
+        .map((c) => this.textOf(c, node))
+        .join('\u0001')
+        .toLowerCase();
+      this.quickText.set(node, text);
+    }
+    return text;
+  }
+
+  /**
+   * Drops cached row text: for these rows, or for all rows when none are given.
+   * Call it whenever row values change outside `setValue` / `updateRow`.
+   */
+  forgetText(nodes?: Iterable<RowNode<T>>): void {
+    // row text changed: the row model must not narrow from earlier filter results
+    this.g.rows.touch();
+    if (!nodes) {
+      this.quickText = new WeakMap();
+      return;
+    }
+    for (const n of nodes) this.quickText.delete(n);
+  }
+
+  // ------------------------------------------------------------ totals
+
+  private aggregateColumns(): Column<T>[] {
+    return this.g.columns.all.filter((c) => c.def.aggregate);
+  }
+
+  /** Reads the aggregate columns of rows that are about to change. */
+  snapshotAggregates(nodes: Iterable<RowNode<T>>): AggregateSnapshot<T> | null {
+    const cols = this.aggregateColumns();
+    if (!cols.length) return null;
+    const before = new Map<RowNode<T>, unknown[]>();
+    for (const n of nodes) {
+      if (!before.has(n))
+        before.set(
+          n,
+          cols.map((c) => c.getValue(n.data)),
+        );
+    }
+    return { cols, before };
+  }
+
+  /**
+   * After an edit: moves footer and group totals by the difference instead of reading
+   * every row again. Falls back to `recalcAggregates` when a total cannot be adjusted.
+   */
+  updateAggregates(snap: AggregateSnapshot<T> | null): void {
+    if (!snap) return;
+    const { g } = this;
+    const index = this.lookups();
+    for (const [node, before] of snap.before) {
+      if (node.state === 'deleted' || !index.leaves.has(node)) continue;
+      const records = [
+        g.display.totals,
+        ...(index.groups.get(node) ?? []).map((x) => x.group!.aggregates),
+      ];
+      for (let i = 0; i < snap.cols.length; i++) {
+        const col = snap.cols[i];
+        const after = col.getValue(node.data);
+        if (isSame(before[i], after)) continue;
+        for (const rec of records) {
+          const count = avgCounts.get(rec)?.[col.colId];
+          const r = adjustAggregate(
+            col.def.aggregate,
+            g.registry.aggregates,
+            rec[col.colId],
+            before[i],
+            after,
+            count,
+          );
+          if (!r.ok) return this.recalcAggregates();
+          rec[col.colId] = r.value;
+        }
+      }
+    }
+  }
+
+  private lookups(): NonNullable<ViewService<T>['index']> {
+    const display = this.g.pipeline;
+    if (this.index?.display === display) return this.index;
+    const groups = new Map<RowNode<T>, RowNode<T>[]>();
+    for (const row of display.rows) {
+      if (!row.group) continue;
+      for (const leaf of row.group.leaves) {
+        const list = groups.get(leaf);
+        if (list) list.push(row);
+        else groups.set(leaf, [row]);
+      }
+    }
+    return (this.index = { display, leaves: new Set(display.leaves), groups });
+  }
+
+  /** Updates footer and group totals after edits, without re-sorting. */
+  recalcAggregates(): void {
+    const { g } = this;
+    const aggCols = g.columns.all.filter((c) => c.def.aggregate);
+    if (!aggCols.length) return;
+    const totals = (nodes: RowNode<T>[], out: Record<string, unknown>): number =>
+      computeAggregates(aggCols, nodes, g.registry.aggregates, out);
+    totals(g.display.leaves, g.display.totals);
+    for (const node of g.pipeline.rows) {
+      if (node.group) node.group.leafCount = totals(node.group.leaves, node.group.aggregates);
+    }
+  }
+
+  // ------------------------------------------------------------ sort
+
+  isSortable(col: Column<T>): boolean {
+    return col.isData && col.def.sortable !== false;
+  }
+
+  /** Header click: none → asc → desc → none. `multi` keeps other sorted columns. */
+  cycleSort(colId: string, multi: boolean): void {
+    const sort = this.g.state.sort;
+    const cur = sort.find((s) => s.colId === colId);
+    const next: SortItem['dir'] | null = !cur ? 'asc' : cur.dir === 'asc' ? 'desc' : null;
+    let out = multi ? sort.filter((s) => s.colId !== colId) : [];
+    if (next) {
+      if (multi && cur) out = sort.map((s) => (s.colId === colId ? { colId, dir: next } : s));
+      else out.push({ colId, dir: next });
+    }
+    this.setSort(out);
+  }
+
+  setSort(sort: SortItem[]): void {
+    const ask = { sort: sort.map((s) => ({ ...s })) };
+    if (!this.g.events.ask('beforeSort', ask)) return;
+    this.g.state.sort = ask.sort.filter((s) => this.g.columns.get(s.colId));
+    this.g.state.page = 0;
+    this.g.renderer.refresh();
+    this.g.events.emit('sortChanged', { sort: this.getSort() });
+  }
+
+  getSort(): SortItem[] {
+    return this.g.state.sort.map((s) => ({ ...s }));
+  }
+
+  // ------------------------------------------------------------ filter
+
+  setFilter(filter: FilterModel): void {
+    const ask = this.askFilter({ ...filter }, this.g.state.quickFilter);
+    if (!ask) return;
+    this.g.state.filter = ask.filter;
+    this.g.state.quickFilter = ask.quickFilter;
+    this.g.state.filterText = {};
+    this.g.state.page = 0;
+    this.g.renderer.refresh();
+    this.emitFilter();
+  }
+
+  getFilter(): FilterModel {
+    return { ...this.g.state.filter };
+  }
+
+  /** Sets or clears (`null`) one column's filter. `fromInput` keeps the filter row as typed. */
+  setColumnFilter(colId: string, cond: FilterCondition | null, fromInput = false): void {
+    const { g } = this;
+    const next = { ...g.state.filter };
+    if (cond) next[colId] = cond;
+    else delete next[colId];
+    const ask = this.askFilter(next, g.state.quickFilter);
+    if (!ask) return;
+    g.state.filter = ask.filter;
+    g.state.quickFilter = ask.quickFilter;
+    g.state.page = 0;
+    if (!fromInput) delete g.state.filterText[colId];
+    g.editing.commitQuietly();
+    this.compute();
+    if (fromInput) g.renderer.redrawBody();
+    else g.renderer.redraw();
+    this.emitFilter();
+  }
+
+  setQuickFilter(text: string): void {
+    const ask = this.askFilter({ ...this.g.state.filter }, text);
+    if (!ask) return;
+    this.g.state.filter = ask.filter;
+    this.g.state.quickFilter = ask.quickFilter;
+    this.g.state.page = 0;
+    this.g.renderer.refresh();
+    this.emitFilter();
+  }
+
+  /** Lets `beforeFilter` handlers change or cancel a filter. Null when cancelled. */
+  private askFilter(
+    filter: FilterModel,
+    quickFilter: string,
+  ): { filter: FilterModel; quickFilter: string } | null {
+    const ask = { filter, quickFilter };
+    return this.g.events.ask('beforeFilter', ask) ? ask : null;
+  }
+
+  private emitFilter(): void {
+    this.g.events.emit('filterChanged', {
+      filter: this.getFilter(),
+      quickFilter: this.g.state.quickFilter,
+    });
+  }
+
+  // ------------------------------------------------------------ groups and tree
+
+  setGroupBy(groupBy: string[]): void {
+    this.g.opts.groupBy = groupBy;
+    this.g.viewRows.setExpanded(null);
+    this.g.server.setExpanded(null);
+    this.g.state.page = 0;
+    this.g.selection.clear();
+    this.g.renderer.refresh();
+    this.g.events.emit('groupByChanged', { groupBy: [...groupBy] });
+  }
+
+  toggleNode(node: RowNode<T> | string, expanded?: boolean): void {
+    const { g } = this;
+    const n = typeof node === 'string' ? (g.viewRows.get(node) ?? g.server.group(node)) : node;
+    if (!n || !(n.group || n.children?.length)) return;
+    n.expanded = expanded ?? !n.expanded;
+    const focus = g.selection.focus;
+    const focusNode = focus ? g.display.rows[focus.rowIndex] : undefined;
+    g.renderer.refresh();
+    // keep focus on the same row after rows above it open or close
+    if (focusNode && g.selection.focus) {
+      const at = this.reveal(focusNode);
+      if (at >= 0) g.selection.set({ rowIndex: at, colIndex: g.selection.focus.colIndex });
+      g.renderer.paint();
+    }
+    g.events.emit('rowToggled', { node: n, expanded: n.expanded });
+  }
+
+  setAllExpanded(expanded: boolean): void {
+    const { g } = this;
+    const rows = g.viewRows;
+    rows.setExpanded(null);
+    if (g.server.active) g.server.setAllExpanded(expanded);
+    if (g.opts.groupBy.length) {
+      g.opts.groupDefaultExpanded = expanded;
+      rows.clearGroupCache(); // groups take the new default
+    }
+    for (const n of rows.allNodes()) if (n.children?.length) n.expanded = expanded;
+    g.renderer.refresh();
+    g.events.emit('allRowsToggled', { expanded });
+  }
+}

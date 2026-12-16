@@ -1,0 +1,57 @@
+{
+  "name": "gridnova",
+  "version": "1.0.0",
+  "description": "Fast, free, framework-agnostic data grid: virtual scrolling, editing with change tracking, grouping, tree data, Excel export.",
+  "keywords": [
+    "datagrid",
+    "data-grid",
+    "grid",
+    "table",
+    "spreadsheet",
+    "virtual-scroll",
+    "excel",
+    "treegrid",
+    "editable"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./style.css": "./dist/gridnova.css",
+    "./gridnova.css": "./dist/gridnova.css",
+    "./package.json": "./package.json"
+  },
+  "unpkg": "./dist/gridnova.global.js",
+  "jsdelivr": "./dist/gridnova.global.js",
+  "sideEffects": [
+    "*.css"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup && node scripts/copy-css.mjs",
+    "dev": "tsup --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "bench": "vitest run --config vitest.bench.config.ts"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

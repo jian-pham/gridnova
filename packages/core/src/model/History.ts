@@ -1,0 +1,60 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { RowNode } from '../types';
+import type { RowPlace } from './RowModel';
+
+export interface CellChange {
+  node: RowNode<any>;
+  colId: string;
+  oldValue: any;
+  newValue: any;
+}
+
+export type HistoryEntry =
+  | { kind: 'cells'; changes: CellChange[] }
+  | { kind: 'add'; entries: Array<{ node: RowNode<any>; index: number }> }
+  | { kind: 'move'; from: RowPlace<any>[]; to: RowPlace<any>[] }
+  | {
+      kind: 'delete';
+      marked: RowNode<any>[];
+      removed: Array<{ node: RowNode<any>; index: number }>;
+    };
+
+/** Undo / redo stacks. Entries are applied by the grid, which knows how to replay them. */
+export class History {
+  private undoStack: HistoryEntry[] = [];
+  private redoStack: HistoryEntry[] = [];
+
+  constructor(private limit = 100) {}
+
+  push(entry: HistoryEntry): void {
+    if (entry.kind === 'cells' && !entry.changes.length) return;
+    this.undoStack.push(entry);
+    if (this.undoStack.length > this.limit) this.undoStack.shift();
+    this.redoStack = [];
+  }
+
+  popUndo(): HistoryEntry | undefined {
+    const e = this.undoStack.pop();
+    if (e) this.redoStack.push(e);
+    return e;
+  }
+
+  popRedo(): HistoryEntry | undefined {
+    const e = this.redoStack.pop();
+    if (e) this.undoStack.push(e);
+    return e;
+  }
+
+  get canUndo(): boolean {
+    return this.undoStack.length > 0;
+  }
+
+  get canRedo(): boolean {
+    return this.redoStack.length > 0;
+  }
+
+  clear(): void {
+    this.undoStack = [];
+    this.redoStack = [];
+  }
+}

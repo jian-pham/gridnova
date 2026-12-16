@@ -1,0 +1,271 @@
+import {
+  createElement,
+  forwardRef,
+  isValidElement,
+  useState,
+  useSyncExternalStore,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  type ComponentType,
+  type CSSProperties,
+  type ForwardedRef,
+  type ReactNode,
+  type ReactElement,
+  type RefAttributes,
+} from 'react';
+import {
+  createGrid,
+  GRID_EVENTS,
+  type Grid,
+  type GridEvents,
+  type GridIconName,
+  type CellParams,
+  type CellRendererResult,
+  type Column,
+  type ColumnDef,
+  type DetailParams,
+  type GridOptions,
+  type IconSpec,
+  type RowData,
+} from 'gridnova';
+import { createPortal } from 'react-dom';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+export * from 'gridnova';
+
+/** `onCellValueChanged`, `onSaveEnd`, … one prop per grid event. */
+export type GridEventProps<T> = {
+  [K in keyof GridEvents<T> as `on${Capitalize<K & string>}`]?: (event: GridEvents<T>[K]) => void;
+};
+
+/**
+ * An icon for the `icons` prop: anything the core takes (SVG / HTML string, element),
+ * or a React icon: an element (`<ArrowUp size={14} />`) or a component (`ArrowUp`),
+ * e.g. from lucide-react, @tabler/icons-react, heroicons or an SVG imported with svgr.
+ * Components are rendered once to markup, so they should not depend on state.
+ */
+export type ReactIconSpec = Exclude<IconSpec, () => Node> | ReactNode | ComponentType;
+
+/**
+ * A column whose `renderer` / `headerRenderer` may also return React content (JSX).
+ * The content is rendered through a portal inside `<GridNova>`, so it sees your context
+ * providers (theme, router, store, i18n).
+ */
+export type ReactColumnDef<T = RowData> = Omit<
+  ColumnDef<T>,
+  'renderer' | 'headerRenderer' | 'children'
+> & {
+  renderer?: string | ((params: CellParams<T>) => CellRendererResult | ReactNode);
+  headerRenderer?: (column: Column<T>) => CellRendererResult | ReactNode;
+  children?: ReactColumnDef<T>[];
+};
+
+export type GridNovaProps<T = RowData> = Omit<
+  GridOptions<T>,
+  'icons' | 'columns' | 'detailRenderer'
+> &
+  GridEventProps<T> & {
+    columns: ReactColumnDef<T>[];
+    /** Master–detail panel content; may be JSX, rendered through a portal like cells. */
+    detailRenderer?: (params: DetailParams<T>) => CellRendererResult | ReactNode;
+    icons?: Partial<Record<GridIconName, ReactIconSpec>>;
+    className?: string;
+    style?: CSSProperties;
+  };
+
+/** React icon → markup the core can draw. Strings and DOM elements pass through. */
+function toIconSpec(icon: ReactIconSpec): IconSpec | undefined {
+  if (icon === null || icon === undefined || typeof icon === 'boolean') return undefined;
+  if (typeof icon === 'string' || (typeof Element !== 'undefined' && icon instanceof Element)) {
+    return icon as IconSpec;
+  }
+  if (isValidElement(icon)) return renderToStaticMarkup(icon);
+  // function components, and forwardRef / memo objects (what most icon packages export)
+  if (typeof icon === 'function' || (typeof icon === 'object' && '$typeof' in icon)) {
+    return renderToStaticMarkup(createElement(icon as ComponentType));
+  }
+  return String(icon);
+}
+
+/** React content mounted into grid cells, rendered as portals by `<PortalHost>`. */
+class PortalStore {
+  private items = new Map<number, { el: HTMLElement; node: ReactNode }>();
+  private snapshot: Array<[number, { el: HTMLElement; node: ReactNode }]> = [];
+  private listeners = new Set<() => void>();
+  private seq = 0;
+  private scheduled = false;
+
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  };
+
+  getSnapshot = () => this.snapshot;
+
+  /** What `adaptContent` hands the grid for a piece of React content. */
+  content(node: ReactNode): CellRendererResult {
+    return {
+      mount: (el) => {
+        const id = ++this.seq;
+        this.items.set(id, { el, node });
+        this.changed();
+        return () => {
+          this.items.delete(id);
+          this.changed();
+        };
+      },
+    };
+  }
+
+  /** Cells come and go many times per scroll frame: publish once per microtask. */
+  private changed(): void {
+    if (this.scheduled) return;
+    this.scheduled = true;
+    queueMicrotask(() => {
+      this.scheduled = false;
+      this.snapshot = [...this.items];
+      this.listeners.forEach((fn) => fn());
+    });
+  }
+}
+
+/** True for what React renders but the grid core does not know: elements, fragments, arrays. */
+function isReactContent(out: unknown): boolean {
+  return isValidElement(out) || Array.isArray(out);
+}
+
+function PortalHost({ store }: { store: PortalStore }) {
+  const items = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  return <>{items.map(([id, { el, node }]) => createPortal(node, el, String(id)))}</>;
+}
+
+/** Converted icons, kept per `icons` object so a stable prop is converted once. */
+const iconCache = new WeakMap<object, GridOptions['icons']>();
+
+function convertIcons(icons: GridNovaProps['icons']): GridOptions['icons'] {
+  if (!icons) return undefined;
+  let out = iconCache.get(icons);
+  if (!out) {
+    out = {};
+    for (const [name, icon] of Object.entries(icons)) {
+      const spec = toIconSpec(icon as ReactIconSpec);
+      if (spec !== undefined) out[name as GridIconName] = spec;
+    }
+    iconCache.set(icons, out);
+  }
+  return out;
+}
+
+/** Same icons, even if the `icons` object (or its JSX) was created again this render. */
+function sameIcons(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const ka = Object.keys(a as object);
+  const kb = Object.keys(b as object);
+  return (
+    ka.length === kb.length &&
+    ka.every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k])
+  );
+}
+
+const isEventProp = (key: string) => /^on[A-Z]/.test(key) && key !== 'onSave';
+const handlerName = (event: string) => `on${event[0].toUpperCase()}${event.slice(1)}`;
+/** Options that can only be set when the grid is created. */
+const CREATE_ONLY = new Set(['plugins']);
+
+function GridNovaInner<T = RowData>(props: GridNovaProps<T>, ref: ForwardedRef<Grid<T> | null>) {
+  const host = useRef<HTMLDivElement>(null);
+  const api = useRef<Grid<T> | null>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const applied = useRef<Record<string, unknown>>({});
+  const [portals] = useState(() => new PortalStore());
+
+  useImperativeHandle(ref, () => api.current as Grid<T>, []);
+
+  // create once
+  useEffect(() => {
+    const options = pickOptions(latest.current);
+    // renderers may return JSX: mount it as a portal into the cell
+    options.adaptContent = (out) =>
+      isReactContent(out) ? portals.content(out as ReactNode) : (out as CellRendererResult);
+    const grid = createGrid<T>(host.current!, options);
+    api.current = grid;
+    applied.current = { ...options };
+    // every event goes to the latest handler prop, so handlers can change freely
+    const offs = GRID_EVENTS.map((name) =>
+      grid.on(name as keyof GridEvents<T>, (payload: unknown) => {
+        const fn = (latest.current as unknown as Record<string, unknown>)[handlerName(name)];
+        if (typeof fn === 'function') fn(payload);
+      }),
+    );
+    if (typeof ref === 'function') ref(grid);
+    else if (ref) ref.current = grid;
+    return () => {
+      offs.forEach((off) => off());
+      grid.destroy();
+      api.current = null;
+    };
+  }, []);
+
+  // push changed props into the grid
+  useEffect(() => {
+    const grid = api.current;
+    if (!grid) return;
+    const next = pickOptions(props) as unknown as Record<string, unknown>;
+    const prev = applied.current;
+    const changed: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(next)) {
+      if (prev[k] === v || CREATE_ONLY.has(k)) continue;
+      if (k === 'icons' && sameIcons(prev[k], v)) continue;
+      if (k === 'adaptContent') continue;
+      if (k === 'columns') grid.setColumns(v as GridOptions<T>['columns']);
+      else if (k === 'rowData') grid.setRowData((v as T[]) ?? []);
+      else changed[k] = v;
+    }
+    if (Object.keys(changed).length) grid.setOptions(changed);
+    applied.current = next;
+  });
+
+  return (
+    <>
+      <div
+        ref={host}
+        className={props.className}
+        style={{ height: '100%', minHeight: 0, ...props.style }}
+      />
+      <PortalHost store={portals} />
+    </>
+  );
+}
+
+function pickOptions<T>(props: GridNovaProps<T>): GridOptions<T> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'className' || k === 'style' || isEventProp(k)) continue;
+    out[k] = k === 'icons' ? convertIcons(v as GridNovaProps['icons']) : v;
+  }
+  return out as unknown as GridOptions<T>;
+}
+
+/**
+ * React component for gridnova. Options are props, events are `on…` props, and `ref`
+ * gives the full grid API (`save`, `openRowForm`, `getChanges`, …).
+ *
+ * Keep `columns` and `rowData` stable (useMemo / state): a new array replaces them.
+ */
+export const GridNova = forwardRef(GridNovaInner) as <T = RowData>(
+  props: GridNovaProps<T> & RefAttributes<Grid<T> | null>,
+) => ReactElement;
+
+/** Subscribes to a grid event for the life of the component. */
+export function useGridEvent<T, K extends keyof GridEvents<T>>(
+  grid: Grid<T> | null | undefined,
+  name: K,
+  handler: (event: GridEvents<T>[K]) => void,
+): void {
+  const fn = useRef(handler);
+  fn.current = handler;
+  useEffect(() => grid?.on(name, (e) => fn.current(e)), [grid, name]);
+}

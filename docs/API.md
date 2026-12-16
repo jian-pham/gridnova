@@ -1,0 +1,941 @@
+# gridnova API
+
+`createGrid(container, options)` returns the grid, which is also the API object.
+
+## Grid options
+
+| Option                                                      | Type                                                                                           | Default                            |                                                                                                                                                                                                                                                                                                                               |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `columns`                                                   | `ColumnDef[]`                                                                                  | required                           | Columns. A column with `children` is a header group.                                                                                                                                                                                                                                                                          |
+| `rowData`                                                   | `T[]`                                                                                          | `[]`                               | Rows.                                                                                                                                                                                                                                                                                                                         |
+| `getRowId`                                                  | `(row) => string \| number`                                                                    | generated                          | Stable row ids. Needed for `getNode`, `setValue`, `deleteRows([id])`.                                                                                                                                                                                                                                                         |
+| `dataSource`                                                | `{ getRows(params) }`                                                                          |                                    | Rows from a server, loaded in blocks as they scroll into view. See [Server-side data](#server-side-data).                                                                                                                                                                                                                     |
+| `serverBlockSize` / `serverMaxBlocks` / `serverMaxRequests` | `number`                                                                                       | `100` / `100` / `2`                | Rows per request, blocks kept in memory, requests at the same time.                                                                                                                                                                                                                                                           |
+| `getChildCount`                                             | `(groupRow) => number`                                                                         |                                    | With `dataSource` and `groupBy`: the number of rows in a group row from the server, shown next to its label.                                                                                                                                                                                                                  |
+| `defaultColumn`                                             | `Partial<ColumnDef>`                                                                           |                                    | Defaults merged into every column.                                                                                                                                                                                                                                                                                            |
+| `rowHeight` / `headerHeight`                                | `number`                                                                                       | `34` / `38`                        | Pixels.                                                                                                                                                                                                                                                                                                                       |
+| `getRowHeight`                                              | `({ data, node }) => number \| null`                                                           |                                    | Height of a row when rows differ; nothing for `rowHeight`. See [Row heights](#row-heights).                                                                                                                                                                                                                                   |
+| `detailRenderer`                                            | `({ data, node }) => content`                                                                  |                                    | Master–detail: content under an opened row (element, `{ html }`, `{ mount }`, text). See [Master–detail](#masterdetail).                                                                                                                                                                                                      |
+| `detailHeight`                                              | `number \| 'auto' \| ({ data, node }) => number`                                               | `240`                              | Height of a detail panel; `'auto'` fits the content.                                                                                                                                                                                                                                                                          |
+| `isRowMaster`                                               | `(row) => boolean`                                                                             | every row                          | Which rows can be opened.                                                                                                                                                                                                                                                                                                     |
+| `findBar`                                                   | `boolean`                                                                                      | `true`                             | Ctrl+F opens the find bar, Ctrl+H find and replace.                                                                                                                                                                                                                                                                           |
+| `statusBar`                                                 | `boolean                                                                                       | { rows, aggregates }`              | `false`                                                                                                                                                                                                                                                                                                                       | A bar with the row count and the count / sum / average of the selected range. See [Status bar](#status-bar). |
+| `sidePanel`                                                 | `boolean                                                                                       | { panels, open, width }`           | `false`                                                                                                                                                                                                                                                                                                                       | Tabs at the right edge for Columns, Filters and (when listed) Pivot panels. See [Side panel](#side-panel).   |
+| `pinnedTopRowData` / `pinnedBottomRowData`                  | `T[]`                                                                                          |                                    | Rows that stay under the header / above the footer: not sorted, filtered, paged or edited.                                                                                                                                                                                                                                    |
+| `ariaLabel`                                                 | `string`                                                                                       |                                    | Accessible name of the grid.                                                                                                                                                                                                                                                                                                  |
+| `editable`                                                  | `boolean`                                                                                      | `false`                            | Grid-wide default for `column.editable`.                                                                                                                                                                                                                                                                                      |
+| `rowSelection`                                              | `'none' \| 'single' \| 'multiple'`                                                             | `'multiple'`                       |                                                                                                                                                                                                                                                                                                                               |
+| `checkboxColumn`                                            | `boolean`                                                                                      | `false`                            | Pinned checkbox column. Drag down it to select (or clear) every row it passes; Shift+click selects from the last row clicked.                                                                                                                                                                                                 |
+| `newRowPosition`                                            | `'focused'                                                                                     | 'top'                              | 'bottom'`                                                                                                                                                                                                                                                                                                                     | `'focused'`                                                                                                  | Where `addRows` and the add-row form put new rows without an `index`: under the focused row (or, with none, at the top of the page shown), at the top of the page shown, or after the last row. With a `dataSource` they go on top until saved. |
+| `rowNumbers`                                                | `boolean`                                                                                      | `false`                            | Pinned row-number column. Click it to select whole rows.                                                                                                                                                                                                                                                                      |
+| `statusColumn`                                              | `boolean`                                                                                      | `false`                            | Pinned column showing each row's unsaved state: I (added), U (changed), D (deleted); blank when unchanged. Hover for an explanation.                                                                                                                                                                                          |
+| `filterRow`                                                 | `boolean`                                                                                      | `false`                            | Filter inputs under the header.                                                                                                                                                                                                                                                                                               |
+| `filterMenu`                                                | `boolean`                                                                                      | `true`                             | A filter button in each header that opens the Excel-style filter popup. See [Filter popup](#filter-popup).                                                                                                                                                                                                                    |
+| `footer`                                                    | `boolean`                                                                                      | auto                               | Totals row. On when a column has `aggregate`.                                                                                                                                                                                                                                                                                 |
+| `groupBy`                                                   | `string[]`                                                                                     | `[]`                               | Column ids or fields to group by.                                                                                                                                                                                                                                                                                             |
+| `groupPanel`                                                | `boolean`                                                                                      | `false`                            | A bar above the header to group rows by dragging headers onto it. See [Group panel](#group-panel).                                                                                                                                                                                                                            |
+| `flashChanges` / `flashDuration`                            | `boolean` / `number`                                                                           | `false` / `1000`                   | Cells light up when their value changes. See [Cell flash](#cell-flash).                                                                                                                                                                                                                                                       |
+| `rtl`                                                       | `boolean`                                                                                      | `false`                            | Right-to-left layout. See [Right to left](#right-to-left).                                                                                                                                                                                                                                                                    |
+| `pivot`                                                     | `PivotConfig`                                                                                  |                                    | Starts in pivot mode. See [Pivot](#pivot).                                                                                                                                                                                                                                                                                    |
+| `groupDefaultExpanded`                                      | `boolean \| number`                                                                            | `false`                            | `true` expands all levels; a number expands that many levels.                                                                                                                                                                                                                                                                 |
+| `groupAggFiltering`                                         | `boolean`                                                                                      | `false`                            | With group by, a filter on a column with `aggregate` tests each group's aggregate instead of the rows (SQL HAVING). See [Filtering groups](#filtering-groups).                                                                                                                                                                |
+| `groupFilter`                                               | `(group, level) => boolean`                                                                    |                                    | With group by, keeps only the groups this returns true for.                                                                                                                                                                                                                                                                   |
+| `pagination`                                                | `boolean`                                                                                      | `false`                            | Shows rows a page at a time, with a page bar under the grid. See [Pagination](#pagination).                                                                                                                                                                                                                                   |
+| `pageSize` / `pageSizes`                                    | `number` / `number[]`                                                                          | `100` / `[20, 50, 100, 500]`       | Rows per page, and the choices in the page bar (`[]` hides them).                                                                                                                                                                                                                                                             |
+| `treeData`                                                  | `boolean \| { childrenField?, parentIdField?, idField?, defaultExpanded?, aggregateParents? }` |                                    | Tree rows. See [Tree totals](#tree-totals).                                                                                                                                                                                                                                                                                   |
+| `hideDeletedRows`                                           | `boolean`                                                                                      | `false`                            | Hide deleted rows instead of striking them through.                                                                                                                                                                                                                                                                           |
+| `undoLimit`                                                 | `number`                                                                                       | `100`                              |                                                                                                                                                                                                                                                                                                                               |
+| `theme`                                                     | `string`                                                                                       |                                    | Extra root class, e.g. `gn-theme-dark`.                                                                                                                                                                                                                                                                                       |
+| `icons`                                                     | `Partial<Record<IconName, IconSpec>>`                                                          | built-in                           | Replace the grid's icons (`sort`, `sortDesc`, `toggle`, `check`, `indeterminate`, `empty`, `filter`) from any icon set. See [Custom content and icons](#custom-content-and-icons).                                                                                                                                            |
+| `headerMenu`                                                | `boolean                                                                                       | ({ column, items }) => MenuItem[]` | `true`                                                                                                                                                                                                                                                                                                                        | Right-click menu on headers. `false` turns it off; a function edits the built-in items.                      |
+| `headerGroupMenu`                                           | `boolean \| ({ group, columns, items }) => MenuItem[]`                                         | `true`                             | Right-click menu on group headers (columns with `children`). Off as well when `headerMenu` is `false`.                                                                                                                                                                                                                        |
+| `rowStyle`                                                  | `(node) => style`                                                                              |                                    | Inline styles for a row.                                                                                                                                                                                                                                                                                                      |
+| `locale`                                                    | `string`                                                                                       | browser                            | Used by the default number and date formatting.                                                                                                                                                                                                                                                                               |
+| `enableRangeSelection` / `enableClipboard`                  | `boolean`                                                                                      | `true`                             |                                                                                                                                                                                                                                                                                                                               |
+| `fillHandle`                                                | `boolean`                                                                                      | `true`                             | The small square on the range (shown when some column is editable). Drag it down, up, right or left to copy the range or continue its series: numbers and dates with a constant step, text ending in a number (`Item 1` → `Item 2`). Hold Ctrl to switch between copy and series. One undo step; read-only cells are skipped. |
+| `tooltipDelay`                                              | `number`                                                                                       | `500`                              | Milliseconds of hover before a tooltip shows. See [Tooltips](#tooltips).                                                                                                                                                                                                                                                      |
+| `rowClass`                                                  | `(node) => string`                                                                             |                                    | Extra class on a row.                                                                                                                                                                                                                                                                                                         |
+| `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more.                                                                                                                                                                  |
+| `plugins`                                                   | `GridPlugin[]`                                                                                 |                                    | Run at creation. See [Extending](#extending).                                                                                                                                                                                                                                                                                 |
+| `rowValidator`                                              | `(row) => Record<colId, message> \| void`                                                      |                                    | Cross-field checks, run together with the column validators.                                                                                                                                                                                                                                                                  |
+| `onSave`                                                    | `SaveHandler`                                                                                  |                                    | Default handler for `save()`.                                                                                                                                                                                                                                                                                                 |
+| `confirmDelete`                                             | `(rows) => boolean \| Promise<boolean>`                                                        | `window.confirm`                   | Used by `confirmDeleteRows()`.                                                                                                                                                                                                                                                                                                |
+| `initialState`                                              | `GridState`                                                                                    |                                    | State to start with, e.g. from `getState()`. See [Saving the state](#saving-the-state).                                                                                                                                                                                                                                       |
+| `persistState`                                              | `string \| { key, parts?, storage? }`                                                          |                                    | Keeps the state in `localStorage` (or `storage`) under `key` and restores it on create. What was saved wins over `initialState`.                                                                                                                                                                                              |
+
+## Column definition
+
+| Property                                     | Type                                                                                |                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `field`                                      | `string`                                                                            | Row property, dot paths allowed.                                                                                                                                                                                                                                                                                                         |
+| `colId`                                      | `string`                                                                            | Defaults to `field`.                                                                                                                                                                                                                                                                                                                     |
+| `header`                                     | `string`                                                                            |                                                                                                                                                                                                                                                                                                                                          |
+| `children`                                   | `ColumnDef[]`                                                                       | Makes the column a header group.                                                                                                                                                                                                                                                                                                         |
+| `type`                                       | `'text' \| 'number' \| 'date' \| 'boolean' \| 'select'`                             | Picks the default sorting, filter, editor, alignment and export format.                                                                                                                                                                                                                                                                  |
+| `width`, `minWidth`, `maxWidth`, `flex`      | `number`                                                                            |                                                                                                                                                                                                                                                                                                                                          |
+| `pinned`                                     | `'left' \| 'right'`                                                                 |                                                                                                                                                                                                                                                                                                                                          |
+| `hidden`, `sortable`, `resizable`, `movable` | `boolean`                                                                           |                                                                                                                                                                                                                                                                                                                                          |
+| `editable`                                   | `boolean \| (params) => boolean`                                                    |                                                                                                                                                                                                                                                                                                                                          |
+| `required`                                   | `boolean`                                                                           |                                                                                                                                                                                                                                                                                                                                          |
+| `validator`                                  | `(value, row) => true \| string`                                                    | Return an error message to reject a value.                                                                                                                                                                                                                                                                                               |
+| `valueGetter` / `valueSetter`                | functions                                                                           | Computed or custom-stored values.                                                                                                                                                                                                                                                                                                        |
+| `formula` / `formulas`                       | string / boolean                                                                    | A computed column (`'qty * price'`), or cells that accept typed formulas (`=qty*price`). See [Formulas](#formulas).                                                                                                                                                                                                                      |
+| `sparkline` / `dataBar`                      | objects                                                                             | Options of the built-in `renderer: 'sparkline'` and `renderer: 'bar'`. See [Sparklines and data bars](#sparklines-and-data-bars).                                                                                                                                                                                                        |
+| `formatter`                                  | `(value, params) => string`                                                         | Display text.                                                                                                                                                                                                                                                                                                                            |
+| `parser`                                     | `(text) => value`                                                                   | For typed and pasted text.                                                                                                                                                                                                                                                                                                               |
+| `renderer`                                   | `string \| (params) => string \| Node \| { html }`                                  | Custom cell content, or the name of a registered renderer. Strings are text; `{ html }` is inserted as markup (not sanitized).                                                                                                                                                                                                           |
+| `headerRenderer`                             | `(column) => string \| Node \| { html }`                                            | Custom header content.                                                                                                                                                                                                                                                                                                                   |
+| `merge`                                      | `boolean`, `(a, b) => boolean`                                                      | Merges cells down the column while neighbouring rows have the same value (or the function says so). Blanks and group rows never merge. Visual only: each row keeps its own value. Clicks land on the row under the pointer, arrow keys step over a whole merged cell, and a range that touches one grows to take all of it, as in Excel. |
+| `preset`                                     | `string`                                                                            | Name of a registered preset (a partial column definition merged under this one).                                                                                                                                                                                                                                                         |
+| `form`                                       | `false \| { span?: 1 \| 2, placeholder? }`                                          | Row-form field settings. `false` leaves the column out of the form.                                                                                                                                                                                                                                                                      |
+| `editor`                                     | `'text' \| 'number' \| 'date' \| 'select' \| 'checkbox' \| string \| EditorFactory` | Built-in or registered name, or a factory.                                                                                                                                                                                                                                                                                               |
+| `options`                                    | `Array<{ value, label } \| string \| number>`                                       | For `select`.                                                                                                                                                                                                                                                                                                                            |
+| `filter`                                     | `'text' \| 'number' \| 'date' \| 'select' \| false`                                 | Filter-row input kind.                                                                                                                                                                                                                                                                                                                   |
+| `filterMenu`                                 | `boolean`                                                                           | `false` hides the column's filter button and popup. `filter: false` hides them too.                                                                                                                                                                                                                                                      |
+| `filterValues`                               | `unknown[]`                                                                         | Values for the filter popup's list. With `dataSource` the list shows only when this is set.                                                                                                                                                                                                                                              |
+| `comparator`                                 | `(a, b, rowA, rowB) => number`                                                      |                                                                                                                                                                                                                                                                                                                                          |
+| `aggregate`                                  | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| string \| (values, rows) => any`    | Footer and group rows. A string can name a registered aggregate.                                                                                                                                                                                                                                                                         |
+| `tree`                                       | `boolean`                                                                           | Puts the tree and group toggle in this column.                                                                                                                                                                                                                                                                                           |
+| `numberFormat` / `dateFormat`                | `Intl` options                                                                      | Default formatting. `numberFormat` also sets the Excel format.                                                                                                                                                                                                                                                                           |
+| `cellClass` / `headerClass`                  | `string \| (params) => string`                                                      |                                                                                                                                                                                                                                                                                                                                          |
+| `tooltip`                                    | `boolean \| 'overflow' \| (params) => string \| null`                               | Cell tooltip: `'overflow'` shows the text when it is cut off, `true` always, a function returns the text.                                                                                                                                                                                                                                |
+| `headerTooltip`                              | `string`                                                                            | Header tooltip. Without it, the header text shows when it is cut off.                                                                                                                                                                                                                                                                    |
+| `wrapText`                                   | `boolean`                                                                           | Long text wraps onto more lines instead of being cut off.                                                                                                                                                                                                                                                                                |
+| `autoHeight`                                 | `boolean`                                                                           | The row grows to fit this cell (wrapped text, rich content). Implies `wrapText`.                                                                                                                                                                                                                                                         |
+| `rowDrag`                                    | `boolean`                                                                           | A drag handle in the cell to move rows. See [Moving rows](#moving-rows).                                                                                                                                                                                                                                                                 |
+| `detailToggle`                               | `boolean`                                                                           | Puts the master–detail toggle in this column (default: the first data column).                                                                                                                                                                                                                                                           |
+| `colSpan`                                    | `(params) => number`                                                                | The cell spans this many columns to the right (within its pinned side). See [Column spans](#column-spans).                                                                                                                                                                                                                               |
+| `cellStyle`                                  | `style                                                                              | (params) => style`                                                                                                                                                                                                                                                                                                                       | Inline styles for the cell element (`{ color: 'red', '--my-var': '1' }`). Leave position and size to the grid. |
+
+### Custom editor
+
+Besides `text`, `number`, `date`, `select` and `checkbox`, two built-in editors are picked by name: `editor: 'combo'` is a text box that filters the column's `options` as you type (arrows and Enter, or a click, pick one; for long lists), and `editor: 'textarea'` edits text over several lines (Alt+Enter or Shift+Enter for a new line, Enter to finish). Line breaks show in cells with `wrapText` or `autoHeight`.
+
+```ts
+const colorEditor: EditorFactory = (p) => {
+  const el = document.createElement('input');
+  el.type = 'color';
+  el.className = 'gn-editor';
+  el.value = p.value ?? '#000000';
+  return { el, focus: () => el.focus(), getValue: () => el.value };
+};
+```
+
+Call `p.commit()` or `p.cancel()` from the editor to close it early.
+
+## Methods
+
+**Data:** `setRowData(rows)`, `getRowData({ includeDeleted })`, `getDisplayedRows()`, `getDisplayedRowCount()`, `getNode(id)`, `getNodeAt(index)`, `getValue(id, colId)`, `setValue(id, colId, value)`, `updateRow(id, partial)`, `addRows(rows, { index, parentId, focus })` (without `index`, see `newRowPosition`), `deleteRows(ids?)`, `confirmDeleteRows(ids?)` (asks first; resolves to the deleted nodes), `restoreRows(ids?)`, `refreshCells()`.
+
+**Change tracking:** `getChanges()` → `{ added, changed, deleted }`, `getSaveData()` → rows with `_status` I/U/D, `hasChanges()`, `commitChanges()`, `revertChanges()`.
+
+**Forms, validation and saving:** `openRowForm(rowId?, { title, initial })`, `validateRow(row)` → `{ colId: message }`, `validate({ onlyChanged, focus })`, `save(handler?, { validate })` → `SaveResult`, `isSaving`. See [Saving changes](#saving-changes).
+
+**Extending:** `use(plugin)`, `registerEditor(name, factory)`, `registerRenderer(name, fn)`, `registerAggregate(name, fn)`, `registerFunction(name, fn)`, `evaluateFormula(formula, row)` (see [Formulas](#formulas)), `registerPreset(name, columnDef)`, `addHook('cell' | 'header', fn)` (returns a remover), `elements` (`root`, `scroller`, `header`, `body`, `footer`). See [Extending](#extending).
+
+**Editing:** `startEditing(row?, col?)`, `stopEditing(cancel?)`, `isEditing`, `undo()`, `redo()`, `canUndo`, `canRedo`, `clearRange()`, `pasteText(tsv)`, `getSelectionText()`, `copySelection(cut?)` (copies the selected range to the system clipboard, as Ctrl+C; for a cell context menu), `pasteFromClipboard()` (the browser may ask the user first; when it refuses, or on plain http, the grid pastes its own last copy).
+
+**Rows:** `addRowDropTarget(gridOrElement, { copy, onDrop })` (returns a remover), `setPinnedRows({ top, bottom })`, `getPinnedRows()`, `moveRows(ids, targetId, position)` (`before`, `after` or `inside`; undoable), `setRowHeight(id, px | null)`, `resetRowHeights()`, `setDetailOpen(id, open?)`, `isDetailOpen(id)`, `setAllDetailsOpen(open)`, `getDetailElement(id)`.
+
+**Side panel:** `openSidePanel(name?)`, `closeSidePanel()`, `getOpenSidePanel()`.
+
+**Columns:** `setColumns(defs)`, `getColumns()`, `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`.
+
+**Sort and filter:** `setSortModel([{ colId, dir }])`, `getSortModel()`, `setFilterModel({ colId: { op, value } })`, `getFilterModel()`, `setColumnFilter(id, cond | null)`, `setQuickFilter(text)`, `openFilterMenu(colId, at?)`, `closeFilterMenu()`.
+
+Filter operators: `contains`, `notContains`, `equals`, `notEquals`, `startsWith`, `endsWith`, `gt`, `gte`, `lt`, `lte`, `between` (`value`, `value2`), `in` (`values`), `blank`, `notBlank`, and `and` / `or` (`conditions`, nested conditions). Example: `{ op: 'and', conditions: [{ op: 'gt', value: 10 }, { op: 'lt', value: 50 }] }`.
+
+Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20` (inclusive); text takes `abc` (contains), `=exact`, `!not`, `^start` and `end$`. Join terms with `&` (and) and `|` (or); `&` binds first, so `<0 | >10 & <50` means "below 0, or between 10 and 50". In text columns put a space on each side (`^a | ^b`), so `R&D` is still searched as typed. The filter applies to data rows; with group by, groups show the rows that pass and their aggregates are computed from those rows; to filter groups by their totals, see [Filtering groups](#filtering-groups).
+
+**Pivot:** `setPivot(config | null)`, `getPivot()`, `computePivot(config)`. See [Pivot](#pivot).
+
+**Charts:** `openChart({ type, range, container, title })` → handle, `getChartData(range?)`. See [Range charts](#range-charts).
+
+**Groups and tree:** `flashCells({ rows?, columns? })`, `setGroupBy(ids)`, `getGroupBy()`, `toggleNode(node, expanded?)`, `expandAll()`, `collapseAll()`.
+
+**Selection:** `getRangeSummary(range?)` → `{ cells, count, numbers, sum, avg, min, max }`, `getSelectedRows()`, `getSelectedNodes()`, `selectRows(ids, selected?)`, `selectAll()`, `deselectAll()`, `getFocusedCell()`, `setFocusedCell(row, col)`, `getSelectedRange()`, `setSelectedRange(range)`.
+
+**Export:** `getCsv(opts)`, `exportCsv(opts)`, `getExcelBytes(opts)`, `exportExcel(opts)`. The options are `fileName`, `sheetName`, `onlySelected`, `formatted`, `includeGroupRows`, `columns` and `separator`.
+
+**Print:** `print({ title, orientation, fontSize, onlySelected, columns, includeGroupRows })` prints every page of rows with the header repeated on each printed page; `getPrintHtml(opts)` returns that page. See [Printing](#printing).
+
+**Import:** `importFile(file, opts)`, `importRows(table, opts)`, `openImportDialog(opts)`. See [Importing files](#importing-files).
+
+**Find and replace:** `openFind(query?, { replace })`, `closeFind()`, `find(query, { matchCase, wholeCell })` → `{ rowId, colId }[]`, `findNext(1 | -1)`, `replace(text, { all })` → cells changed. See [Find and replace](#find-and-replace).
+
+**Data source:** `refreshServerRows()` loads the rows again, keeping the scroll position. See [Server-side data](#server-side-data).
+
+**Pages:** `setPage(page)` (from 0), `getPage()`, `getPageCount()`, `setPageSize(n)`, `getPageSize()`. See [Pagination](#pagination).
+
+**State:** `getState(parts?)`, `setState(state)`. See [Saving the state](#saving-the-state).
+
+**Other:** `setOptions(partial)`, `getOptions()`, `scrollToRow(i)`, `ensureVisible(row, col)`, `focus()`, `refresh()`, `destroy()`, `on(event, fn)` (returns an unsubscribe function), `off(event, fn)`.
+
+## Events
+
+Subscribe with `grid.on(name, handler)`, which returns a function that unsubscribes; `grid.off(name, handler)` also works. React: `onCellValueChanged`, `onBeforeEdit`, and so on, or the `useGridEvent(grid, name, fn)` hook. Vue: `@cell-value-changed`, `@before-edit`, and so on. The full list is exported as `GRID_EVENTS`.
+
+Every payload has:
+
+- `type`: the event name.
+- `origin`: `'api'` when the event comes from a call to the grid's methods (`setSortModel`, `setValue`, `undo`, ...), `'user'` when it comes from the user (click, key, drag, paste). Work that continues after an `await` (inside `save()`, for example) counts as `'user'`.
+- `api`: the grid.
+
+### Cancelable events
+
+The `before…` events run before the grid does something. Call `e.cancel()` to stop it, or change the fields marked editable to make the grid do something else:
+
+| Event                   | Payload                                                    | Editable                                               |
+| ----------------------- | ---------------------------------------------------------- | ------------------------------------------------------ |
+| `beforeCellValueChange` | `changes: { node, colId, oldValue, newValue }[]`, `source` | `newValue` of each change; remove entries to skip them |
+| `beforeEdit`            | cell params (`value`, `row`, `node`, `column`, `rowIndex`) |                                                        |
+| `beforePaste`           | `range`, `data: string[][]`                                | `data`                                                 |
+| `beforeFill`            | `source`, `target` (ranges), `invert` (Ctrl held)          | `invert`                                               |
+| `beforeRowsAdd`         | `rows`                                                     | `rows`                                                 |
+| `beforeRowsDelete`      | `nodes`                                                    |                                                        |
+| `beforeRowMove`         | `nodes`, `target`, `position`                              |                                                        |
+| `beforeImport`          | `rows`, `mode`                                             | `rows`                                                 |
+| `beforeSave`            | `payload` (after validation)                               |                                                        |
+| `beforeSort`            | `sort`                                                     | `sort`                                                 |
+| `beforeFilter`          | `filter`, `quickFilter`                                    | `filter`, `quickFilter`                                |
+| `beforeColumnMove`      | `colId`, `toIndex`                                         |                                                        |
+
+```ts
+// read-only once shipped, upper-case codes, no negative quantities
+grid.on('beforeEdit', (e) => e.row.status === 'shipped' && e.cancel());
+grid.on('beforeCellValueChange', (e) => {
+  for (const c of e.changes) if (c.colId === 'code') c.newValue = String(c.newValue).toUpperCase();
+  e.changes = e.changes.filter((c) => !(c.colId === 'qty' && c.newValue < 0));
+});
+grid.on('beforeRowsDelete', (e) => {
+  if (!confirm(`Delete ${e.nodes.length} rows?`)) e.cancel();
+});
+```
+
+`beforeCellValueChange` covers every write: typing, paste, fill, Delete, the row form and `setValue` (`source` says which: `edit`, `paste`, `fill`, `clear`, `form`, `api`). Undo and redo do not ask. A cancelled `save()` resolves with `reason: 'cancelled'`.
+
+### All events
+
+| Group                   | Events                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lifecycle               | `ready`, `destroy`, `stateChanged` (300 ms after the last change to what `getState` returns)                                                                                                                                                                                                                                                                                                                           |
+| Cells                   | `cellClick`, `cellDoubleClick`, `cellContextMenu`, `cellKeyDown`                                                                                                                                                                                                                                                                                                                                                       |
+| Header                  | `headerClick`, `headerDoubleClick`, `headerContextMenu`, `headerGroupClick`, `headerGroupContextMenu` (`group`, `columns`), `menuItemClick`                                                                                                                                                                                                                                                                            |
+| Values                  | `beforeCellValueChange`, `cellValueChanged` (one per cell), `cellValuesChanged` (one per operation: `changes`, `source`)                                                                                                                                                                                                                                                                                               |
+| Editing                 | `beforeEdit`, `editStart`, `editStop` (`cancelled`), `validationError`                                                                                                                                                                                                                                                                                                                                                 |
+| Clipboard and fill      | `copy` (`range`, `text`, `cut`), `beforePaste`, `paste` (`range`, `changes`), `beforeFill`, `fill` (`source`, `target`, `changes`)                                                                                                                                                                                                                                                                                     |
+| Rows                    | `beforeRowsAdd`, `rowsAdded`, `beforeRowsDelete`, `rowsDeleted`, `rowsRestored`, `beforeRowMove`, `rowsMoved` (`nodes`, `target`, `position`), `rowDetailToggled` (`node`, `open`), `beforeImport`, `imported`, `rowDataChanged`, `changesCommitted`, `changesReverted`, `historyChanged`                                                                                                                              |
+| Saving and the row form | `beforeSave`, `saveStart`, `saveEnd`, `rowFormOpen` (`node`, null when adding), `rowFormClose` (`node`, `row`: null when cancelled)                                                                                                                                                                                                                                                                                    |
+| Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                 |
+| View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`) |
+| Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`                                                                                                                                                                                                                                                                                                                  |
+
+Notes:
+
+- Header events: `headerClick` fires for a click, not a drag; sorting follows unless `beforeSort` cancels. `headerGroupClick` and `headerGroupContextMenu` fire on group headers (columns with `children`), with the group definition and its shown leaf columns. Sort, resize, move, pin and hide also report through `sortChanged` and the `column…` events.
+- `cellKeyDown` runs before the grid handles the key: `e.event.preventDefault()` keeps the grid from handling it, so you can take over a shortcut.
+- Listen to `cellValuesChanged` rather than `cellValueChanged` to save or recalculate once per paste or fill, not once per cell.
+- `viewportChanged` fires when the rows in view change, from scrolling, resizing or new data. Use it to load data lazily.
+- Handlers run synchronously. An error in one is logged and does not stop the others.
+
+## Filter popup
+
+Each header has a filter button (shown on hover, and always while the column is filtered). It opens a popup like Excel's:
+
+- sort ascending / descending;
+- up to two conditions joined by **And** / **Or** (contains, equals, starts with, greater than, between, blank, …, depending on the column type);
+- a searchable list of the column's values with their counts and **(Blanks)**. The list is built from the rows the other filters keep, and **(Select all)** acts on the values the search shows;
+- **OK** (or Enter) applies, **Clear** removes the column's filter, **Cancel** (or Esc) closes.
+
+The header menu has the same popup under **Filter…**. Ticking values gives an `in` filter; with conditions as well, the result is `{ op: 'and', conditions: [condition, { op: 'in', values }] }`, so `getFilterModel()` / `setFilterModel()` save and restore it, and the popup reads it back when it opens again. The filter row and the popup edit the same filter.
+
+Turn it off with `filterMenu: false` on the grid or a column. Open it from code with `openFilterMenu(colId, at?)`, where `at` is a `{ x, y }` point or an element to place it under. Texts are in `localeText` (`filterSelectAll`, `filterBlanks`, `opContains`, …).
+
+## Filtering groups
+
+With `groupBy`, a normal filter tests rows: the groups show the rows that pass, and their aggregates are computed from those rows. To filter groups by their totals instead (SQL HAVING), turn on `groupAggFiltering`:
+
+```ts
+createGrid(el, {
+  columns: [{ field: 'region' }, { field: 'amount', type: 'number', aggregate: 'sum' }],
+  groupBy: ['region'],
+  filterRow: true,
+  groupAggFiltering: true, // typing ">1000 & <5000" under Amount keeps regions whose sum is in range
+});
+```
+
+- Filters on columns with `aggregate` test the group's aggregate; the input shows a `Σ` placeholder. Other filters and the quick filter still test rows first.
+- A group that passes keeps all its rows; one that fails is hidden with its rows. The footer totals count only what is shown.
+- Nested groups are tested from the deepest level up: a parent is tested on the rows its kept children leave, so every number shown adds up.
+- For rules the filter syntax cannot express, use `groupFilter`. It gets the group (`key`, `label`, `leafCount`, `leaves`, `aggregates`) and its level (0 is the outermost), and runs after the filters:
+
+```ts
+groupFilter: (group, level) => level > 0 || group.aggregates.amount > group.leafCount * 100,
+```
+
+## Server-side data
+
+For tables too big to send to the browser, give a `dataSource` instead of `rowData`. The grid asks it for blocks of rows as they scroll into view, and sends the sort, the filters and the quick filter along; the server answers with the rows and, if it knows it, the total.
+
+```ts
+createGrid(el, {
+  columns,
+  getRowId: (r) => r.id,
+  dataSource: {
+    async getRows({ startRow, endRow, sort, filter, quickFilter, signal }) {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        body: JSON.stringify({ startRow, endRow, sort, filter, quickFilter }),
+        signal, // aborted when the sort or filter changes before the answer
+      });
+      const { rows, total, totals } = await res.json();
+      return { rows, rowCount: total, totals }; // totals: footer values for every matching row
+    },
+  },
+});
+```
+
+- Rows not loaded yet show as grey placeholders. Blocks of `serverBlockSize` rows (100) load two at a time, the ones on screen first; blocks scrolled past before they start are not asked for. At most `serverMaxBlocks` blocks stay in memory.
+- `sort` is `[{ colId, dir }]` and `filter` is the filter model (see [Methods](#methods)): the filter row, the filter popup and `setFilterModel` all end up there. A new sort or filter reloads from the top, and answers to the old query are dropped.
+- Without `rowCount`, the first block that comes back shorter than asked is the last one, and the scrollbar grows as rows load.
+- Editing, undo, validation, change tracking and `save()` work on loaded rows. Changed rows keep their edits when they load again, and stay in `getChanges()` until saved. New rows go on top. After a save the rows load again from the server.
+- The filter popup lists values only for columns with `filterValues` (the grid does not have every row); conditions work for every column.
+- Pagination works with a data source: each page loads the blocks it needs.
+- Not available with a data source: `treeData` (the grid shows a flat list) and `hideDeletedRows`. Export and `getRowData()` cover the loaded rows; export on the server for the whole table.
+- A failed request leaves its rows as placeholders, shows a "Could not load rows" chip and fires `rowsLoadError`. `refreshServerRows()` tries again.
+- In React, keep the `dataSource` object stable (`useMemo`): a new object reloads the rows.
+
+### Grouping on the server
+
+With `groupBy`, the server groups. Each request says which level it wants: `groupBy` lists the grouped column ids and `groupKeys` the keys of the open groups above. While `groupKeys` is shorter than `groupBy`, answer with one row per group, like `GROUP BY`: the group column's value, and the totals of the aggregate columns under their column ids. At the last level answer with the data rows of that group.
+
+```ts
+// groupBy: ['region', 'product']
+// { groupKeys: [] }                → [{ region: 'North', qty: 120, count: 40 }, …]
+// { groupKeys: ['North'] }         → [{ product: 'Pens', qty: 30, count: 12 }, …]
+// { groupKeys: ['North', 'Pens'] } → the 12 order rows
+createGrid(el, {
+  columns,
+  dataSource,
+  groupBy: ['region', 'product'],
+  getChildCount: (group) => group.count, // shown next to the label, sizes the list before it loads
+});
+```
+
+- Group rows load in blocks like data rows, and opening a group loads its rows the same way: only what is on screen. `rowCount` at a group level is the number of groups.
+- Sort and filters are sent with every level; sort the groups by their column when `sort` names it. Open groups stay open across a new sort or filter (their rows load again), and `expandAll()`, `collapseAll()`, `toggleNode()` and the saved `expanded` state work as usual. Group row ids are `__sgroup:` followed by the JSON array of keys, e.g. `__sgroup:["North","Pens"]`.
+- Group rows are not selectable as a whole (the grid does not have their rows), and their totals come from the server; edits do not change them until the rows load again.
+
+## Pagination
+
+`pagination: true` shows `pageSize` rows at a time (default 100) and a page bar under the grid: rows per page, "1–100 of 5,000", first / previous / next / last, and a page number box.
+
+```ts
+const grid = createGrid(el, { columns, rowData, pagination: true, pageSize: 50 });
+grid.setPage(2); // the third page
+grid.on('pageChanged', (e) => console.log(e.page, e.pageCount, e.rowCount));
+```
+
+- Pages cut the displayed rows (after filter, sort and grouping), group rows included.
+- Sorting, filtering and grouping go back to the first page. When rows go away the page is clamped.
+- Row indexes in the API (`getNodeAt`, `setFocusedCell`, ranges, `startEditing`) are positions on the current page. `getDisplayedRows()`, `getDisplayedRowCount()`, footer totals and export cover every page (`onlySelected` exports the selected cells of the page on screen).
+- Undo, `addRows` and `validate` switch to the page of the row they focus.
+- `pageChanged` fires when the page, the page size or the page count changes. The page bar is themed with `--gn-pager-height` and its texts are in `localeText` (`pagerPageSize`, `pagerRange`, …).
+
+## Saving the state
+
+`getState()` returns what the user changed, as plain JSON: column order, widths, visibility and pinning, sort, filters, quick filter, grouping, open groups and tree rows, selected rows, focused cell and scroll position. `setState(state)` applies it back in one render; only the parts it is given change, and unknown column ids are skipped.
+
+```ts
+// keep it in localStorage: restored when the grid is created, saved as the user works
+createGrid(el, { columns, rowData, persistState: 'orders-grid' });
+
+// or keep it yourself (a server, the URL, …)
+createGrid(el, { columns, rowData, initialState: await loadLayout() });
+grid.on('stateChanged', (e) => saveLayout(e.state)); // 300 ms after the last change
+
+// only some parts
+grid.getState(['columns', 'sort']);
+createGrid(el, {
+  persistState: { key: 'orders-grid', parts: ['columns'], storage: sessionStorage },
+});
+```
+
+| Part           | Holds                                                                                                    |
+| -------------- | -------------------------------------------------------------------------------------------------------- |
+| `columns`      | `[{ colId, width, hidden, pinned }]` for data columns, in order. Columns not listed go last.             |
+| `sort`         | As `getSortModel()`.                                                                                     |
+| `filter`       | As `getFilterModel()`, including filter-popup filters.                                                   |
+| `quickFilter`  | The quick filter text.                                                                                   |
+| `groupBy`      | Grouped column ids.                                                                                      |
+| `pivot`        | Pivot mode's settings, or `null` when off. Functions in them (`filter`, custom aggregates) are not kept. |
+| `expanded`     | Ids of the open group rows and tree rows. On restore the others are closed.                              |
+| `selectedRows` | Ids of the selected rows.                                                                                |
+| `focusedCell`  | `{ rowId, colId }` or `null`.                                                                            |
+| `page`         | The current page, from 0.                                                                                |
+| `pageSize`     | Rows per page.                                                                                           |
+| `scroll`       | `{ top, left }` in pixels.                                                                               |
+
+`persistState` keeps `columns`, `sort`, `filter`, `quickFilter`, `groupBy`, `expanded` and `pageSize` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
+
+## Saving changes
+
+Edit in cells or in the row form, then call `save`. It validates, passes the changes to your handler, then applies the response and commits.
+
+```ts
+const grid = createGrid(el, {
+  columns,
+  rowData,
+  getRowId: (r) => r.id,
+  editable: true,
+  statusColumn: true,
+  rowValidator: (r) => (r.end < r.start ? { end: 'End must be after start' } : undefined),
+  onSave: async ({ rows }) => {
+    // rows: every changed row, with _status 'I' | 'U' | 'D'
+    const res = await fetch('/api/orders/batch', { method: 'POST', body: JSON.stringify(rows) });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json(); // { updates?: [{ rowId, values }], errors?: [{ rowId, colId?, message }] }
+  },
+});
+
+await grid.openRowForm(null, { initial: { id: crypto.randomUUID() } }); // add
+await grid.openRowForm(rowId); // edit
+await grid.confirmDeleteRows(); // delete the selected rows
+const result = await grid.save();
+```
+
+- Invalid rows stop the save: `result.reason` is `'invalid'` and the cells are marked.
+- `updates` are written into the rows (for example ids from the server) before the commit.
+- `errors` mark the cells and keep the changes: `result.reason` is `'server'`.
+- A thrown error keeps the changes: `result.reason` is `'exception'`, with `result.error`.
+- A `beforeSave` handler that calls `cancel()` stops the save: `result.reason` is `'cancelled'`.
+- A status chip shows while saving, and the `saveStart` and `saveEnd` events fire around it.
+
+## Custom content and icons
+
+```ts
+import { createElement, Crown, ArrowUp } from 'lucide'; // or any other icon set
+
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+createGrid(el, {
+  columns: [
+    { field: 'region', merge: true }, // one tall cell per run of equal values
+    { field: 'status', renderer: (p) => ({ html: `<span class="badge">${esc(p.value)}</span>` }) },
+    { field: 'vip', renderer: (p) => (p.value ? createElement(Crown) : '') }, // a DOM node
+  ],
+  icons: {
+    sort: createElement(ArrowUp), // SVG element or markup: drawn as a mask in the text color
+    toggle: '<i class="fa-solid fa-chevron-right"></i>', // any other HTML: used as is
+    empty: () => myIllustration(), // a function: called for each use
+  },
+});
+```
+
+- A renderer returns text (never parsed as HTML), a DOM node, or `{ html }`. Escape user values inside `{ html }`: the grid does not sanitize it.
+- SVG icons (markup or element) take the theme's text color. Other markup (icon fonts, images, colored SVG wrapped in a `<span>`) is put in the DOM unchanged.
+- React: `icons` also takes elements and components, e.g. `icons={{ sort: <ArrowUp /> }}` with lucide-react, @tabler/icons-react, heroicons or svgr. Vue: `h(ArrowUp)` or `ArrowUp` in `options.icons`. They are rendered once to markup.
+
+### Components in cells (React, Vue)
+
+With the wrappers, `renderer` and `headerRenderer` can return components:
+
+```tsx
+// React: rendered through portals inside <GridNova>, so your context providers reach them
+<GridNova
+  columns={[
+    { field: 'status', renderer: (p) => <StatusBadge value={p.value} /> },
+    {
+      field: 'owner',
+      renderer: (p) => <Avatar user={p.data.owner} onClick={() => open(p.data)} />,
+    },
+    { field: 'vip', renderer: (p) => p.value && <Crown size={16} /> },
+  ]}
+  rowData={rows}
+/>
+```
+
+```ts
+// Vue: vnodes, with your app (plugins, global components) and the provides above <GridNova>
+const columns: VueColumnDef<Order>[] = [
+  { field: 'status', renderer: (p) => h(StatusBadge, { value: p.value }) },
+];
+```
+
+Components mount when a cell is drawn and unmount when it leaves (scrolling, sorting, new data), so keep long-lived state outside the cell. Without a framework, return `{ mount(el) { …; return cleanup } }` from a renderer to manage content yourself.
+
+## Menus
+
+Right-clicking a header opens its menu: sort, pin, autosize, group by, hide, and a **Columns** submenu to show or hide columns. Right-clicking a group header (a column with `children`) opens the group menu: pin, autosize and hide all the group's columns at once, and the same **Columns** submenu. Arrow keys, Enter and Esc work in both.
+
+```ts
+createGrid(el, {
+  headerMenu: ({ column, items }) => [
+    ...items.filter((i) => i === 'separator' || i.id !== 'groupBy'), // drop an item by id
+    'separator',
+    {
+      label: 'Copy header',
+      icon: copyIcon,
+      action: () => navigator.clipboard.writeText(column.header),
+    },
+  ],
+});
+
+// the same menu for cells, or anything else
+grid.on('cellContextMenu', (e) => {
+  e.event.preventDefault();
+  // right-clicking inside the selected range keeps it, so Copy takes the whole range
+  grid.openMenu(
+    [
+      { label: 'Copy', hint: 'Ctrl+C', action: () => grid.copySelection() },
+      { label: 'Paste', hint: 'Ctrl+V', action: () => grid.pasteFromClipboard() },
+      { label: 'Edit row…', action: () => grid.openRowForm(e.node.id) },
+    ],
+    { x: e.event.clientX, y: e.event.clientY },
+  );
+});
+```
+
+Built-in item ids: `sortAsc`, `sortDesc`, `clearSort`, `filter`, `pinLeft`, `pinRight`, `unpin`, `autosize`, `autosizeAll`, `groupBy`, `hide`, `columns`. The group menu uses `pinLeft`, `pinRight`, `unpin`, `autosize`, `autosizeAll`, `hide` and `columns`; change it with `headerGroupMenu: ({ group, columns, items }) => items`, or call `event.preventDefault()` in a `headerGroupContextMenu` handler to show your own. A `MenuItem` is `'separator'` or `{ id?, label, icon?, hint?, checked?, disabled?, className?, action?, items? }`. Menu texts are in `localeText` (`menuSortAsc`, …). A `headerContextMenu` handler that calls `event.preventDefault()` replaces the built-in menu.
+
+Methods: `openMenu(items, { x, y })`, `openHeaderMenu(colId, at?)`, `closeMenu()`.
+
+## Extending
+
+```ts
+const myPlugin: GridPlugin = {
+  name: 'my-plugin',
+  init(grid) {
+    grid.registerPreset('money', { type: 'number', numberFormat: { minimumFractionDigits: 2 } });
+    grid.registerRenderer('badge', (p) => `<span class="badge">${p.value}</span>`);
+    grid.registerAggregate('distinct', (values) => new Set(values).size);
+    grid.registerEditor('color', colorEditor);
+    const removeHook = grid.addHook('cell', (cell, p) => {
+      if (p.value < 0) cell.classList.add('negative');
+    });
+    const off = grid.on('cellContextMenu', ({ event, value }) => {
+      event.preventDefault();
+      showMyMenu(event, value);
+    });
+    // runs on destroy()
+    return () => {
+      removeHook();
+      off();
+    };
+  },
+};
+
+createGrid(el, {
+  plugins: [myPlugin],
+  columns: [
+    { field: 'price', preset: 'money' },
+    { field: 'state', renderer: 'badge', aggregate: 'distinct' },
+  ],
+  localeText: { noRows: 'Không có dữ liệu', total: 'Tổng', required: '{column} là bắt buộc' },
+});
+```
+
+## Keyboard
+
+| Keys                                                          | Action                                           |
+| ------------------------------------------------------------- | ------------------------------------------------ |
+| Arrows, Tab / Shift+Tab                                       | Move                                             |
+| Shift + arrows                                                | Extend the range                                 |
+| Ctrl + arrows, Home / End, Ctrl+Home / End, PageUp / PageDown | Jump                                             |
+| Enter / F2 / typing                                           | Edit (Enter commits and moves down; Esc cancels) |
+| Space                                                         | Toggle a checkbox or row selection               |
+| Delete / Backspace                                            | Clear the range                                  |
+| Ctrl+C / X / V                                                | Copy / cut / paste (TSV, works with Excel)       |
+| Ctrl+Z / Ctrl+Y                                               | Undo / redo                                      |
+| Ctrl+A                                                        | Select all                                       |
+| Left / Right on a group or tree row                           | Collapse / expand                                |
+
+## Tooltips
+
+```ts
+createGrid(el, {
+  defaultColumn: { tooltip: 'overflow' }, // full text of any cut-off cell
+  columns: [
+    { field: 'name', headerTooltip: 'Customer name' },
+    { field: 'note', tooltip: true },
+    { colId: 'amount', tooltip: (p) => `${p.row.qty} × ${p.row.price}` },
+  ],
+});
+```
+
+- A tooltip shows after `tooltipDelay` (500 ms) of hover, and at once when the pointer moves on to the next cell. It hides on mouse down, scroll, editing and when the pointer leaves the grid.
+- Headers show `headerTooltip`, or their text when it is cut off.
+- Validation messages show as a red tooltip on hover, and when the keyboard focus reaches the invalid cell. Invalid cells have `aria-invalid="true"`, and the cell under a tooltip points to it with `aria-describedby`.
+- Tooltips are plain text (set with `textContent`). Theme them with `--gn-tooltip-bg`, `--gn-tooltip-fg` and `--gn-tooltip-error-bg`, or the `.gn-tooltip` class.
+
+## Tree totals
+
+With `treeData: { aggregateParents: true }`, a parent row shows, in every column with `aggregate`, the total of the leaf rows below it instead of its own value, like a cost breakdown:
+
+```ts
+createGrid(el, {
+  columns: [
+    { field: 'name', tree: true },
+    { field: 'cost', type: 'number', aggregate: 'sum' },
+  ],
+  rowData,
+  treeData: { aggregateParents: true },
+});
+```
+
+- Only leaf rows that pass the filters count; the footer totals the leaf rows once.
+- Those parent cells are read-only and styled like totals (`.gn-cell-aggregate`). Editing a leaf updates every parent above it.
+- Sorting, copy, export and the status bar use the totals; `node.aggregates` holds them.
+
+## Group panel
+
+`groupPanel: true` puts a bar above the header. Drag a column header onto it to group rows by that column; grouped columns show there as chips in order (`Region › Product`). Drag a chip along the bar to change the order, or off the bar (or press ×) to ungroup. The bar follows `setGroupBy` and is hidden for tree data and in pivot mode. Its text is `groupPanelEmpty` in `localeText`.
+
+## Cell flash
+
+`flashChanges: true` makes a cell light up for a moment when its value changes, whatever changed it (typing, paste, fill, undo, `setValue`, `updateRow`): green when a number went up, red when it went down, the accent color otherwise. `flash` on a column turns it on or off for that column; `flashDuration` sets the time (default 1000 ms).
+
+```ts
+createGrid(el, { columns, rowData, flashChanges: true });
+grid.flashCells({ rows: [7], columns: ['price'] }); // flash on demand
+```
+
+A cell that scrolls out and back while it flashes continues where it was. Colors are `--gn-flash-up`, `--gn-flash-down` and `--gn-flash-change`.
+
+## Moving rows
+
+Give a column `rowDrag: true` and its cells get a handle. Drag a row by it: a line shows where the row goes. With tree data, dropping on the middle of a row moves the dragged rows into it, as its last children. Dragging a selected row takes every selected row along. Esc cancels.
+
+```ts
+createGrid(el, {
+  columns: [{ field: 'name', tree: true, rowDrag: true }, { field: 'budget' }],
+  rowData,
+  treeData: { parentIdField: 'parentId' },
+});
+grid.on('beforeRowMove', (e) => e.target.data.locked && e.cancel());
+grid.on('rowsMoved', (e) => console.log(e.nodes.length, e.position, e.target.id));
+grid.moveRows([7, 8], 3, 'inside'); // the same from code
+```
+
+- Moves can be undone (Ctrl+Z). With nested data the parent's `children` array changes; with `parentIdField` the moved rows' parent field changes and they count as changed rows, so `save()` sends them.
+- Rows move in the data's own order, so there is no handle while the grid is sorted or grouped, or when rows come from a `dataSource`.
+- A row cannot go inside itself or one of its own children.
+
+### Dragging rows to another grid
+
+`grid.addRowDropTarget(otherGrid)` lets rows dragged by their handle land in another grid, where a line shows the place. They move: the other grid adds them (`rowsAdded`, tracked as new rows) and this grid deletes them as `deleteRows` does (shown struck through until saved, unless `hideDeletedRows`). With `{ copy: true }` they are copied instead. Call it on both grids to drag both ways.
+
+```ts
+const stop = backlog.addRowDropTarget(plan);
+backlog.addRowDropTarget(trashElement, { onDrop: ({ rows }) => archive(rows) });
+```
+
+- An element target only gets `onDrop({ rows, nodes, event })`; the rows stay.
+- The target grid gets copies of the row objects, so the two grids never share one. Ids come from its own `getRowId`: avoid ids that are already there.
+- A sorted, grouped or server-side grid shows the handles when it has a drop target, but only the other grid can take the rows. A target grid that is sorted or grouped adds them at the end.
+- The target under the pointer gets the `gn-row-drop-over` class.
+
+## Row heights
+
+Every row is `rowHeight` tall unless you say otherwise:
+
+- `getRowHeight: ({ data }) => (data.important ? 56 : undefined)` picks a height per row. It runs again when the data changes.
+- `grid.setRowHeight(id, 80)` sets one row's height; `null` takes it back.
+- A column with `autoHeight: true` grows each row to fit its content: long text wraps (`wrapText`) and rich content keeps its own height. Rows are measured as they come into view, so the scrollbar settles as you scroll. Call `resetRowHeights()` when content changed size without the grid knowing (fonts or images loaded late).
+
+```ts
+columns: [{ field: 'code' }, { field: 'note', width: 320, autoHeight: true }];
+```
+
+## Master–detail
+
+`detailRenderer` turns rows into master rows: a toggle in the first data column (or the column with `detailToggle`) opens a panel under the row. The panel spans the visible width and holds whatever you return: an element, `{ html }`, `{ mount }` or a React / Vue component in the wrappers. Another grid works:
+
+```ts
+createGrid(el, {
+  columns,
+  rowData: orders,
+  isRowMaster: (order) => order.lines.length > 0,
+  detailHeight: 'auto', // or a number, or ({ data }) => number
+  detailRenderer: ({ data }) => ({
+    mount: (host) => {
+      const lines = createGrid(host, { columns: lineColumns, rowData: data.lines });
+      return () => lines.destroy();
+    },
+  }),
+});
+```
+
+- Open and close with the toggle, → and ← on the toggle column, or `setDetailOpen(id, open)` / `setAllDetailsOpen(open)`. `rowDetailToggled` tells you.
+- A panel stays while its row is in view, even when the row is redrawn after an edit; it is thrown away (and `mount`'s cleanup runs) when the row scrolls out or closes.
+- Clicks and keys inside a panel belong to its content, not to the outer grid.
+- Open panels are part of the grid state (`details`), so `getState` / `persistState` keep them.
+- Style the panels with `.gn-detail` (padding is on `.gn-detail-inner`).
+
+## Find and replace
+
+Ctrl+F opens a find bar over the grid, Ctrl+H the same with a replace field. Matching cells are highlighted and the current one is focused; Enter and Shift+Enter move between matches, Esc closes. The search covers every displayed row (all pages), by the text the cells show. Turn it off with `findBar: false`.
+
+```ts
+const matches = grid.find('hanoi', { matchCase: false, wholeCell: false });
+grid.findNext(); // or findNext(-1)
+grid.replace('Ha Noi', { all: true }); // only editable cells change; undo restores them
+```
+
+Replacements go through `beforeCellValueChange` with `source: 'replace'`.
+
+## Importing files
+
+`openImportDialog()` lets the user pick a CSV, TSV or Excel (`.xlsx`) file; `importFile(file)` reads one you already have (from a drop or an `<input type="file">`). File headers are matched to column headers, ids or fields; `columns` maps the others. Values are converted to the column types (numbers, dates, booleans, select options).
+
+```ts
+const result = await grid.importFile(file, {
+  mode: 'update', // 'append' (default), 'replace' or 'update'
+  key: 'code', // update mode: rows with the same code are changed, others added
+  columns: { 'Customer name': 'customer' },
+});
+// { added, updated, deleted, skipped, errors, unmatched }
+```
+
+- Imported rows are tracked as changes (I / U / D) and validated, so `save()` sends them and `revertChanges()` drops them.
+- `beforeImport` (cancelable) can change `rows` before they go in; `imported` reports the result.
+- `importRows(table)` takes rows of cells you parsed yourself. The `.xlsx` reader (first sheet) has no dependencies and is exported as `readXlsx(bytes)`.
+
+## Printing
+
+`grid.print()` prints the displayed rows of every page through a hidden frame, so the page itself does not change. Column headers (with header groups) repeat at the top of each printed page; group rows and the totals row are included and numbers stay right-aligned.
+
+```ts
+await grid.print({ title: 'Orders, May', orientation: 'landscape', fontSize: 10 });
+const html = grid.getPrintHtml({ onlySelected: true }); // print it your own way
+```
+
+## Side panel
+
+`sidePanel: true` puts tabs at the right edge of the grid. They open:
+
+- **Columns**: every data column (header groups shown as `Group › Column`), with a box to show or hide it, a search field, a grip to drag it to another place (hidden columns included; pinned columns stay on their side), and a ⊞ button to group rows by it. Grouped columns show at the top, with × to ungroup.
+- **Filters**: the columns that can be filtered. A click opens the column's filter popup; filtered columns are marked, with × to clear one and "Clear all" for every filter and the quick filter.
+- **Pivot** (add `'pivot'` to `panels`): a Pivot mode box, the Rows, Columns and Values of the pivot as chips (× removes one; values have a sum / average / min / max / count picker), and every field with buttons to add it to the rows (≡), the columns (⦀) or the values (Σ). Pivot mode starts with the first value.
+
+```ts
+sidePanel: { panels: ['columns'], open: 'columns', width: 280 },
+grid.openSidePanel('filters');
+```
+
+The grid gets narrower while a panel is open. Texts are in `localeText` (`sideColumns`, `sideFilters`, …).
+
+## Pivot
+
+Pivot mode shows the rows turned around: one row per value of the `rows` fields, one column per value of the `columns` fields, and in each cell the `values` combined over the rows it covers.
+
+```ts
+grid.setPivot({
+  rows: ['region', 'city'], // two fields: cities grouped by region, with subtotals
+  columns: ['month'], // one column per month, then a Total column
+  values: ['amount', { field: 'qty', aggregate: 'avg', header: 'Avg qty' }],
+});
+grid.setPivot(null); // the rows again, with their sort, filters and grouping
+```
+
+| Setting       | Default |                                                                                                                                               |
+| ------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rows`        |         | Fields (column ids or fields) whose values become rows. With more than one, the first ones group the rows.                                    |
+| `columns`     | `[]`    | Fields whose values become columns, nested as header groups. None: one column per value.                                                      |
+| `values`      |         | A name alone uses `sum` for number columns and `count` for the others. `aggregate` takes any built-in or registered aggregate, or a function. |
+| `rowTotals`   | `true`  | A Total column per value at the right.                                                                                                        |
+| `grandTotals` | `true`  | The total row in the footer and the subtotals of grouped rows.                                                                                |
+| `filter`      |         | `(row) => boolean`: rows to leave out first.                                                                                                  |
+
+- Totals and subtotals are worked out again from the rows, so an average of a group is the average of its rows, not of its cells' averages.
+- The pivot is read-only. Sort, filters, the quick filter, the footer, export (header groups included), the status bar and the side panel work on the pivot rows.
+- The rows stay as they are: `getRowData`, `setValue`, `addRows` and the other data methods work on them, and the pivot follows their changes. Formula columns can be pivoted too.
+- `pivot` in the options starts in pivot mode; the `pivot` state part keeps it in `getState` / `persistState`; `pivotChanged` fires when it changes. With `dataSource`, see [Pivot on the server](#pivot-on-the-server).
+- Generated column ids are `pivot:<value index>:<column values joined by />`, and `pivot:<value index>:*` for totals, for `setSortModel` and filters.
+
+`computePivot(config)` works out the same data without showing it: `{ columns, rows, totals, groupBy }`, ready for another grid:
+
+```ts
+const p = grid.computePivot({ rows: ['region'], columns: ['month'], values: ['amount'] });
+createGrid(el, { columns: p.columns, rowData: p.rows, groupBy: p.groupBy });
+```
+
+## Pivot on the server
+
+With a `dataSource`, pivot mode asks the server for the pivot. `params.pivot` holds `{ rows, columns, values }` (values with their `aggregate`), and `params.groupKeys` says which pivot row group is being opened, as for grouping. The server answers with pivot rows: `rowCount`, `rows` keyed by the pivot column ids (`pivot:<value index>:<column values joined by />`, see [Pivot](#pivot)), and, in its answer to the top level, `pivotKeys`: the column values found, as arrays (`[['Jan'], ['Feb']]`), from which the grid builds the columns.
+
+For rows the server holds in memory, `serverPivot(rows, params)` gives that answer:
+
+```ts
+import { serverPivot } from 'gridnova';
+const dataSource = {
+  getRows: async (p) => (p.pivot ? serverPivot(await query(p.filter), p) : plainRows(p)),
+};
+```
+
+## Conditional formats
+
+`conditionalFormats` on a column styles its cells by rules. Each rule has a test (`condition`, `formula` or `when`) and what to apply (`className`, `style`, or a `colorScale`). Every rule that applies is used, in order, until one with `stop: true`.
+
+```ts
+{
+  colId: 'amount', type: 'number',
+  conditionalFormats: [
+    { condition: { op: 'lt', value: 0 }, className: 'gn-cf-bad', stop: true },
+    { formula: 'amount > 1000 AND region = "North"', className: 'gn-cf-strong' },
+    { when: ({ row }) => row.flagged, style: { fontStyle: 'italic' } },
+    { colorScale: { colors: ['#fde2e1', '#ffffff', '#d9f2e3'] } },
+  ],
+}
+```
+
+- `condition` is a filter condition on the cell value (any [filter operator](#methods)); `formula` is a [formula](#formulas) on the row; `when` is code.
+- `colorScale` colors the background from the first color (lowest) to the last (highest), through the middle one when there are three. The range is the column's over the rows that pass the filters, unless `min` / `max` are set. Cells redraw when an edit changes that range.
+- Built-in classes: `gn-cf-good`, `gn-cf-bad`, `gn-cf-warn`, `gn-cf-strong`, themed for light and dark.
+
+## Right to left
+
+`rtl: true` lays the grid out right to left for Arabic, Hebrew and Persian: columns run from the right, left-pinned columns sit at the right edge, the scrollbar moves to the left, and the arrow keys, resizing, column dragging and the side panel follow. The text in cells keeps its own direction.
+
+## Range charts
+
+`grid.openChart()` charts the selected cells in a panel over the grid that can be moved and resized; the user switches between bar, line and pie in it. The first column of the range names the rows when it holds text (otherwise row numbers do); each number column is a series. The chart follows edits of its cells until closed.
+
+```ts
+const chart = grid.openChart({ type: 'line', title: 'Sales' });
+chart.setType('bar');
+chart.setRange({ startRow: 0, endRow: 11, startCol: 1, endCol: 3 });
+chart.close();
+
+grid.openChart({ type: 'pie', container: document.querySelector('#chart') }); // in your own element
+grid.getChartData(); // { categories, series } of the selection, for your own chart library
+```
+
+Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme; a pie with more than eight slices puts the rest in "Other". Texts are `chartTitle`, `chartBar`, `chartLine`, `chartPie` and `chartClose` in `localeText`.
+
+## Pinned rows
+
+`pinnedTopRowData` rows stay under the header and `pinnedBottomRowData` rows above the footer while the other rows scroll. Use them for targets, a summary or a second totals line. They use the columns' formats, renderers and classes, and are left out of sorting, filters, pages, selection, editing, export and `getRowData()`. Replace them with `grid.setPinnedRows({ top, bottom })`. They carry `node.pinned` (`'top'` / `'bottom'`) for `rowClass` and renderers.
+
+## Formulas
+
+A column can be computed from the other fields of its row with `formula`. It is read-only, and sorting, filtering, totals, copy and export all use the result:
+
+```ts
+{ colId: 'amount', type: 'number', formula: 'qty * price' },
+{ colId: 'vat', type: 'number', formula: 'ROUND(amount * 0.1, 2)' }, // uses another formula column
+```
+
+With `formulas: true`, users may type a formula into a cell: `=qty * price`. The text is stored in the row as typed, the cell shows the result, and editing the cell shows the formula again. Validators check the result.
+
+Formulas are read by the grid's own parser and never run as JavaScript, so it is safe to let users type them.
+
+- **Names:** a column id, a field (`customer.city` for nested fields) or a header in brackets (`[Unit price]`).
+- **Values:** numbers, `"text"` (`""` for a quote), `TRUE`, `FALSE`.
+- **Operators:** `+ - * / ^`, `&` to join text, and `= <> < > <= >=` (text compares without case), and the words `AND` / `OR` (`qty > 10 AND status = "late"`).
+- **Functions:** `SUM`, `AVERAGE` / `AVG`, `MIN`, `MAX`, `COUNT`, `ROUND`, `FLOOR`, `CEILING`, `ABS`, `SQRT`, `MOD`, `IF`, `IFERROR`, `AND`, `OR`, `NOT`, `ISBLANK`, `COALESCE`, `CONCAT`, `LEN`, `UPPER`, `LOWER`, `TRIM`, `LEFT`, `RIGHT`, `TODAY`, `YEAR`, `MONTH`, `DAY`, `DAYS(end, start)`. Names may be in any case.
+
+A formula that fails shows an error code, styled with `.gn-cell-formula-error`: `#ERROR!` (bad syntax), `#NAME?` (unknown name or function), `#VALUE!` (text where a number is needed), `#DIV/0!`, `#CYCLE!` (a formula that uses itself). Blank values count as 0 in sums.
+
+Add your own functions:
+
+```ts
+grid.registerFunction('tax', (amount, rate = 0.1) => amount * rate);
+// { colId: 'tax', formula: 'TAX(amount, 0.08)' }
+
+grid.evaluateFormula('=qty * price', row); // works out a formula against any row
+```
+
+Formulas read one row. They do not refer to other rows or cells (`A1`); use `aggregate` for column totals.
+
+## Sparklines and data bars
+
+Two renderers are built in.
+
+`renderer: 'sparkline'` draws a small chart of the numbers in a cell. The value is an array (`[12, 18, 9]`) or text (`"12, 18, 9"`); a blank entry leaves a gap.
+
+```ts
+{
+  field: 'sales',
+  renderer: 'sparkline',
+  sparkline: { type: 'area', labels: ['Jan', 'Feb', 'Mar'] },
+}
+```
+
+| `sparkline` option       | Default               |                                                                                           |
+| ------------------------ | --------------------- | ----------------------------------------------------------------------------------------- |
+| `type`                   | `'line'`              | `line`, `area`, `bar` (columns), `winloss` (up for positive, down for negative)           |
+| `color`, `negativeColor` | theme                 | Also as CSS: `--gn-spark-color`, `--gn-spark-negative`                                    |
+| `min`, `max`             | the cell's own values | Set them to give every row the same scale                                                 |
+| `height`                 | `22`                  | Pixels, at most the row height                                                            |
+| `markers`                | `true`                | Lines: `true` marks the lowest, highest and last point; `'all'` every point; `false` none |
+| `labels`                 |                       | Point names for the tooltips (`Feb: 18`)                                                  |
+
+`renderer: 'bar'` draws a bar behind a number, sized by its value, like Excel's data bars. The scale runs from 0 (or the column's lowest negative value) to the column's highest value among the rows that pass the filters. `dataBar: { min, max, color, negativeColor, showValue }` changes it; `showValue: false` shows only the bar.
+
+Copy and export see the plain values (`12, 18, 9`). Registering a renderer under the name `sparkline` or `bar` replaces the built-in one.
+
+## Column spans
+
+`colSpan` lets a cell run over the columns to its right, for example a section title across a row:
+
+```ts
+{ field: 'title', colSpan: (p) => (p.row.isSection ? 3 : 1) }
+```
+
+A span stops at the edge of its pinned side. The covered cells are not drawn; arrows step over them, a range that touches a spanning cell takes all of it, and copy / export still see every column's value. For cells that merge downwards, see `merge`.
+
+## Status bar
+
+`statusBar: true` adds a bar under the grid. On the left it shows the row count ("1,200 rows", "35 of 1,200 rows" while filtered, "· 3 selected"). Select two or more cells and the right side shows their average, count (cells that are not blank) and sum, as in a spreadsheet; text cells only count.
+
+```ts
+statusBar: { aggregates: ['count', 'sum', 'avg', 'min', 'max'], rows: true },
+```
+
+The labels are in `localeText` (`statusRows`, `statusSum`, …). `grid.getRangeSummary()` gives the same numbers for your own display.
+
+## Touch
+
+On phones and tablets the grid follows the usual touch gestures:
+
+- A finger that moves right away scrolls the grid.
+- A tap focuses a cell (or sorts by a column); a double tap edits the cell.
+- A long press, then a drag, selects a range of cells; released in place it is the context menu (`cellContextMenu`, or the header menu on a header).
+- The fill handle, row drag handles and column resize handles drag at once, and are larger on touch screens.
+- On a header, a long press then a drag moves the column.
+
+The mouse keeps its own behaviour; pens work like fingers.
+
+## Accessibility
+
+The grid follows the ARIA grid pattern:
+
+- The root is a `grid` (a `treegrid` with tree data or grouping). Give it a name with `ariaLabel`.
+- Only rows in view exist in the page, so the grid states its full size (`aria-rowcount`, `aria-colcount`) and each row and cell its place (`aria-rowindex`, `aria-colindex`). Row 1 is the header row; the totals row is the last row.
+- The keyboard focus stays on the grid; `aria-activedescendant` points at the focused cell, so screen readers read each cell as the arrows move.
+- Selected cells and rows carry `aria-selected`. Sorted columns carry `aria-sort`. Tree and group rows carry `aria-level` and `aria-expanded`.
+- Pinned columns split a row over three elements, each a `row` with the same `aria-rowindex`; the `aria-colindex` of each cell keeps the column order.
+
+## Theming
+
+Built-in variants: `gn-theme-dark`, `gn-theme-striped` and `gn-theme-borderless`. Combine them in `theme`, separated by spaces. Override the CSS variables on `.gn-root` (or your own class passed as `theme`):
+
+```css
+.my-theme {
+  --gn-accent: #0f766e;
+  --gn-header-bg: #f0fdfa;
+  --gn-font-size: 14px;
+}
+```
+
+The focused cell and a range of several cells each have one outline, drawn over the rows (merged cells included). Both are 1px by default; change them with `--gn-focus-border`, `--gn-range-border` (any CSS `border` value) and `--gn-focus-border-blur` (the focus outline color while the grid does not have the keyboard focus):
+
+```css
+.my-theme {
+  --gn-focus-border: 2px solid var(--gn-accent);
+  --gn-range-border: 1px dashed var(--gn-accent);
+}
+```
+
+The range outline has the fill handle (a small square) on its last cell. The cell where the range started (the active cell) stays unfilled, as in Excel and AG Grid. To fill the whole range instead, set `--gn-range-active-bg: var(--gn-accent-soft)`.

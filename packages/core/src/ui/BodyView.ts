@@ -1,0 +1,814 @@
+import type { RowNode, CellRange } from '../types';
+import type { GridCore } from '../core/GridCore';
+import { PANES, type Pane } from './Frame';
+import { appendContent, applyStyle, createCell } from './CellView';
+import { closest, el } from './elements';
+import { isBlank, isSame } from '../utils/value';
+
+let focusSeq = 0;
+
+/** Sets an attribute only when it changes (null removes it): paint runs on every move. */
+function setAria(target: HTMLElement | null | undefined, name: string, value: string | null): void {
+  if (!target) return;
+  if (value === null) {
+    if (target.hasAttribute(name)) target.removeAttribute(name);
+  } else if (target.getAttribute(name) !== value) target.setAttribute(name, value);
+}
+
+function* range(from: number, to: number): Generator<number> {
+  for (let i = from; i < to; i++) yield i;
+}
+
+/** DOM for one rendered row: a row element per pane, and its cells by display column index. */
+interface RowView<T> {
+  node: RowNode<T>;
+  /** Column spans of the row (`column.colSpan`), or null when no cell spans. */
+  spans: ColSpans | null;
+  version: number;
+  rows: Record<Pane, HTMLElement | null>;
+  cells: Map<number, HTMLElement>;
+}
+
+export interface CellHit {
+  rowIndex: number;
+  colIndex: number;
+  cell: HTMLElement;
+}
+
+/** For each display column of a row: the first and last column of the cell that shows it. */
+interface ColSpans {
+  start: Int32Array;
+  end: Int32Array;
+}
+
+/** Vertical cell merges of one column: for each display row, the first and last row of its run. */
+interface MergeRuns {
+  start: Int32Array;
+  end: Int32Array;
+}
+
+/**
+ * Virtualized rows. Only rows (and center columns) in view exist in the DOM;
+ * rows that scroll out are removed and new ones are created.
+ */
+export class BodyView<T> {
+  private rendered = new Map<number, RowView<T>>();
+  /** Bumped when every rendered row must be rebuilt (data changed). */
+  private version = 0;
+  /** Merge runs by display column index, for the current rows and data. */
+  private merges: { display: unknown; version: number; runs: Map<number, MergeRuns> } | null = null;
+  /** Row under the mouse. Each pane has its own row element, so CSS :hover alone can't span them. */
+  private hoverIndex = -1;
+
+  constructor(private readonly g: GridCore<T>) {}
+
+  /** Marks all rendered rows stale. */
+  invalidate(): void {
+    this.version++;
+  }
+
+  /**
+   * Rebuilds only the rendered rows of these nodes (plus group and tree-parent rows,
+   * whose totals may change). Much cheaper than `invalidate()` after an edit.
+   */
+  refreshNodes(nodes: Iterable<RowNode<T>>): void {
+    if (this.mergeRuns().size) {
+      // a changed value can join or split merged cells around it: rebuild every row
+      this.invalidate();
+      this.render();
+      return;
+    }
+    const set = new Set(nodes);
+    for (const [idx, view] of this.rendered) {
+      const n = view.node;
+      if (set.has(n) || n.group || n.children?.length) this.removeRow(idx);
+    }
+    this.render();
+  }
+
+  clear(): void {
+    for (const idx of [...this.rendered.keys()]) this.removeRow(idx);
+  }
+
+  /** Merge runs per merged column, recomputed when rows or values change. */
+  private mergeRuns(): Map<number, MergeRuns> {
+    const { g } = this;
+    const version = g.rows.dataVersion;
+    if (this.merges?.display === g.display && this.merges.version === version) {
+      return this.merges.runs;
+    }
+    const runs = new Map<number, MergeRuns>();
+    const rows = g.display.rows;
+    g.columns.displayed.forEach((col, ci) => {
+      const rule = col.def.merge;
+      if (!rule || !col.isData) return;
+      const n = rows.length;
+      const start = new Int32Array(n);
+      const end = new Int32Array(n);
+      let prev: unknown;
+      for (let i = 0; i < n; i++) {
+        const node = rows[i];
+        const value = node.group ? undefined : col.getValue(node.data);
+        const joins =
+          i > 0 &&
+          !node.group &&
+          !node.loading &&
+          !rows[i - 1].group &&
+          !rows[i - 1].loading &&
+          !isBlank(value) &&
+          (typeof rule === 'function' ? rule(rows[i - 1].data, node.data) : isSame(prev, value));
+        start[i] = joins ? start[i - 1] : i;
+        prev = value;
+      }
+      for (let i = n - 1; i >= 0; i--)
+        end[i] = i < n - 1 && start[i + 1] === start[i] ? end[i + 1] : i;
+      runs.set(ci, { start, end });
+    });
+    this.merges = { display: g.display, version, runs };
+    return runs;
+  }
+
+  render(): void {
+    const { g } = this;
+    const [r0, r1] = g.frame.visibleRowRange();
+    // a merged cell lives in the first row of its run: keep that row while the run is in view
+    const anchors = new Set<number>();
+    for (const { start } of this.mergeRuns().values()) {
+      if (r0 < start.length && start[r0] < r0) anchors.add(start[r0]);
+    }
+    const editing = g.editing.current;
+    if (editing && (editing.rowIndex < r0 || editing.rowIndex >= r1)) {
+      // the edited row is leaving the viewport: finish the edit (which redraws)
+      g.editing.commitQuietly();
+      if (!g.editing.current) return;
+    }
+    const [c0, c1] = g.frame.visibleCenterRange();
+    const rows = g.display.rows;
+    for (const [idx, view] of this.rendered) {
+      const wanted = (idx >= r0 && idx < r1) || anchors.has(idx);
+      if (!wanted || view.node !== rows[idx] || view.version !== this.version) {
+        this.removeRow(idx);
+      }
+    }
+    const start = g.columns.centerStart;
+    const centerCount = g.columns.panes.center.length;
+    const auto = g.heights.auto;
+    const toMeasure = new Set<RowView<T>>();
+    for (const i of [...anchors, ...range(r0, r1)]) {
+      let view = this.rendered.get(i);
+      if (!view) {
+        view = this.createRow(i);
+        if (auto) toMeasure.add(view);
+      }
+      // center columns come and go with horizontal scroll
+      for (const [ci, cell] of view.cells) {
+        const local = ci - start;
+        // a spanning cell stays while any column it covers is in view
+        const last = (view.spans ? view.spans.end[ci] : ci) - start;
+        if (local < 0 || local >= centerCount || (local < c1 && last >= c0)) continue;
+        if (editing && editing.rowIndex === i && editing.colIndex === ci) continue;
+        this.g.mounts.dispose(cell);
+        cell.remove();
+        view.cells.delete(ci);
+      }
+      const rowEl = view.rows.center;
+      if (!rowEl) continue;
+      for (let local = c0; local < c1; local++) {
+        const ci = view.spans ? view.spans.start[start + local] : start + local;
+        if (view.cells.has(ci)) continue;
+        const cell = createCell(g, view.node, g.columns.displayed[ci], i, ci);
+        this.applySpan(cell, view, ci);
+        this.applyMerge(cell, view, i, ci);
+        rowEl.appendChild(cell);
+        view.cells.set(ci, cell);
+        if (auto && g.columns.displayed[ci].def.autoHeight) toMeasure.add(view);
+      }
+    }
+    this.stackMerges();
+    if (toMeasure.size) this.measure(toMeasure);
+    this.placeDetails();
+  }
+
+  /**
+   * Rows are stacking contexts (they move with transform), so a merged cell can only cover
+   * the rows below it if its row is above them. Anchor rows of merges are stacked so an
+   * earlier one is above a later one: a merged cell then also covers the anchor rows of
+   * merges in other columns that start inside it (and their cells, lines and outlines do
+   * not cut through it). Overlays of the body read --gn-merge-z to stay on top.
+   */
+  private stackMerges(): void {
+    if (!this.mergeRuns().size) return;
+    const anchors = [...this.rendered]
+      .filter(([, v]) => PANES.some((p) => v.rows[p]?.classList.contains('gn-row-merge-anchor')))
+      .sort((a, b) => b[0] - a[0]);
+    anchors.forEach(([, view], i) => {
+      for (const p of PANES) {
+        const row = view.rows[p];
+        if (row) row.style.zIndex = String(i + 1);
+      }
+    });
+    this.g.root.style.setProperty('--gn-merge-z', String(anchors.length));
+  }
+
+  // ------------------------------------------------------------ master–detail panels
+
+  /**
+   * Open detail panels by master row. They live apart from the row elements, so content
+   * (another grid, a form) survives the master row being redrawn after an edit.
+   */
+  private details = new Map<RowNode<T>, HTMLElement>();
+  private detailLayer: HTMLElement | null = null;
+  private detailObserver: ResizeObserver | null = null;
+  private detailOf = new WeakMap<Element, RowNode<T>>();
+
+  /** Creates, moves and removes detail panels for the open master rows in view. */
+  private placeDetails(): void {
+    const { g } = this;
+    const { heights } = g;
+    const wanted = new Map<RowNode<T>, number>();
+    if (g.details.anyOpen)
+      for (const [idx, view] of this.rendered)
+        if (g.details.isOpen(view.node) && g.display.rows[idx] === view.node)
+          wanted.set(view.node, idx);
+    for (const [node, panel] of this.details) if (!wanted.has(node)) this.removeDetail(node, panel);
+    if (!wanted.size) return;
+    if (!this.detailLayer?.isConnected) {
+      // a zero-size layer stuck to the left edge: panels span the viewport, not the columns
+      this.detailLayer = el('div', 'gn-detail-layer');
+      this.detailLayer.setAttribute('role', 'presentation');
+      g.frame.body.el.prepend(this.detailLayer);
+    }
+    const width = g.frame.scroller.clientWidth || g.columns.widths.center;
+    const fresh: RowNode<T>[] = [];
+    for (const [node, idx] of wanted) {
+      let panel = this.details.get(node);
+      if (!panel) {
+        panel = this.createDetail(node);
+        fresh.push(node);
+      }
+      panel.style.transform = `translateY(${heights.bottom(idx)}px)`;
+      panel.style.height = `${g.details.height(node)}px`;
+      panel.style.width = `${width}px`;
+    }
+    if (g.opts.detailHeight === 'auto' && fresh.length) {
+      let changed = false;
+      for (const node of fresh) {
+        const inner = this.details.get(node)!.firstElementChild as HTMLElement;
+        if (inner.offsetHeight > 0 && g.details.measure(node, inner.offsetHeight)) changed = true;
+      }
+      if (changed && this.measuring < 3) {
+        this.measuring++;
+        try {
+          this.reposition();
+        } finally {
+          this.measuring--;
+        }
+      }
+    }
+  }
+
+  private createDetail(node: RowNode<T>): HTMLElement {
+    const { g } = this;
+    const panel = el('div', 'gn-detail', this.detailLayer!);
+    panel.setAttribute('role', 'region');
+    const inner = el('div', 'gn-detail-inner', panel);
+    appendContent(g, inner, g.opts.detailRenderer!({ data: node.data, node }), panel);
+    this.details.set(node, panel);
+    if (g.opts.detailHeight === 'auto' && typeof ResizeObserver !== 'undefined') {
+      // content that settles later (images, framework components) changes the height
+      this.detailObserver ??= new ResizeObserver((entries) => {
+        if (g.destroyed) return;
+        let changed = false;
+        for (const entry of entries) {
+          const n = this.detailOf.get(entry.target);
+          const h = (entry.target as HTMLElement).offsetHeight;
+          if (n && h > 0 && g.details.measure(n, h)) changed = true;
+        }
+        if (changed) this.reposition();
+      });
+      this.detailOf.set(inner, node);
+      this.detailObserver.observe(inner);
+    }
+    return panel;
+  }
+
+  private removeDetail(node: RowNode<T>, panel: HTMLElement): void {
+    const inner = panel.firstElementChild;
+    if (inner) this.detailObserver?.unobserve(inner);
+    this.g.mounts.dispose(panel);
+    panel.remove();
+    this.details.delete(node);
+  }
+
+  /** The detail panel of a row, while it is open and rendered. */
+  detailElement(node: RowNode<T>): HTMLElement | undefined {
+    return this.details.get(node);
+  }
+
+  /** Removes every detail panel (the grid is being destroyed). */
+  disposeDetails(): void {
+    for (const [node, panel] of this.details) this.removeDetail(node, panel);
+    this.detailObserver?.disconnect();
+    this.detailObserver = null;
+  }
+
+  private measuring = 0;
+
+  /** Measures the autoHeight cells of new rows; moves the rows when a height changed. */
+  private measure(views: Set<RowView<T>>): void {
+    const { g } = this;
+    const cells: Array<[RowView<T>, HTMLElement]> = [];
+    for (const view of views) {
+      if (view.node.group || view.node.loading) continue;
+      for (const [ci, cell] of view.cells) {
+        if (g.columns.displayed[ci]?.def.autoHeight && !cell.classList.contains('gn-cell-merged'))
+          cells.push([view, cell]);
+      }
+    }
+    if (!cells.length) return;
+    // write all, then read all: one layout pass
+    for (const [, cell] of cells) cell.style.height = 'auto';
+    const tallest = new Map<RowView<T>, number>();
+    for (const [view, cell] of cells)
+      tallest.set(view, Math.max(tallest.get(view) ?? 0, Math.ceil(cell.offsetHeight)));
+    for (const [, cell] of cells) cell.style.height = '';
+    let changed = false;
+    for (const [view, h] of tallest) if (h > 0 && g.heights.measure(view.node, h)) changed = true;
+    // a guard against content whose height depends on the row's height
+    if (changed && this.measuring < 3) {
+      this.measuring++;
+      try {
+        this.reposition();
+      } finally {
+        this.measuring--;
+      }
+    }
+  }
+
+  /** Moves rendered rows to their current tops and heights (after heights changed). */
+  reposition(): void {
+    const { g } = this;
+    const { heights } = g;
+    g.frame.sizeBody();
+    for (const [idx, view] of this.rendered) {
+      const top = heights.top(idx);
+      const h = heights.cellHeight(idx);
+      for (const p of PANES) {
+        const row = view.rows[p];
+        if (!row) continue;
+        row.style.transform = `translateY(${top}px)`;
+        row.style.height = `${h}px`;
+        if (h !== heights.base) row.style.setProperty('--gn-row-height', `${h}px`);
+        else row.style.removeProperty('--gn-row-height');
+      }
+      const runs = this.mergeRuns();
+      for (const [ci, cell] of view.cells) {
+        const run = runs.get(ci);
+        if (!run || !cell.classList.contains('gn-cell-merged')) continue;
+        const mh = heights.bottom(run.end[idx]) - top;
+        cell.style.height = `${mh}px`;
+        cell.style.lineHeight = `${mh - 1}px`;
+      }
+    }
+    // rows may have moved into or out of view
+    this.render();
+    this.paint();
+  }
+
+  private spanCache = new WeakMap<
+    RowNode<T>,
+    { displayed: unknown; version: number; spans: ColSpans | null }
+  >();
+
+  /** Column spans of a display row, or null when none of its cells spans. */
+  colSpans(rowIndex: number): ColSpans | null {
+    const { g } = this;
+    const node = g.display.rows[rowIndex];
+    const cols = g.columns.displayed;
+    if (!node || node.group || node.loading || !cols.some((c) => c.def.colSpan)) return null;
+    const version = g.rows.dataVersion;
+    const cached = this.spanCache.get(node);
+    if (cached && cached.displayed === cols && cached.version === version) return cached.spans;
+    const n = cols.length;
+    const start = new Int32Array(n);
+    const end = new Int32Array(n);
+    let any = false;
+    // spans stop at the edge of their pinned side
+    const left = g.columns.panes.left.length;
+    const center = g.columns.panes.center.length;
+    for (const [a, b] of [
+      [0, left],
+      [left, left + center],
+      [left + center, n],
+    ]) {
+      for (let i = a; i < b;) {
+        const fn = cols[i].def.colSpan;
+        let s = fn ? Math.floor(fn(g.cellParams(node, cols[i], rowIndex)) || 1) : 1;
+        s = Math.max(1, Math.min(s, b - i));
+        if (s > 1) any = true;
+        for (let j = i; j < i + s; j++) {
+          start[j] = i;
+          end[j] = i + s - 1;
+        }
+        i += s;
+      }
+    }
+    const spans = any ? { start, end } : null;
+    this.spanCache.set(node, { displayed: cols, version, spans });
+    return spans;
+  }
+
+  /** First and last column of the spanning cell that covers a position, or null. */
+  colSpanAt(rowIndex: number, colIndex: number): [number, number] | null {
+    const spans = this.colSpans(rowIndex);
+    if (!spans || colIndex < 0 || colIndex >= spans.start.length) return null;
+    const s = spans.start[colIndex];
+    const e = spans.end[colIndex];
+    return s === e ? null : [s, e];
+  }
+
+  /** Widens a cell over the columns it spans. */
+  private applySpan(cell: HTMLElement, view: RowView<T>, ci: number): void {
+    const end = view.spans?.end[ci] ?? ci;
+    if (end === ci) return;
+    const cols = this.g.columns.displayed;
+    cell.style.width = `${cols[end].left + cols[end].width - cols[ci].left}px`;
+    cell.classList.add('gn-cell-spanned');
+    cell.setAttribute('aria-colspan', String(end - ci + 1));
+  }
+
+  /** Stretches the first cell of a merge run over the run; later cells of the run stay empty. */
+  private applyMerge(cell: HTMLElement, view: RowView<T>, index: number, ci: number): void {
+    const run = this.mergeRuns().get(ci);
+    if (!run || run.start[index] === run.end[index]) return;
+    if (run.start[index] !== index) {
+      cell.classList.add('gn-cell-merged-cont');
+      this.g.mounts.dispose(cell);
+      cell.replaceChildren();
+      return;
+    }
+    const { heights } = this.g;
+    const h = heights.bottom(run.end[index]) - heights.top(index);
+    cell.classList.add('gn-cell-merged');
+    cell.style.height = `${h}px`;
+    cell.style.lineHeight = `${h - 1}px`;
+    for (const p of PANES) view.rows[p]?.classList.add('gn-row-merge-anchor');
+  }
+
+  private removeRow(idx: number): void {
+    const view = this.rendered.get(idx);
+    if (!view) return;
+    if (this.g.mounts.size) for (const cell of view.cells.values()) this.g.mounts.dispose(cell);
+    for (const p of PANES) view.rows[p]?.remove();
+    this.rendered.delete(idx);
+  }
+
+  private createRow(index: number): RowView<T> {
+    const { g } = this;
+    const node = g.display.rows[index];
+    const top = g.heights.top(index);
+    const rh = g.heights.cellHeight(index);
+    // after the header row, counting the rows of earlier pages
+    const ariaIndex =
+      2 + g.pinned.count('top') + index + (g.opts.pagination ? g.state.page * g.state.pageSize : 0);
+    const view: RowView<T> = {
+      node,
+      spans: this.colSpans(index),
+      version: this.version,
+      rows: { left: null, center: null, right: null },
+      cells: new Map(),
+    };
+    let cls = `gn-row ${index % 2 ? 'gn-row-odd' : 'gn-row-even'}`;
+    if (node.group) cls += ` gn-row-group gn-level-${node.level}`;
+    if (node.state !== 'normal') cls += ` gn-row-${node.state}`;
+    if (node.selected) cls += ' gn-row-selected';
+    if (index === this.hoverIndex) cls += ' gn-row-hover';
+    const extra = g.opts.rowClass?.(node);
+    if (extra) cls += ` ${extra}`;
+    const rowStyle = g.opts.rowStyle?.(node);
+
+    const offsets: Record<Pane, number> = {
+      left: 0,
+      center: g.columns.centerStart,
+      right: g.columns.centerStart + g.columns.panes.center.length,
+    };
+    for (const p of PANES) {
+      const cols = g.columns.panes[p];
+      if (!cols.length) continue;
+      const row = el('div', cls, g.frame.body[p]);
+      row.style.transform = `translateY(${top}px)`;
+      row.style.height = `${rh}px`;
+      // cells center their text with this line height
+      if (rh !== g.heights.base) row.style.setProperty('--gn-row-height', `${rh}px`);
+      row.style.width = `${g.columns.widths[p]}px`;
+      row.dataset.r = String(index);
+      row.setAttribute('role', 'row');
+      row.setAttribute('aria-rowindex', String(ariaIndex));
+      if (g.hierarchical) {
+        row.setAttribute('aria-level', String(node.level + 1));
+        if (node.group || node.children?.length)
+          row.setAttribute('aria-expanded', String(node.expanded));
+      }
+      if (rowStyle) applyStyle(row, rowStyle);
+      view.rows[p] = row;
+      if (p === 'center') continue; // filled by render() for the visible columns only
+      cols.forEach((col, i) => {
+        const ci = offsets[p] + i;
+        if (view.spans && view.spans.start[ci] !== ci) return; // under a spanning cell
+        const cell = createCell(g, node, col, index, ci);
+        this.applySpan(cell, view, ci);
+        this.applyMerge(cell, view, index, ci);
+        row.appendChild(cell);
+        view.cells.set(ci, cell);
+      });
+    }
+    this.rendered.set(index, view);
+    return view;
+  }
+
+  /** Marks the row under the mouse in every pane (-1: none). */
+  setHover(index: number): void {
+    if (index === this.hoverIndex) return;
+    this.toggleHover(this.hoverIndex, false);
+    this.hoverIndex = index;
+    this.toggleHover(index, true);
+  }
+
+  private toggleHover(index: number, on: boolean): void {
+    const view = this.rendered.get(index);
+    if (view) for (const p of PANES) view.rows[p]?.classList.toggle('gn-row-hover', on);
+  }
+
+  /** The drawn cell of a row node in a display column, if that row is on screen. */
+  renderedCell(node: RowNode<T>, colIndex: number): HTMLElement | undefined {
+    for (const view of this.rendered.values())
+      if (view.node === node) return view.cells.get(colIndex);
+    return undefined;
+  }
+
+  findCell(rowIndex: number, colIndex: number): HTMLElement | undefined {
+    return this.rendered.get(rowIndex)?.cells.get(colIndex);
+  }
+
+  /** Finds the body cell an event happened in. */
+  /**
+   * Finds the cell under an event target. A merged cell belongs to the first row of its run;
+   * with `clientY` the hit resolves to the row of the run that lies under the pointer.
+   */
+  cellAt(target: EventTarget | null, clientY?: number): CellHit | null {
+    if (!this.g.owns(target)) return null; // a detail panel's content, maybe another grid
+    const cell = closest(target, '.gn-cell', this.g.frame.body.el);
+    if (!cell) return null;
+    const row = cell.parentElement as HTMLElement | null;
+    if (!row?.dataset.r) return null;
+    let rowIndex = Number(row.dataset.r);
+    const colIndex = Number(cell.dataset.c);
+    if (clientY !== undefined && cell.classList.contains('gn-cell-merged')) {
+      const run = this.mergeRuns().get(colIndex);
+      if (run) {
+        const { heights } = this.g;
+        const y = heights.top(rowIndex) + clientY - cell.getBoundingClientRect().top;
+        rowIndex = Math.max(rowIndex, Math.min(run.end[rowIndex], heights.indexAt(y)));
+      }
+    }
+    return { rowIndex, colIndex, cell };
+  }
+
+  /** First and last row of the merged cell that covers a position, or null when it is not merged. */
+  mergeSpan(rowIndex: number, colIndex: number): [number, number] | null {
+    const run = this.mergeRuns().get(colIndex);
+    if (!run || rowIndex < 0 || rowIndex >= run.start.length) return null;
+    const start = run.start[rowIndex];
+    const end = run.end[rowIndex];
+    return start === end ? null : [start, end];
+  }
+
+  /** Grows a range until every merged cell it touches lies wholly inside it, as Excel does. */
+  expandToMerges(range: CellRange): CellRange {
+    range = this.expandToSpans(range);
+    const runs = this.mergeRuns();
+    if (!runs.size) return range;
+    let { startRow, endRow } = range;
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const [ci, run] of runs) {
+        if (ci < range.startCol || ci > range.endCol) continue;
+        const s = run.start[startRow] ?? startRow;
+        const e = run.end[endRow] ?? endRow;
+        if (s < startRow || e > endRow) {
+          startRow = Math.min(startRow, s);
+          endRow = Math.max(endRow, e);
+          changed = true;
+        }
+      }
+    }
+    return startRow === range.startRow && endRow === range.endRow
+      ? range
+      : { ...range, startRow, endRow };
+  }
+
+  /** Widens a range to whole spanning cells (`column.colSpan`). */
+  private expandToSpans(range: CellRange): CellRange {
+    if (!this.g.columns.displayed.some((c) => c.def.colSpan)) return range;
+    let { startCol, endCol } = range;
+    for (let r = range.startRow; r <= range.endRow; r++) {
+      const spans = this.colSpans(r);
+      if (!spans) continue;
+      startCol = Math.min(startCol, spans.start[startCol]);
+      endCol = Math.max(endCol, spans.end[endCol]);
+    }
+    return startCol === range.startCol && endCol === range.endCol
+      ? range
+      : { ...range, startCol, endCol };
+  }
+
+  /** The cell that shows a position: for a row inside a merged run, the run's merged cell. */
+  visibleCell(rowIndex: number, colIndex: number): HTMLElement | undefined {
+    const span = this.colSpanAt(rowIndex, colIndex);
+    if (span) colIndex = span[0];
+    const run = this.mergeRuns().get(colIndex);
+    return this.findCell(
+      run && rowIndex < run.start.length ? run.start[rowIndex] : rowIndex,
+      colIndex,
+    );
+  }
+
+  /** Updates focus, range and row-selection classes without rebuilding cells. */
+  paint(): void {
+    const sel = this.g.selection;
+    const r = sel.range;
+    const f = sel.focus;
+    const multi = sel.isMulti;
+    // In a range, the cell where it started is the active cell (as in Excel and AG Grid): it
+    // is left unfilled, and the range outline replaces the focus outline, so only one border shows.
+    const active = multi ? sel.anchor : f;
+    const runs = this.mergeRuns();
+    const finder = this.g.finder;
+    const cols = this.g.columns.displayed;
+    const rowSelectable = this.g.opts.rowSelection !== 'none';
+    let focusCell: HTMLElement | undefined;
+    for (const [idx, view] of this.rendered) {
+      const n = view.node;
+      const rowSelected = n.group
+        ? n.group.leaves.length > 0 && n.group.leaves.every((x) => x.selected)
+        : n.selected;
+      const rowFocused = !!f && f.rowIndex === idx;
+      for (const p of PANES) {
+        view.rows[p]?.classList.toggle('gn-row-selected', rowSelected);
+        view.rows[p]?.classList.toggle('gn-row-focused', rowFocused);
+        if (rowSelectable) setAria(view.rows[p], 'aria-selected', String(rowSelected));
+      }
+      const box = view.rows.left?.querySelector('.gn-cell-check .gn-checkbox');
+      if (box) {
+        box.classList.toggle('gn-checked', rowSelected);
+        box.setAttribute('aria-checked', String(rowSelected));
+      }
+      for (const [ci, cell] of view.cells) {
+        // a merged cell covers the rows down to the end of its run; the cells it hides show nothing
+        const run = runs.get(ci);
+        const hidden = !!run && run.start[idx] !== idx;
+        const last = run && !hidden ? run.end[idx] : idx;
+        const lastCol = view.spans ? view.spans.end[ci] : ci;
+        const inR =
+          !hidden &&
+          !!r &&
+          multi &&
+          last >= r.startRow &&
+          idx <= r.endRow &&
+          lastCol >= r.startCol &&
+          ci <= r.endCol;
+        const isActive =
+          !hidden &&
+          !!active &&
+          active.colIndex >= ci &&
+          active.colIndex <= lastCol &&
+          active.rowIndex >= idx &&
+          active.rowIndex <= last;
+        const cl = cell.classList;
+        cl.toggle('gn-cell-focus', isActive && !multi);
+        cl.toggle('gn-cell-range', inR && !isActive);
+        cl.toggle('gn-cell-range-active', inR && isActive);
+        const match = finder.query && cols[ci] ? finder.matchOf(n, cols[ci].colId) : 0;
+        cl.toggle('gn-cell-match', match === 1);
+        cl.toggle('gn-cell-match-current', match === 2);
+        setAria(cell, 'aria-selected', multi && inR ? 'true' : null);
+        if (
+          !hidden &&
+          f &&
+          f.colIndex >= ci &&
+          f.colIndex <= lastCol &&
+          f.rowIndex >= idx &&
+          f.rowIndex <= last
+        )
+          focusCell = cell;
+      }
+    }
+    this.setActiveCell(focusCell);
+    this.paintRange();
+  }
+
+  private readonly focusId = `gn-focus-${++focusSeq}`;
+  private focusEl: HTMLElement | null = null;
+
+  /**
+   * The grid keeps the keyboard focus on its root; `aria-activedescendant` points screen
+   * readers at the focused cell, so moving with the arrows reads each cell.
+   */
+  private setActiveCell(cell: HTMLElement | undefined): void {
+    if (this.focusEl && this.focusEl !== cell && this.focusEl.id === this.focusId)
+      this.focusEl.removeAttribute('id');
+    this.focusEl = cell ?? null;
+    if (cell) cell.id = this.focusId;
+    setAria(this.g.root, 'aria-activedescendant', cell ? this.focusId : null);
+  }
+
+  /** One box per pane, laid over the range, so the outline is continuous across cells. */
+  private rangeBoxes: Partial<Record<Pane, HTMLElement>> = {};
+  /** Dashed boxes over the cells a fill-handle drag will write. */
+  private fillBoxes: Partial<Record<Pane, HTMLElement>> = {};
+  /** Area shown while the fill handle is dragged, or null. */
+  fillPreview: CellRange | null = null;
+
+  /** True when the range shows the fill handle: on, and some column can be edited. */
+  get fillHandleOn(): boolean {
+    const { opts, columns } = this.g;
+    if (opts.fillHandle === false || !opts.enableRangeSelection) return false;
+    return !!opts.editable || columns.all.some((c) => !!c.def.editable);
+  }
+
+  private paintRange(): void {
+    const { g } = this;
+    const r = g.selection.range;
+    const multi = g.selection.isMulti;
+    const fill = this.fillHandleOn;
+    // One outline for both: thick round the focused cell (the whole merged or spanning cell
+    // it belongs to), thin round a range of several cells. It lies over the rows, so rows
+    // and merged cells never cut through it.
+    const f = g.selection.focus;
+    const box =
+      r && multi
+        ? r
+        : f && f.rowIndex < g.display.rows.length && f.colIndex < g.columns.displayed.length
+          ? this.expandToMerges({
+              startRow: f.rowIndex,
+              endRow: f.rowIndex,
+              startCol: f.colIndex,
+              endCol: f.colIndex,
+            })
+          : null;
+    this.drawBoxes(box, this.rangeBoxes, 'gn-range-box', fill);
+    for (const box of Object.values(this.rangeBoxes))
+      box?.classList.toggle('gn-range-single', !multi);
+    this.drawBoxes(this.fillPreview, this.fillBoxes, 'gn-fill-box', false);
+  }
+
+  private drawBoxes(
+    r: CellRange | null,
+    boxes: Partial<Record<Pane, HTMLElement>>,
+    cls: string,
+    handle: boolean,
+  ): void {
+    const { g } = this;
+    const { heights } = g;
+    let offset = 0;
+    for (const p of PANES) {
+      const cols = g.columns.panes[p];
+      const first = offset;
+      const last = offset + cols.length - 1;
+      offset += cols.length;
+      const from = r ? Math.max(r.startCol, first) : 0;
+      const to = r ? Math.min(r.endCol, last) : -1;
+      let box = boxes[p];
+      if (!r || from > to) {
+        if (box) box.hidden = true;
+        continue;
+      }
+      if (!box || box.parentElement !== g.frame.body[p]) {
+        box = boxes[p] = el('div', cls, g.frame.body[p]);
+      }
+      const a = cols[from - first];
+      const b = cols[to - first];
+      box.hidden = false;
+      // the pinned panes draw a 1px edge over the center pane: keep the outline clear of it
+      let x = a.left;
+      let w = b.left + b.width - a.left;
+      if (p === 'center' && from === first && r.startCol >= first && g.columns.panes.left.length) {
+        x += 1;
+        w -= 1;
+      }
+      if (p === 'center' && to === last && r.endCol <= last && g.columns.panes.right.length) w -= 1;
+      const y = heights.top(r.startRow);
+      box.style.transform = `translate(${x}px, ${y}px)`;
+      box.style.width = `${w}px`;
+      box.style.height = `${heights.bottom(r.endRow) - y}px`;
+      // the range continues into the next pane: no edge on that side
+      box.classList.toggle('gn-range-open-left', r.startCol < first);
+      box.classList.toggle('gn-range-open-right', r.endCol > last);
+      // small square on the last cell of the range, in the pane that holds it: drag it to fill
+      const ends = handle && r.endCol <= last;
+      let knob = box.querySelector<HTMLElement>('.gn-range-handle');
+      if (ends && !knob) knob = el('span', 'gn-range-handle', box);
+      if (knob) knob.hidden = !ends;
+    }
+  }
+}

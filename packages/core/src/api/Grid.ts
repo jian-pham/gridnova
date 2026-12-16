@@ -1,0 +1,951 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { resolveHeaderMenu } from '../ui/headerMenu';
+import { cssEscape } from '../utils/value';
+import type { FindMatch, FindOptions } from '../ui/FindBar';
+import type {
+  ImportOptions,
+  ImportResult,
+  PrintOptions,
+  RangeSummary,
+  RowDropPosition,
+  RowDropTargetOptions,
+  SidePanelName,
+} from '../types';
+import { summarize } from '../ui/StatusBar';
+import type {
+  AggregateFn,
+  MenuItem,
+  CellPosition,
+  CellRange,
+  ChangeSet,
+  ColumnDef,
+  ColumnState,
+  EditorFactory,
+  ExportOptions,
+  FilterCondition,
+  FilterModel,
+  GridEvents,
+  GridOptions,
+  PinSide,
+  RowData,
+  RowNode,
+  PivotConfig,
+  PivotResult,
+  SaveHandler,
+  SaveResult,
+  SaveRow,
+  GridState,
+  GridStatePart,
+  SortItem,
+  ValidationError,
+} from '../types';
+import { GridCore } from '../core/GridCore';
+import { Column } from '../model/ColumnModel';
+import {
+  openRangeChart,
+  rangeChartData,
+  type RangeChartData,
+  type RangeChartHandle,
+  type RangeChartOptions,
+} from '../ui/RangeChart';
+import type { FormulaFunction } from '../formula/formula';
+import type { GridPlugin } from '../core/plugin';
+import type { CellHook, CellRendererFn, HeaderHook } from '../core/Registry';
+import type { RowFormOptions } from '../ui/RowForm';
+import type { RowRef } from '../services/DataService';
+
+/** The grid's DOM parts, for plugins that add toolbars, overlays or menus. */
+export interface GridElements {
+  root: HTMLElement;
+  scroller: HTMLElement;
+  header: HTMLElement;
+  body: HTMLElement;
+  footer: HTMLElement;
+}
+
+/**
+ * The public API. `createGrid(container, options)` returns one.
+ *
+ * Every method is a thin call into the internal modules (`src/services`, `src/ui`, ...),
+ * so this file is the full list of what users can do.
+ */
+export class Grid<T = RowData> {
+  /** @internal */
+  private readonly core: GridCore<T>;
+
+  constructor(container: HTMLElement, options: GridOptions<T>) {
+    const core = (this.core = new GridCore<T>(this, container, options));
+    // events emitted while a method of this API runs get origin 'api'
+    for (const key of Object.getOwnPropertyNames(Grid.prototype)) {
+      const fn = Object.getOwnPropertyDescriptor(Grid.prototype, key)?.value;
+      if (key === 'constructor' || key === 'on' || key === 'off' || typeof fn !== 'function')
+        continue;
+      Object.defineProperty(this, key, {
+        configurable: true,
+        writable: true,
+        value: (...args: unknown[]) => {
+          core.apiDepth++;
+          try {
+            return fn.apply(this, args);
+          } finally {
+            core.apiDepth--;
+          }
+        },
+      });
+    }
+    core.start();
+  }
+
+  /** The grid's root element (focusable, receives keyboard input). */
+  get root(): HTMLElement {
+    return this.core.root;
+  }
+
+  get elements(): GridElements {
+    const f = this.core.frame;
+    return {
+      root: f.root,
+      scroller: f.scroller,
+      header: f.header.el,
+      body: f.body.el,
+      footer: f.footer.el,
+    };
+  }
+
+  // ================================================================ events
+
+  /** Subscribes to an event. Returns a function that unsubscribes. */
+  on<K extends keyof GridEvents<T>>(
+    name: K,
+    handler: (payload: GridEvents<T>[K]) => void,
+  ): () => void {
+    return this.core.events.on(name, handler);
+  }
+
+  off<K extends keyof GridEvents<T>>(name: K, handler: (payload: GridEvents<T>[K]) => void): void {
+    this.core.events.off(name, handler);
+  }
+
+  // ================================================================ extension
+
+  /** Adds a plugin after creation. Prefer the `plugins` option to have it from the first render. */
+  use(plugin: GridPlugin<T>): this {
+    this.core.use(plugin);
+    this.redrawIfStarted();
+    return this;
+  }
+
+  /** Makes an editor usable by name: `{ editor: 'color' }`. */
+  registerEditor(name: string, factory: EditorFactory<T>): this {
+    this.core.registry.editors.set(name, factory);
+    return this;
+  }
+
+  /** Makes a cell renderer usable by name: `{ renderer: 'badge' }`. */
+  registerRenderer(name: string, renderer: CellRendererFn<T>): this {
+    this.core.registry.renderers.set(name, renderer);
+    if (this.core.started) this.core.renderer.invalidate();
+    return this;
+  }
+
+  /** Makes an aggregate usable by name: `{ aggregate: 'median' }`. */
+  registerAggregate(name: string, fn: AggregateFn<T>): this {
+    this.core.registry.aggregates[name] = fn;
+    return this;
+  }
+
+  /**
+   * Adds a function that formulas can call, by name in any case: after
+   * `registerFunction('tax', (v) => v * 0.1)` a column may use `formula: 'TAX(total)'`.
+   * Arguments arrive as values; throw to show `#VALUE!`.
+   */
+  registerFunction(name: string, fn: FormulaFunction): this {
+    this.core.columns.formulas.functions.set(name.toUpperCase(), fn);
+    if (this.core.started) {
+      this.core.view.forgetText();
+      this.core.renderer.refresh();
+    }
+    return this;
+  }
+
+  /**
+   * Works out a formula (with or without a leading `=`) against a row, the way a column
+   * would. Errors come back as their code (`#DIV/0!`, `#NAME?`, …).
+   */
+  evaluateFormula(formula: string, row: T): unknown {
+    const text = formula.trim().replace(/^=/, '');
+    return this.core.columns.evaluate(new Column<T>({}, '__formula', []), text, row);
+  }
+
+  /** Defines a column preset: `{ preset: 'money' }` starts from these properties. Applies on `setColumns`. */
+  registerPreset(name: string, def: Partial<ColumnDef<T>>): this {
+    this.core.registry.presets.set(name, def);
+    return this;
+  }
+
+  /** Runs `fn` after every body cell ('cell') or header cell ('header') is drawn. Returns a remover. */
+  addHook(kind: 'cell', fn: CellHook<T>): () => void;
+  addHook(kind: 'header', fn: HeaderHook<T>): () => void;
+  addHook(kind: 'cell' | 'header', fn: CellHook<T> | HeaderHook<T>): () => void {
+    const list = (
+      kind === 'cell' ? this.core.registry.cellHooks : this.core.registry.headerHooks
+    ) as any[];
+    list.push(fn);
+    this.redrawIfStarted();
+    return () => {
+      const i = list.indexOf(fn);
+      if (i >= 0) list.splice(i, 1);
+      this.redrawIfStarted();
+    };
+  }
+
+  private redrawIfStarted(): void {
+    if (this.core.started && !this.core.destroyed) this.core.renderer.redraw();
+  }
+
+  // ================================================================ rows
+
+  /** Replaces all rows. Clears edit state and undo history. */
+  setRowData(rows: T[]): void {
+    this.core.data.setRowData(rows);
+  }
+
+  /** Current rows, including those added and edited (deleted ones only on request). */
+  getRowData(options: { includeDeleted?: boolean } = {}): T[] {
+    return this.core.rows.getData(options.includeDeleted ?? false);
+  }
+
+  /** Rows in display order (after filter, sort and grouping). Group rows are skipped. */
+  getDisplayedRows(): T[] {
+    return this.core.pipeline.rows.filter((n) => !n.group && !n.loading).map((n) => n.data);
+  }
+
+  getDisplayedRowCount(): number {
+    return this.core.pipeline.rows.length;
+  }
+
+  getNode(id: string | number): RowNode<T> | undefined {
+    return this.core.rows.get(String(id));
+  }
+
+  getNodeAt(rowIndex: number): RowNode<T> | undefined {
+    return this.core.display.rows[rowIndex];
+  }
+
+  /**
+   * Adds rows marked `added`. Without `index` they go where `newRowPosition` says (default:
+   * after the focused row, else at the top of the page shown); `index: -1` appends;
+   * `parentId` adds tree children.
+   */
+  addRows(
+    rows: T[],
+    options: { index?: number; parentId?: string | number; focus?: boolean } = {},
+  ): RowNode<T>[] {
+    return this.core.data.addRows(rows, options);
+  }
+
+  /**
+   * Marks rows deleted (struck through until `commitChanges`); unsaved new rows go away at once.
+   * Without arguments: the selected rows, or the rows of the selected range.
+   */
+  deleteRows(target?: RowRef<T>[]): RowNode<T>[] {
+    return this.core.data.deleteRows(target);
+  }
+
+  /**
+   * Moves rows before or after a row, or inside it as its last children (tree data).
+   * Undoable. Returns false when nothing moved: rows are sorted, grouped or come from a data
+   * source, the target is one of the moved rows (or inside one), or `beforeRowMove` was canceled.
+   */
+  moveRows(rows: RowRef<T>[], target: RowRef<T>, position: RowDropPosition = 'after'): boolean {
+    const { data } = this.core;
+    const to = data.resolve([target])[0];
+    return to ? data.moveRows(data.resolve(rows), to, position) : false;
+  }
+
+  /**
+   * Lets rows dragged by their handle (`column.rowDrag`) be dropped on another grid (they
+   * move there; with `copy` they are copied) or on any element (`onDrop` gets them).
+   * Returns a function that removes the target.
+   */
+  addRowDropTarget(
+    target: Grid<any> | HTMLElement,
+    options: RowDropTargetOptions<T> = {},
+  ): () => void {
+    const other = target instanceof Grid ? target.core : undefined;
+    return this.core.rowDrag.addTarget({
+      el: other ? other.root : (target as HTMLElement),
+      grid: other,
+      options,
+    });
+  }
+
+  /** Like `deleteRows`, but asks first (`confirmDelete` option, default `window.confirm`). */
+  async confirmDeleteRows(target?: RowRef<T>[]): Promise<RowNode<T>[]> {
+    const { core } = this;
+    const nodes = target ? core.data.resolve(target) : this.targetForDelete();
+    if (!nodes.length) return [];
+    const rows = nodes.map((n) => n.data);
+    const ok = core.opts.confirmDelete
+      ? await core.opts.confirmDelete(rows)
+      : window.confirm(core.text('confirmDelete', { count: rows.length }));
+    return ok ? core.data.deleteRows(nodes) : [];
+  }
+
+  private targetForDelete(): RowNode<T>[] {
+    const selected = this.core.select.selectedNodes();
+    if (selected.length) return selected;
+    const r = this.core.selection.range;
+    if (!r) return [];
+    return this.core.display.rows.slice(r.startRow, r.endRow + 1).filter((n) => !n.group);
+  }
+
+  /** Brings back rows marked deleted. */
+  restoreRows(target?: RowRef<T>[]): void {
+    this.core.data.restoreRows(target);
+  }
+
+  getValue(rowId: string | number, colId: string): any {
+    return this.core.data.getValue(rowId, colId);
+  }
+
+  /** Sets a value as an edit (tracked, undoable). */
+  setValue(rowId: string | number, colId: string, value: any): void {
+    this.core.data.setValue(rowId, colId, value);
+  }
+
+  /** Changes several fields of a row as one undo step. */
+  updateRow(rowId: string | number, values: Partial<T>): void {
+    this.core.data.updateRow(rowId, values);
+  }
+
+  /** Redraws cells without recomputing rows: use after changing row objects in place. */
+  refreshCells(): void {
+    this.core.view.forgetText();
+    this.core.view.recalcAggregates();
+    this.core.renderer.invalidate();
+  }
+
+  // ------------------------------------------------------------ menus
+
+  /**
+   * Opens a menu in the grid's style at viewport coordinates, e.g. from a
+   * `cellContextMenu` handler: `grid.openMenu(items, { x: e.event.clientX, y: e.event.clientY })`.
+   */
+  openMenu(items: MenuItem[], at: { x: number; y: number }): void {
+    this.core.menu.open(items, at.x, at.y);
+  }
+
+  /** Opens a column's header menu, below its header unless `at` is given. */
+  openHeaderMenu(colId: string, at?: { x: number; y: number }): void {
+    const col = this.core.columns.get(colId);
+    if (!col) return;
+    let pos = at;
+    if (!pos) {
+      const cell = this.core.frame.header.el.querySelector<HTMLElement>(
+        `.gn-header-leaf[data-col-id="${cssEscape(colId)}"]`,
+      );
+      const r = cell?.getBoundingClientRect();
+      pos = r ? { x: r.left, y: r.bottom } : { x: 0, y: 0 };
+    }
+    this.core.menu.open(resolveHeaderMenu(this.core, col), pos.x, pos.y);
+  }
+
+  closeMenu(): void {
+    this.core.menu.close();
+  }
+
+  /** Opens a column's filter popup, under its header (or at viewport coordinates). */
+  openFilterMenu(colId: string, at?: { x: number; y: number }): void {
+    const col = this.core.columns.get(colId);
+    if (col) this.core.filterMenu.open(col, at);
+  }
+
+  closeFilterMenu(): void {
+    this.core.filterMenu.close();
+  }
+
+  /** Recomputes filter, sort and grouping, then redraws. */
+  refresh(): void {
+    this.core.view.forgetText();
+    this.core.renderer.refresh();
+  }
+
+  // ================================================================ forms, validation, saving
+
+  /**
+   * Opens a dialog to edit a row (or add one, without `rowId`). Resolves with the saved row,
+   * or `null` when cancelled. Changes are tracked and undoable like cell edits.
+   */
+  openRowForm(rowId?: string | number | null, options: RowFormOptions<T> = {}): Promise<T | null> {
+    const node =
+      rowId === undefined || rowId === null ? null : (this.core.rows.get(String(rowId)) ?? null);
+    if (rowId !== undefined && rowId !== null && !node) return Promise.resolve(null);
+    return this.core.form.open(node, options);
+  }
+
+  /** Checks a row object (e.g. from your own form) with the grid's rules. Empty object = valid. */
+  validateRow(row: T): Record<string, string> {
+    return this.core.edits.validateRow(row);
+  }
+
+  /** Checks every row (or only changed ones) and marks invalid cells. */
+  validate(options: { onlyChanged?: boolean; focus?: boolean } = {}): ValidationError[] {
+    return this.core.edits.validateAll(options);
+  }
+
+  /**
+   * Validates, sends the changes to `handler` (or the `onSave` option) and commits on success.
+   * Server errors returned by the handler are shown on their rows and nothing is committed.
+   */
+  save(handler?: SaveHandler<T>, options: { validate?: boolean } = {}): Promise<SaveResult> {
+    return this.core.saver.save(handler, options);
+  }
+
+  get isSaving(): boolean {
+    return this.core.saver.isSaving;
+  }
+
+  /** Rows added, changed and deleted since the last commit. */
+  getChanges(): ChangeSet<T> {
+    return this.core.rows.getChanges();
+  }
+
+  /** Changed rows as one list, each with `_status` I, U or D. */
+  getSaveData(): SaveRow<T>[] {
+    return this.core.rows.getSaveData();
+  }
+
+  hasChanges(): boolean {
+    return this.core.rows.hasChanges();
+  }
+
+  /** Accepts all changes (call after a successful save if you don't use `save()`). */
+  commitChanges(): void {
+    this.core.data.commit();
+  }
+
+  /** Throws away all changes since the last commit. */
+  revertChanges(): void {
+    this.core.data.revert();
+  }
+
+  // ================================================================ editing
+
+  /** Opens the editor on a cell (the focused one by default). Returns false when read-only. */
+  startEditing(rowIndex?: number, colIndex?: number): boolean {
+    return this.core.editing.start(rowIndex, colIndex);
+  }
+
+  /** Closes the editor. Returns false when the value is invalid (the editor stays open). */
+  stopEditing(cancel = false): boolean {
+    return this.core.editing.stop(cancel);
+  }
+
+  get isEditing(): boolean {
+    return !!this.core.editing.current;
+  }
+
+  undo(): void {
+    this.core.edits.undo();
+  }
+
+  redo(): void {
+    this.core.edits.redo();
+  }
+
+  get canUndo(): boolean {
+    return this.core.history.canUndo;
+  }
+
+  get canRedo(): boolean {
+    return this.core.history.canRedo;
+  }
+
+  /** Clears the values in the selected range. */
+  clearRange(): void {
+    this.core.edits.clearRange();
+  }
+
+  /** Pastes tab-separated text at the selection. A single value fills the whole range. */
+  pasteText(text: string): void {
+    this.core.clipboard.paste(text);
+  }
+
+  /** The selected range as tab-separated text. */
+  getSelectionText(): string {
+    return this.core.clipboard.getSelectionText();
+  }
+
+  /**
+   * Copies the selected range to the system clipboard, as Ctrl+C does: for a cell context menu.
+   * With `cut` the range is cleared too. Resolves to the copied text ('' when nothing is selected).
+   */
+  async copySelection(cut = false): Promise<string> {
+    const g = this.core;
+    if (!g.selection.range) return '';
+    const range = { ...g.selection.range };
+    const text = g.clipboard.getSelectionText();
+    await g.clipboard.write(text);
+    if (cut) g.edits.clearRange();
+    g.events.emit('copy', { range, text, cut });
+    return text;
+  }
+
+  /**
+   * Pastes the system clipboard at the selection, as Ctrl+V does. The browser may ask the user
+   * first; when it refuses (or has no clipboard access, e.g. on plain http), the grid's own last
+   * copy is pasted. Resolves to false when there was nothing to paste.
+   */
+  async pasteFromClipboard(): Promise<boolean> {
+    const text = await this.core.clipboard.read();
+    if (text === null) return false;
+    this.core.clipboard.paste(text);
+    return true;
+  }
+
+  // ================================================================ import
+
+  /**
+   * Reads a CSV / TSV / .xlsx file (first sheet) and adds its rows, matching file headers to
+   * column headers, ids or fields. The rows are tracked as changes; see `ImportOptions`.
+   */
+  importFile(file: Blob & { name?: string }, options: ImportOptions = {}): Promise<ImportResult> {
+    return this.core.importer.file(file, options);
+  }
+
+  /** Imports rows of cells (e.g. from `parseDelimited` or your own reader). */
+  importRows(table: unknown[][], options: ImportOptions = {}): ImportResult {
+    return this.core.importer.table(table as never, options);
+  }
+
+  /** Opens the browser's file picker and imports the chosen file. Null when none was chosen. */
+  openImportDialog(options: ImportOptions = {}): Promise<ImportResult | null> {
+    return this.core.importer.pick(options);
+  }
+
+  // ================================================================ find and replace
+
+  /** Opens the find bar (Ctrl+F), or find and replace (Ctrl+H) with `replace`. */
+  openFind(query?: string, options: { replace?: boolean } = {}): void {
+    this.core.finder.open(!!options.replace, query);
+  }
+
+  closeFind(): void {
+    this.core.finder.close();
+  }
+
+  /**
+   * Highlights the cells whose text contains `query` and focuses the first one. Returns them,
+   * in order. An empty query clears the highlight.
+   */
+  find(query: string, options: FindOptions = {}): FindMatch[] {
+    return this.core.finder.search(query, options);
+  }
+
+  /** Moves to the next (1) or previous (-1) match. */
+  findNext(dir: 1 | -1 = 1): void {
+    this.core.finder.step(dir);
+  }
+
+  /** Replaces the current match, or every match with `all`. Returns the number of cells changed. */
+  replace(replacement: string, options: { all?: boolean } = {}): number {
+    const f = this.core.finder;
+    return options.all ? f.replaceAll(replacement) : f.replaceCurrent(replacement) ? 1 : 0;
+  }
+
+  // ================================================================ data source
+
+  /** Loads the rows of the `dataSource` again, keeping the scroll position. */
+  refreshServerRows(): void {
+    this.core.server.refresh();
+  }
+
+  // ================================================================ pages
+
+  /** Shows a page (from 0), with `pagination: true`. */
+  setPage(page: number): void {
+    this.core.view.setPage(page);
+  }
+
+  /** The current page, from 0. */
+  getPage(): number {
+    return this.core.state.page;
+  }
+
+  /** Number of pages (1 without `pagination`). */
+  getPageCount(): number {
+    return this.core.view.pageCount();
+  }
+
+  setPageSize(size: number): void {
+    this.core.view.setPageSize(size);
+  }
+
+  getPageSize(): number {
+    return this.core.state.pageSize;
+  }
+
+  // ================================================================ state
+
+  /**
+   * The state the user changed (column order, widths, visibility, pinning, sort, filters,
+   * grouping, open rows, selection, focus, scroll) as plain JSON. Pass `parts` to get fewer.
+   */
+  getState(parts?: GridStatePart[]): GridState {
+    return this.core.stateSvc.get(parts);
+  }
+
+  /** Applies a state from `getState`, in one render. Only the parts given change. */
+  setState(state: GridState): void {
+    this.core.stateSvc.apply(state);
+  }
+
+  // ================================================================ columns
+
+  /** Replaces the column definitions. User-changed widths stay for columns with the same id. */
+  setColumns(columns: ColumnDef<T>[]): void {
+    this.core.cols.setColumns(columns);
+  }
+
+  /** Data columns: visible ones in display order, then hidden ones. */
+  getColumns(): ColumnState<T>[] {
+    return this.core.cols.getColumns();
+  }
+
+  setColumnVisible(colId: string, visible: boolean): void {
+    this.core.cols.setVisible(colId, visible);
+  }
+
+  setColumnPinned(colId: string, pinned: PinSide | undefined | null): void {
+    this.core.cols.setPinned(colId, pinned);
+  }
+
+  setColumnWidth(colId: string, width: number): void {
+    this.core.cols.setWidth(colId, width);
+  }
+
+  /** Moves a column to a position in display order. */
+  moveColumn(colId: string, toIndex: number): void {
+    this.core.cols.move(colId, toIndex);
+  }
+
+  /** Fits columns to their content. */
+  autoSizeColumns(colIds?: string[]): void {
+    this.core.cols.autoSize(colIds);
+  }
+
+  // ================================================================ sort and filter
+
+  setSortModel(sort: SortItem[]): void {
+    this.core.view.setSort(sort);
+  }
+
+  getSortModel(): SortItem[] {
+    return this.core.view.getSort();
+  }
+
+  setFilterModel(filter: FilterModel): void {
+    this.core.view.setFilter(filter);
+  }
+
+  getFilterModel(): FilterModel {
+    return this.core.view.getFilter();
+  }
+
+  /** Sets or clears (`null`) one column's filter. */
+  setColumnFilter(colId: string, cond: FilterCondition | null): void {
+    this.core.view.setColumnFilter(colId, cond);
+  }
+
+  /** Filters on any visible column. Space-separated words must all match. */
+  setQuickFilter(text: string): void {
+    this.core.view.setQuickFilter(text);
+  }
+
+  /**
+   * Lights cells up for a moment, as `flashChanges` does after a change: every cell of the
+   * given rows and columns (all rows or all columns when left out). Rows by id.
+   */
+  flashCells(options: { rows?: Array<string | number>; columns?: string[] } = {}): void {
+    const { core } = this;
+    const nodes = options.rows
+      ? options.rows.map((id) => core.viewRows.get(String(id))).filter((n) => !!n)
+      : core.display.rows.filter((n) => !n.group);
+    const cols =
+      options.columns ?? core.columns.displayed.filter((c) => c.isData).map((c) => c.colId);
+    for (const node of nodes) for (const colId of cols) core.flash.mark(node!, colId);
+  }
+
+  /**
+   * Charts a range (default the selected cells): a first text column names the rows, number
+   * columns become series. Opens a panel over the grid, or draws into `container`. The chart
+   * follows edits of its cells; `close()` removes it. Null when there is no range.
+   */
+  openChart(options: RangeChartOptions = {}): RangeChartHandle | null {
+    return openRangeChart(this.core, options);
+  }
+
+  /** The numbers a chart of the range would show, to draw with a chart library of your own. */
+  getChartData(range?: CellRange): RangeChartData | null {
+    const r = range ?? this.core.selection.range;
+    return r ? rangeChartData(this.core, r) : null;
+  }
+
+  // ================================================================ pivot
+
+  /**
+   * Pivot mode: the grid shows a pivot of its rows (one row per value of `rows`, one column
+   * per value of `columns`, `values` combined in the cells) instead of the rows. It is
+   * read-only and follows changes to the rows. `null` shows the rows again, with the sort,
+   * filters and grouping they had.
+   */
+  setPivot(config: PivotConfig<T> | null): void {
+    this.core.pivot.set(config);
+  }
+
+  /** The pivot mode settings, or null when the grid shows its rows. */
+  getPivot(): PivotConfig<T> | null {
+    const c = this.core.pivot.config;
+    return c ? { ...c } : null;
+  }
+
+  /**
+   * Works out a pivot of the grid's rows without showing it: columns and rows ready for
+   * another grid (`createGrid(el, { columns, rowData: rows, groupBy })`), plus the totals.
+   */
+  computePivot(config: PivotConfig<T>): PivotResult {
+    return this.core.pivot.compute(config);
+  }
+
+  // ================================================================ groups and tree
+
+  /** Groups rows by column ids or fields. An empty list removes grouping. */
+  setGroupBy(groupBy: string[]): void {
+    this.core.view.setGroupBy(groupBy);
+  }
+
+  getGroupBy(): string[] {
+    return [...this.core.opts.groupBy];
+  }
+
+  toggleNode(node: RowNode<T> | string, expanded?: boolean): void {
+    this.core.view.toggleNode(node, expanded);
+  }
+
+  expandAll(): void {
+    this.core.view.setAllExpanded(true);
+  }
+
+  collapseAll(): void {
+    this.core.view.setAllExpanded(false);
+  }
+
+  // ================================================================ selection
+
+  getSelectedRows(): T[] {
+    return this.core.select.selectedNodes().map((n) => n.data);
+  }
+
+  getSelectedNodes(): RowNode<T>[] {
+    return this.core.select.selectedNodes();
+  }
+
+  /** Selects rows by id or row object. */
+  selectRows(target: Array<string | number | T>, selected = true): void {
+    this.core.select.selectNodes(this.core.data.resolve(target), selected, true);
+  }
+
+  /** Selects every row that passes the filter. */
+  selectAll(): void {
+    this.core.select.selectAll();
+  }
+
+  deselectAll(): void {
+    this.core.select.deselectAll();
+  }
+
+  getFocusedCell(): (CellPosition & { colId: string; rowId: string }) | null {
+    return this.core.select.getFocused();
+  }
+
+  /** Focuses a cell by row index and column id or index. */
+  setFocusedCell(rowIndex: number, col: string | number): void {
+    this.core.select.setFocused(rowIndex, col);
+  }
+
+  getSelectedRange(): CellRange | null {
+    return this.core.select.getRange();
+  }
+
+  /**
+   * Count, sum, average, min and max of a range of the current page (default: the selected
+   * range), as the status bar shows them.
+   */
+  getRangeSummary(range: CellRange | null = this.core.selection.range): RangeSummary {
+    return summarize(this.core, range);
+  }
+
+  setSelectedRange(range: CellRange | null): void {
+    this.core.select.setRange(range);
+  }
+
+  // ================================================================ export
+
+  /** CSV text of the displayed data. */
+  getCsv(options: ExportOptions = {}): string {
+    return this.core.exporter.csv(options);
+  }
+
+  exportCsv(options: ExportOptions = {}): void {
+    this.core.exporter.downloadCsv(options);
+  }
+
+  /** .xlsx bytes of the displayed data. */
+  getExcelBytes(options: ExportOptions = {}): Uint8Array {
+    return this.core.exporter.excel(options);
+  }
+
+  /**
+   * Prints the displayed rows (all pages) as a table whose header repeats on every page.
+   * Resolves when the print dialog closes.
+   */
+  print(options: PrintOptions = {}): Promise<void> {
+    return this.core.exporter.print(options);
+  }
+
+  /** The page `print()` prints, as HTML. */
+  getPrintHtml(options: PrintOptions = {}): string {
+    return this.core.exporter.printHtml(options);
+  }
+
+  exportExcel(options: ExportOptions = {}): void {
+    this.core.exporter.downloadExcel(options);
+  }
+
+  // ================================================================ options and lifecycle
+
+  /** Changes options after creation. Columns and rows have their own methods. */
+  setOptions(options: Partial<Omit<GridOptions<T>, 'columns' | 'rowData' | 'plugins'>>): void {
+    const { core } = this;
+    core.editing.commitQuietly();
+    const structural = ['checkboxColumn', 'rowNumbers', 'statusColumn', 'defaultColumn'].some(
+      (k) => k in options,
+    );
+    const rowsChanged = 'treeData' in options || 'getRowId' in options;
+    Object.assign(core.opts, options);
+    core.frame.applyRootStyle();
+    if ('getRowHeight' in options || 'detailHeight' in options || 'detailRenderer' in options)
+      core.heights.invalidate();
+    if (rowsChanged) {
+      const data = core.rows.getData(true);
+      core.rows.configure(core.opts.getRowId, core.opts.treeData);
+      core.rows.setData(data);
+    }
+    if (structural) core.cols.setup();
+    if ('pinnedTopRowData' in options) core.pinned.set('top', options.pinnedTopRowData);
+    if ('pinnedBottomRowData' in options) core.pinned.set('bottom', options.pinnedBottomRowData);
+    if (options.pageSize) core.state.pageSize = Math.max(1, Math.floor(options.pageSize));
+    if ('dataSource' in options) {
+      core.rows.setData(options.dataSource ? [] : (core.opts.rowData ?? []));
+      core.server.forget();
+    }
+    core.renderer.refresh();
+  }
+
+  getOptions(): Readonly<GridOptions<T>> {
+    return this.core.opts;
+  }
+
+  /**
+   * Gives a row its own height in pixels, or with null takes it back to `getRowHeight` /
+   * `rowHeight`.
+   */
+  setRowHeight(rowId: string | number, height: number | null): void {
+    const node = this.core.rows.get(String(rowId));
+    if (!node) return;
+    this.core.heights.set(node, height);
+    this.core.renderer.redrawBody();
+  }
+
+  /**
+   * Forgets heights set with `setRowHeight` and heights measured from `autoHeight` cells,
+   * and measures again. Call after something outside the grid changed how tall content is.
+   */
+  resetRowHeights(): void {
+    this.core.heights.reset();
+    this.core.renderer.redrawBody();
+  }
+
+  /** Opens or closes a row's detail panel (master–detail); toggles it without `open`. */
+  setDetailOpen(rowId: string | number, open?: boolean): boolean {
+    const node = this.core.rows.get(String(rowId));
+    return node ? this.core.details.set(node, open) : false;
+  }
+
+  isDetailOpen(rowId: string | number): boolean {
+    const node = this.core.rows.get(String(rowId));
+    return !!node && this.core.details.isOpen(node);
+  }
+
+  /** Opens or closes every row's detail panel. */
+  setAllDetailsOpen(open: boolean): void {
+    this.core.details.setAll(open);
+  }
+
+  /** The element of a row's detail panel while it is open and in view. */
+  getDetailElement(rowId: string | number): HTMLElement | undefined {
+    const node = this.core.rows.get(String(rowId));
+    return node && this.core.body.detailElement(node);
+  }
+
+  /** Replaces the rows pinned under the header and / or above the footer. */
+  setPinnedRows(rows: { top?: T[]; bottom?: T[] }): void {
+    const { core } = this;
+    if ('top' in rows) core.pinned.set('top', (core.opts.pinnedTopRowData = rows.top));
+    if ('bottom' in rows) core.pinned.set('bottom', (core.opts.pinnedBottomRowData = rows.bottom));
+    core.renderer.redrawBody();
+  }
+
+  getPinnedRows(): { top: T[]; bottom: T[] } {
+    const { pinned } = this.core;
+    return {
+      top: pinned.rows('top').map((n) => n.data),
+      bottom: pinned.rows('bottom').map((n) => n.data),
+    };
+  }
+
+  /** Opens a side panel (`sidePanel` option): `'columns'` or `'filters'`. */
+  openSidePanel(name: SidePanelName = 'columns'): void {
+    this.core.side.toggle(name, true);
+  }
+
+  closeSidePanel(): void {
+    this.core.side.toggle(null);
+  }
+
+  /** The open side panel, or null. */
+  getOpenSidePanel(): SidePanelName | null {
+    return this.core.side.open;
+  }
+
+  /** Scrolls so a cell is in view. */
+  ensureVisible(rowIndex: number, colIndex?: number): void {
+    this.core.frame.ensureVisible(rowIndex, colIndex);
+    this.core.body.render();
+  }
+
+  scrollToRow(rowIndex: number): void {
+    this.ensureVisible(rowIndex);
+  }
+
+  focus(): void {
+    this.core.root.focus({ preventScroll: true });
+  }
+
+  destroy(): void {
+    this.core.destroy();
+  }
+}
+
+export type GridApi<T = RowData> = Grid<T>;

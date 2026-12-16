@@ -1,0 +1,194 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { RowDropPosition, RowNode } from '../types';
+import type { GridCore } from '../core/GridCore';
+import type { CellUpdate } from './EditService';
+
+export type RowRef<T> = string | number | T | RowNode<T>;
+
+/** Rows: load, add, delete, read and write values, change sets. */
+export class DataService<T> {
+  constructor(private readonly g: GridCore<T>) {}
+
+  setRowData(rows: T[]): void {
+    const { g } = this;
+    g.editing.commitQuietly();
+    g.rows.setData(rows);
+    g.history.clear();
+    g.selection.clear();
+    g.frame.scroller.scrollTop = 0;
+    g.renderer.refresh();
+    g.events.emit('rowDataChanged', { rowCount: rows.length });
+    g.edits.emitHistory();
+  }
+
+  addRows(
+    rows: T[],
+    options: { index?: number; parentId?: string | number; focus?: boolean },
+  ): RowNode<T>[] {
+    const { g } = this;
+    g.editing.commitQuietly();
+    const ask = { rows: [...rows] };
+    if (!g.events.ask('beforeRowsAdd', ask)) return [];
+    rows = ask.rows;
+    let index = options.index;
+    let parentId = options.parentId !== undefined ? String(options.parentId) : undefined;
+    // new rows of a data source go on top (the server places them once saved)
+    if (index === undefined && parentId === undefined && !g.server.active) {
+      const where = g.opts.newRowPosition ?? 'focused';
+      const focused = g.selection.focus ? g.display.rows[g.selection.focus.rowIndex] : undefined;
+      if (where === 'bottom') index = -1;
+      else if (where === 'focused' && focused && !focused.group && !g.opts.groupBy.length) {
+        // right after the focused row, as its sibling
+        const siblings = focused.parent ? focused.parent.children! : g.rows.roots;
+        index = siblings.indexOf(focused) + 1;
+        parentId = focused.parent?.id;
+      } else {
+        // the top of the page in view, so the grid does not jump to the last page
+        const first = g.display.rows.find((n) => !n.group && !n.loading && !n.parent);
+        index = first ? Math.max(0, g.rows.roots.indexOf(first)) : 0;
+      }
+    }
+    const nodes = g.rows.add(rows, index === -1 ? undefined : index, parentId);
+    const entries = nodes.map((node) => {
+      const list = node.parent ? node.parent.children! : g.rows.roots;
+      return { node, index: list.indexOf(node) };
+    });
+    g.history.push({ kind: 'add', entries });
+    g.renderer.refresh();
+    if (options.focus !== false && nodes.length) {
+      const at = g.view.reveal(nodes[0]);
+      if (at >= 0) g.select.setFocus({ rowIndex: at, colIndex: g.firstDataCol() }, false);
+    }
+    g.events.emit('rowsAdded', { nodes });
+    g.edits.emitHistory();
+    return nodes;
+  }
+
+  deleteRows(target?: RowRef<T>[]): RowNode<T>[] {
+    const { g } = this;
+    g.editing.commitQuietly();
+    const nodes = target ? this.resolve(target) : this.targetNodes();
+    if (!nodes.length || !g.events.ask('beforeRowsDelete', { nodes: [...nodes] })) return [];
+    const { marked, removed } = g.rows.markDeleted(nodes);
+    g.history.push({ kind: 'delete', marked, removed });
+    const all = [...marked, ...removed.map((r) => r.node)];
+    for (const n of all) n.selected = false;
+    g.renderer.refresh();
+    g.events.emit('rowsDeleted', { nodes: all });
+    g.edits.emitHistory();
+    return all;
+  }
+
+  /**
+   * Moves rows before or after a row, or inside it (tree data). Returns false when nothing
+   * moved: sorted, grouped or server rows, a drop on a moved row, or a canceled event.
+   */
+  moveRows(nodes: RowNode<T>[], target: RowNode<T>, position: RowDropPosition): boolean {
+    const { g } = this;
+    if (!g.canMoveRows || !nodes.length || target.group) return false;
+    if (position === 'inside' && !g.rows.isTree) return false;
+    const moving = new Set(nodes);
+    for (let n: RowNode<T> | undefined = target; n; n = n.parent) if (moving.has(n)) return false;
+    g.editing.commitQuietly();
+    const ask = { nodes: [...nodes], target, position };
+    if (!g.events.ask('beforeRowMove', ask)) return false;
+    const { from, to } = g.rows.move(nodes, target, position);
+    g.history.push({ kind: 'move', from, to });
+    g.renderer.refresh();
+    const at = g.view.reveal(to[0].node);
+    if (at >= 0)
+      g.select.setFocus(
+        { rowIndex: at, colIndex: g.selection.focus?.colIndex ?? g.firstDataCol() },
+        false,
+      );
+    g.events.emit('rowsMoved', { nodes: to.map((p) => p.node), target, position });
+    g.edits.emitHistory();
+    return true;
+  }
+
+  restoreRows(target?: RowRef<T>[]): void {
+    const nodes = (target ? this.resolve(target) : this.targetNodes()).filter(
+      (n) => n.state === 'deleted',
+    );
+    this.g.rows.unmarkDeleted(nodes);
+    this.g.renderer.refresh();
+    if (nodes.length) this.g.events.emit('rowsRestored', { nodes });
+  }
+
+  /** Turns ids, row objects or nodes into data nodes. */
+  resolve(target: RowRef<T>[]): RowNode<T>[] {
+    const all = this.g.rows.allNodes();
+    return target
+      .map((t) => {
+        if (typeof t === 'string' || typeof t === 'number') return this.g.rows.get(String(t));
+        if (t && typeof t === 'object' && 'data' in (t as any) && 'state' in (t as any))
+          return t as RowNode<T>;
+        return all.find((n) => n.data === t);
+      })
+      .filter((n): n is RowNode<T> => !!n && !n.group);
+  }
+
+  /** Selected rows, else rows in the range. */
+  private targetNodes(): RowNode<T>[] {
+    const { g } = this;
+    const selected = g.select.selectedNodes();
+    if (selected.length) return selected;
+    const r = g.selection.range;
+    if (!r) return [];
+    const out: RowNode<T>[] = [];
+    for (let i = r.startRow; i <= r.endRow; i++) {
+      const n = g.display.rows[i];
+      if (n && !n.group) out.push(n);
+    }
+    return out;
+  }
+
+  getValue(rowId: string | number, colId: string): any {
+    const node = this.g.rows.get(String(rowId));
+    const col = this.g.dataColumn(colId);
+    return node && col ? col.getValue(node.data) : undefined;
+  }
+
+  setValue(rowId: string | number, colId: string, value: any): void {
+    const node = this.g.rows.get(String(rowId));
+    const col = this.g.dataColumn(colId);
+    if (node && col) this.g.edits.apply([{ node, col, value }], 'api');
+  }
+
+  updateRow(rowId: string | number, values: Partial<T>): void {
+    const { g } = this;
+    const node = g.rows.get(String(rowId));
+    if (!node) return;
+    const items = Object.entries(values as object)
+      .map(([k, value]) => ({
+        node,
+        col:
+          g.dataColumn(k) ??
+          (g.pivot.active ? g.pivot.sourceColumns() : g.columns).all.find((c) => c.field === k),
+        value,
+      }))
+      .filter((x): x is CellUpdate<T> => !!x.col);
+    g.edits.apply(items, 'api');
+  }
+
+  commit(): void {
+    this.g.editing.commitQuietly();
+    this.g.rows.commit();
+    this.g.history.clear();
+    this.g.renderer.refresh();
+    // the server has the saved rows now: load them again (new ids, sort places, totals)
+    if (this.g.server.active) this.g.server.refresh();
+    this.g.events.emit('changesCommitted', {});
+    this.g.edits.emitHistory();
+  }
+
+  revert(): void {
+    this.g.editing.commitQuietly();
+    this.g.rows.revert();
+    this.g.view.forgetText();
+    this.g.history.clear();
+    this.g.renderer.refresh();
+    this.g.events.emit('changesReverted', {});
+    this.g.edits.emitHistory();
+  }
+}

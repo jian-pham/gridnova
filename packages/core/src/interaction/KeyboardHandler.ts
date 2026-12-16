@@ -1,0 +1,160 @@
+import type { GridCore } from '../core/GridCore';
+
+/** Excel-like keyboard: move, extend, edit, clear, undo, select all. */
+export class KeyboardHandler<T> {
+  constructor(private readonly g: GridCore<T>) {}
+
+  attach(): void {
+    this.g.listeners.on<KeyboardEvent>(this.g.root, 'keydown', (e) => this.onKeyDown(e));
+  }
+
+  private onKeyDown(e: KeyboardEvent): void {
+    const { g } = this;
+    if (g.editing.current || e.target !== g.root) return;
+    const rows = g.display.rows.length;
+    const cols = g.columns.displayed.length;
+    if (!rows || !cols) return;
+    const ctrl = e.ctrlKey || e.metaKey;
+    // right to left: the next column is on the left
+    const key =
+      this.g.rtl && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+        ? e.key === 'ArrowLeft'
+          ? 'ArrowRight'
+          : 'ArrowLeft'
+        : e.key;
+    const f = g.selection.focus ?? { rowIndex: 0, colIndex: g.firstDataCol() };
+    const node = g.display.rows[f.rowIndex];
+    const col = g.columns.displayed[f.colIndex];
+    // rows that fit in the viewport below the focused row (rows may differ in height)
+    const from = g.heights.top(f.rowIndex);
+    const pageRows = Math.max(
+      1,
+      g.heights.indexAt(from + g.frame.bodyViewportHeight) - f.rowIndex - 1,
+    );
+    if (node && col) {
+      g.events.emit('cellKeyDown', { ...g.cellParams(node, col, f.rowIndex), event: e });
+      if (e.defaultPrevented) return;
+    }
+    const editable = g.isEditable(node, col, f.rowIndex);
+    const canToggle =
+      g.hierarchical && col === g.treeColumn && !!(node.group || node.children?.length);
+    // the master–detail toggle opens with → and closes with ←, like a tree row
+    const detail = !canToggle && col === g.details.toggleColumn && g.details.isMaster(node);
+
+    const go = (rowIndex: number, colIndex: number, extend = false) => {
+      e.preventDefault();
+      g.select.setFocus(
+        {
+          rowIndex: Math.max(0, Math.min(rows - 1, rowIndex)),
+          colIndex: Math.max(0, Math.min(cols - 1, colIndex)),
+        },
+        extend && g.opts.enableRangeSelection,
+      );
+    };
+    // one step up or down passes over a whole merged cell, as in Excel
+    const step = (dir: 1 | -1) => {
+      const span = g.body.mergeSpan(f.rowIndex, f.colIndex);
+      return span ? (dir > 0 ? span[1] + 1 : span[0] - 1) : f.rowIndex + dir;
+    };
+    const toggleBool = () =>
+      g.edits.apply([{ node, col, value: !col.getValue(node.data) }], 'edit');
+
+    if (ctrl) {
+      switch (key.toLowerCase()) {
+        case 'f':
+        case 'h':
+          if (!g.finder.enabled) return;
+          e.preventDefault();
+          return g.finder.open(key.toLowerCase() === 'h');
+        case 'z':
+          e.preventDefault();
+          return e.shiftKey ? g.edits.redo() : g.edits.undo();
+        case 'y':
+          e.preventDefault();
+          return g.edits.redo();
+        case 'a':
+          if (!g.opts.enableRangeSelection) return;
+          e.preventDefault();
+          return g.select.selectAllCells();
+        case 'c':
+        case 'v':
+        case 'x':
+          return; // handled by the clipboard events
+      }
+    }
+
+    switch (key) {
+      case 'ArrowUp':
+        return go(ctrl ? 0 : step(-1), f.colIndex, e.shiftKey);
+      case 'ArrowDown':
+        return go(ctrl ? rows - 1 : step(1), f.colIndex, e.shiftKey);
+      case 'ArrowLeft':
+        if (!e.shiftKey && !ctrl && canToggle && node.expanded) {
+          e.preventDefault();
+          return g.view.toggleNode(node, false);
+        }
+        if (!e.shiftKey && !ctrl && detail && g.details.isOpen(node)) {
+          e.preventDefault();
+          g.details.set(node, false);
+          return;
+        }
+        return go(f.rowIndex, ctrl ? g.firstDataCol() : f.colIndex - 1, e.shiftKey);
+      case 'ArrowRight':
+        if (!e.shiftKey && !ctrl && canToggle && !node.expanded) {
+          e.preventDefault();
+          return g.view.toggleNode(node, true);
+        }
+        if (!e.shiftKey && !ctrl && detail && !g.details.isOpen(node)) {
+          e.preventDefault();
+          g.details.set(node, true);
+          return;
+        }
+        return go(f.rowIndex, ctrl ? cols - 1 : f.colIndex + 1, e.shiftKey);
+      case 'PageDown':
+        return go(f.rowIndex + pageRows, f.colIndex, e.shiftKey);
+      case 'PageUp':
+        return go(f.rowIndex - pageRows, f.colIndex, e.shiftKey);
+      case 'Home':
+        return ctrl ? go(0, f.colIndex, e.shiftKey) : go(f.rowIndex, g.firstDataCol(), e.shiftKey);
+      case 'End':
+        return ctrl ? go(rows - 1, f.colIndex, e.shiftKey) : go(f.rowIndex, cols - 1, e.shiftKey);
+      case 'Tab':
+        e.preventDefault();
+        return g.select.moveTab(e.shiftKey);
+      case 'Enter':
+        e.preventDefault();
+        if (node.group) return g.view.toggleNode(node);
+        if (col.type === 'boolean' && editable) return void toggleBool();
+        if (!g.editing.start(f.rowIndex, f.colIndex)) go(step(e.shiftKey ? -1 : 1), f.colIndex);
+        return;
+      case 'F2':
+        e.preventDefault();
+        g.editing.start(f.rowIndex, f.colIndex);
+        return;
+      case 'Escape':
+        if (g.selection.isMulti) go(f.rowIndex, f.colIndex);
+        return;
+      case 'Delete':
+      case 'Backspace':
+        e.preventDefault();
+        return g.edits.clearRange();
+      case ' ':
+        if (col.special === 'check' || (g.opts.checkboxColumn && e.shiftKey)) {
+          e.preventDefault();
+          return g.select.selectNodes(node.group ? node.group.leaves : [node], undefined, true);
+        }
+        if (col.type === 'boolean' && editable) {
+          e.preventDefault();
+          return void toggleBool();
+        }
+        break;
+    }
+
+    // typing a character starts editing with that character
+    const typable = col.type !== 'boolean' && col.type !== 'select' && col.type !== 'date';
+    if (key.length === 1 && !ctrl && !e.altKey && editable && typable) {
+      e.preventDefault();
+      g.editing.start(f.rowIndex, f.colIndex, key);
+    }
+  }
+}

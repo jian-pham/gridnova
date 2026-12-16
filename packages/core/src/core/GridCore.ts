@@ -1,0 +1,355 @@
+import type {
+  CellParams,
+  FilterModel,
+  GridEventPayloads,
+  GridEvents,
+  GridOptions,
+  RowData,
+  RowNode,
+  SortItem,
+} from '../types';
+import type { Grid } from '../api/Grid';
+import { Column, ColumnModel } from '../model/ColumnModel';
+import { RowModel, type PipelineResult } from '../model/RowModel';
+import { History } from '../model/History';
+import { Selection } from '../model/Selection';
+import { Emitter } from '../utils/emitter';
+import { Listeners } from '../utils/listeners';
+import { resolveOptions, type ResolvedOptions } from './options';
+import { Registry } from './Registry';
+import { DEFAULT_LOCALE_TEXT, fillText, type LocaleText } from './locale';
+import type { GridPlugin } from './plugin';
+import { Frame } from '../ui/Frame';
+import { BodyView } from '../ui/BodyView';
+import { HeaderView } from '../ui/HeaderView';
+import { FooterView } from '../ui/FooterView';
+import { Renderer } from '../ui/Renderer';
+import { CellEditing } from '../editing/CellEditing';
+import { ViewService } from '../services/ViewService';
+import { SelectionService } from '../services/SelectionService';
+import { EditService } from '../services/EditService';
+import { DataService } from '../services/DataService';
+import { ColumnService } from '../services/ColumnService';
+import { ClipboardService } from '../services/ClipboardService';
+import { ExportService } from '../services/ExportService';
+import { SaveService } from '../services/SaveService';
+import { RowForm } from '../ui/RowForm';
+import { Menu } from '../ui/Menu';
+import { FilterMenu } from '../ui/FilterMenu';
+import { Mounts } from '../ui/mounts';
+import { MouseHandler } from '../interaction/MouseHandler';
+import { RowHeights } from '../ui/RowHeights';
+import { DetailService } from '../services/DetailService';
+import { RowDragHandler } from '../interaction/RowDragHandler';
+import { TouchHandler } from '../interaction/TouchHandler';
+import { HeaderHandler } from '../interaction/HeaderHandler';
+import { KeyboardHandler } from '../interaction/KeyboardHandler';
+import { ClipboardHandler } from '../interaction/ClipboardHandler';
+import { StateService } from '../services/StateService';
+import { Pager } from '../ui/Pager';
+import { PinnedRows } from '../ui/PinnedRows';
+import { StatusBar } from '../ui/StatusBar';
+import { SidePanel } from '../ui/SidePanel';
+import { Tooltip } from '../ui/Tooltip';
+import { ServerRows } from '../services/ServerRows';
+import { FindBar } from '../ui/FindBar';
+import { ImportService } from '../services/ImportService';
+import { PivotService } from '../services/PivotService';
+import { GroupPanel } from '../ui/GroupPanel';
+import { CellFlash } from '../ui/CellFlash';
+
+/** Sort, filter and quick filter currently applied. */
+export interface ViewState {
+  sort: SortItem[];
+  filter: FilterModel;
+  /** Raw text typed in filter-row inputs, kept while the header redraws. */
+  filterText: Record<string, string>;
+  quickFilter: string;
+  /** Current page, from 0, and rows per page (`pagination`). */
+  page: number;
+  pageSize: number;
+}
+
+/**
+ * Internal engine shared by every module: state, models and the modules themselves.
+ * Modules get the core in their constructor and talk to each other through it.
+ * Users never see this class: they get the `Grid` facade.
+ */
+export class GridCore<T = RowData> {
+  readonly api: Grid<T>;
+  opts: ResolvedOptions<T>;
+
+  // models (no DOM)
+  readonly columns = new ColumnModel<T>();
+  readonly rows = new RowModel<T>();
+  readonly selection = new Selection();
+  history: History;
+  /** Depth of public API calls in progress: events emitted meanwhile get `origin: 'api'`. */
+  apiDepth = 0;
+  readonly events = new Emitter<GridEvents<T>, GridEventPayloads<T>>((type, payload) => {
+    payload.type = type;
+    payload.origin = this.apiDepth > 0 ? 'api' : 'user';
+    payload.api = this.api;
+  });
+  readonly listeners = new Listeners();
+  readonly registry = new Registry<T>();
+  /** Rows on screen: the current page with `pagination`, else all of `pipeline`. */
+  display: PipelineResult<T> = { rows: [], rowNumbers: [], leaves: [], totals: {} };
+  /** Every row that passed filter, sort and grouping (all pages). */
+  pipeline: PipelineResult<T> = this.display;
+  readonly state: ViewState = {
+    sort: [],
+    filter: {},
+    filterText: {},
+    quickFilter: '',
+    page: 0,
+    pageSize: 100,
+  };
+  destroyed = false;
+  /** True once the first render happened. */
+  started = false;
+  private container: HTMLElement;
+
+  // ui
+  readonly frame: Frame<T>;
+  readonly body: BodyView<T>;
+  /** Row heights and positions. */
+  readonly heights: RowHeights<T>;
+  /** Master–detail panels. */
+  readonly details: DetailService<T>;
+  readonly header: HeaderView<T>;
+  readonly footer: FooterView<T>;
+  readonly renderer: Renderer<T>;
+  readonly form: RowForm<T>;
+  readonly menu: Menu<T>;
+  readonly filterMenu: FilterMenu<T>;
+  /** Cleanups of content that renderers mounted into cells and headers. */
+  readonly mounts = new Mounts();
+
+  // logic
+  readonly editing: CellEditing<T>;
+  readonly view: ViewService<T>;
+  readonly select: SelectionService<T>;
+  readonly edits: EditService<T>;
+  readonly data: DataService<T>;
+  readonly cols: ColumnService<T>;
+  readonly clipboard: ClipboardService<T>;
+  readonly exporter: ExportService<T>;
+  readonly saver: SaveService<T>;
+  readonly stateSvc: StateService<T>;
+  readonly pager: Pager<T>;
+  readonly pinned: PinnedRows<T>;
+  readonly statusBar: StatusBar<T>;
+  readonly side: SidePanel<T>;
+  /** Row dragging, also across grids. */
+  rowDrag!: RowDragHandler<T>;
+  readonly tooltip: Tooltip<T>;
+  readonly server: ServerRows<T>;
+  readonly finder: FindBar<T>;
+  readonly importer: ImportService<T>;
+  readonly pivot: PivotService<T>;
+  readonly groupPanel: GroupPanel<T>;
+  readonly flash: CellFlash<T>;
+
+  private pluginCleanups: Array<() => void> = [];
+
+  constructor(api: Grid<T>, container: HTMLElement, options: GridOptions<T>) {
+    this.api = api;
+    this.container = container;
+    this.opts = resolveOptions(options);
+    this.history = new History(this.opts.undoLimit);
+    this.state.pageSize = Math.max(1, this.opts.pageSize ?? 100);
+
+    this.frame = new Frame(this);
+    this.body = new BodyView(this);
+    this.heights = new RowHeights(this);
+    this.details = new DetailService(this);
+    this.header = new HeaderView(this);
+    this.footer = new FooterView(this);
+    this.renderer = new Renderer(this);
+    this.editing = new CellEditing(this);
+    this.view = new ViewService(this);
+    this.select = new SelectionService(this);
+    this.edits = new EditService(this);
+    this.data = new DataService(this);
+    this.cols = new ColumnService(this);
+    this.clipboard = new ClipboardService(this);
+    this.exporter = new ExportService(this);
+    this.saver = new SaveService(this);
+    this.stateSvc = new StateService(this);
+    this.pager = new Pager(this);
+    this.pinned = new PinnedRows(this);
+    this.pinned.set('top', this.opts.pinnedTopRowData);
+    this.pinned.set('bottom', this.opts.pinnedBottomRowData);
+    this.statusBar = new StatusBar(this);
+    this.side = new SidePanel(this);
+    this.tooltip = new Tooltip(this);
+    this.server = new ServerRows(this);
+    this.finder = new FindBar(this);
+    this.importer = new ImportService(this);
+    this.pivot = new PivotService(this);
+    this.groupPanel = new GroupPanel(this);
+    this.flash = new CellFlash(this);
+    this.frame.root.prepend(this.groupPanel.el);
+    this.frame.root.appendChild(this.pager.el);
+    this.frame.root.appendChild(this.statusBar.el);
+    this.frame.root.appendChild(this.side.el);
+    this.form = new RowForm(this);
+    this.menu = new Menu(this);
+    this.filterMenu = new FilterMenu(this);
+  }
+
+  /** Mounts, sets up plugins, loads data and renders. Called by `Grid` once it holds the core. */
+  start(): void {
+    const { container } = this;
+    container.appendChild(this.frame.root);
+    this.frame.applyRootStyle();
+    // plugins first, so their presets, editors and hooks apply to the first render
+    for (const plugin of this.opts.plugins ?? []) this.use(plugin);
+    this.rows.configure(this.opts.getRowId, this.opts.treeData);
+    this.cols.setup();
+    this.rows.setData(this.opts.dataSource ? [] : (this.opts.rowData ?? []));
+    if (this.opts.pivot) this.pivot.set(this.opts.pivot, false);
+    const initial = this.stateSvc.restoreInitial();
+
+    const rowDrag = (this.rowDrag = new RowDragHandler(this));
+    const mouse = new MouseHandler(this);
+    const header = new HeaderHandler(this);
+    rowDrag.attach(); // before the mouse handler: it takes handle presses
+    mouse.attach();
+    header.attach();
+    new TouchHandler(this, mouse, rowDrag, header).attach();
+    new KeyboardHandler(this).attach();
+    new ClipboardHandler(this).attach();
+    this.tooltip.attach();
+    this.frame.observeResize();
+
+    this.started = true;
+    this.renderer.refresh();
+    this.stateSvc.applyAfterRender(initial);
+    this.stateSvc.attach();
+    queueMicrotask(() => !this.destroyed && this.events.emit('ready', {}));
+  }
+
+  get root(): HTMLElement {
+    return this.frame.root;
+  }
+
+  /** Sets up a plugin. Its cleanup runs on destroy. */
+  use(plugin: GridPlugin<T>): void {
+    const cleanup = plugin.init(this.api);
+    if (typeof cleanup === 'function') this.pluginCleanups.push(cleanup);
+  }
+
+  // ------------------------------------------------------------ shared helpers
+
+  /** A UI text, from `localeText` or the default, with `{placeholders}` filled. */
+  text(key: keyof LocaleText, vars?: Record<string, string | number>): string {
+    return fillText(this.opts.localeText?.[key] ?? DEFAULT_LOCALE_TEXT[key], vars);
+  }
+
+  /** A column of the data by id: in pivot mode, one of the grid's own (not the pivot's). */
+  dataColumn(colId: string): Column<T> | undefined {
+    return this.pivot.active ? this.pivot.sourceColumns().get(colId) : this.columns.get(colId);
+  }
+
+  /** Rows the view is built from: the grid's rows, or the pivot's in pivot mode. */
+  get viewRows(): RowModel<T> {
+    return this.pivot.active ? (this.pivot.model as RowModel<T>) : this.rows;
+  }
+
+  /** Column that shows tree / group toggles. */
+  get treeColumn(): Column<T> | undefined {
+    const shown = this.columns.displayed;
+    return shown.find((c) => c.def.tree) ?? shown.find((c) => c.isData);
+  }
+
+  /** True when rows have levels (tree data or grouping). */
+  /** Right-to-left layout (`rtl`). */
+  get rtl(): boolean {
+    return !!this.opts.rtl;
+  }
+
+  get hierarchical(): boolean {
+    // a data source groups on the server; tree data needs every row, so it is flat there
+    if (this.server.active) return this.server.groupCols.length > 0;
+    return this.rows.isTree || this.opts.groupBy.length > 0;
+  }
+
+  /** Rows can be reordered only in the data's own order: not sorted, grouped or from a data source. */
+  get canMoveRows(): boolean {
+    return !this.server.active && !this.opts.groupBy.length && !this.state.sort.length;
+  }
+
+  /** Row handles show: rows can move here, or be dragged to another grid or element. */
+  get canDragRows(): boolean {
+    return this.canMoveRows || !!this.rowDrag?.hasTargets;
+  }
+
+  get showFooter(): boolean {
+    return this.opts.footer ?? this.columns.all.some((c) => !!c.def.aggregate);
+  }
+
+  cellParams(node: RowNode<T>, col: Column<T>, rowIndex: number): CellParams<T> {
+    return {
+      value: col.valueOf(node),
+      row: node.data,
+      node,
+      column: col,
+      rowIndex,
+      api: this.api,
+    };
+  }
+
+  isEditable(node: RowNode<T>, col: Column<T>, rowIndex: number): boolean {
+    if (!col.isData || node.group || node.loading || node.pinned || node.state === 'deleted')
+      return false;
+    if (this.pivot.active) return false;
+    if (node.aggregates && col.colId in node.aggregates) return false;
+    if (col.computed || (!col.def.field && !col.def.valueSetter)) return false;
+    const e = col.def.editable ?? this.opts.editable;
+    return typeof e === 'function' ? e(this.cellParams(node, col, rowIndex)) : !!e;
+  }
+
+  /** Display index of the first non-special column. */
+  /**
+   * True when an event target belongs to this grid itself: not to a detail panel's content
+   * (which may be another grid).
+   */
+  owns(target: EventTarget | null): boolean {
+    const node = target as Element | null;
+    if (!node?.closest) return false;
+    const detail = node.closest('.gn-detail');
+    if (detail && detail.closest('.gn-root') === this.root) return false;
+    return node.closest('.gn-root') === this.root;
+  }
+
+  firstDataCol(): number {
+    const i = this.columns.displayed.findIndex((c) => c.isData);
+    return i < 0 ? 0 : i;
+  }
+
+  destroy(): void {
+    if (this.destroyed) return;
+    this.editing.commitQuietly();
+    this.stateSvc.dispose();
+    this.destroyed = true;
+    this.pluginCleanups.forEach((f) => f());
+    this.form.close();
+    this.menu.close();
+    this.filterMenu.close();
+    this.tooltip.hide();
+    this.server.dispose();
+    this.finder.close();
+    this.body.disposeDetails();
+    this.mounts.disposeAll();
+    this.renderer.dispose();
+    this.statusBar.dispose();
+    this.flash.destroy();
+    this.header.dispose();
+    this.frame.dispose();
+    this.listeners.dispose();
+    this.events.emit('destroy', {});
+    this.events.clear();
+  }
+}
