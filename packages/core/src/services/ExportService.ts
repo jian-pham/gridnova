@@ -307,7 +307,7 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
 
   /** PDF bytes of the same table `print()` prints. */
   pdf(o: PdfOptions = {}): Uint8Array {
-    const fonts = o.fonts ? loadFonts(o.fonts) : undefined;
+    const fonts = o.fonts ? loadFonts(o.fonts, o.subsetFonts !== false) : undefined;
     // a check mark only when the font has one; Helvetica (WinAnsi) does not
     const check = fonts?.regular.hasChar('\u2713') ? '\u2713' : this.g.text('yes');
     return buildPdf(this.printTable(o, check), {
@@ -317,6 +317,7 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
       fontSize: o.fontSize,
       margin: o.margin,
       fonts,
+      compress: o.compress !== false,
       pageLabel: (page, pages) => this.g.text('pdfPageNumber', { page, pages }),
     });
   }

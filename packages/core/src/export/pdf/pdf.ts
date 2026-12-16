@@ -1,11 +1,13 @@
 /**
- * A small PDF 1.4 writer for tables, with no dependencies. Content streams are not
- * compressed (the zip writer stores, too, so there is no deflate to reuse); text is
- * cut with an ellipsis to fit its cell rather than wrapped.
+ * A small PDF 1.4 writer for tables, with no dependencies. Streams can be Flate-compressed
+ * with the own deflate (`../deflate`) and embedded TrueType fonts subset to the glyphs
+ * drawn (`./subset`); text is cut with an ellipsis to fit its cell rather than wrapped.
  */
 import type { PdfFontData } from '../../types';
+import { zlib } from '../deflate';
 import { helveticaWidth, toWinAnsi } from './helvetica';
 import type { PrintTable } from './table';
+import { subsetTrueType } from './subset';
 import { parseTrueType, type TrueTypeFont } from './ttf';
 
 /** A font as the layout sees it: measures text and encodes it for a `Tj` operator. */
@@ -34,6 +36,8 @@ export interface PdfLayout {
   fonts?: PdfFonts;
   /** Footer text of a page, e.g. "Page 1 of 3". */
   pageLabel?: (page: number, pages: number) => string;
+  /** Flate-compress the page contents and the font streams. Default false here. */
+  compress?: boolean;
 }
 
 const PAGE_SIZES = { a4: [595.28, 841.89], letter: [612, 792] } as const;
@@ -83,14 +87,44 @@ export class StandardFont implements PdfFont {
   }
 }
 
-/** An embedded TrueType font, written as glyph ids (Identity-H); records the glyphs used. */
+/**
+ * An embedded TrueType font, written as character ids (Identity-H); records the glyphs used.
+ * Whole, a character id is the glyph id of the font. Subset, ids are handed out from 1 in the
+ * order glyphs are first drawn, and the subset font is built with its glyphs in that order.
+ */
 export class EmbeddedFont implements PdfFont {
-  /** Glyph id → the code point first drawn with it, for ToUnicode. */
+  /** Character id → the code point first drawn with it, for ToUnicode. */
   readonly used = new Map<number, number>();
+  /** Subset only: character id → glyph id in the original font; 0 is .notdef. */
+  readonly glyphOf: number[] = [0];
+  private readonly cidOf = new Map<number, number>();
   private readonly fallback: number;
+  /** Whether only the glyphs used are embedded; false when the font has no glyf outlines. */
+  readonly subset: boolean;
 
-  constructor(readonly ttf: TrueTypeFont) {
+  constructor(
+    readonly ttf: TrueTypeFont,
+    subset = false,
+  ) {
     this.fallback = ttf.glyphId(63); // '?'
+    this.subset = subset && !!ttf.tables.glyf && !!ttf.tables.loca;
+  }
+
+  /** The character id written for a glyph. */
+  private cid(g: number): number {
+    if (!this.subset) return g;
+    let c = this.cidOf.get(g);
+    if (c === undefined) {
+      c = this.glyphOf.length;
+      this.glyphOf.push(g);
+      this.cidOf.set(g, c);
+    }
+    return c;
+  }
+
+  /** Advance of a character id, in font units. */
+  advanceOf(cid: number): number {
+    return this.ttf.advance(this.subset ? (this.glyphOf[cid] ?? 0) : cid);
   }
 
   hasChar(ch: string): boolean {
@@ -113,18 +147,22 @@ export class EmbeddedFont implements PdfFont {
   encode(text: string): string {
     let s = '<';
     for (const [g, cp] of this.glyphs(text)) {
-      if (!this.used.has(g)) this.used.set(g, cp);
-      s += g.toString(16).padStart(4, '0');
+      const c = this.cid(g);
+      if (!this.used.has(c)) this.used.set(c, cp);
+      s += c.toString(16).padStart(4, '0');
     }
     return s + '>';
   }
 }
 
-/** Parses the TrueType fonts of `PdfOptions.fonts`. */
-export function loadFonts(fonts: { regular: PdfFontData; bold?: PdfFontData }): PdfFonts {
+/** Parses the TrueType fonts of `PdfOptions.fonts`; `subset` embeds only the glyphs used. */
+export function loadFonts(
+  fonts: { regular: PdfFontData; bold?: PdfFontData },
+  subset = false,
+): PdfFonts {
   return {
-    regular: new EmbeddedFont(parseTrueType(fonts.regular)),
-    bold: fonts.bold ? new EmbeddedFont(parseTrueType(fonts.bold)) : undefined,
+    regular: new EmbeddedFont(parseTrueType(fonts.regular), subset),
+    bold: fonts.bold ? new EmbeddedFont(parseTrueType(fonts.bold), subset) : undefined,
   };
 }
 
@@ -160,6 +198,9 @@ function textString(s: string): string {
 class PdfDocument {
   private readonly objects: Array<Array<string | Uint8Array> | undefined> = [];
 
+  /** `compress`: streams are written with /FlateDecode. */
+  constructor(private readonly compress = false) {}
+
   alloc(): number {
     this.objects.push(undefined);
     return this.objects.length;
@@ -176,6 +217,11 @@ class PdfDocument {
   }
 
   stream(dict: string, data: string | Uint8Array): number {
+    if (this.compress) {
+      const packed = zlib(typeof data === 'string' ? ascii(data) : data);
+      dict = `${dict ? dict + ' ' : ''}/Filter /FlateDecode`;
+      data = packed;
+    }
     const length = data.length; // strings here are ASCII: one byte per char
     return this.add(
       `<< ${dict ? dict + ' ' : ''}/Length ${length} >>\nstream\n`,
@@ -363,7 +409,7 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
   });
 
   // ---- objects
-  const doc = new PdfDocument();
+  const doc = new PdfDocument(layout.compress);
   const catalog = doc.alloc();
   const pagesId = doc.alloc();
   const info = doc.add(
@@ -393,13 +439,19 @@ function writeFonts(doc: PdfDocument, regular: PdfFont, bold: PdfFont): [number,
   return [r, bold === regular ? r : write(bold)];
 }
 
-/** Type0 font over a CIDFontType2 with the whole TrueType file, widths and ToUnicode. */
+/**
+ * Type0 font over a CIDFontType2 with widths and ToUnicode, and the TrueType file: the subset
+ * of the glyphs used, or the whole file.
+ */
 function writeEmbedded(doc: PdfDocument, font: EmbeddedFont): number {
   const { ttf, used } = font;
   const k = 1000 / ttf.unitsPerEm;
-  const name = ttf.postScriptName;
+  const subset = font.subset ? subsetTrueType(ttf, font.glyphOf) : undefined;
+  // a subset font is named with a tag of six capitals and a plus sign (PDF 1.7, 9.6.4)
+  const name = subset ? `${subsetTag(font.glyphOf)}+${ttf.postScriptName}` : ttf.postScriptName;
+  const data = subset ?? ttf.data;
 
-  const file = doc.stream(`/Length1 ${ttf.data.length}`, ttf.data);
+  const file = doc.stream(`/Length1 ${data.length}`, data);
   let flags = 4; // symbolic: glyphs are addressed by id, not by a standard encoding
   if (ttf.fixedPitch) flags |= 1;
   if (ttf.italicAngle) flags |= 64;
@@ -417,7 +469,7 @@ function writeEmbedded(doc: PdfDocument, font: EmbeddedFont): number {
   for (let i = 0; i < gids.length;) {
     let j = i;
     while (j + 1 < gids.length && gids[j + 1] === gids[j] + 1) j++;
-    const ws = gids.slice(i, j + 1).map((g) => Math.round(ttf.advance(g) * k));
+    const ws = gids.slice(i, j + 1).map((g) => Math.round(font.advanceOf(g) * k));
     w += `${gids[i]} [${ws.join(' ')}] `;
     i = j + 1;
   }
@@ -431,6 +483,18 @@ function writeEmbedded(doc: PdfDocument, font: EmbeddedFont): number {
     `<< /Type /Font /Subtype /Type0 /BaseFont /${name} /Encoding /Identity-H ` +
       `/DescendantFonts [${cid} 0 R] /ToUnicode ${toUnicode} 0 R >>`,
   );
+}
+
+/** Six capital letters from the glyph list, so different subsets of a font get different names. */
+function subsetTag(glyphs: number[]): string {
+  let h = 2166136261;
+  for (const g of glyphs) h = Math.imul(h ^ g, 16777619) >>> 0;
+  let tag = '';
+  for (let i = 0; i < 6; i++) {
+    tag += String.fromCharCode(65 + (h % 26));
+    h = Math.floor(h / 26) + i * 7919;
+  }
+  return tag;
 }
 
 /** CMap from glyph ids back to Unicode, so text copied from the PDF is right. */

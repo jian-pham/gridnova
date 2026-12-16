@@ -1142,6 +1142,8 @@ const bytes = grid.getPdfBytes({ title: 'Đơn hàng', fonts: { regular, bold } 
 | `fontSize`                                    | `9`        | In points (`print()` takes px).                                                  |
 | `margin`                                      | `34`       | Page margin in points (12 mm).                                                   |
 | `fonts`                                       | Helvetica  | `{ regular, bold? }`: `.ttf` files as `ArrayBuffer` or `Uint8Array`.             |
+| `subsetFonts`                                 | `true`     | Embed only the glyphs the document draws; `false` embeds the whole files.        |
+| `compress`                                    | `true`     | Flate-compress page contents and fonts; `false` writes them as plain bytes.      |
 | `fileName`                                    | `'export'` | `exportPdf` only; `.pdf` is added.                                               |
 | `onlySelected`, `columns`, `includeGroupRows` |            | As for `print()` and the other exports.                                          |
 
@@ -1157,12 +1159,17 @@ const bytes = grid.getPdfBytes({ title: 'Đơn hàng', fonts: { regular, bold } 
   is embedded (Type0 / CIDFontType2, Identity-H) with a ToUnicode map, so the text can be
   searched and copied. Any `.ttf` with the letters works, for example Noto Sans or Roboto.
   Without `bold`, bold text is drawn by stroking the regular font.
-- **File size.** The font is embedded whole (no subsetting), so the PDF is about as large as
-  the font files: a few hundred KB for Noto Sans, more for CJK fonts. Fetch the font only when
-  the user asks for a PDF.
+- **File size.** Only the glyphs the document draws are embedded: the grid writes a subset
+  TrueType font (outlines, metrics and hinting of those glyphs, plus the glyphs that accented
+  letters are built from) named `ABCDEF+FontName` as PDF requires. Page contents and fonts
+  are Flate-compressed by the grid's own deflate (no dependency). A one-page Vietnamese table
+  with Arial regular and bold comes to about 40 KB, against 2 MB with the whole files. The
+  font files still have to be fetched, so fetch them only when the user asks for a PDF.
+- `subsetFonts: false` embeds the files as given and `compress: false` leaves the streams
+  readable, which helps when a PDF is post-processed or debugged. A font without `glyf`
+  outlines is always embedded whole.
 - Not supported: CFF-based `.otf` fonts and `.ttc` collections (an error is thrown), right-
-  to-left shaping, ligatures and kerning, cell colours and conditional formats, images. Content
-  streams are not compressed.
+  to-left shaping, ligatures and kerning, cell colours and conditional formats, images.
 - The font's embedding permissions (OS/2 `fsType`) are not checked: make sure its licence
   allows embedding (Noto and Roboto do).
 

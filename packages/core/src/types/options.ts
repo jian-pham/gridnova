@@ -422,11 +422,18 @@ export interface PdfOptions extends Omit<PrintOptions, 'fontSize' | 'orientation
   margin?: number;
   /**
    * TrueType fonts to embed, for text outside Latin-1 (Vietnamese, CJK, …). Without them the
-   * built-in Helvetica is used and characters it cannot show print as `?`. The whole file is
-   * embedded (no subsetting), so the PDF grows by the font's size. Without `bold`, bold text
-   * is drawn by stroking the regular font.
+   * built-in Helvetica is used and characters it cannot show print as `?`. Only the glyphs
+   * the document draws are embedded (see `subsetFonts`). Without `bold`, bold text is drawn
+   * by stroking the regular font.
    */
   fonts?: { regular: PdfFontData; bold?: PdfFontData };
+  /**
+   * Embed only the glyphs used from `fonts` (a subset font), not the whole file. Default
+   * true; `false` embeds the files as given, e.g. for a PDF that is edited afterwards.
+   */
+  subsetFonts?: boolean;
+  /** Flate-compress the page contents and the embedded fonts. Default true. */
+  compress?: boolean;
 }
 
 export interface ExportOptions {
