@@ -5,6 +5,7 @@ import {
   type Grid,
   type GridOptions,
   type GridPlugin,
+  type PresenceUser,
 } from 'gridnova';
 import 'gridnova/style.css';
 import './style.css';
@@ -331,6 +332,13 @@ function withFilterValues(cols: ColumnDef<Row>[]): ColumnDef<Row>[] {
 }
 
 const demos: Record<string, () => GridOptions<Row>> = {
+  // two people on the same rows: edits and positions travel over a BroadcastChannel
+  collab: () => ({
+    columns: orderColumns,
+    rowData: makeOrders(200),
+    getRowId: (r) => r.id,
+    editable: true,
+  }),
   events: () => ({
     columns: orderColumns,
     rowData: makeOrders(500),
@@ -674,7 +682,79 @@ function load(name: string) {
     log('tip: right-click a group header (Customer, Line) for its menu');
   if (name === 'events') removePanel = mountEventPanel(grid, host.parentElement!);
   if (name === 'transfer') removePanel = mountPlanGrid(grid, host.parentElement!);
-  host.parentElement!.classList.toggle('with-panel', name === 'events' || name === 'transfer');
+  if (name === 'collab') removePanel = mountCollab(grid, host.parentElement!);
+  host.parentElement!.classList.toggle(
+    'with-panel',
+    name === 'events' || name === 'transfer' || name === 'collab',
+  );
+}
+
+/**
+ * The collaboration demo: a second grid for "Bob" next to "Ann"'s. Each side sends its edits
+ * and its position on its own BroadcastChannel, so it works across tabs too.
+ */
+function mountCollab(ann: Grid<Row>, parent: HTMLElement): () => void {
+  const box = document.createElement('div');
+  box.className = 'pg-second';
+  parent.appendChild(box);
+  const bob = createGrid<Row>(box, {
+    columns: orderColumns,
+    rowData: makeOrders(200),
+    getRowId: (r) => r.id,
+    editable: true,
+    theme: theme(),
+  });
+  const offs = [
+    connect(ann, { id: 'ann', name: 'Ann', color: '#2563eb' }),
+    connect(bob, { id: 'bob', name: 'Bob', color: '#db2777' }),
+  ];
+  log('collab: edit in either grid; the other one follows and shows where you are');
+  return () => {
+    offs.forEach((off) => off());
+    bob.destroy();
+    box.remove();
+  };
+}
+
+/** Sends a grid's edits and position, and applies what the others send. */
+function connect(g: Grid<Row>, me: { id: string; name: string; color: string }): () => void {
+  const channel = new BroadcastChannel('gridnova-collab');
+  const others = new Map<string, PresenceUser>();
+  const sendPosition = (editing = false) => {
+    const f = g.getFocusedCell();
+    channel.postMessage({
+      type: 'presence',
+      user: { ...me, rowId: f?.rowId, colId: f?.colId, editing },
+    });
+  };
+  channel.onmessage = ({ data }) => {
+    if (data.type === 'cells') g.applyRemoteChanges(data.changes, { flash: true });
+    if (data.type === 'presence') {
+      others.set(data.user.id, data.user);
+      g.setPresence([...others.values()]);
+    }
+    if (data.type === 'left') {
+      others.delete(data.id);
+      g.setPresence([...others.values()]);
+    }
+  };
+  const offs = [
+    // remote values arrive through applyRemoteChanges, which fires no cellValuesChanged: no echo
+    g.on('cellValuesChanged', ({ changes }) =>
+      channel.postMessage({
+        type: 'cells',
+        changes: changes.map((c) => ({ rowId: c.node.id, colId: c.colId, value: c.newValue })),
+      }),
+    ),
+    g.on('focusChanged', () => sendPosition()),
+    g.on('editStart', () => sendPosition(true)),
+    g.on('editStop', () => sendPosition()),
+  ];
+  return () => {
+    offs.forEach((off) => off());
+    channel.postMessage({ type: 'left', id: me.id });
+    channel.close();
+  };
 }
 
 /** The transfer demo's second grid, while it is shown. */

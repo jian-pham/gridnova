@@ -37,6 +37,9 @@ import type {
   RowData,
   RowNode,
   RowTransaction,
+  RemoteCellChange,
+  RemoteChangeResult,
+  PresenceUser,
   TransactionOptions,
   TransactionResult,
   PivotConfig,
@@ -359,6 +362,32 @@ export class Grid<T = RowData> {
    */
   applyTransaction(tx: RowTransaction<T>, options?: TransactionOptions): TransactionResult<T> {
     return this.core.transactions.apply(tx, options);
+  }
+
+  /**
+   * Applies cell values someone else changed (from your WebSocket, CRDT or BroadcastChannel)
+   * like `applyTransaction` updates: not counted as the user's changes, not undoable, and the
+   * user's unsaved values win and are marked as conflicts. An editor that is open stays open;
+   * a value that lands under it is marked as a conflict too, or, when the user has not typed
+   * yet, kept and not written back over.
+   */
+  applyRemoteChanges(
+    changes: RemoteCellChange[],
+    options?: TransactionOptions,
+  ): RemoteChangeResult<T> {
+    return this.core.transactions.applyCells(changes, options);
+  }
+
+  /**
+   * Shows where other people are: their cell outlined in their color with their name, or
+   * their row tinted. Replaces the previous list; pass `[]` to clear it.
+   */
+  setPresence(users: PresenceUser[]): void {
+    this.core.presence.set(users);
+  }
+
+  getPresence(): PresenceUser[] {
+    return this.core.presence.all.map((u) => ({ ...u }));
   }
 
   /** Redraws cells without recomputing rows: use after changing row objects in place. */

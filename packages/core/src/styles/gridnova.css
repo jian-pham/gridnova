@@ -3347,3 +3347,45 @@
 .gn-fb-empty[hidden] {
   display: none;
 }
+
+/* ---- other people (setPresence) */
+
+.gn-cell-presence {
+  box-shadow: inset 0 0 0 2px var(--gn-presence-color, #2563eb);
+}
+
+.gn-cell-presence-editing {
+  box-shadow: none;
+  outline: 2px dashed var(--gn-presence-color, #2563eb);
+  outline-offset: -2px;
+}
+
+.gn-presence-tag {
+  position: absolute;
+  top: 0;
+  right: 0;
+  max-width: 100%;
+  padding: 0 4px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 13px;
+  color: #fff;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  background: var(--gn-presence-color, #2563eb);
+  border-bottom-left-radius: 4px;
+}
+
+.gn-cell-presence-row {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--gn-presence-color, #2563eb) 9%, transparent),
+    color-mix(in srgb, var(--gn-presence-color, #2563eb) 9%, transparent)
+  );
+}
+
+/* the cell took someone else's value while this editor still shows the old one */
+.gn-editor-stale {
+  outline: 2px solid var(--gn-conflict, #d97706);
+  outline-offset: -2px;
+}

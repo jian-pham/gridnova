@@ -36,7 +36,24 @@ export class CellEditing<T> {
   private session: EditSession<T> | null = null;
   private row: RowEditSession<T> | null = null;
 
+  /**
+   * Editors whose cell someone else changed (`applyRemoteChanges`) while they still showed
+   * the old value, with that value. Kept as they are, they are not written.
+   */
+  private readonly stale = new WeakMap<EditSession<T>, unknown>();
+
   constructor(private readonly g: GridCore<T>) {}
+
+  /** The cell under this editor took a remote value; `shown` is the old one it displays. */
+  markStale(s: EditSession<T>, shown: unknown, message: string): void {
+    this.stale.set(s, shown);
+    s.editor.el.classList.add('gn-editor-stale');
+    s.editor.el.title = message;
+  }
+
+  private isStale(s: EditSession<T>, value: unknown): boolean {
+    return this.stale.has(s) && isSame(this.stale.get(s), value);
+  }
 
   /** The open editor: the cell editor, or in full-row editing the one the user is in. */
   get current(): EditSession<T> | null {
@@ -137,6 +154,8 @@ export class CellEditing<T> {
     const { node, col, editor } = s;
     if (!cancel) {
       const value = editor.getValue();
+      // untouched while someone else changed the cell: writing it would undo their change
+      if (this.isStale(s, value)) return this.stop(true);
       // in highlight mode the value goes in and `apply` marks the cell and reports it
       const message =
         g.edits.modeOf(col) !== 'highlight' && g.edits.validateValue(node.data, col, value);
@@ -323,10 +342,13 @@ export class CellEditing<T> {
     if (!row || row.closing) return true;
     const { node } = row;
     const draft = cloneRow(node.data);
+    // editors left untouched while someone else changed their cell keep that change
     const values = row.cells.map((s) => s.editor.getValue());
-    row.cells.forEach((s, i) => s.col.setValue(draft, values[i]));
+    const keep = row.cells.map((s, i) => !this.isStale(s, values[i]));
+    row.cells.forEach((s, i) => keep[i] && s.col.setValue(draft, values[i]));
     const errors: Record<string, string> = {};
     row.cells.forEach((s, i) => {
+      if (!keep[i]) return;
       const message = g.edits.validateValue(draft, s.col, values[i]);
       if (message) errors[s.col.colId] = message;
     });
@@ -354,7 +376,9 @@ export class CellEditing<T> {
         });
     });
     this.closeRow(row);
-    const items = row.cells.map((s, i) => ({ node, col: s.col, value: values[i] }));
+    const items = row.cells.flatMap((s, i) =>
+      keep[i] ? [{ node, col: s.col, value: values[i] }] : [],
+    );
     g.edits.apply(items, 'edit', true);
     this.afterRow(row, false);
     return true;

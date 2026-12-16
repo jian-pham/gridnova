@@ -1,4 +1,4 @@
-import type { CellRendererResult, CellStyle, RowNode } from '../types';
+import type { CellRendererResult, CellStyle, PresenceUser, RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { RowEditAction } from '../editing/CellEditing';
@@ -134,6 +134,7 @@ export function fillCell<T>(
   } else cell.removeAttribute('aria-busy');
   if (g.notes.of(node, col.colId) !== null) classes.push('gn-cell-has-note');
   if (node.conflicts?.[col.colId]) classes.push('gn-cell-conflict');
+  presence(g, cell, node, col.colId, classes);
   const err = node.errors?.[col.colId];
   if (err) {
     classes.push('gn-cell-invalid');
@@ -155,6 +156,41 @@ export function fillCell<T>(
     typeof col.def.cellStyle === 'function' ? col.def.cellStyle(params) : col.def.cellStyle;
   if (style) applyStyle(cell, style);
   for (const hook of g.registry.cellHooks) hook(cell, params);
+}
+
+/** Other people on this cell (outline and name) or on its row (tint), from `setPresence`. */
+function presence<T>(
+  g: GridCore<T>,
+  cell: HTMLElement,
+  node: RowNode<T>,
+  colId: string,
+  classes: string[],
+): void {
+  const here = g.presence.at(node, colId);
+  const row = here.length ? [] : g.presence.onRow(node);
+  const first = here[0] ?? row[0];
+  if (!first) return;
+  cell.style.setProperty('--gn-presence-color', first.color ?? '');
+  if (!here.length) {
+    classes.push('gn-cell-presence-row');
+    return;
+  }
+  classes.push('gn-cell-presence');
+  if (here.some((u) => u.editing)) classes.push('gn-cell-presence-editing');
+  const tag = el('span', 'gn-presence-tag', cell);
+  tag.textContent = here.map((u) => u.name).join(', ');
+  tag.setAttribute('aria-hidden', 'true'); // the tooltip and aria-description say it
+  cell.setAttribute('aria-description', presenceText(g, here));
+}
+
+/** "Ann, Bob here" / "Ann editing", for the tooltip and screen readers. */
+export function presenceText<T>(g: GridCore<T>, users: PresenceUser[]): string {
+  const editing = users.filter((u) => u.editing).map((u) => u.name);
+  const here = users.filter((u) => !u.editing).map((u) => u.name);
+  const parts: string[] = [];
+  if (editing.length) parts.push(g.text('presenceEditing', { names: editing.join(', ') }));
+  if (here.length) parts.push(g.text('presenceHere', { names: here.join(', ') }));
+  return parts.join(' · ');
 }
 
 function fillSpecial<T>(

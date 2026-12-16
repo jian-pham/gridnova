@@ -31,6 +31,7 @@ import { SelectionService } from '../services/SelectionService';
 import { EditService } from '../services/EditService';
 import { DataService } from '../services/DataService';
 import { TransactionService } from '../services/TransactionService';
+import { PresenceService } from '../services/PresenceService';
 import { ColumnService } from '../services/ColumnService';
 import { ClipboardService } from '../services/ClipboardService';
 import { ExportService } from '../services/ExportService';
@@ -144,6 +145,8 @@ export class GridCore<T = RowData> {
   readonly data: DataService<T>;
   /** Server data pushed with `applyTransaction`. */
   readonly transactions: TransactionService<T>;
+  /** Where other people are (`setPresence`). */
+  readonly presence: PresenceService<T>;
   readonly cols: ColumnService<T>;
   readonly clipboard: ClipboardService<T>;
   readonly exporter: ExportService<T>;
@@ -190,6 +193,7 @@ export class GridCore<T = RowData> {
     this.edits = new EditService(this);
     this.data = new DataService(this);
     this.transactions = new TransactionService(this);
+    this.presence = new PresenceService(this);
     this.cols = new ColumnService(this);
     this.clipboard = new ClipboardService(this);
     this.exporter = new ExportService(this);

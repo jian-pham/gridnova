@@ -115,6 +115,10 @@ export const DEFAULT_LOCALE_TEXT = {
   rowStateChanged: 'Changed, not saved yet',
   rowStateDeleted: 'Deleted, removed on save',
   cellConflict: 'Changed on the server to "{value}" while you edited it',
+  cellChangedRemotely:
+    'Changed by someone else to "{value}": saving keeps their value unless you type',
+  presenceHere: '{names} here',
+  presenceEditing: '{names} editing',
   chartTitle: 'Chart',
   chartBar: 'Bar',
   chartLine: 'Line',

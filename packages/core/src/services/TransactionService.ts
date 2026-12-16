@@ -1,6 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { RowNode, RowTransaction, TransactionOptions, TransactionResult } from '../types';
+import type {
+  RemoteCellChange,
+  RemoteChangeResult,
+  RowNode,
+  RowTransaction,
+  TransactionOptions,
+  TransactionResult,
+} from '../types';
 import type { Column } from '../model/ColumnModel';
+import type { EditSession } from '../editing/CellEditing';
 import type { GridCore } from '../core/GridCore';
 import { rowsEqual } from '../model/RowModel';
 import { kindOf } from '../ui/CellFlash';
@@ -11,6 +19,11 @@ interface Written<T> {
   colId: string;
   oldValue: any;
   newValue: any;
+}
+
+interface Draft<T> {
+  session: EditSession<T>;
+  value: unknown;
 }
 
 interface Conflict<T> {
@@ -72,6 +85,89 @@ export class TransactionService<T> {
       removed: result.removed,
     });
     return result;
+  }
+
+  /**
+   * Cell values changed by someone else (`applyRemoteChanges`): the update path of `apply`,
+   * one cell at a time, that leaves an open editor alone. A value that lands under an open
+   * editor marks the cell as a conflict, so the user sees it before saving over it.
+   */
+  applyCells(changes: RemoteCellChange[], options: TransactionOptions = {}): RemoteChangeResult<T> {
+    const { g } = this;
+    const result: RemoteChangeResult<T> = { updated: [], conflicts: 0, skipped: [] };
+    const byNode = new Map<RowNode<T>, Record<string, unknown>>();
+    for (const change of changes) {
+      const node = g.rows.get(String(change.rowId));
+      const field = g.dataColumn(change.colId)?.def.field;
+      // nested paths and computed columns have no single field to write the value to
+      if (!node || node.group || !field || field.includes('.')) {
+        result.skipped.push(change);
+        continue;
+      }
+      let partial = byNode.get(node);
+      if (!partial) byNode.set(node, (partial = {}));
+      partial[field] = change.value;
+    }
+    const written: Written<T>[] = [];
+    const conflicts: Conflict<T>[] = [];
+    for (const [node, partial] of byNode)
+      this.write(node, partial as Partial<T>, written, conflicts);
+    const open = this.openDrafts();
+    for (const w of written) {
+      const draft = open.get(w.node)?.get(w.colId);
+      if (!draft) continue;
+      if (isSame(draft.value, w.oldValue)) {
+        // not typed in yet: keep the remote value and do not write the old one back
+        const col = g.dataColumn(w.colId);
+        const rowIndex = draft.session.rowIndex;
+        const shown =
+          col &&
+          col.format(
+            w.newValue,
+            { ...g.cellParams(w.node, col, rowIndex), value: w.newValue },
+            g.opts.locale,
+          );
+        g.editing.markStale(
+          draft.session,
+          draft.value,
+          g.text('cellChangedRemotely', { value: shown ?? String(w.newValue ?? '') }),
+        );
+        continue;
+      }
+      (w.node.conflicts ??= {})[w.colId] = { local: draft.value, server: w.newValue };
+      conflicts.push({
+        node: w.node,
+        colId: w.colId,
+        localValue: draft.value,
+        serverValue: w.newValue,
+      });
+    }
+    result.updated = [...byNode.keys()];
+    result.conflicts = conflicts.length;
+    if (!result.updated.length) return result;
+    g.rows.touch();
+    g.view.forgetText(result.updated);
+    // a refresh would close what the user is typing in: redraw the other rows only; the
+    // edited row follows when its editor closes, and sorting catches up on the next refresh
+    if (open.size) g.renderer.invalidateRows(result.updated.filter((n) => !open.has(n)));
+    else g.renderer.refresh();
+    this.flash(options, written, []);
+    for (const c of conflicts) g.events.emit('cellConflict', c);
+    g.events.emit('transactionApplied', { added: [], updated: result.updated, removed: [] });
+    return result;
+  }
+
+  /** What the open editors hold, by row and column. */
+  private openDrafts(): Map<RowNode<T>, Map<string, Draft<T>>> {
+    const { g } = this;
+    const out = new Map<RowNode<T>, Map<string, Draft<T>>>();
+    const sessions = g.editing.rowSession?.cells ?? (g.editing.current ? [g.editing.current] : []);
+    for (const s of sessions) {
+      let cols = out.get(s.node);
+      if (!cols) out.set(s.node, (cols = new Map()));
+      cols.set(s.col.colId, { session: s, value: s.editor.getValue() });
+    }
+    return out;
   }
 
   // ------------------------------------------------------------ rows

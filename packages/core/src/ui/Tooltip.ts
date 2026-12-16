@@ -1,5 +1,6 @@
 import type { GridCore } from '../core/GridCore';
 import { el } from './elements';
+import { presenceText } from './CellView';
 
 let tipId = 0;
 
@@ -108,6 +109,8 @@ export class Tooltip<T> {
       );
       return { text: g.text('cellConflict', { value: server }), error: false };
     }
+    const people = g.presence.at(node, col.colId);
+    if (people.length) return { text: presenceText(g, people), error: false };
     // a note says more than the column's tooltip, which is often the value again
     const note = g.notes.of(node, col.colId);
     if (note !== null) return { text: note, error: false, note: true };

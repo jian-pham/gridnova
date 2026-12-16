@@ -154,7 +154,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 ## Methods
 
-**Data:** `setRowData(rows)`, `getRowData({ includeDeleted })`, `getDisplayedRows()`, `getDisplayedRowCount()`, `getNode(id)`, `getNodeAt(index)`, `getValue(id, colId)`, `setValue(id, colId, value)`, `updateRow(id, partial)`, `addRows(rows, { index, parentId, focus })` (without `index`, see `newRowPosition`), `deleteRows(ids?)`, `confirmDeleteRows(ids?)` (asks first; resolves to the deleted nodes), `restoreRows(ids?)`, `refreshCells()`, `applyTransaction({ add, addIndex, update, remove }, { flash })` → `{ added, updated, removed, notFound }` (server data, not tracked; see [Transactions](#transactions)).
+**Data:** `setRowData(rows)`, `getRowData({ includeDeleted })`, `getDisplayedRows()`, `getDisplayedRowCount()`, `getNode(id)`, `getNodeAt(index)`, `getValue(id, colId)`, `setValue(id, colId, value)`, `updateRow(id, partial)`, `addRows(rows, { index, parentId, focus })` (without `index`, see `newRowPosition`), `deleteRows(ids?)`, `confirmDeleteRows(ids?)` (asks first; resolves to the deleted nodes), `restoreRows(ids?)`, `refreshCells()`, `applyTransaction({ add, addIndex, update, remove }, { flash })` → `{ added, updated, removed, notFound }` (server data, not tracked; see [Transactions](#transactions)), `applyRemoteChanges([{ rowId, colId, value }], { flash })` → `{ updated, conflicts, skipped }`, `setPresence(users)`, `getPresence()` (see [Collaboration](#collaboration)).
 
 **Change tracking:** `getChanges()` → `{ added, changed, deleted }`, `getSaveData()` → rows with `_status` I/U/D, `hasChanges()`, `commitChanges()`, `revertChanges()`.
 
@@ -480,6 +480,48 @@ const result = grid.applyTransaction(
 - Cells flash (see [Cell flash](#cell-flash)) as `flashChanges` and the columns' `flash` say; `{ flash: true }` or `false` decides for this call.
 - With a `dataSource` only `update` applies, to the rows loaded; `add` and `remove` are ignored (call `refreshServerRows()`).
 - An open editor is committed first, as with `setRowData`.
+
+## Collaboration
+
+The grid does not ship a server. It gives an app what it needs to let several people work on the same rows over its own channel (a WebSocket, a CRDT library, `BroadcastChannel`):
+
+```ts
+const channel = new WebSocket('wss://example.com/orders');
+const others = new Map<string, PresenceUser>();
+
+// send: the user's own edits (remote values arrive without this event, so nothing echoes)
+grid.on('cellValuesChanged', ({ changes }) =>
+  channel.send(
+    JSON.stringify({
+      type: 'cells',
+      changes: changes.map((c) => ({ rowId: c.node.id, colId: c.colId, value: c.newValue })),
+    }),
+  ),
+);
+// send: where the user is
+grid.on('focusChanged', () => {
+  const f = grid.getFocusedCell();
+  channel.send(
+    JSON.stringify({ type: 'presence', user: { ...me, rowId: f?.rowId, colId: f?.colId } }),
+  );
+});
+// receive
+channel.onmessage = ({ data }) => {
+  const msg = JSON.parse(data);
+  if (msg.type === 'cells') grid.applyRemoteChanges(msg.changes, { flash: true });
+  if (msg.type === 'presence') {
+    others.set(msg.user.id, msg.user);
+    grid.setPresence([...others.values()]);
+  }
+};
+```
+
+- `applyRemoteChanges(changes, { flash })` writes cell values like an `applyTransaction` update: they are not the user's changes (no I/U/D, no undo step, no `cellValueChanged`), sorting, filters and totals follow, and `transactionApplied` fires.
+- The user's unsaved value of a cell wins: the cell keeps it and is marked as a conflict (`gn-cell-conflict`, `cellConflict` event, the other value in the tooltip), as in [Transactions](#transactions).
+- An open editor stays open. If the user has typed in it, a value that lands under it marks a conflict. If they have not, the editor is outlined (`gn-editor-stale`, the new value in its title) and closing it keeps the remote value instead of writing the old one back; in full-row editing the same goes for each of the row's editors. The edited row is redrawn when its editor closes.
+- Changes are skipped (and listed in `skipped`) for unknown rows or columns, and for columns without a top-level `field` (computed with `valueGetter`, or a nested path like `meta.note`): send those as `applyTransaction` updates of the whole field.
+- `setPresence(users)` shows the others: `{ id, name, color?, rowId?, colId?, editing? }`. A cell gets an outline in the person's color and their name in its corner (dashed while `editing`); without `colId` their row is tinted. The tooltip and `aria-description` say who is there (`localeText.presenceHere`, `presenceEditing`). Without `color`, one is picked from `id`, the same every time. Each call replaces the list; `[]` clears it. `getPresence()` returns it.
+- Ordering and merging edits from several people (last write wins, operational transforms, CRDTs) is the app's or the server's job. The playground's "Collaboration" demo syncs two grids through a `BroadcastChannel`; open it in two tabs to see it across windows.
 
 ## Saving changes
 
