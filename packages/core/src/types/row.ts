@@ -73,6 +73,27 @@ export interface RowTransaction<T = RowData> {
   remove?: Array<string | number | T>;
 }
 
+/**
+ * Data pushed by the server into a `dataSource` grid (`applyServerTransaction`): changes the
+ * loaded blocks of one level without loading them again.
+ */
+export interface ServerTransaction<T = RowData> extends RowTransaction<T> {
+  /** Group keys of the level, from the top (`groupKeys` of its requests). Default: the top. */
+  route?: unknown[];
+  /** Tree data: the id of the row whose children change. */
+  parentId?: string | number;
+  /** Where `add` puts the rows in the level. Default: at the end. */
+  addIndex?: number;
+}
+
+export interface ServerTransactionResult<T = RowData> extends TransactionResult<T> {
+  /**
+   * `'applied'`, or `'notLoaded'` when the level has not loaded (a closed group): nothing was
+   * added or removed there, as its rows will come from the server when it opens.
+   */
+  status: 'applied' | 'notLoaded';
+}
+
 export interface TransactionOptions {
   /**
    * Flash the cells whose value changed and the added rows. Default: as `flashChanges` and

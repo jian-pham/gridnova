@@ -40,6 +40,8 @@ import type {
   RemoteCellChange,
   RemoteChangeResult,
   PresenceUser,
+  ServerTransaction,
+  ServerTransactionResult,
   TransactionOptions,
   TransactionResult,
   PivotConfig,
@@ -734,9 +736,32 @@ export class Grid<T = RowData> {
 
   // ================================================================ data source
 
-  /** Loads the rows of the `dataSource` again, keeping the scroll position. */
-  refreshServerRows(): void {
-    this.core.server.refresh();
+  /**
+   * Loads the rows of the `dataSource` again, keeping the scroll position and open groups.
+   * `purge: false` keeps the loaded rows on screen until their new answers come (default:
+   * placeholders). `route` (group keys) or `parentId` (tree) reloads one level only.
+   * False when that level has not loaded.
+   */
+  refreshServerRows(
+    options: { purge?: boolean; route?: unknown[]; parentId?: string | number } = {},
+  ): boolean {
+    const { parentId, ...rest } = options;
+    return this.core.server.refresh(
+      parentId === undefined ? rest : { ...rest, parentId: String(parentId) },
+    );
+  }
+
+  /**
+   * Applies rows the server added, changed or removed to a `dataSource` grid's loaded rows,
+   * without loading them again: `add` (at `addIndex`, default the end) and `remove` change
+   * the level named by `route` (group keys) or `parentId` (tree), and the rows after them
+   * move; `update` works as in `applyTransaction`. Not the user's changes, not undoable.
+   */
+  applyServerTransaction(
+    tx: ServerTransaction<T>,
+    options?: TransactionOptions,
+  ): ServerTransactionResult<T> {
+    return this.core.server.applyTransaction(tx, options);
   }
 
   /**

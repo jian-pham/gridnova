@@ -202,7 +202,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Find and replace:** `openFind(query?, { replace })`, `closeFind()`, `find(query, { matchCase, wholeCell })` → `{ rowId, colId }[]`, `findNext(1 | -1)`, `replace(text, { all })` → cells changed. See [Find and replace](#find-and-replace).
 
-**Data source:** `refreshServerRows()` loads the rows again, keeping the scroll position. See [Server-side data](#server-side-data). `refreshChildren(id)` loads one row's children again (lazy tree children, or an open tree or group row of a data source). See [Lazy tree children](#lazy-tree-children).
+**Data source:** `refreshServerRows({ purge?, route?, parentId? })` loads the rows again, keeping the scroll position; `applyServerTransaction(tx, { flash })` adds, updates and removes loaded rows without a reload. See [Server-side data](#server-side-data) and [Cache, refresh and server transactions](#cache-refresh-and-server-transactions). `refreshChildren(id)` loads one row's children again (lazy tree children, or an open tree or group row of a data source). See [Lazy tree children](#lazy-tree-children).
 
 **Pages:** `setPage(page)` (from 0), `getPage()`, `getPageCount()`, `setPageSize(n)`, `getPageSize()`. See [Pagination](#pagination).
 
@@ -406,6 +406,30 @@ createGrid(el, {
 - Not available with a data source: `hideDeletedRows`, and `treeData` without `isParent` (the grid shows a flat list; with `isParent` it loads the tree level by level, see [Lazy tree children](#lazy-tree-children)). Export and `getRowData()` cover the loaded rows; export on the server for the whole table.
 - A failed request leaves its rows as placeholders, shows a "Could not load rows" chip and fires `rowsLoadError`. `refreshServerRows()` tries again.
 - In React, keep the `dataSource` object stable (`useMemo`): a new object reloads the rows.
+
+### Cache, refresh and server transactions
+
+Loaded blocks stay in a cache of `serverMaxBlocks` blocks (100). When it is full the blocks seen longest ago are dropped first and load again if they scroll back; blocks on screen are never dropped, so a small cache cannot make the grid reload what it shows.
+
+```ts
+grid.refreshServerRows(); // every level again: placeholders until the answers come
+grid.refreshServerRows({ purge: false }); // keep the rows on screen, replace them as they come
+grid.refreshServerRows({ route: ['North'] }); // one group level (its groupKeys), and the levels below
+grid.refreshServerRows({ parentId: 'folder-7' }); // one tree level
+
+// the server says what changed (a WebSocket message, say): no reload
+grid.applyServerTransaction(
+  { route: ['North'], add: [newOrder], addIndex: 0, update: [{ id: 12, qty: 4 }], remove: [31] },
+  { flash: true },
+);
+// → { status: 'applied' | 'notLoaded', added, updated, removed, notFound }
+```
+
+- Every refresh keeps the scroll position and the open groups and tree rows. `purge` (the default, as before) clears the loaded rows; `purge: false` marks them stale: they stay on screen and the blocks in view load again, the others when they scroll into view. Answers to requests made before the refresh are dropped. `route` or `parentId` reloads that level only and returns `false` when it has not loaded.
+- `applyServerTransaction` changes the loaded blocks of one level, the top one unless `route` (group keys) or `parentId` (tree) names another: `remove` takes rows out and the rows after them move up; `add` puts rows at `addIndex` (default: the end) and the rows after them move down; the row count follows. Where a block can no longer be filled from the next loaded one, it is marked stale and loads again when it shows, so tell the server first.
+- `update` works as in [Transactions](#transactions), on any loaded row: the user's unsaved values win and conflicts are marked. An `add` whose id the level has is an update.
+- Rows of a group level are groups: `add` and `remove` apply to data levels only. A level that has not loaded (a group never opened) gives `status: 'notLoaded'` and nothing changes; its rows come from the server when it opens.
+- Nothing becomes a change or an undo step; `transactionApplied` fires with `added`, `updated` and `removed`, and `rowsRemoved` for removed rows. `{ flash: true }` flashes the updated cells and the added rows.
 
 ### Grouping on the server
 

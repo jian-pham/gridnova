@@ -42,10 +42,20 @@ interface Conflict<T> {
 export class TransactionService<T> {
   constructor(private readonly g: GridCore<T>) {}
 
-  apply(tx: RowTransaction<T>, options: TransactionOptions = {}): TransactionResult<T> {
+  apply(
+    tx: RowTransaction<T>,
+    options: TransactionOptions = {},
+    /** Rows a server transaction already put in or took out of the loaded blocks. */
+    server?: Pick<TransactionResult<T>, 'added' | 'removed' | 'notFound'>,
+  ): TransactionResult<T> {
     const { g } = this;
     g.editing.commitQuietly();
-    const result: TransactionResult<T> = { added: [], updated: [], removed: [], notFound: [] };
+    const result: TransactionResult<T> = {
+      added: server ? [...server.added] : [],
+      updated: [],
+      removed: server ? [...server.removed] : [],
+      notFound: server ? [...server.notFound] : [],
+    };
     const written: Written<T>[] = [];
     const conflicts: Conflict<T>[] = [];
     // a data source owns which rows exist: only rows it loaded can take updates

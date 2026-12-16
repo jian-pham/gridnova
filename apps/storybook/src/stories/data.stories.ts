@@ -62,6 +62,50 @@ export const ServerSide: StoryObj<{ rowCount: number; latency: number; paginatio
     }),
 };
 
+export const ServerCache: StoryObj<{ latency: number; serverMaxBlocks: number }> = {
+  name: 'Server cache, refresh and transactions',
+  args: { latency: 800, serverMaxBlocks: 6 },
+  argTypes: { latency: { control: { type: 'range', min: 0, max: 3000, step: 100 } } },
+  parameters: describe(
+    'Blocks of 50 rows are cached (serverMaxBlocks, least recently seen dropped first). "Refresh" purges and shows placeholders; "Refresh, keep rows" keeps the rows on screen until the new answers come. The server buttons change the table, then tell the grid with applyServerTransaction: the loaded rows move without a reload (watch the request log stay quiet).',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const table = makeOrders(5000);
+      let next = table.length + 1;
+      const grid = s.grid<Row>({
+        columns,
+        getRowId: (r) => r.id,
+        serverBlockSize: 50,
+        serverMaxBlocks: args.serverMaxBlocks,
+        flashChanges: true,
+        dataSource: fakeServer(table, {
+          latency: args.latency,
+          onRequest: (p) => s.log(`getRows ${p.startRow}–${p.endRow}`),
+        }),
+      });
+      s.button(bar, 'Refresh', () => grid.refreshServerRows());
+      s.button(bar, 'Refresh, keep rows', () => grid.refreshServerRows({ purge: false }));
+      s.button(bar, 'Server: add on top', () => {
+        const row = { ...makeOrders(1)[0], id: next, code: `SO-NEW-${next++}` };
+        table.unshift(row);
+        const r = grid.applyServerTransaction({ add: [row], addIndex: 0 }, { flash: true });
+        s.log(`applyServerTransaction added ${r.added.length}`);
+      });
+      s.button(bar, 'Server: remove row 2', () => {
+        const [gone] = table.splice(1, 1);
+        if (!gone) return;
+        const r = grid.applyServerTransaction({ remove: [gone.id] });
+        s.log(`applyServerTransaction removed ${r.removed.length}`);
+      });
+      s.button(bar, 'Server: qty +1 on top 3', () => {
+        const update = table.slice(0, 3).map((r) => ({ id: r.id, qty: ++r.qty }));
+        grid.applyServerTransaction({ update }, { flash: true });
+      });
+    }),
+};
+
 const folderColumns: ColumnDef<FolderRow>[] = [
   { field: 'name', header: 'Name', width: 280, tree: true },
   { field: 'kind', header: 'Kind', width: 90 },
