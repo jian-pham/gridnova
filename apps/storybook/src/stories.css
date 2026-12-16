@@ -1,0 +1,84 @@
+/* Chrome around the grids in the stories; the grids themselves use gridnova/style.css. */
+.sb-story {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+  color: #1f2937;
+}
+.sb-story.sb-dark {
+  color: #e5e7eb;
+  background: #111827;
+  padding: 8px;
+  border-radius: 6px;
+}
+.sb-hint {
+  margin: 0;
+  max-width: 900px;
+  color: inherit;
+  opacity: 0.8;
+}
+.sb-grid {
+  position: relative;
+  min-width: 0;
+  flex: 1 1 0;
+}
+.sb-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.sb-toolbar button,
+.sb-toolbar input,
+.sb-toolbar select {
+  font: inherit;
+  padding: 4px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  background: #fff;
+  color: #1f2937;
+}
+.sb-toolbar button:hover {
+  border-color: #6366f1;
+}
+.sb-columns {
+  display: flex;
+  gap: 12px;
+}
+.sb-columns > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.sb-log {
+  max-height: 140px;
+  overflow: auto;
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  padding: 4px 8px;
+  white-space: pre-wrap;
+}
+.sb-note {
+  max-width: 900px;
+}
+.sb-note code {
+  font:
+    12px ui-monospace,
+    monospace;
+  background: rgba(127, 127, 127, 0.15);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+.sb-custom-theme {
+  --gn-accent: var(--sb-accent, #0f766e);
+  --gn-header-bg: var(--sb-header-bg, #f0fdfa);
+  --gn-font-size: var(--sb-font-size, 13px);
+}
+.sb-negative {
+  color: #dc2626;
+}

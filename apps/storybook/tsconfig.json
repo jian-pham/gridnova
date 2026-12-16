@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node", "vite/client"],
+    "paths": { "gridnova": ["../../packages/core/src/index.ts"] }
+  },
+  "include": ["src", "test", ".storybook", "vitest.config.ts"]
+}

@@ -6,3 +6,4 @@ coverage
 .vite
 *.tsbuildinfo
 .svelte-kit
+storybook-static
