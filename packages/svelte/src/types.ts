@@ -7,9 +7,11 @@ import type {
   DetailParams,
   Grid,
   GridEvents,
+  GridIconName,
   GridOptions,
   RowData,
 } from 'gridnova';
+import type { SvelteIconSpec } from './icons';
 
 const CELL = Symbol.for('gridnova-svelte.cell');
 
@@ -51,9 +53,14 @@ export type SvelteColumnDef<T = RowData> = Omit<
   children?: SvelteColumnDef<T>[];
 };
 
-export type GridNovaProps<T = RowData> = Omit<GridOptions<T>, 'columns' | 'detailRenderer'> &
+export type GridNovaProps<T = RowData> = Omit<
+  GridOptions<T>,
+  'columns' | 'detailRenderer' | 'icons'
+> &
   GridEventProps<T> & {
     columns: SvelteColumnDef<T>[];
+    /** The grid's icons: strings, elements, Svelte components or `cell(Icon, props)`. */
+    icons?: Partial<Record<GridIconName, SvelteIconSpec>>;
     detailRenderer?: (params: DetailParams<T>) => CellRendererResult | SvelteCell;
     /** The grid API, once mounted: `<GridNova bind:api />`. */
     api?: Grid<T> | null;
