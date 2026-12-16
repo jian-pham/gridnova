@@ -236,7 +236,7 @@ export interface GridOptions<T = RowData> {
   locale?: string;
   /**
    * Replaces the grid's own icons, from any icon set. See `IconSpec`.
-   * The React and Vue wrappers also take icon components here.
+   * The React, Vue, Svelte and Angular wrappers also take icon components here.
    */
   icons?: Partial<Record<GridIconName, IconSpec>>;
   /**

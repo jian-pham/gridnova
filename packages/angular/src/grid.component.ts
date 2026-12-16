@@ -12,7 +12,9 @@ import {
   Input,
   NgZone,
   Output,
+  reflectComponentType,
   ViewChild,
+  type Type,
   type ComponentRef,
   type OnChanges,
   type OnDestroy,
@@ -26,10 +28,18 @@ import {
   type Grid,
   type GridEventName,
   type GridEvents,
+  type GridIconName,
   type GridOptions,
+  type IconSpec,
   type RowData,
 } from 'gridnova';
-import { isNgCell, type NgCell, type NgColumnDef, type NgGridOptions } from './types';
+import {
+  isNgCell,
+  type NgCell,
+  type NgColumnDef,
+  type NgGridOptions,
+  type NgIconSpec,
+} from './types';
 
 /** Events whose names are also DOM events: `(copy)` on the host would get both. */
 const RENAMED = { copy: 'gridCopy', paste: 'gridPaste', scroll: 'gridScroll' } as const;
@@ -185,9 +195,56 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
     this.grid = null;
   }
 
+  /** Icons converted for the core, per `icons` object: an unchanged input stays equal. */
+  private readonly iconCache = new WeakMap<object, GridOptions['icons']>();
+
+  /** `options` as the core takes it: Angular icon components turned into markup. */
+  private coreOptions(): Record<string, unknown> {
+    const options = { ...(this.options ?? {}) } as Record<string, unknown>;
+    const icons = options['icons'] as NgGridOptions<T>['icons'];
+    if (icons) {
+      let out = this.iconCache.get(icons);
+      if (!out) {
+        out = {};
+        for (const [name, icon] of Object.entries(icons)) {
+          const spec = this.iconSpec(icon as NgIconSpec);
+          if (spec !== undefined) out[name as GridIconName] = spec;
+        }
+        this.iconCache.set(icons, out);
+      }
+      options['icons'] = out;
+    }
+    return options;
+  }
+
+  /** An icon → what the core draws. A component is rendered once and its markup kept. */
+  private iconSpec(icon: NgIconSpec | null | undefined): IconSpec | undefined {
+    if (icon === null || icon === undefined) return undefined;
+    if (isNgCell(icon)) return this.iconMarkup(icon.component, icon.inputs);
+    if (typeof icon === 'function' && reflectComponentType(icon as Type<unknown>)) {
+      return this.iconMarkup(icon as Type<unknown>, {});
+    }
+    return icon as IconSpec;
+  }
+
+  private iconMarkup(component: Type<unknown>, inputs: Record<string, unknown>): string {
+    const host = document.createElement('div');
+    const ref = createComponent(component, {
+      environmentInjector: this.envInjector,
+      elementInjector: this.injector,
+      hostElement: host,
+    });
+    for (const [key, value] of Object.entries(inputs)) ref.setInput(key, value);
+    ref.changeDetectorRef.detectChanges();
+    // Angular's anchors are comments: the icon needs only its elements
+    const html = host.innerHTML.replace(/<!--[\s\S]*?-->/g, '').trim();
+    ref.destroy();
+    return html;
+  }
+
   private create(): void {
     if (this.destroyed || this.grid) return;
-    const options = { ...(this.options ?? {}) } as Record<string, unknown>;
+    const options = this.coreOptions();
     // The grid's own listeners (scroll, pointer moves) must not trigger change detection.
     const grid = this.zone.runOutsideAngular(() =>
       createGrid<T>(this.host.nativeElement, {
@@ -211,7 +268,7 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
   }
 
   private syncOptions(): void {
-    const next = { ...(this.options ?? {}) } as Record<string, unknown>;
+    const next = this.coreOptions();
     const prev = this.applied;
     const changed: Record<string, unknown> = {};
     for (const key of new Set([...Object.keys(prev), ...Object.keys(next)])) {

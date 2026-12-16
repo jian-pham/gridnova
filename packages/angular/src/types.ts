@@ -5,7 +5,9 @@ import type {
   Column,
   ColumnDef,
   DetailParams,
+  GridIconName,
   GridOptions,
+  IconSpec,
   RowData,
 } from 'gridnova';
 
@@ -41,9 +43,18 @@ export type NgColumnDef<T = RowData> = Omit<
   children?: NgColumnDef<T>[];
 };
 
+/**
+ * An icon for `options.icons`: anything the core takes (SVG / HTML string, element, a function
+ * returning a node), an Angular component (`ArrowUpIconComponent`), or
+ * `ngCell(IconComponent, { size: 14 })` to set its inputs.
+ */
+export type NgIconSpec = IconSpec | Type<unknown> | NgCell;
+
 /** The `options` input: every grid option but `columns` and `rowData`, which are inputs. */
 export type NgGridOptions<T = RowData> = Partial<
-  Omit<GridOptions<T>, 'columns' | 'rowData' | 'detailRenderer'>
+  Omit<GridOptions<T>, 'columns' | 'rowData' | 'detailRenderer' | 'icons'>
 > & {
   detailRenderer?: (params: DetailParams<T>) => CellRendererResult | NgCell;
+  /** The grid's icons: strings, elements, Angular components or `ngCell(Icon, inputs)`. */
+  icons?: Partial<Record<GridIconName, NgIconSpec>>;
 };

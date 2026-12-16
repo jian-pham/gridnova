@@ -734,7 +734,7 @@ createGrid(el, {
 
 - A renderer returns text (never parsed as HTML), a DOM node, or `{ html }`. Escape user values inside `{ html }`: the grid does not sanitize it.
 - SVG icons (markup or element) take the theme's text color. Other markup (icon fonts, images, colored SVG wrapped in a `<span>`) is put in the DOM unchanged.
-- React: `icons` also takes elements and components, e.g. `icons={{ sort: <ArrowUp /> }}` with lucide-react, @tabler/icons-react, heroicons or svgr. Vue: `h(ArrowUp)` or `ArrowUp` in `options.icons`. They are rendered once to markup.
+- React: `icons` also takes elements and components, e.g. `icons={{ sort: <ArrowUp /> }}` with lucide-react, @tabler/icons-react, heroicons or svgr. Vue: `h(ArrowUp)` or `ArrowUp` in `options.icons`. Svelte: components or `cell(Icon, props)` in the `icons` prop. Angular: components or `ngCell(Icon, inputs)` in `options.icons`. They are rendered once to markup.
 
 ### Components in cells (React, Vue)
 
