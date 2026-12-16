@@ -8,7 +8,7 @@
     "storybook": "pnpm --filter gridnova-storybook storybook",
     "build-storybook": "pnpm --filter gridnova-storybook build-storybook",
     "build": "pnpm --filter gridnova build && pnpm --filter gridnova-react --filter gridnova-vue --filter gridnova-element --filter gridnova-svelte --filter gridnova-angular build",
-    "test": "pnpm -r --filter \"./packages/*\" test",
+    "test": "pnpm -r --filter \"./packages/*\" --filter gridnova-storybook test",
     "typecheck": "pnpm -r --filter ./packages/** --filter playground --filter gridnova-storybook typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",
