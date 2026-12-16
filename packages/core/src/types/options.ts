@@ -343,6 +343,33 @@ export interface PrintOptions extends Omit<
   fontSize?: number;
 }
 
+/** A TrueType (`.ttf`) font file: glyf outlines, not CFF (`.otf`) and not a collection. */
+export type PdfFontData = ArrayBuffer | Uint8Array;
+
+/** `getPdfBytes()` / `exportPdf()`: the print options, plus paper and fonts. */
+export interface PdfOptions extends Omit<PrintOptions, 'fontSize' | 'orientation'> {
+  /** Download name; `.pdf` is added when missing. Default `export.pdf`. */
+  fileName?: string;
+  /** Paper size. Default `'a4'`. */
+  pageSize?: 'a4' | 'letter';
+  /**
+   * Page orientation. Default: portrait, or landscape when the columns at their grid widths
+   * would not fit a portrait page.
+   */
+  orientation?: 'portrait' | 'landscape';
+  /** Text size in points. Default 9. */
+  fontSize?: number;
+  /** Page margin in points. Default 34 (12 mm). */
+  margin?: number;
+  /**
+   * TrueType fonts to embed, for text outside Latin-1 (Vietnamese, CJK, …). Without them the
+   * built-in Helvetica is used and characters it cannot show print as `?`. The whole file is
+   * embedded (no subsetting), so the PDF grows by the font's size. Without `bold`, bold text
+   * is drawn by stroking the regular font.
+   */
+  fonts?: { regular: PdfFontData; bold?: PdfFontData };
+}
+
 export interface ExportOptions {
   fileName?: string;
   /** Only the selected range. */

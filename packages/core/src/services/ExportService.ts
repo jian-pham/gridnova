@@ -1,8 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { ColumnDef, ExportOptions, PrintOptions, RowNode } from '../types';
+import type { ColumnDef, ExportOptions, PdfOptions, PrintOptions, RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { toDelimited } from '../export/delimited';
+import { buildPdf, loadFonts } from '../export/pdf/pdf';
+import type { PrintAlign, PrintRow, PrintTable } from '../export/pdf/table';
 import { buildXlsx, XLSX_MIME, type XlsxCell } from '../export/xlsx';
 import { downloadBlob } from '../ui/elements';
 import { toDate, toDateInputValue } from '../utils/value';
@@ -135,75 +137,91 @@ export class ExportService<T> {
   }
 
   /**
+   * What `print()` and the PDF show: header rows, then data, group and total rows as
+   * formatted text, with each column's alignment and width. One builder, so both match.
+   */
+  printTable(o: PrintOptions = {}, check = '\u2713'): PrintTable {
+    const { g } = this;
+    const cols = this.columns(o);
+    const tree = g.treeColumn;
+    const align = (c: Column<T>): PrintAlign =>
+      c.def.align ?? (c.type === 'number' ? 'right' : c.type === 'boolean' ? 'center' : 'left');
+    const indent = (node: RowNode<T>, c: Column<T>) =>
+      g.hierarchical && c === tree ? node.level * 16 : undefined;
+
+    const rows: PrintRow[] = [];
+    for (const node of this.rows(o)) {
+      if (node.group) {
+        const grp = node.group;
+        rows.push({
+          kind: 'group',
+          cells: cols.map((c) => {
+            if (c === tree)
+              return {
+                text: grp.leafCount >= 0 ? `${grp.label} (${grp.leafCount})` : grp.label,
+                indent: indent(node, c),
+              };
+            const v = grp.aggregates[c.colId];
+            return { text: v === undefined || v === null ? '' : this.format(c, v) };
+          }),
+        });
+      } else {
+        rows.push({
+          kind: 'data',
+          cells: cols.map((c) => {
+            const v = c.valueOf(node);
+            const text =
+              c.type === 'boolean' && !c.def.formatter ? (v ? check : '') : this.format(c, v, node);
+            return { text, indent: indent(node, c) };
+          }),
+        });
+      }
+    }
+    if (g.showFooter && !o.onlySelected) {
+      const labelCol = cols.find((c) => !c.def.aggregate);
+      rows.push({
+        kind: 'total',
+        cells: cols.map((c) => {
+          const v = c.def.aggregate ? g.display.totals[c.colId] : undefined;
+          if (v !== undefined && v !== null) return { text: this.format(c, v) };
+          return { text: c === labelCol ? g.text('total') : '' };
+        }),
+      });
+    }
+    return {
+      columns: cols.map((c) => ({ width: c.width, align: align(c) })),
+      header: headerRows(cols),
+      rows,
+    };
+  }
+
+  /**
    * The rows as a printable HTML page: a table whose header repeats on every printed page,
    * group rows, totals, and the grid's alignment and number formats.
    */
   printHtml(o: PrintOptions = {}): string {
-    const { g } = this;
-    const cols = this.columns(o);
-    const tree = g.treeColumn;
-    const align = (c: Column<T>) =>
-      c.def.align ?? (c.type === 'number' ? 'right' : c.type === 'boolean' ? 'center' : 'left');
-    const cell = (c: Column<T>, text: string, extra = '') =>
-      `<td class="a-${align(c)}"${extra}>${html(text)}</td>`;
-    const indent = (node: RowNode<T>, c: Column<T>) =>
-      g.hierarchical && c === tree ? ` style="padding-left:${8 + node.level * 16}px"` : '';
-
-    const head = headerRows(cols)
+    const t = this.printTable(o);
+    const head = t.header
       .map(
         (row, level, all) =>
           `<tr>${row
             .map(
               (h, i) =>
-                `<th${h.span ? ` colspan="${h.span}"` : ''}${level === all.length - 1 ? ` class="a-${align(cols[i])}"` : ''}>${html(h.text)}</th>`,
+                `<th${h.span ? ` colspan="${h.span}"` : ''}${level === all.length - 1 ? ` class="a-${t.columns[i].align}"` : ''}>${html(h.text)}</th>`,
             )
             .join('')}</tr>`,
       )
       .join('');
-
-    const body: string[] = [];
-    for (const node of this.rows(o)) {
-      if (node.group) {
-        const grp = node.group;
-        body.push(
-          `<tr class="group">${cols
-            .map((c) => {
-              if (c === tree)
-                return cell(
-                  c,
-                  grp.leafCount >= 0 ? `${grp.label} (${grp.leafCount})` : grp.label,
-                  indent(node, c),
-                );
-              const v = grp.aggregates[c.colId];
-              return cell(c, v === undefined || v === null ? '' : this.format(c, v));
-            })
-            .join('')}</tr>`,
-        );
-      } else {
-        body.push(
-          `<tr>${cols
-            .map((c) => {
-              const v = c.valueOf(node);
-              const text =
-                c.type === 'boolean' && !c.def.formatter ? (v ? '✓' : '') : this.format(c, v, node);
-              return cell(c, text, indent(node, c));
-            })
-            .join('')}</tr>`,
-        );
-      }
-    }
-    if (g.showFooter && !o.onlySelected) {
-      const labelCol = cols.find((c) => !c.def.aggregate);
-      body.push(
-        `<tr class="total">${cols
-          .map((c) => {
-            const v = c.def.aggregate ? g.display.totals[c.colId] : undefined;
-            if (v !== undefined && v !== null) return cell(c, this.format(c, v));
-            return cell(c, c === labelCol ? g.text('total') : '');
-          })
+    const cls = { data: '', group: ' class="group"', total: ' class="total"' };
+    const body = t.rows.map(
+      (r) =>
+        `<tr${cls[r.kind]}>${r.cells
+          .map(
+            (c, i) =>
+              `<td class="a-${t.columns[i].align}"${c.indent === undefined ? '' : ` style="padding-left:${8 + c.indent}px"`}>${html(c.text)}</td>`,
+          )
           .join('')}</tr>`,
-      );
-    }
+    );
 
     const title = o.title ?? '';
     const size =
@@ -267,6 +285,27 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
         finish(); // printing not available (sandboxed frames)
       }
     });
+  }
+
+  /** PDF bytes of the same table `print()` prints. */
+  pdf(o: PdfOptions = {}): Uint8Array {
+    const fonts = o.fonts ? loadFonts(o.fonts) : undefined;
+    // a check mark only when the font has one; Helvetica (WinAnsi) does not
+    const check = fonts?.regular.hasChar('\u2713') ? '\u2713' : this.g.text('yes');
+    return buildPdf(this.printTable(o, check), {
+      title: o.title,
+      pageSize: o.pageSize,
+      orientation: o.orientation,
+      fontSize: o.fontSize,
+      margin: o.margin,
+      fonts,
+      pageLabel: (page, pages) => this.g.text('pdfPageNumber', { page, pages }),
+    });
+  }
+
+  downloadPdf(o: PdfOptions = {}): void {
+    const blob = new Blob([this.pdf(o) as BlobPart], { type: 'application/pdf' });
+    downloadBlob(blob, withExt(o.fileName ?? 'export', 'pdf'));
   }
 
   downloadExcel(o: ExportOptions = {}): void {

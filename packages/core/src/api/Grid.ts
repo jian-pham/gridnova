@@ -5,6 +5,7 @@ import type { FindMatch, FindOptions } from '../ui/FindBar';
 import type {
   ImportOptions,
   ImportResult,
+  PdfOptions,
   PrintOptions,
   RangeSummary,
   RowDropPosition,
@@ -839,6 +840,19 @@ export class Grid<T = RowData> {
 
   exportExcel(options: ExportOptions = {}): void {
     this.core.exporter.downloadExcel(options);
+  }
+
+  /**
+   * PDF bytes of the table `print()` prints: header repeated on each page, columns scaled to
+   * the page width, group and total rows, page numbers. See `PdfOptions` for fonts.
+   */
+  getPdfBytes(options: PdfOptions = {}): Uint8Array {
+    return this.core.exporter.pdf(options);
+  }
+
+  /** Downloads `getPdfBytes(options)` as `options.fileName` (default `export.pdf`). */
+  exportPdf(options: PdfOptions = {}): void {
+    this.core.exporter.downloadPdf(options);
   }
 
   // ================================================================ options and lifecycle
