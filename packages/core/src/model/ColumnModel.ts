@@ -1,9 +1,16 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { CellParams, ColumnDef, ColumnType, PinSide, RowData, SelectOption } from '../types';
 import { getPath, setPath, toDate, toNumber } from '../utils/value';
-import { FormulaEngine, FormulaError, isErrorCode } from '../formula/formula';
+import { FormulaEngine, FormulaError, isErrorCode, type FormulaScope } from '../formula/formula';
+import type { CellAddress } from '../formula/a1';
 
 export type SpecialColumn = 'rownum' | 'status' | 'check' | 'actions';
+
+/** The rows cell addresses read, in source order, and a number that changes with the data. */
+export interface SheetSource<T> {
+  rows(): T[];
+  version(): number;
+}
 
 /** A leaf column, resolved from a ColumnDef. */
 export class Column<T = RowData> {
@@ -295,13 +302,57 @@ export class ColumnModel<T = RowData> {
   readonly formulas = new FormulaEngine();
   /** Formula names: column ids, fields and headers (lower case for headers). */
   private names = new Map<string, Column<T>>();
-  /** Columns being worked out right now, to catch formulas that use themselves. */
-  private evaluating = new Set<Column<T>>();
+  /** Cells being worked out right now (column → rows), to catch formulas that use themselves. */
+  private evaluating = new Map<Column<T>, Set<unknown>>();
+  /**
+   * Where cell addresses (`B3`, `A1:C4`) read from: the rows in source order. Set by the
+   * grid; without it addresses give `#REF!`.
+   */
+  sheet?: SheetSource<T>;
+  /** Data columns in the order of the column definitions: column A, B, C… */
+  sheetColumns: Column<T>[] = [];
+  private sheetCache: { version: number; rows: T[]; index: Map<T, number> } | null = null;
+  /** Results of formulas while the data is unchanged, once formulas read cells by address. */
+  private results = new Map<Column<T>, WeakMap<object, { f: string; v: any }>>();
+  private resultsVersion = -1;
+
+  /** Rows of the sheet in source order (row 1 is the first), cached per data version. */
+  sheetRows(): { rows: T[]; index: Map<T, number> } {
+    const src = this.sheet;
+    if (!src) return { rows: [], index: new Map() };
+    const version = src.version();
+    if (!this.sheetCache || this.sheetCache.version !== version) {
+      const rows = src.rows();
+      this.sheetCache = { version, rows, index: new Map(rows.map((r, i) => [r, i])) };
+    }
+    return this.sheetCache;
+  }
+
+  /** Forgets cached formula results (after new functions, columns or outside data changes). */
+  clearFormulaResults(): void {
+    this.results = new Map();
+    this.sheetCache = null;
+  }
 
   /** Works out `formula` for `col` on `row`. Errors come back as their code (`#DIV/0!`). */
   evaluate(col: Column<T>, formula: string, row: T): any {
-    if (this.evaluating.has(col)) throw new FormulaError('#CYCLE!');
-    this.evaluating.add(col);
+    let rows = this.evaluating.get(col);
+    if (rows?.has(row)) throw new FormulaError('#CYCLE!');
+    // once formulas read cells, a value may be read many times: keep it while data is unchanged
+    const cached =
+      this.formulas.usesCells && this.sheet && col.model === this && typeof row === 'object' && row;
+    if (cached) {
+      const version = this.sheet!.version();
+      if (version !== this.resultsVersion) {
+        this.results = new Map();
+        this.resultsVersion = version;
+        this.warm();
+      }
+      const hit = this.results.get(col)?.get(row as object);
+      if (hit && hit.f === formula) return hit.v;
+    }
+    if (!rows) this.evaluating.set(col, (rows = new Set()));
+    rows.add(row);
     // one scope object for every row (no closure per cell); saved and restored around
     // nested formulas, which work out another column of the same row
     const prevCol = this.scopeCol;
@@ -309,17 +360,59 @@ export class ColumnModel<T = RowData> {
     this.scopeCol = col;
     this.scopeRow = row;
     try {
-      return this.formulas.evaluate(formula, this.scope);
+      const v = this.formulas.evaluate(formula, this.scope);
+      if (cached) {
+        let map = this.results.get(col);
+        if (!map) this.results.set(col, (map = new WeakMap()));
+        map.set(row as object, { f: formula, v });
+      }
+      return v;
     } finally {
       this.scopeCol = prevCol;
       this.scopeRow = prevRow;
-      this.evaluating.delete(col);
+      rows.delete(row);
+      if (!rows.size) this.evaluating.delete(col);
     }
+  }
+
+  private warming = false;
+
+  /**
+   * Works out every formula cell from the top row down, once per data version. A running
+   * total (`=D1+B2` in each row) then reads the cached cell above instead of recursing
+   * through thousands of rows, which would overflow the stack.
+   */
+  private warm(): void {
+    if (this.warming) return;
+    const cols = this.sheetColumns.filter((c) => c.def.formula !== undefined || c.def.formulas);
+    if (!cols.length) return;
+    this.warming = true;
+    try {
+      for (const row of this.sheetRows().rows) {
+        for (const c of cols) {
+          try {
+            c.getValue(row);
+          } catch {
+            // a cell being worked out right now: its own evaluation gives the answer
+          }
+        }
+      }
+    } finally {
+      this.warming = false;
+    }
+  }
+
+  /** The value of a sheet cell, an error code thrown. */
+  private cellValue(col: Column<T> | undefined, row: T | undefined): any {
+    if (!col) throw new FormulaError('#REF!');
+    if (row === undefined) return null; // past the last row: an empty cell
+    const v = col.getValue(row);
+    return v;
   }
 
   private scopeCol: Column<T> | null = null;
   private scopeRow: T | null = null;
-  private readonly scope = {
+  private readonly scope: FormulaScope = {
     get: (name: string, bracket: boolean): any => {
       const col = this.scopeCol;
       const row = this.scopeRow as T;
@@ -333,6 +426,47 @@ export class ColumnModel<T = RowData> {
       else v = getPath(row, name);
       if (isErrorCode(v)) throw new FormulaError(v);
       return v;
+    },
+    // a column or a field of the row wins over a cell address of the same spelling (`ab1`)
+    has: (name: string): boolean =>
+      !this.sheet || this.names.has(name) || getPath(this.scopeRow, name) !== undefined,
+    cell: (c: number, r: number): any => {
+      const v = this.cellValue(this.sheetColumns[c], this.sheetRows().rows[r]);
+      if (isErrorCode(v)) throw new FormulaError(v);
+      return v;
+    },
+    range: (from: CellAddress, to: CellAddress): any[][] => {
+      const { rows } = this.sheetRows();
+      const c0 = Math.min(from.col, to.col);
+      const c1 = Math.max(from.col, to.col);
+      if (c0 >= this.sheetColumns.length) throw new FormulaError('#REF!');
+      const whole = from.row < 0;
+      const r0 = whole ? 0 : Math.min(from.row, to.row);
+      // a range past the data stops at the last row: the cells below are empty
+      const r1 = Math.min(rows.length - 1, whole ? rows.length - 1 : Math.max(from.row, to.row));
+      const out: any[][] = [];
+      for (let r = r0; r <= r1; r++) {
+        const line: any[] = [];
+        for (let c = c0; c <= c1; c++) {
+          const col = this.sheetColumns[c];
+          let v: any = null;
+          if (col) {
+            v = col.getValue(rows[r]);
+            // an error stays in the range: the function using it decides (IFERROR, COUNTIF…)
+            if (isErrorCode(v)) v = new FormulaError(v);
+          }
+          line.push(v);
+        }
+        out.push(line);
+      }
+      if (!out.length) out.push(new Array(c1 - c0 + 1).fill(null));
+      return out;
+    },
+    here: () => {
+      const col = this.scopeCol;
+      const r = this.scopeRow === null ? -1 : (this.sheetRows().index.get(this.scopeRow) ?? -1);
+      const c = col ? this.sheetColumns.indexOf(col) : -1;
+      return r < 0 || c < 0 ? null : { row: r, col: c };
     },
   };
 
@@ -437,6 +571,8 @@ export class ColumnModel<T = RowData> {
     for (const c of out)
       if (!c.special && c.field && !this.names.has(c.field)) this.names.set(c.field, c);
     for (const c of out) if (!c.special) this.names.set(c.colId, c);
+    this.sheetColumns = out.filter((c) => !c.special);
+    this.clearFormulaResults();
     this.headerDepth = Math.max(1, ...out.map((c) => c.groups.length + 1));
     this.groupIds = groupIds;
     this.collapsible = new Set();

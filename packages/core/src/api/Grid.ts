@@ -62,6 +62,9 @@ import { parseCombo } from '../interaction/keys';
 import { Column } from '../model/ColumnModel';
 import {
   openRangeChart,
+  openPivotChart,
+  type PivotChartHandle,
+  type PivotChartOptions,
   rangeChartData,
   type RangeChartData,
   type RangeChartHandle,
@@ -207,6 +210,7 @@ export class Grid<T = RowData> {
    */
   registerFunction(name: string, fn: FormulaFunction): this {
     this.core.columns.formulas.functions.set(name.toUpperCase(), fn);
+    this.core.columns.clearFormulaResults();
     if (this.core.started) {
       this.core.view.forgetText();
       this.core.renderer.refresh();
@@ -428,6 +432,7 @@ export class Grid<T = RowData> {
 
   /** Redraws cells without recomputing rows: use after changing row objects in place. */
   refreshCells(): void {
+    this.core.columns.clearFormulaResults();
     this.core.view.forgetText();
     this.core.view.recalcAggregates();
     this.core.renderer.invalidate();
@@ -943,6 +948,15 @@ export class Grid<T = RowData> {
     return openRangeChart(this.core, options);
   }
 
+  /**
+   * Charts a pivot: `options.pivot`, or the grid's own pivot mode (followed as it changes).
+   * Categories are the pivot rows, series its value columns (without the Total columns when
+   * there are column fields). Null when there is no pivot to chart.
+   */
+  openPivotChart(options: PivotChartOptions<T> = {}): PivotChartHandle<T> | null {
+    return openPivotChart(this.core, options);
+  }
+
   /** The numbers a chart of the range would show, to draw with a chart library of your own. */
   getChartData(range?: CellRange): RangeChartData | null {
     const r = range ?? this.core.selection.range;
@@ -1031,6 +1045,29 @@ export class Grid<T = RowData> {
     this.core.select.setFocused(rowIndex, col);
   }
 
+  /**
+   * The address formulas use for a cell (`B12`): columns lettered in definition order, rows
+   * numbered in data order. Null for group rows and special columns.
+   */
+  getCellAddress(rowId: string | number, colId: string): string | null {
+    const node = this.core.rows.get(String(rowId));
+    return this.core.sheetBar.address(node, this.core.dataColumn(colId));
+  }
+
+  /** The row and column at an address (`B12`), shown or not; null when there is none. */
+  getCellAt(address: string): { rowId: string; colId: string } | null {
+    const cell = this.core.sheetBar.cellAt(address);
+    return cell ? { rowId: cell.node.id, colId: cell.col.colId } : null;
+  }
+
+  /**
+   * Focuses the cell at an address (`B12`), or selects a range (`A1:C4`), and scrolls to it.
+   * False when the address is wrong or the cell is not shown (filtered out, hidden, collapsed).
+   */
+  goToCell(address: string): boolean {
+    return this.core.sheetBar.goTo(address);
+  }
+
   getSelectedRange(): CellRange | null {
     return this.core.select.getRange();
   }
@@ -1110,6 +1147,7 @@ export class Grid<T = RowData> {
     const structural = [
       'checkboxColumn',
       'rowNumbers',
+      'spreadsheet',
       'statusColumn',
       'rowEditActions',
       'defaultColumn',

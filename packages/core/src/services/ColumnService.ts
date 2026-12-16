@@ -4,6 +4,7 @@ import type { GridCore } from '../core/GridCore';
 import { TREE_INDENT } from '../ui/CellView';
 import { el } from '../ui/elements';
 import { INFER_SAMPLE, inferType } from '../model/infer';
+import { sheetOptions } from '../ui/SheetBar';
 
 /** Column definitions, visibility, pinning, width and order. */
 export class ColumnService<T> {
@@ -14,7 +15,7 @@ export class ColumnService<T> {
     const { opts } = this.g;
     const specials: SpecialColumn[] = [];
     if (opts.checkboxColumn) specials.push('check');
-    if (opts.rowNumbers) specials.push('rownum');
+    if (opts.rowNumbers || sheetOptions(opts.spreadsheet)?.rowNumbers) specials.push('rownum');
     if (opts.statusColumn) specials.push('status');
     if (opts.rowEditActions) specials.push('actions');
     this.g.columns.setColumns(opts.columns, opts.defaultColumn, specials, this.g.registry.presets);

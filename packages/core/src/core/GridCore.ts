@@ -67,6 +67,7 @@ import { NoteService } from '../services/NoteService';
 import { NoteEditor } from '../ui/NoteEditor';
 import { FormatService } from '../services/FormatService';
 import { AlignService } from '../services/AlignService';
+import { SheetBar } from '../ui/SheetBar';
 
 /** Sort, filter and quick filter currently applied. */
 export interface ViewState {
@@ -169,6 +170,8 @@ export class GridCore<T = RowData> {
   readonly importer: ImportService<T>;
   readonly pivot: PivotService<T>;
   readonly groupPanel: GroupPanel<T>;
+  /** Spreadsheet mode's name box and formula bar (`spreadsheet`). */
+  readonly sheetBar: SheetBar<T>;
   readonly flash: CellFlash<T>;
   /** Cell notes and their editor. */
   readonly notes: NoteService<T>;
@@ -185,6 +188,11 @@ export class GridCore<T = RowData> {
     this.container = container;
     this.opts = resolveOptions(options);
     this.history = new History(this.opts.undoLimit);
+    // cell addresses in formulas (`B3`) read the rows in source order
+    this.columns.sheet = {
+      rows: () => this.rows.allNodes().map((n) => n.data),
+      version: () => this.rows.dataVersion,
+    };
     this.state.pageSize = Math.max(1, this.opts.pageSize ?? 100);
 
     this.frame = new Frame(this);
@@ -225,6 +233,8 @@ export class GridCore<T = RowData> {
     this.formats = new FormatService(this);
     this.align = new AlignService(this);
     this.frame.root.prepend(this.groupPanel.el);
+    this.sheetBar = new SheetBar(this);
+    this.frame.root.prepend(this.sheetBar.el);
     this.frame.root.appendChild(this.pager.el);
     this.frame.root.appendChild(this.statusBar.el);
     this.frame.root.appendChild(this.side.el);

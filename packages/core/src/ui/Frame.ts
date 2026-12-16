@@ -112,7 +112,13 @@ export class Frame<T> {
 
   /** Header rows (taller with `autoHeaderHeight`) and the filter row. */
   get headerHeight(): number {
-    return this.g.header.height;
+    return this.lettersHeight + this.g.header.height;
+  }
+
+  /** The row of column letters over the headers in spreadsheet mode, else 0. */
+  get lettersHeight(): number {
+    if (!this.g.sheetBar?.options?.columnLetters) return 0;
+    return Math.max(20, Math.round(this.g.opts.headerHeight * 0.6));
   }
 
   /** From the top of the grid to the first scrolling row: header and top pinned rows. */

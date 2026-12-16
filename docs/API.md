@@ -50,6 +50,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `footer`                                                    | `boolean`                                                                                      | auto                               | Totals row. On when a column has `aggregate`.                                                                                                                                                                                                                                                                                 |
 | `groupBy`                                                   | `string[]`                                                                                     | `[]`                               | Column ids or fields to group by.                                                                                                                                                                                                                                                                                             |
 | `groupPanel`                                                | `boolean`                                                                                      | `false`                            | A bar above the header to group rows by dragging headers onto it. See [Group panel](#group-panel).                                                                                                                                                                                                                            |
+| `spreadsheet`                                               | `boolean \| SpreadsheetOptions`                                                                | `false`                            | Column letters, row numbers, a name box and a formula bar. See [Spreadsheet mode](#spreadsheet-mode).                                                                                                                                                                                                                         |
 | `flashChanges` / `flashDuration`                            | `boolean` / `number`                                                                           | `false` / `1000`                   | Cells light up when their value changes. See [Cell flash](#cell-flash).                                                                                                                                                                                                                                                       |
 | `animateRows`                                               | `boolean`                                                                                      | `false`                            | Rows slide to their new place after sort, filter, group open / close, row moves, adds and removes. See [Row animation](#row-animation).                                                                                                                                                                                       |
 | `rtl`                                                       | `boolean`                                                                                      | `false`                            | Right-to-left layout. See [Right to left](#right-to-left).                                                                                                                                                                                                                                                                    |
@@ -192,7 +193,9 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Pivot:** `setPivot(config | null)`, `getPivot()`, `computePivot(config)`. See [Pivot](#pivot).
 
-**Charts:** `openChart({ type, range, container, title })` → handle, `getChartData(range?)`. See [Range charts](#range-charts).
+**Charts:** `openChart({ type, range, container, title, series, types })` → handle, `getChartData(range?)`, `openPivotChart({ pivot?, type, … })` → handle. See [Range charts](#range-charts).
+
+**Cell addresses:** `getCellAddress(rowId, colId)` → `B12`, `getCellAt(address)` → `{ rowId, colId }`, `goToCell(address)`. See [Spreadsheet mode](#spreadsheet-mode).
 
 **Notes:** `setNote(rowId, colId, text | null)`, `getNote(rowId, colId)`, `getNotes()`, `openNoteEditor(rowId?, colId?)`. See [Cell notes](#cell-notes).
 
@@ -1456,7 +1459,7 @@ grid.on('cellFormatChanged', (e) => api.saveFormats(grid.getCellFormats()));
 
 ## Range charts
 
-`grid.openChart()` charts the selected cells in a panel over the grid that can be moved and resized; the user switches between bar, line and pie in it. The first column of the range names the rows when it holds text (otherwise row numbers do); each number column is a series. The chart follows edits of its cells until closed.
+`grid.openChart()` charts the selected cells in a panel over the grid that can be moved and resized; the user switches between chart types in it. The first column of the range names the rows when it holds text (otherwise row numbers do); each number column is a series. The chart follows edits of its cells until closed.
 
 ```ts
 const chart = grid.openChart({ type: 'line', title: 'Sales' });
@@ -1468,7 +1471,56 @@ grid.openChart({ type: 'pie', container: document.querySelector('#chart') }); //
 grid.getChartData(); // { categories, series } of the selection, for your own chart library
 ```
 
-Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme; a pie with more than eight slices puts the rest in "Other". Texts are `chartTitle`, `chartBar`, `chartLine`, `chartPie` and `chartClose` in `localeText`.
+| `type`        | Draws                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------ |
+| `bar`         | Bars side by side, one per series (default)                                                |
+| `line`        | One line per series; a missing value leaves a gap                                          |
+| `area`        | Lines filled down to zero                                                                  |
+| `stackedBar`  | One bar per category, the series stacked (negatives below zero)                            |
+| `percentBar`  | Stacked bars scaled to 100% per category; tooltips show the value and its share            |
+| `stackedArea` | Areas stacked on each other                                                                |
+| `combo`       | The first series as bars, the others as lines (change it per series with `series`)         |
+| `scatter`     | The first series as x against the others as y (with one series, the row number against it) |
+| `pie`         | The first series; more than eight slices put the rest in "Other"                           |
+
+| Option      | Default                  |                                                                                                              |
+| ----------- | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `type`      | `'bar'`                  | See above.                                                                                                   |
+| `range`     | the selection            | Cells to chart.                                                                                              |
+| `container` |                          | Draw into this element instead of a panel.                                                                   |
+| `title`     | the series names         |                                                                                                              |
+| `series`    |                          | Per column id: `{ type: 'bar' \| 'line' \| 'area', axis: 'primary' \| 'secondary' }`. Not for stacked types. |
+| `types`     | `['bar', 'line', 'pie']` | The type buttons in the chart's head.                                                                        |
+
+**Second value axis.** A series with `axis: 'secondary'` is drawn against its own scale at the right, for a measure of another size next to the first (revenue and margin):
+
+```ts
+const chart = grid.openChart({
+  type: 'combo',
+  types: ['combo', 'bar', 'line'],
+  series: { margin: { type: 'line', axis: 'secondary' } },
+});
+chart.setSeries({ margin: { axis: 'secondary' } }); // later
+```
+
+Two scales on one plot are easy to misread (where the lines cross means nothing), so use it when the two measures are read together, and keep both in the legend: a secondary series is marked `(→)` there and drawn dashed, so the axis is never told by color alone.
+
+### Pivot charts
+
+`grid.openPivotChart()` charts a pivot: the pivot rows are the categories and its value columns the series (without the Total columns when there are column fields; with several values a series is named `Jan · Sum of Sales`). Without `pivot` it charts the grid's [pivot mode](#pivot) and follows it as it changes; with one, it charts that pivot of the grid's rows whatever the grid shows. Both follow edits of the rows.
+
+```ts
+grid.setPivot({ rows: ['region'], columns: ['month'], values: ['amount'] });
+const chart = grid.openPivotChart({ type: 'stackedBar' }); // null when there is no pivot
+
+grid.openPivotChart({ pivot: { rows: ['product'], values: ['qty'] }, container: el });
+chart.setPivot({ rows: ['month'], values: ['amount'] }); // null: back to the grid's pivot
+pivotChartData(grid.computePivot(config)); // the same numbers, for your own chart library
+```
+
+It takes the options of `openChart` except `range`; its type buttons default to bar, stacked, line, area and pie.
+
+Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme, assigned in order. Texts are `chartTitle`, `chartBar`, `chartLine`, `chartPie`, `chartArea`, `chartScatter`, `chartStackedBar`, `chartPercentBar`, `chartStackedArea`, `chartCombo`, `chartTypes` (the button group's label) and `chartClose` in `localeText`. Each mark has a tooltip with its value; the SVG's `aria-label` lists every series.
 
 ## Pinned rows
 
@@ -1509,11 +1561,12 @@ With `formulas: true`, users may type a formula into a cell: `=qty * price`. The
 Formulas are read by the grid's own parser and never run as JavaScript, so it is safe to let users type them.
 
 - **Names:** a column id, a field (`customer.city` for nested fields) or a header in brackets (`[Unit price]`).
-- **Values:** numbers, `"text"` (`""` for a quote), `TRUE`, `FALSE`.
-- **Operators:** `+ - * / ^`, `&` to join text, and `= <> < > <= >=` (text compares without case), and the words `AND` / `OR` (`qty > 10 AND status = "late"`).
-- **Functions:** `SUM`, `AVERAGE` / `AVG`, `MIN`, `MAX`, `COUNT`, `ROUND`, `FLOOR`, `CEILING`, `ABS`, `SQRT`, `MOD`, `IF`, `IFERROR`, `AND`, `OR`, `NOT`, `ISBLANK`, `COALESCE`, `CONCAT`, `LEN`, `UPPER`, `LOWER`, `TRIM`, `LEFT`, `RIGHT`, `TODAY`, `YEAR`, `MONTH`, `DAY`, `DAYS(end, start)`. Names may be in any case.
+- **Cell addresses:** `B3`, `$B$3`, ranges `C1:C10`, whole columns `C:C` (see below).
+- **Values:** numbers, `50%`, `"text"` (`""` for a quote), `TRUE`, `FALSE`.
+- **Operators:** `+ - * / ^`, `&` to join text, and `= <> < > <= >=` (text compares without case), and the words `AND` / `OR` (`qty > 10 AND status = "late"`). A date plus a number moves it by days; a date minus a date gives days.
+- **Functions:** about 200, listed below. Names may be in any case.
 
-A formula that fails shows an error code, styled with `.gn-cell-formula-error`: `#ERROR!` (bad syntax), `#NAME?` (unknown name or function), `#VALUE!` (text where a number is needed), `#DIV/0!`, `#CYCLE!` (a formula that uses itself). Blank values count as 0 in sums.
+A formula that fails shows an error code, styled with `.gn-cell-formula-error`: `#ERROR!` (bad syntax), `#NAME?` (unknown name or function), `#VALUE!` (text where a number is needed), `#DIV/0!`, `#NUM!` (a number out of range), `#N/A` (a lookup found nothing), `#REF!` (an address past the last column), `#CYCLE!` (a formula that uses itself, directly or through other cells). Blank values count as 0 in sums.
 
 Add your own functions:
 
@@ -1524,7 +1577,73 @@ grid.registerFunction('tax', (amount, rate = 0.1) => amount * rate);
 grid.evaluateFormula('=qty * price', row); // works out a formula against any row
 ```
 
-Formulas read one row. They do not refer to other rows or cells (`A1`); use `aggregate` for column totals.
+`formulaFunctionNames()` (exported) lists the built-in names, for an autocomplete of your own.
+
+### Cell addresses
+
+Formulas may also read other rows, the way a spreadsheet does: `=B3 * C3`, `=SUM(D1:D10)`, `=VLOOKUP(A2, $F$1:$G$20, 2, FALSE)`.
+
+- **Columns** are lettered A, B, C… in the order of the column definitions (special columns such as row numbers and checkboxes are not counted; hidden columns keep their letter). Moving a column does not change its letter.
+- **Rows** are numbered from 1 in the order of the data (`getRowData()`), not the order on screen, so sorting or filtering never changes what a formula reads. Deleted rows that are not saved yet keep their number.
+- `$` marks an absolute part (`$B$3`, `B$3`); the grid keeps it in the text. A range past the last row stops at the last row (the cells below are empty); an address past the last column gives `#REF!`.
+- A column or field of the row wins over an address with the same spelling: with a field `ab1`, `ab1` is that field.
+- When a cell changes, every formula is worked out again (results are cached until the data changes again), and the rows in view, the footer and the open charts are redrawn. Change rows in place outside the grid? Call `refreshCells()`.
+- `ROW()` and `COLUMN()` without an argument give the formula's own row and column.
+- A range in a cell shows its first value; functions that return ranges (`UNIQUE`, `SORT`, `FILTER`, `SEQUENCE`, `TRANSPOSE`, `INDEX` with row or column 0) are meant to feed other functions: `=COUNTA(UNIQUE(A1:A50))`.
+
+Pivot mode, the server row model and Excel export do not use addresses: the pivot has no sheet, and an export writes the worked-out values, not formulas.
+
+### Function reference
+
+Arguments in `[brackets]` are optional. Results match a spreadsheet's (the tests compare with Excel's documented examples). Dates are `Date` objects; a time of day is a fraction of a day (`0.5` is noon), as in a spreadsheet.
+
+| Group                       | Functions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Math                        | `SUM`, `SUMSQ`, `PRODUCT`, `SUMPRODUCT(range1, range2…)`, `ABS`, `SIGN`, `SQRT`, `SQRTPI`, `POWER`, `EXP`, `LN`, `LOG(x, [base=10])`, `LOG10`, `PI`, `MOD`, `QUOTIENT`, `INT`, `TRUNC(x, [digits])`, `ROUND(x, [digits])`, `ROUNDUP`, `ROUNDDOWN`, `MROUND(x, multiple)`, `CEILING(x, [significance=1])`, `FLOOR(x, [significance=1])`, `CEILING.MATH` / `CEILING.PRECISE`, `FLOOR.MATH` / `FLOOR.PRECISE`, `EVEN`, `ODD`, `GCD`, `LCM`, `FACT`, `FACTDOUBLE`, `COMBIN`, `COMBINA`, `PERMUT`, `MULTINOMIAL`, `RAND`, `RANDBETWEEN`, `SIN`, `COS`, `TAN`, `ASIN`, `ACOS`, `ATAN`, `ATAN2(x, y)`, `SINH`, `COSH`, `TANH`, `DEGREES`, `RADIANS`, `SUBTOTAL(code, range…)` (1–11 and 101–111) |
+| Conditional sums and counts | `SUMIF(range, criteria, [sum_range])`, `SUMIFS(sum_range, range1, criteria1, …)`, `COUNTIF`, `COUNTIFS`, `AVERAGEIF`, `AVERAGEIFS`, `MAXIFS`, `MINIFS`. Criteria: `5`, `">5"`, `"<>x"`, `"a*"` (`*` and `?` wildcards, `~` escapes them), `""` for blanks                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Statistics                  | `AVERAGE` / `AVG`, `AVERAGEA`, `COUNT`, `COUNTA`, `COUNTBLANK`, `MIN`, `MAX`, `MINA`, `MAXA`, `MEDIAN`, `MODE.SNGL` / `MODE`, `LARGE(range, k)`, `SMALL`, `RANK.EQ(x, range, [ascending])` / `RANK`, `RANK.AVG`, `PERCENTILE.INC` / `PERCENTILE`, `PERCENTILE.EXC`, `QUARTILE.INC` / `QUARTILE`, `QUARTILE.EXC`, `PERCENTRANK.INC` / `PERCENTRANK`, `STDEV.S` / `STDEV`, `STDEV.P` / `STDEVP`, `STDEVA`, `STDEVPA`, `VAR.S` / `VAR`, `VAR.P` / `VARP`, `VARA`, `VARPA`, `AVEDEV`, `DEVSQ`, `GEOMEAN`, `HARMEAN`, `CORREL` / `PEARSON`, `COVARIANCE.P` / `COVAR`, `COVARIANCE.S`, `SLOPE(ys, xs)`, `INTERCEPT`, `RSQ`, `FORECAST.LINEAR(x, ys, xs)` / `FORECAST`, `STANDARDIZE`            |
+| Text                        | `CONCAT` / `CONCATENATE`, `TEXTJOIN(separator, ignore_empty, …)`, `LEN`, `UPPER`, `LOWER`, `PROPER`, `TRIM`, `CLEAN`, `LEFT(text, [n=1])`, `RIGHT`, `MID(text, start, n)`, `FIND(find, within, [start])` (with case), `SEARCH` (without case, wildcards), `SUBSTITUTE(text, old, new, [nth])`, `REPLACE(text, start, n, new)`, `REPT`, `EXACT`, `TEXT(value, format)`, `VALUE`, `NUMBERVALUE(text, [decimal], [group])`, `FIXED(x, [decimals=2], [no_commas])`, `DOLLAR`, `CHAR`, `CODE`, `UNICHAR`, `UNICODE`, `T`, `N`, `TEXTBEFORE(text, separator, [nth])`, `TEXTAFTER`, `COALESCE(…)` (the first value that is not blank)                                                            |
+| Dates and times             | `DATE(y, m, d)`, `TIME(h, m, s)`, `TODAY`, `NOW`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`, `WEEKDAY(date, [type=1])`, `WEEKNUM(date, [type=1])`, `ISOWEEKNUM`, `EDATE(date, months)`, `EOMONTH(date, months)`, `DAYS(end, start)`, `DAYS360(start, end, [european])`, `DATEDIF(start, end, "Y" / "M" / "D" / "MD" / "YM" / "YD")`, `NETWORKDAYS(start, end, [holidays])`, `WORKDAY(start, days, [holidays])`, `YEARFRAC(start, end, [basis 0–4])`, `DATEVALUE`, `TIMEVALUE`                                                                                                                                                                                                    |
+| Logic                       | `IF(test, then, [else])`, `IFS(test1, value1, …)`, `IFERROR(value, fallback)`, `IFNA`, `AND`, `OR`, `XOR`, `NOT`, `SWITCH(value, case1, result1, …, [default])`, `CHOOSE(index, value1, …)`, `TRUE()`, `FALSE()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Information                 | `ISBLANK`, `ISNUMBER`, `ISTEXT`, `ISNONTEXT`, `ISLOGICAL`, `ISERROR`, `ISERR`, `ISNA`, `ISEVEN`, `ISODD`, `NA()`, `ERROR.TYPE`, `TYPE`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Lookup                      | `VLOOKUP(value, table, column, [approximate=TRUE])`, `HLOOKUP`, `XLOOKUP(value, lookup, return, [if_not_found], [match_mode 0 / -1 / 1 / 2], [search_mode 1 / -1])`, `LOOKUP(value, lookup, [result])`, `MATCH(value, range, [type 1 / 0 / -1])`, `XMATCH(value, range, [match_mode], [search_mode])`, `INDEX(range, row, [column])`, `ROW([ref])`, `COLUMN([ref])`, `ROWS`, `COLUMNS`, `TRANSPOSE`, `UNIQUE`, `SORT(range, [index], [order])`, `FILTER(range, include, [if_empty])`, `SEQUENCE(rows, [columns], [start], [step])`                                                                                                                                                        |
+| Finance                     | `PMT(rate, periods, pv, [fv], [type])`, `IPMT(rate, period, periods, pv, [fv], [type])`, `PPMT`, `FV(rate, periods, payment, [pv], [type])`, `PV`, `NPER`, `NPV(rate, values…)`, `IRR(values, [guess])`, `RATE(periods, payment, pv, [fv], [type], [guess])`, `SLN(cost, salvage, life)`                                                                                                                                                                                                                                                                                                                                                                                                  |
+
+`TEXT` format codes: `0`, `0.00`, `#,##0.00`, `0%`, `0.00E+00`, a trailing `,` per thousand, quoted text, up to three sections (`0;(0);"zero"`), and dates `yyyy yy mmmm mmm mm m dddd ddd dd d hh h mm ss AM/PM`.
+
+Differences from a spreadsheet, kept from 1.0 so existing formulas work the same: `COUNT` of a value given directly (not a range) counts any value that is not blank; text compares to a number as text (`qty = "3"` holds for 3); `TRUE` joins as `true`. Ranges skip text that does not read as a number, but read numeric text (`"12"`) as a number. Functions are worked out again on every change, so `NOW()`, `TODAY()` and `RAND()` change only then. No array arithmetic (`A1:A3 * 2`), no spilling, no sheet names.
+
+## Spreadsheet mode
+
+`spreadsheet: true` makes the grid look and work like a sheet, for users who know Excel:
+
+- **Column letters** (A, B, C…) in a row over the headers. Click one to select the column, Shift+click to extend.
+- **Row numbers**, the row number column numbering rows as formulas do.
+- **Name box** at the top left: the address of the active cell (`D3`) or range (`A1:C4`). Type an address or a range and press Enter to go there; a wrong one is marked and stays. Ctrl+G (Cmd+G) puts the keyboard there, Escape goes back to the grid.
+- **Formula bar** next to it: the raw value of the active cell, or its formula (`=B3*C3`, or `=qty * 2` for a `formula` column). Edit it and press Enter (or Tab, or click away) to write the cell, as one undo step, through the same checks as the cell editor; Escape leaves the cell as it was. It is read-only for read-only cells and formula columns.
+
+```ts
+createGrid(el, {
+  columns: [
+    { field: 'item' }, // A
+    { field: 'qty', type: 'number', formulas: true }, // B
+    { field: 'price', type: 'number', formulas: true }, // C
+    { field: 'total', type: 'number', formulas: true }, // D
+  ],
+  rowData: [{ item: 'Pen', qty: 3, price: 2, total: '=B1*C1' }],
+  editable: true,
+  spreadsheet: true, // or { columnLetters, rowNumbers, nameBox, formulaBar } to pick parts
+});
+
+grid.getCellAddress(rowId, 'total'); // 'D1'
+grid.getCellAt('B2'); // { rowId, colId: 'qty' }, shown or not
+grid.goToCell('C12'); // focus and scroll; false when the cell is filtered out or hidden
+grid.goToCell('A1:C4'); // select a range
+```
+
+Addresses are the ones [formulas](#cell-addresses) use: columns lettered in definition order (a moved column keeps its letter, a hidden one leaves a gap), rows numbered in data order (after sorting the numbers run out of order, so the number on screen is still the one to type). The address methods work without the mode too.
+
+Every part defaults to on; switch the mode or a part at any time with `setOptions({ spreadsheet })`. The bar is hidden in pivot mode. Texts are `sheetBar`, `sheetNameBox`, `sheetNameBoxHint`, `sheetFormulaBar`, `sheetFunctionMark` (`fx`) and `sheetColumnLetter` in `localeText`; colors follow the header (`.gn-sheet-bar`, `.gn-sheet-name`, `.gn-sheet-formula`, `.gn-sheet-letter`), the bar's height is `--gn-sheet-bar-height` (34px).
 
 ## Sparklines and data bars
 

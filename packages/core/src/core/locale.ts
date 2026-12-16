@@ -128,6 +128,13 @@ export const DEFAULT_LOCALE_TEXT = {
   chartLine: 'Line',
   chartPie: 'Pie',
   chartClose: 'Close chart',
+  chartArea: 'Area',
+  chartScatter: 'Scatter',
+  chartStackedBar: 'Stacked',
+  chartPercentBar: '100%',
+  chartStackedArea: 'Stacked area',
+  chartCombo: 'Combo',
+  chartTypes: 'Chart type',
   groupPanelEmpty: 'Drag a column header here to group rows',
   groupPanelLabel: 'Row groups',
   pivotValue: '{aggregate} of {column}',
@@ -190,6 +197,12 @@ export const DEFAULT_LOCALE_TEXT = {
   menuAlignRight: 'Right',
   menuAlignDefault: 'Column default',
   menuClearFormats: 'Clear formats',
+  sheetBar: 'Formula bar',
+  sheetNameBox: 'Name box',
+  sheetNameBoxHint: 'Type a cell address (B12) or a range (A1:C4) and press Enter',
+  sheetFormulaBar: 'Value or formula of the active cell',
+  sheetFunctionMark: 'fx',
+  sheetColumnLetter: 'Column {letter}',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

@@ -67,6 +67,7 @@ export class HeaderView<T> {
       pane.style.height = `${this.height}px`;
       const cols = g.columns.panes[p];
       this.renderGroups(pane, cols, levels, offsets[p]);
+      if (g.frame.lettersHeight) this.renderLetters(pane, cols, offsets[p]);
       cols.forEach((col, i) => {
         pane.appendChild(this.leafCell(col, offsets[p] + i, levels));
         if (g.opts.filterRow) pane.appendChild(this.filterCell(col, levels));
@@ -125,6 +126,32 @@ export class HeaderView<T> {
     if (auto) cell.classList.add('gn-header-autoheight');
   }
 
+  /** Spreadsheet mode: a row of column letters over the headers; a click selects the column. */
+  private renderLetters(pane: HTMLElement, cols: Column<T>[], offset: number): void {
+    const { g } = this;
+    const h = g.frame.lettersHeight;
+    cols.forEach((col, i) => {
+      const letter = g.sheetBar.letter(col);
+      const cell = el('div', 'gn-sheet-letter', pane);
+      // the address is in the name box; the letter row is a visual aid only
+      cell.setAttribute('aria-hidden', 'true');
+      cell.dataset.c = String(offset + i);
+      cell.style.left = `${col.left}px`;
+      cell.style.width = `${col.width}px`;
+      cell.style.height = `${h}px`;
+      cell.textContent = letter;
+      if (!letter) return;
+      cell.title = g.text('sheetColumnLetter', { letter });
+      cell.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        g.sheetBar.selectColumn(offset + i, e.shiftKey);
+        g.root.focus({ preventScroll: true });
+      });
+    });
+  }
+
   /** Header groups, merged over neighbouring columns that share the same group. */
   private renderGroups(
     pane: HTMLElement,
@@ -155,7 +182,7 @@ export class HeaderView<T> {
         cell.style.left = `${col.left}px`;
         cell.style.width = `${col.width}px`;
         cell.dataset.level = String(level);
-        cell.style.top = `${top}px`;
+        cell.style.top = `${this.g.frame.lettersHeight + top}px`;
         cell.style.height = `${levels[level]}px`;
         el('span', 'gn-header-label', cell).textContent = grp.header ?? '';
         if (grp.headerClass) cell.classList.add(grp.headerClass);
@@ -195,6 +222,7 @@ export class HeaderView<T> {
 
   private leafCell(col: Column<T>, colIndex: number, levels: number[]): HTMLElement {
     const { g } = this;
+    const lo = this.g.frame.lettersHeight;
     const top = sum(levels, 0, col.groups.length);
     const bottom = sum(levels, 0, levels.length);
     const cell = el('div', 'gn-header-cell gn-header-leaf');
@@ -204,7 +232,7 @@ export class HeaderView<T> {
     cell.setAttribute('aria-colindex', String(colIndex + 1));
     cell.style.left = `${col.left}px`;
     cell.style.width = `${col.width}px`;
-    cell.style.top = `${top}px`;
+    cell.style.top = `${lo + top}px`;
     cell.style.height = `${bottom - top}px`;
     if (col.def.headerClass) cell.classList.add(col.def.headerClass);
     if (col.isData) this.wrapClasses(cell, col.def);
@@ -251,7 +279,7 @@ export class HeaderView<T> {
     const fc = el('div', 'gn-filter-cell');
     fc.style.left = `${col.left}px`;
     fc.style.width = `${col.width}px`;
-    fc.style.top = `${sum(levels, 0, levels.length)}px`;
+    fc.style.top = `${this.g.frame.lettersHeight + sum(levels, 0, levels.length)}px`;
     fc.style.height = `${this.g.opts.headerHeight}px`;
     if (col.isData && col.def.filter !== false) fc.appendChild(this.filterInput(col));
     return fc;
@@ -334,6 +362,10 @@ export class HeaderView<T> {
     const { g } = this;
     const r = g.paintedRange();
     const filtering = g.filterMenu.column?.colId;
+    g.frame.header.el.querySelectorAll<HTMLElement>('.gn-sheet-letter').forEach((h) => {
+      const ci = Number(h.dataset.c);
+      h.classList.toggle('gn-header-active', !!r && ci >= r.startCol && ci <= r.endCol);
+    });
     g.frame.header.el.querySelectorAll<HTMLElement>('.gn-header-leaf').forEach((h) => {
       const ci = Number(h.dataset.c);
       h.classList.toggle('gn-header-active', !!r && ci >= r.startCol && ci <= r.endCol);

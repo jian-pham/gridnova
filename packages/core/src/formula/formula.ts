@@ -1,37 +1,49 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { isBlank, toDate, toNumber } from '../utils/value';
+import {
+  addDays,
+  check,
+  compare,
+  DAY,
+  dayOf,
+  daysBetween,
+  FormulaError,
+  num,
+  text,
+  truthy,
+} from './values';
+import { FUNCTIONS, LAZY_FUNCTIONS, type LazyContext } from './functions';
+import { parseAddress, type CellAddress } from './a1';
+
+export { FormulaError, isErrorCode } from './values';
+export type { FormulaErrorCode } from './values';
 
 /**
- * Row formulas: expressions over the fields of one row, such as `qty * price` or
- * `IF(status = "paid", total, 0)`. They are parsed by hand and evaluated on a tree, never
- * with `eval` / `Function`, so a formula typed by a user cannot run code.
+ * Formulas: expressions over the fields of one row, such as `qty * price` or
+ * `IF(status = "paid", total, 0)`, and over cells by address (`B3`, `SUM(C1:C10)`). They are
+ * parsed by hand and evaluated on a tree, never with `eval` / `Function`, so a formula typed
+ * by a user cannot run code.
  *
  * Syntax, lowest precedence first:
  * - `OR`, then `AND` (as words: `a > 1 AND b = "x"`)
  * - comparison `=` `==` `<>` `!=` `<` `>` `<=` `>=`
  * - text joining `&`
- * - `+` `-`, then `*` `/`, then `^` (right to left), then unary `-` `+`
+ * - `+` `-`, then `*` `/`, then `^` (right to left), then unary `-` `+`, then `%` after a value
  * - numbers (`1.5`, `2e3`), text in double quotes (`"a ""quoted"" word"`), `TRUE`, `FALSE`
  * - field names and dotted paths (`qty`, `customer.name`), `[Any column name]`
+ * - cell addresses `B3`, `$B$3`, ranges `B1:C10`, whole columns `B:B`
  * - function calls, names in any case: `ROUND(total, 2)`
  */
 
-/** A formula that cannot give a value. Shows as its code (`#DIV/0!`, …). */
-export class FormulaError extends Error {
-  constructor(readonly code: FormulaErrorCode) {
-    super(code);
-  }
-}
-
-export type FormulaErrorCode = '#ERROR!' | '#NAME?' | '#VALUE!' | '#DIV/0!' | '#CYCLE!';
-
 export type FormulaFunction = (...args: any[]) => any;
 
-type Node =
+export type Node =
   | { t: 'lit'; v: any }
   | { t: 'ref'; name: string; bracket: boolean }
+  | { t: 'cell'; name: string; at: CellAddress }
+  | { t: 'range'; from: CellAddress; to: CellAddress }
   | { t: 'call'; name: string; args: Node[] }
   | { t: 'un'; op: string; a: Node }
+  | { t: 'pct'; a: Node }
   | { t: 'bin'; op: string; a: Node; b: Node }
   | { t: 'logic'; op: 'AND' | 'OR'; a: Node; b: Node };
 
@@ -55,6 +67,8 @@ const OPS = [
   '*',
   '/',
   '^',
+  '%',
+  ':',
   '(',
   ')',
   ',',
@@ -77,6 +91,7 @@ function tokenize(src: string): Token[] {
     NUMBER.lastIndex = i;
     const num = /[\d.]/.test(c) ? NUMBER.exec(src) : null;
     if (num) {
+      // `1:3` style row ranges are not supported; a number never runs into letters
       out.push({ k: 'num', v: num[0] });
       i += num[0].length;
       continue;
@@ -123,7 +138,8 @@ function tokenize(src: string): Token[] {
   return out;
 }
 
-function parse(src: string): Node {
+/** Parses a formula (without its leading `=`) into a tree. Throws `#ERROR!` on bad syntax. */
+export function parseFormula(src: string): Node {
   const tokens = tokenize(src);
   let p = 0;
   const peek = () => tokens[p];
@@ -197,12 +213,28 @@ function parse(src: string): Node {
     return power();
   };
   const power = (): Node => {
-    const a = primary();
+    const a = percent();
     if (isOp('^')) {
       p++;
       return { t: 'bin', op: '^', a, b: unary() };
     }
     return a;
+  };
+  const percent = (): Node => {
+    let a = primary();
+    while (isOp('%')) {
+      p++;
+      a = { t: 'pct', a };
+    }
+    return a;
+  };
+  /** The end of a range after `:`: an address, or a column alone for `B:B`. */
+  const rangeEnd = (from: CellAddress): Node => {
+    p++; // ':'
+    const tok = tokens[p++];
+    const to = tok?.k === 'id' ? parseAddress(tok.v, from.row < 0) : null;
+    if (!to || from.row < 0 !== to.row < 0) return fail();
+    return { t: 'range', from, to };
   };
   const primary = (): Node => {
     const tok = tokens[p++];
@@ -228,7 +260,14 @@ function parse(src: string): Node {
           expect(')');
           return { t: 'call', name: upper, args };
         }
+        if (isOp(':')) {
+          const from = parseAddress(tok.v, true);
+          if (!from) return fail();
+          return rangeEnd(from);
+        }
         if (upper === 'TRUE' || upper === 'FALSE') return { t: 'lit', v: upper === 'TRUE' };
+        const at = parseAddress(tok.v, false);
+        if (at) return { t: 'cell', name: tok.v, at };
         return { t: 'ref', name: tok.v, bracket: false };
       }
       case 'op':
@@ -248,122 +287,44 @@ function parse(src: string): Node {
   return tree;
 }
 
-// ------------------------------------------------------------ values
-
-/** A number for arithmetic: blanks are 0, text must read as a number. */
-function num(v: any): number {
-  if (v instanceof FormulaError) throw v;
-  if (isBlank(v)) return 0;
-  if (typeof v === 'boolean') return v ? 1 : 0;
-  if (v instanceof Date) return v.getTime();
-  const n = typeof v === 'number' ? v : toNumber(v);
-  if (n === null || Number.isNaN(n)) throw new FormulaError('#VALUE!');
-  return n;
+/** True when a tree reads cells by address (`B3`, `A1:C4`) anywhere. */
+function readsCells(n: Node): boolean {
+  switch (n.t) {
+    case 'cell':
+    case 'range':
+      return true;
+    case 'call':
+      return n.args.some(readsCells);
+    case 'un':
+    case 'pct':
+      return readsCells(n.a);
+    case 'bin':
+    case 'logic':
+      return readsCells(n.a) || readsCells(n.b);
+    default:
+      return false;
+  }
 }
-
-function text(v: any): string {
-  if (isBlank(v)) return '';
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  return String(v);
-}
-
-function truthy(v: any): boolean {
-  if (typeof v === 'string') return v !== '' && v.toUpperCase() !== 'FALSE';
-  return !!v;
-}
-
-function compare(a: any, b: any): number {
-  if (isBlank(a) && isBlank(b)) return 0;
-  const na = typeof a === 'number' || typeof a === 'boolean' || a instanceof Date;
-  const nb = typeof b === 'number' || typeof b === 'boolean' || b instanceof Date;
-  if ((na || isBlank(a)) && (nb || isBlank(b))) return num(a) - num(b);
-  return text(a).localeCompare(text(b), undefined, { sensitivity: 'accent' });
-}
-
-/** Arguments, with any lists spread (`SUM(a, b, c)`). */
-const flat = (args: any[]): any[] => args.flat(Infinity);
-const numbers = (args: any[]) =>
-  flat(args)
-    .filter((v) => !isBlank(v))
-    .map(num);
-
-function date(v: any): Date {
-  const d = toDate(v);
-  if (!d) throw new FormulaError('#VALUE!');
-  return d;
-}
-
-const DAY = 86_400_000;
 
 /** Functions every grid knows. Names are upper case; formulas may use any case. */
-export const BUILTIN_FUNCTIONS: Record<string, FormulaFunction> = {
-  SUM: (...a) => numbers(a).reduce((s, n) => s + n, 0),
-  AVERAGE: (...a) => {
-    const n = numbers(a);
-    if (!n.length) throw new FormulaError('#DIV/0!');
-    return n.reduce((s, x) => s + x, 0) / n.length;
-  },
-  MIN: (...a) => {
-    const n = numbers(a);
-    return n.length ? Math.min(...n) : 0;
-  },
-  MAX: (...a) => {
-    const n = numbers(a);
-    return n.length ? Math.max(...n) : 0;
-  },
-  COUNT: (...a) => flat(a).filter((v) => !isBlank(v)).length,
-  ROUND: (x, digits = 0) => {
-    const f = 10 ** Math.trunc(num(digits));
-    const v = num(x) * f;
-    return (Math.sign(v) * Math.round(Math.abs(v) + Number.EPSILON * Math.abs(v))) / f;
-  },
-  FLOOR: (x) => Math.floor(num(x)),
-  CEILING: (x) => Math.ceil(num(x)),
-  ABS: (x) => Math.abs(num(x)),
-  SQRT: (x) => {
-    const n = num(x);
-    if (n < 0) throw new FormulaError('#VALUE!');
-    return Math.sqrt(n);
-  },
-  MOD: (a, b) => {
-    const d = num(b);
-    if (d === 0) throw new FormulaError('#DIV/0!');
-    const r = num(a) % d;
-    return r !== 0 && Math.sign(r) !== Math.sign(d) ? r + d : r;
-  },
-  NOT: (v) => !truthy(v),
-  ISBLANK: (v) => isBlank(v),
-  COALESCE: (...a) => flat(a).find((v) => !isBlank(v)) ?? null,
-  CONCAT: (...a) => flat(a).map(text).join(''),
-  LEN: (v) => text(v).length,
-  UPPER: (v) => text(v).toUpperCase(),
-  LOWER: (v) => text(v).toLowerCase(),
-  TRIM: (v) => text(v).trim().replace(/\s+/g, ' '),
-  LEFT: (v, n = 1) => text(v).slice(0, Math.max(0, num(n))),
-  RIGHT: (v, n = 1) => {
-    const s = text(v);
-    return s.slice(Math.max(0, s.length - num(n)));
-  },
-  TODAY: () => {
-    const d = new Date();
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  },
-  YEAR: (v) => date(v).getFullYear(),
-  MONTH: (v) => date(v).getMonth() + 1,
-  DAY: (v) => date(v).getDate(),
-  /** Whole days from `start` to `end`. */
-  DAYS: (end, start) => Math.round((date(end).getTime() - date(start).getTime()) / DAY),
-};
-BUILTIN_FUNCTIONS.AVG = BUILTIN_FUNCTIONS.AVERAGE;
-
-/** Functions that look at their arguments one by one (and may skip the others). */
-const LAZY = new Set(['IF', 'IFERROR', 'AND', 'OR']);
+export const BUILTIN_FUNCTIONS: Record<string, FormulaFunction> = FUNCTIONS;
 
 // ------------------------------------------------------------ engine
 
 export interface FormulaScope {
   /** Value of a name in the formula (a field, or another column). */
   get(name: string, bracket: boolean): any;
+  /**
+   * Whether a name that looks like a cell address (`ab1`) is a column or field instead: then
+   * it is read as one. Without it such names are always fields.
+   */
+  has?(name: string): boolean;
+  /** Value of the cell at a 0-based sheet column and row. Without it addresses give `#REF!`. */
+  cell?(col: number, row: number): any;
+  /** Values of a range, rows of cells; `row: -1` means the whole column. */
+  range?(from: CellAddress, to: CellAddress): any[][];
+  /** The sheet cell the formula belongs to, 0-based, for `ROW()` / `COLUMN()`. */
+  here?(): { row: number; col: number } | null;
 }
 
 const MAX_CACHED = 5000;
@@ -372,12 +333,15 @@ const MAX_CACHED = 5000;
 export class FormulaEngine {
   readonly functions = new Map<string, FormulaFunction>(Object.entries(BUILTIN_FUNCTIONS));
   private cache = new Map<string, Node | FormulaError>();
+  /** Set once any formula read cells by address: views then redraw every row after a change. */
+  usesCells = false;
 
   compile(src: string): Node {
     let tree = this.cache.get(src);
     if (!tree) {
       try {
-        tree = parse(src);
+        tree = parseFormula(src);
+        if (!this.usesCells && readsCells(tree)) this.usesCells = true;
       } catch (e) {
         tree = e instanceof FormulaError ? e : new FormulaError('#ERROR!');
       }
@@ -389,7 +353,7 @@ export class FormulaEngine {
   }
 
   /** Checks a formula's syntax. Returns null when it parses, else the error code. */
-  check(src: string): FormulaErrorCode | null {
+  check(src: string): import('./values').FormulaErrorCode | null {
     try {
       this.compile(src);
       return null;
@@ -401,12 +365,15 @@ export class FormulaEngine {
   /** The value of a formula, or its error code (`#VALUE!`, …) as text. */
   evaluate(src: string, scope: FormulaScope): any {
     try {
-      const v = this.run(this.compile(src), scope);
-      if (typeof v === 'number' && !Number.isFinite(v)) throw new FormulaError('#VALUE!');
+      let v = this.run(this.compile(src), scope);
+      // a range in a cell shows its first value (no spilling into other cells)
+      if (Array.isArray(v) && Array.isArray(v[0])) v = v[0][0] ?? null;
+      if (v instanceof FormulaError) throw v;
+      if (typeof v === 'number' && !Number.isFinite(v)) throw new FormulaError('#NUM!');
       return v;
     } catch (e) {
       if (e instanceof FormulaError) return e.code;
-      return '#VALUE!'; // a custom function threw
+      return '#VALUE!'; // a custom function threw, or a chain of cells too deep
     }
   }
 
@@ -416,10 +383,18 @@ export class FormulaEngine {
         return n.v;
       case 'ref':
         return scope.get(n.name, n.bracket);
+      case 'cell':
+        if (!scope.cell || scope.has?.(n.name)) return scope.get(n.name, false);
+        return scope.cell(n.at.col, n.at.row);
+      case 'range':
+        if (!scope.range) throw new FormulaError('#REF!');
+        return scope.range(n.from, n.to);
       case 'un': {
         const v = num(this.run(n.a, scope));
         return n.op === '-' ? -v : v;
       }
+      case 'pct':
+        return num(this.run(n.a, scope)) / 100;
       case 'logic': {
         const a = truthy(this.run(n.a, scope));
         if (n.op === 'AND' ? !a : a) return a;
@@ -435,9 +410,19 @@ export class FormulaEngine {
   private binary(op: string, a: any, b: any): any {
     switch (op) {
       case '+':
-        return num(a) + num(b);
-      case '-':
-        return num(a) - num(b);
+      case '-': {
+        // dates move by days; a date from a date gives days
+        const da = a instanceof Date;
+        const db = b instanceof Date;
+        if (da && db && op === '-') return dateDiff(a, b);
+        if (da !== db) {
+          const d = (da ? a : b) as Date;
+          const n = num(da ? b : a);
+          if (op === '+') return addFraction(d, n);
+          if (da) return addFraction(d, -n);
+        }
+        return op === '+' ? num(a) + num(b) : num(a) - num(b);
+      }
       case '*':
         return num(a) * num(b);
       case '/': {
@@ -468,34 +453,34 @@ export class FormulaEngine {
   }
 
   private call(n: Extract<Node, { t: 'call' }>, scope: FormulaScope): any {
-    const arg = (i: number) => (i < n.args.length ? this.run(n.args[i], scope) : null);
-    if (LAZY.has(n.name)) {
-      switch (n.name) {
-        case 'IF':
-          return truthy(arg(0)) ? arg(1) : n.args.length > 2 ? arg(2) : false;
-        case 'IFERROR':
-          try {
-            const v = arg(0);
-            return typeof v === 'string' && v.startsWith('#') && isErrorCode(v) ? arg(1) : v;
-          } catch (e) {
-            if (e instanceof FormulaError) return arg(1);
-            throw e;
-          }
-        case 'AND':
-          return n.args.every((_, i) => truthy(arg(i)));
-        case 'OR':
-          return n.args.some((_, i) => truthy(arg(i)));
-      }
+    const lazy = LAZY_FUNCTIONS[n.name];
+    if (lazy) {
+      const ctx: LazyContext = {
+        count: n.args.length,
+        arg: (i) => (i < n.args.length ? this.run(n.args[i], scope) : null),
+        node: (i) => n.args[i],
+        here: () => scope.here?.() ?? null,
+      };
+      return lazy(ctx);
     }
     const fn = this.functions.get(n.name);
     if (!fn) throw new FormulaError('#NAME?');
-    return fn(...n.args.map((a) => this.run(a, scope)));
+    const args = n.args.map((a) => this.run(a, scope));
+    // a value standing for an error stops the call, except inside ranges (functions decide)
+    for (const a of args) check(a);
+    return fn(...args);
   }
 }
 
-const CODES = new Set<string>(['#ERROR!', '#NAME?', '#VALUE!', '#DIV/0!', '#CYCLE!']);
+/** Days from `b` to `a`: whole days for dates without a time (safe across clock changes). */
+function dateDiff(a: Date, b: Date): number {
+  const midnight = (d: Date) => d.getTime() === dayOf(d).getTime();
+  return midnight(a) && midnight(b) ? daysBetween(b, a) : (a.getTime() - b.getTime()) / DAY;
+}
 
-/** True for the text a failed formula gives. */
-export function isErrorCode(v: unknown): v is FormulaErrorCode {
-  return typeof v === 'string' && CODES.has(v);
+/** A date moved by a number of days (fractions move the time too). */
+function addFraction(d: Date, days: number): Date {
+  const whole = Math.trunc(days);
+  const moved = addDays(d, whole);
+  return days === whole ? moved : new Date(moved.getTime() + (days - whole) * DAY);
 }

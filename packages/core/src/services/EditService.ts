@@ -262,11 +262,15 @@ export class EditService<T> {
   ): void {
     const { g } = this;
     // parent totals depend on every row below them: work the view out again
-    if (g.rows.parentTotals) g.view.compute();
+    // and so may formulas that read cells by address (`B3`), in any row
+    const sheet = g.columns.formulas.usesCells;
+    if (g.rows.parentTotals || sheet) g.view.compute();
     else g.view.updateAggregates(snap);
-    g.view.forgetText(changes.map((c) => c.node as RowNode<T>));
+    if (sheet) g.view.forgetText();
+    else g.view.forgetText(changes.map((c) => c.node as RowNode<T>));
     // data bars and color scales of a column depend on all its values: redraw every row
-    if (changes.some((c) => usesColumnRange(g.dataColumn(c.colId)))) g.renderer.invalidate();
+    if (sheet || changes.some((c) => usesColumnRange(g.dataColumn(c.colId))))
+      g.renderer.invalidate();
     else g.renderer.invalidateRows(changes.map((c) => c.node as RowNode<T>));
     const list = toEventChanges<T>(changes, source === 'undo');
     for (const c of list) g.events.emit('cellValueChanged', { ...c, source });

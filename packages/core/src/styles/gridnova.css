@@ -3610,3 +3610,159 @@
   outline: 2px solid var(--gn-conflict, #d97706);
   outline-offset: -2px;
 }
+
+/* ---------- spreadsheet mode (`spreadsheet`) ---------- */
+.gn-sheet-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--gn-sheet-bar-height, 34px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--gn-border);
+  background: var(--gn-header-bg);
+  z-index: 3;
+}
+
+.gn-sheet-bar[hidden],
+.gn-sheet-bar [hidden] {
+  display: none;
+}
+
+.gn-sheet-name,
+.gn-sheet-formula {
+  height: 24px;
+  box-sizing: border-box;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font: inherit;
+  font-size: 12px;
+  padding: 0 8px;
+  outline: none;
+}
+
+.gn-sheet-name {
+  flex: 0 0 auto;
+  width: 96px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-sheet-formula {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.gn-sheet-name:focus,
+.gn-sheet-formula:focus {
+  border-color: var(--gn-accent);
+  box-shadow: 0 0 0 3px var(--gn-accent-ring);
+}
+
+.gn-sheet-name.gn-invalid {
+  border-color: var(--gn-invalid);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gn-invalid) 25%, transparent);
+}
+
+.gn-sheet-formula.gn-sheet-readonly,
+.gn-sheet-formula:disabled {
+  color: var(--gn-fg-muted);
+  background: var(--gn-bg-alt);
+}
+
+.gn-sheet-fx {
+  flex: 0 0 auto;
+  color: var(--gn-fg-muted);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 12px;
+  padding: 0 2px;
+  user-select: none;
+}
+
+.gn-root.gn-has-sheet-bar .gn-scroller,
+.gn-root.gn-has-sheet-bar .gn-drop-marker {
+  top: var(--gn-sheet-bar-height, 34px);
+}
+
+.gn-root.gn-has-sheet-bar .gn-group-panel {
+  top: var(--gn-sheet-bar-height, 34px);
+}
+
+.gn-root.gn-has-sheet-bar.gn-has-group-panel .gn-scroller,
+.gn-root.gn-has-sheet-bar.gn-has-group-panel .gn-drop-marker {
+  top: calc(var(--gn-sheet-bar-height, 34px) + var(--gn-group-panel-height, 38px));
+}
+
+.gn-root.gn-has-side .gn-sheet-bar {
+  right: var(--gn-side-tabs-width, 28px);
+}
+
+.gn-root.gn-has-side.gn-side-open .gn-sheet-bar {
+  right: calc(var(--gn-side-tabs-width, 28px) + var(--gn-side-width, 260px));
+}
+
+.gn-sheet-letter {
+  position: absolute;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-right: 1px solid var(--gn-grid-line);
+  border-bottom: 1px solid var(--gn-border);
+  color: var(--gn-fg-subtle);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: s-resize;
+  user-select: none;
+  transition: background-color 0.12s;
+}
+
+.gn-sheet-letter:empty {
+  cursor: default;
+}
+
+.gn-sheet-letter:not(:empty):hover {
+  background: var(--gn-hover);
+  color: var(--gn-fg-muted);
+}
+
+.gn-sheet-letter.gn-header-active {
+  background: var(--gn-accent-soft);
+  color: var(--gn-accent);
+}
+
+/* ---------- richer charts: areas, a second axis, more type buttons ---------- */
+.gn-chart-area {
+  fill-opacity: 0.22;
+  stroke: none;
+}
+
+.gn-chart-stackedArea .gn-chart-area {
+  fill-opacity: 0.55;
+}
+
+.gn-chart-tick-y2 {
+  text-anchor: start;
+}
+
+.gn-chart-secondary {
+  stroke-dasharray: 6 3;
+}
+
+.gn-chart-types {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.gn-chart-point {
+  fill-opacity: 0.85;
+}
