@@ -3,7 +3,10 @@
   "compilerOptions": {
     "noEmit": true,
     "types": ["node", "vite/client"],
-    "paths": { "gridnova": ["../../packages/core/src/index.ts"] }
+    "paths": {
+      "gridnova": ["../../packages/core/src/index.ts"],
+      "gridnova/locales/*": ["../../packages/core/src/locales/*"]
+    }
   },
   "include": ["src", "test", ".storybook", "vitest.config.ts"]
 }

@@ -80,7 +80,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `userFormatting`                                            | `boolean \| { textColors?, fillColors? }`                                                      | `false`                            | Lets the user format cells: Ctrl+B / I / U, and bold, italic, underline, colors and alignment in the cell menu. See [Cell formats](#cell-formats).                                                                                                                                                                            |
 | `cellFormats`                                               | `{ rowId, colId, format }[]`                                                                   |                                    | Cell formats to start with.                                                                                                                                                                                                                                                                                                   |
 | `rowClass`                                                  | `(node) => string`                                                                             |                                    | Extra class on a row.                                                                                                                                                                                                                                                                                                         |
-| `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more.                                                                                                                                                                  |
+| `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more. Seven translations ship as `gridnova/locales/<code>`: see [Translations](#translations).                                                                         |
 | `loading`                                                   | `boolean \| string`                                                                            | `false`                            | A spinner over the body and `aria-busy` on the grid; a string replaces `localeText.loading`. See [Loading overlay](#loading-overlay).                                                                                                                                                                                         |
 | `plugins`                                                   | `GridPlugin[]`                                                                                 |                                    | Run at creation. See [Extending](#extending).                                                                                                                                                                                                                                                                                 |
 | `rowValidator`                                              | `(row) => Record<colId, message> \| void`                                                      |                                    | Cross-field checks, run together with the column validators.                                                                                                                                                                                                                                                                  |
@@ -1575,6 +1575,34 @@ The grid follows the ARIA grid pattern:
 - The keyboard focus stays on the grid; `aria-activedescendant` points at the focused cell, so screen readers read each cell as the arrows move.
 - Selected cells and rows carry `aria-selected`. Sorted columns carry `aria-sort`. Tree and group rows carry `aria-level` and `aria-expanded`.
 - Pinned columns split a row over three elements, each a `row` with the same `aria-rowindex`; the `aria-colindex` of each cell keeps the column order.
+
+## Translations
+
+The grid's own texts are in English. Seven translations ship with the package, each as its own entry point, so an app loads only the language it imports:
+
+| Import                | Language             | `locale` |
+| --------------------- | -------------------- | -------- |
+| `gridnova/locales/vi` | Vietnamese           | `vi-VN`  |
+| `gridnova/locales/ja` | Japanese             | `ja-JP`  |
+| `gridnova/locales/zh` | Chinese (simplified) | `zh-CN`  |
+| `gridnova/locales/ko` | Korean               | `ko-KR`  |
+| `gridnova/locales/fr` | French               | `fr-FR`  |
+| `gridnova/locales/de` | German               | `de-DE`  |
+| `gridnova/locales/es` | Spanish              | `es-ES`  |
+
+Each module exports the texts under the language code and a `locale` for numbers and dates:
+
+```ts
+import { createGrid } from 'gridnova';
+import { vi, locale } from 'gridnova/locales/vi';
+
+createGrid(el, { columns, rowData, localeText: vi, locale });
+```
+
+- A translation is a full `LocaleText`. Change a few texts by spreading it: `localeText: { ...vi, noRows: 'Chưa có đơn hàng' }`.
+- Switch language at run time with `setOptions({ localeText, locale })`.
+- Texts with `{placeholders}` keep the same names in every language. The package's tests check that each translation has exactly the English keys and the same placeholders, so a new English text cannot ship without its translations.
+- Column headers, options and messages of your own are your texts: the grid does not translate them.
 
 ## Theming
 

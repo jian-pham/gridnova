@@ -64,6 +64,8 @@ export class Toolbar<T> {
   readonly el: HTMLElement;
   /** The `toolbar` option the items were built for: rebuilt only when it changes. */
   private built: unknown = undefined;
+  /** The `localeText` the labels were written in: a new language rebuilds the items. */
+  private builtText: unknown = undefined;
   private input: HTMLInputElement | null = null;
   private clearButton: HTMLButtonElement | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -96,9 +98,10 @@ export class Toolbar<T> {
       if (this.built !== undefined) this.clear();
       return;
     }
-    if (this.built !== g.opts.toolbar) {
+    if (this.built !== g.opts.toolbar || this.builtText !== g.opts.localeText) {
       this.build(o);
       this.built = g.opts.toolbar;
+      this.builtText = g.opts.localeText;
     }
     this.update();
     this.fit();

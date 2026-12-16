@@ -8,6 +8,7 @@ export default defineConfig({
   resolve: {
     alias: {
       'gridnova/style.css': core('src/styles/gridnova.css'),
+      'gridnova/locales': core('src/locales'),
       gridnova: core('src/index.ts'),
     },
   },
