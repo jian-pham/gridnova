@@ -165,6 +165,8 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Print:** `print({ title, orientation, fontSize, onlySelected, columns, includeGroupRows })` prints every page of rows with the header repeated on each printed page; `getPrintHtml(opts)` returns that page. See [Printing](#printing).
 
+**PDF:** `getPdfBytes(opts)` → `Uint8Array`, `exportPdf(opts)` (downloads `export.pdf`). The print options plus `fileName`, `pageSize`, `margin` and `fonts`. See [PDF export](#pdf-export).
+
 **Import:** `importFile(file, opts)`, `importRows(table, opts)`, `openImportDialog(opts)`. See [Importing files](#importing-files).
 
 **Find and replace:** `openFind(query?, { replace })`, `closeFind()`, `find(query, { matchCase, wholeCell })` → `{ rowId, colId }[]`, `findNext(1 | -1)`, `replace(text, { all })` → cells changed. See [Find and replace](#find-and-replace).
@@ -779,6 +781,55 @@ const result = await grid.importFile(file, {
 await grid.print({ title: 'Orders, May', orientation: 'landscape', fontSize: 10 });
 const html = grid.getPrintHtml({ onlySelected: true }); // print it your own way
 ```
+
+## PDF export
+
+`grid.getPdfBytes()` returns a PDF of the same table `print()` prints, built by the grid's own
+PDF writer (no dependency); `grid.exportPdf()` downloads it.
+
+```ts
+grid.exportPdf({ fileName: 'orders', title: 'Orders, May', pageSize: 'letter' });
+
+// Vietnamese, CJK or any text outside Latin-1: embed a TrueType font
+const [regular, bold] = await Promise.all(
+  ['/fonts/NotoSans-Regular.ttf', '/fonts/NotoSans-Bold.ttf'].map((u) =>
+    fetch(u).then((r) => r.arrayBuffer()),
+  ),
+);
+const bytes = grid.getPdfBytes({ title: 'Đơn hàng', fonts: { regular, bold } });
+```
+
+| Option                                        | Default    | Meaning                                                                          |
+| --------------------------------------------- | ---------- | -------------------------------------------------------------------------------- |
+| `title`                                       |            | Heading on the first page, and the document title.                               |
+| `pageSize`                                    | `'a4'`     | `'a4'` or `'letter'`.                                                            |
+| `orientation`                                 | auto       | Portrait, unless the columns at their grid widths would not fit; then landscape. |
+| `fontSize`                                    | `9`        | In points (`print()` takes px).                                                  |
+| `margin`                                      | `34`       | Page margin in points (12 mm).                                                   |
+| `fonts`                                       | Helvetica  | `{ regular, bold? }`: `.ttf` files as `ArrayBuffer` or `Uint8Array`.             |
+| `fileName`                                    | `'export'` | `exportPdf` only; `.pdf` is added.                                               |
+| `onlySelected`, `columns`, `includeGroupRows` |            | As for `print()` and the other exports.                                          |
+
+- The column headers (header groups included) repeat at the top of each page. Columns keep
+  their relative grid widths and are scaled to fill the page width.
+- Numbers are right-aligned as in the grid (a column's `align` wins); group rows and the
+  totals row are bold, tree levels are indented. Each page has "Page x of y" at the bottom
+  (`localeText.pdfPageNumber`).
+- Text does not wrap: what does not fit its cell is cut with an ellipsis (…).
+- **Fonts.** Without `fonts` the PDF uses the standard Helvetica that every viewer has, in the
+  WinAnsi encoding: Western European text works, other characters (most Vietnamese letters,
+  CJK) print as `?` and boolean cells print `localeText.yes`. With `fonts`, the TrueType file
+  is embedded (Type0 / CIDFontType2, Identity-H) with a ToUnicode map, so the text can be
+  searched and copied. Any `.ttf` with the letters works, for example Noto Sans or Roboto.
+  Without `bold`, bold text is drawn by stroking the regular font.
+- **File size.** The font is embedded whole (no subsetting), so the PDF is about as large as
+  the font files: a few hundred KB for Noto Sans, more for CJK fonts. Fetch the font only when
+  the user asks for a PDF.
+- Not supported: CFF-based `.otf` fonts and `.ttc` collections (an error is thrown), right-
+  to-left shaping, ligatures and kerning, cell colours and conditional formats, images. Content
+  streams are not compressed.
+- The font's embedding permissions (OS/2 `fsType`) are not checked: make sure its licence
+  allows embedding (Noto and Roboto do).
 
 ## Side panel
 

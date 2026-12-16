@@ -755,6 +755,10 @@ document.querySelector('.toolbar')!.addEventListener('click', async (e) => {
       if (result) log(`imported: ${JSON.stringify(result)}`);
       break;
     }
+    case 'pdf':
+      // no `fonts`: Helvetica, so letters outside Latin-1 print as '?'
+      grid.exportPdf({ fileName: 'gridnova', title: `gridnova · ${current}` });
+      break;
     case 'print':
       await grid.print({ title: `gridnova · ${current}` });
       break;

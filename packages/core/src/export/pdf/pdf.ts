@@ -1,0 +1,461 @@
+/**
+ * A small PDF 1.4 writer for tables, with no dependencies. Content streams are not
+ * compressed (the zip writer stores, too, so there is no deflate to reuse); text is
+ * cut with an ellipsis to fit its cell rather than wrapped.
+ */
+import type { PdfFontData } from '../../types';
+import { helveticaWidth, toWinAnsi } from './helvetica';
+import type { PrintTable } from './table';
+import { parseTrueType, type TrueTypeFont } from './ttf';
+
+/** A font as the layout sees it: measures text and encodes it for a `Tj` operator. */
+export interface PdfFont {
+  hasChar(ch: string): boolean;
+  /** Width of `text` in points at `size`. */
+  width(text: string, size: number): number;
+  /** The text as a PDF string operand, delimiters included. */
+  encode(text: string): string;
+}
+
+/** The fonts of a document, parsed once. */
+export interface PdfFonts {
+  regular: PdfFont;
+  bold?: PdfFont;
+}
+
+/** Layout of `buildPdf`. Sizes in points. */
+export interface PdfLayout {
+  title?: string;
+  pageSize?: 'a4' | 'letter';
+  orientation?: 'portrait' | 'landscape';
+  fontSize?: number;
+  margin?: number;
+  /** TrueType fonts; Helvetica when absent. */
+  fonts?: PdfFonts;
+  /** Footer text of a page, e.g. "Page 1 of 3". */
+  pageLabel?: (page: number, pages: number) => string;
+}
+
+const PAGE_SIZES = { a4: [595.28, 841.89], letter: [612, 792] } as const;
+const PX_TO_PT = 0.75;
+
+/** Text as code points, NFC so precomposed letters (Vietnamese) map to single glyphs. */
+const codePoints = (text: string): number[] =>
+  Array.from(text.normalize('NFC'), (c) => {
+    const cp = c.codePointAt(0)!;
+    return cp < 32 || cp === 127 ? 32 : cp; // tabs and line breaks: one line per cell
+  });
+
+/** The standard Helvetica, WinAnsi encoded; other characters become '?'. */
+export class StandardFont implements PdfFont {
+  constructor(readonly bold: boolean) {}
+
+  get baseFont(): string {
+    return this.bold ? 'Helvetica-Bold' : 'Helvetica';
+  }
+
+  hasChar(ch: string): boolean {
+    return toWinAnsi(ch.codePointAt(0) ?? 0) !== undefined;
+  }
+
+  private codes(text: string): number[] {
+    return codePoints(text).map((cp) => toWinAnsi(cp) ?? 63);
+  }
+
+  width(text: string, size: number): number {
+    let w = 0;
+    for (const c of this.codes(text)) w += helveticaWidth(c, this.bold);
+    return (w * size) / 1000;
+  }
+
+  encode(text: string): string {
+    let s = '(';
+    for (const c of this.codes(text)) {
+      if (c === 40 || c === 41 || c === 92) s += '\\' + String.fromCharCode(c);
+      else if (c < 32 || c > 126) s += '\\' + c.toString(8).padStart(3, '0');
+      else s += String.fromCharCode(c);
+    }
+    return s + ')';
+  }
+
+  object(): string {
+    return `<< /Type /Font /Subtype /Type1 /BaseFont /${this.baseFont} /Encoding /WinAnsiEncoding >>`;
+  }
+}
+
+/** An embedded TrueType font, written as glyph ids (Identity-H); records the glyphs used. */
+export class EmbeddedFont implements PdfFont {
+  /** Glyph id → the code point first drawn with it, for ToUnicode. */
+  readonly used = new Map<number, number>();
+  private readonly fallback: number;
+
+  constructor(readonly ttf: TrueTypeFont) {
+    this.fallback = ttf.glyphId(63); // '?'
+  }
+
+  hasChar(ch: string): boolean {
+    return this.ttf.glyphId(ch.codePointAt(0) ?? 0) !== 0;
+  }
+
+  private glyphs(text: string): Array<[number, number]> {
+    return codePoints(text).map((cp) => {
+      const g = this.ttf.glyphId(cp);
+      return g === 0 ? [this.fallback, 63] : [g, cp];
+    });
+  }
+
+  width(text: string, size: number): number {
+    let w = 0;
+    for (const [g] of this.glyphs(text)) w += this.ttf.advance(g);
+    return (w * size) / this.ttf.unitsPerEm;
+  }
+
+  encode(text: string): string {
+    let s = '<';
+    for (const [g, cp] of this.glyphs(text)) {
+      if (!this.used.has(g)) this.used.set(g, cp);
+      s += g.toString(16).padStart(4, '0');
+    }
+    return s + '>';
+  }
+}
+
+/** Parses the TrueType fonts of `PdfOptions.fonts`. */
+export function loadFonts(fonts: { regular: PdfFontData; bold?: PdfFontData }): PdfFonts {
+  return {
+    regular: new EmbeddedFont(parseTrueType(fonts.regular)),
+    bold: fonts.bold ? new EmbeddedFont(parseTrueType(fonts.bold)) : undefined,
+  };
+}
+
+/** Number for a content stream: at most 2 decimals, no trailing zeros. */
+const num = (n: number) => String(Math.round(n * 100) / 100);
+
+/** Cuts `text` and adds an ellipsis so it fits `max` points. */
+export function fitText(font: PdfFont, text: string, size: number, max: number): string {
+  if (font.width(text, size) <= max) return text;
+  const dots = font.hasChar('…') ? '…' : '...';
+  const room = max - font.width(dots, size);
+  if (room <= 0) return '';
+  const chars = Array.from(text.normalize('NFC'));
+  let w = 0;
+  let n = 0;
+  while (n < chars.length) {
+    const cw = font.width(chars[n], size);
+    if (w + cw > room) break;
+    w += cw;
+    n++;
+  }
+  return chars.slice(0, n).join('').trimEnd() + dots;
+}
+
+/** Hex string with a byte-order mark: how PDF text strings hold Unicode. */
+function textString(s: string): string {
+  let hex = '<FEFF';
+  for (let i = 0; i < s.length; i++) hex += s.charCodeAt(i).toString(16).padStart(4, '0');
+  return hex + '>';
+}
+
+/** Collects numbered objects and writes the file with its cross-reference table. */
+class PdfDocument {
+  private readonly objects: Array<Array<string | Uint8Array> | undefined> = [];
+
+  alloc(): number {
+    this.objects.push(undefined);
+    return this.objects.length;
+  }
+
+  set(id: number, ...parts: Array<string | Uint8Array>): void {
+    this.objects[id - 1] = parts;
+  }
+
+  add(...parts: Array<string | Uint8Array>): number {
+    const id = this.alloc();
+    this.set(id, ...parts);
+    return id;
+  }
+
+  stream(dict: string, data: string | Uint8Array): number {
+    const length = data.length; // strings here are ASCII: one byte per char
+    return this.add(
+      `<< ${dict ? dict + ' ' : ''}/Length ${length} >>\nstream\n`,
+      data,
+      '\nendstream',
+    );
+  }
+
+  bytes(root: number, info: number): Uint8Array {
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const push = (part: string | Uint8Array) => {
+      const b = typeof part === 'string' ? ascii(part) : part;
+      chunks.push(b);
+      size += b.length;
+    };
+    // the binary comment tells transfer tools the file is not text
+    push('%PDF-1.4\n');
+    push(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+    const offsets: number[] = [];
+    this.objects.forEach((parts, i) => {
+      offsets.push(size);
+      push(`${i + 1} 0 obj\n`);
+      for (const p of parts ?? ['null']) push(p);
+      push('\nendobj\n');
+    });
+    const xref = size;
+    let table = `xref\n0 ${this.objects.length + 1}\n0000000000 65535 f \n`;
+    for (const o of offsets) table += `${String(o).padStart(10, '0')} 00000 n \n`;
+    push(table);
+    push(
+      `trailer\n<< /Size ${this.objects.length + 1} /Root ${root} 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`,
+    );
+    const out = new Uint8Array(size);
+    let p = 0;
+    for (const c of chunks) {
+      out.set(c, p);
+      p += c.length;
+    }
+    return out;
+  }
+}
+
+function ascii(s: string): Uint8Array {
+  const b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 0xff;
+  return b;
+}
+
+/** Lays `table` out on pages and returns the PDF file. */
+export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array {
+  const fs = layout.fontSize ?? 9;
+  const margin = layout.margin ?? 34;
+  const rowH = fs * 1.8;
+  const padX = fs * 0.5;
+  const titleSize = fs + 5;
+  const titleH = layout.title ? titleSize * 2 : 0;
+  const footerH = fs * 2.5;
+
+  const totalPx = table.columns.reduce((s, c) => s + c.width, 0);
+  const [shortSide, longSide] = PAGE_SIZES[layout.pageSize ?? 'a4'];
+  const orientation =
+    layout.orientation ?? (totalPx * PX_TO_PT > shortSide - 2 * margin ? 'landscape' : 'portrait');
+  const [pageW, pageH] =
+    orientation === 'landscape' ? [longSide, shortSide] : [shortSide, longSide];
+  const contentW = pageW - 2 * margin;
+  const scale = totalPx > 0 ? contentW / totalPx : 0;
+  const colW = table.columns.map((c) => c.width * scale);
+  const colX: number[] = [];
+  colW.reduce((x, w) => (colX.push(x), x + w), margin);
+
+  const embedded = !!layout.fonts;
+  const regular: PdfFont = layout.fonts?.regular ?? new StandardFont(false);
+  const boldFont: PdfFont = layout.fonts?.bold ?? layout.fonts?.regular ?? new StandardFont(true);
+  // a TrueType regular without a bold file: thicken it by stroking the outline too
+  const fakeBold = embedded && !layout.fonts?.bold;
+
+  // ---- paginate: the header repeats, the title takes room on the first page only
+  const top = pageH - margin;
+  const bottom = margin + footerH;
+  const headH = table.header.length * rowH;
+  const pages: number[][] = [];
+  let current: number[] = [];
+  let room = top - bottom - titleH - headH;
+  table.rows.forEach((_, i) => {
+    if (room < rowH && current.length) {
+      pages.push(current);
+      current = [];
+      room = top - bottom - headH;
+    }
+    current.push(i);
+    room -= rowH;
+  });
+  pages.push(current);
+
+  // ---- draw
+  const text = (
+    font: PdfFont,
+    name: string,
+    bold: boolean,
+    size: number,
+    s: string,
+    x: number,
+    y: number,
+  ) => {
+    const t = `BT /${name} ${num(size)} Tf ${num(x)} ${num(y)} Td ${font.encode(s)} Tj ET\n`;
+    return bold && fakeBold ? `q 0 G ${num(size * 0.04)} w 2 Tr ${t}Q\n` : t;
+  };
+  const cellText = (
+    s: string,
+    bold: boolean,
+    x: number,
+    w: number,
+    yBottom: number,
+    align: 'left' | 'right' | 'center',
+    indent = 0,
+  ) => {
+    if (!s) return '';
+    const font = bold ? boldFont : regular;
+    const inner = w - 2 * padX - indent;
+    const fitted = fitText(font, s, fs, inner);
+    if (!fitted) return '';
+    const tw = font.width(fitted, fs);
+    const tx =
+      align === 'right'
+        ? x + w - padX - tw
+        : align === 'center'
+          ? x + (w - tw) / 2
+          : x + padX + indent;
+    // baseline so that capitals sit in the middle of the row
+    return text(font, bold ? 'F2' : 'F1', bold, fs, fitted, tx, yBottom + rowH / 2 - fs * 0.35);
+  };
+
+  const contents = pages.map((rows, pageIndex) => {
+    let s = '0.6 G 0.5 w\n';
+    let y = top;
+    if (pageIndex === 0 && layout.title) {
+      y -= titleSize;
+      s += text(
+        boldFont,
+        'F2',
+        true,
+        titleSize,
+        fitText(boldFont, layout.title, titleSize, contentW),
+        margin,
+        y,
+      );
+      y = top - titleH;
+    }
+    // header rows: shaded, bold, group headers spanning their columns
+    table.header.forEach((row, level) => {
+      y -= rowH;
+      const last = level === table.header.length - 1;
+      let col = 0;
+      for (const h of row) {
+        const span = h.span ?? 1;
+        const x = colX[col];
+        const w = colW.slice(col, col + span).reduce((a, b) => a + b, 0);
+        s += `0.93 g ${num(x)} ${num(y)} ${num(w)} ${num(rowH)} re B 0 g\n`;
+        const align = last && span === 1 ? table.columns[col].align : 'center';
+        s += cellText(h.text, true, x, w, y, align);
+        col += span;
+      }
+    });
+    for (const i of rows) {
+      const r = table.rows[i];
+      y -= rowH;
+      const bold = r.kind !== 'data';
+      if (r.kind === 'group')
+        s += `0.96 g ${num(margin)} ${num(y)} ${num(contentW)} ${num(rowH)} re f 0 g\n`;
+      r.cells.forEach((c, k) => {
+        s += `${num(colX[k])} ${num(y)} ${num(colW[k])} ${num(rowH)} re S\n`;
+        const indent = c.indent ? c.indent * PX_TO_PT : 0;
+        s += cellText(c.text, bold, colX[k], colW[k], y, table.columns[k].align, indent);
+      });
+      if (r.kind === 'total')
+        s += `q 0 G 1 w ${num(margin)} ${num(y + rowH)} m ${num(margin + contentW)} ${num(y + rowH)} l S Q\n`;
+    }
+    if (layout.pageLabel) {
+      const label = layout.pageLabel(pageIndex + 1, pages.length);
+      const lw = regular.width(label, fs);
+      s += text(regular, 'F1', false, fs, label, (pageW - lw) / 2, margin);
+    }
+    return s;
+  });
+
+  // ---- objects
+  const doc = new PdfDocument();
+  const catalog = doc.alloc();
+  const pagesId = doc.alloc();
+  const info = doc.add(
+    `<< /Producer (gridnova)${layout.title ? ` /Title ${textString(layout.title)}` : ''} >>`,
+  );
+  const fontIds = writeFonts(doc, regular, boldFont);
+  const kids = contents.map((c) => {
+    const content = doc.stream('', c);
+    return doc.add(
+      `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${num(pageW)} ${num(pageH)}] ` +
+        `/Resources << /Font << /F1 ${fontIds[0]} 0 R /F2 ${fontIds[1]} 0 R >> >> /Contents ${content} 0 R >>`,
+    );
+  });
+  doc.set(catalog, `<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+  doc.set(
+    pagesId,
+    `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`,
+  );
+  return doc.bytes(catalog, info);
+}
+
+/** Font objects for F1 and F2 (the same object when bold has no font of its own). */
+function writeFonts(doc: PdfDocument, regular: PdfFont, bold: PdfFont): [number, number] {
+  const write = (f: PdfFont) =>
+    f instanceof EmbeddedFont ? writeEmbedded(doc, f) : doc.add((f as StandardFont).object());
+  const r = write(regular);
+  return [r, bold === regular ? r : write(bold)];
+}
+
+/** Type0 font over a CIDFontType2 with the whole TrueType file, widths and ToUnicode. */
+function writeEmbedded(doc: PdfDocument, font: EmbeddedFont): number {
+  const { ttf, used } = font;
+  const k = 1000 / ttf.unitsPerEm;
+  const name = ttf.postScriptName;
+
+  const file = doc.stream(`/Length1 ${ttf.data.length}`, ttf.data);
+  let flags = 4; // symbolic: glyphs are addressed by id, not by a standard encoding
+  if (ttf.fixedPitch) flags |= 1;
+  if (ttf.italicAngle) flags |= 64;
+  const descriptor = doc.add(
+    `<< /Type /FontDescriptor /FontName /${name} /Flags ${flags} ` +
+      `/FontBBox [${ttf.bbox.map((v) => Math.round(v * k)).join(' ')}] ` +
+      `/ItalicAngle ${num(ttf.italicAngle)} /Ascent ${Math.round(ttf.ascent * k)} ` +
+      `/Descent ${Math.round(ttf.descent * k)} /CapHeight ${Math.round(ttf.capHeight * k)} ` +
+      `/StemV 80 /FontFile2 ${file} 0 R >>`,
+  );
+
+  // widths of the glyphs used, consecutive ids grouped: [first [w w w] first [w] ...]
+  const gids = [...used.keys()].sort((a, b) => a - b);
+  let w = '';
+  for (let i = 0; i < gids.length;) {
+    let j = i;
+    while (j + 1 < gids.length && gids[j + 1] === gids[j] + 1) j++;
+    const ws = gids.slice(i, j + 1).map((g) => Math.round(ttf.advance(g) * k));
+    w += `${gids[i]} [${ws.join(' ')}] `;
+    i = j + 1;
+  }
+  const cid = doc.add(
+    `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${name} ` +
+      `/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> ` +
+      `/FontDescriptor ${descriptor} 0 R /DW 1000 /W [${w.trim()}] /CIDToGIDMap /Identity >>`,
+  );
+  const toUnicode = doc.stream('', toUnicodeCMap(used));
+  return doc.add(
+    `<< /Type /Font /Subtype /Type0 /BaseFont /${name} /Encoding /Identity-H ` +
+      `/DescendantFonts [${cid} 0 R] /ToUnicode ${toUnicode} 0 R >>`,
+  );
+}
+
+/** CMap from glyph ids back to Unicode, so text copied from the PDF is right. */
+export function toUnicodeCMap(used: Map<number, number>): string {
+  const hex4 = (n: number) => n.toString(16).padStart(4, '0').toUpperCase();
+  const utf16 = (cp: number) => {
+    if (cp < 0x10000) return hex4(cp);
+    const v = cp - 0x10000;
+    return hex4(0xd800 + (v >> 10)) + hex4(0xdc00 + (v & 0x3ff));
+  };
+  const entries = [...used].sort((a, b) => a[0] - b[0]);
+  let body = '';
+  // at most 100 entries per bfchar block
+  for (let i = 0; i < entries.length; i += 100) {
+    const block = entries.slice(i, i + 100);
+    body += `${block.length} beginbfchar\n`;
+    for (const [g, cp] of block) body += `<${hex4(g)}> <${utf16(cp)}>\n`;
+    body += 'endbfchar\n';
+  }
+  return (
+    '/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n' +
+    '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n' +
+    '/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n' +
+    '1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n' +
+    body +
+    'endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend'
+  );
+}

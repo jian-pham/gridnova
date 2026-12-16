@@ -140,6 +140,7 @@ export const DEFAULT_LOCALE_TEXT = {
   sideClearFilters: 'Clear all',
   sideClearFilter: 'Clear the filter on {column}',
   sideFiltered: 'filtered',
+  pdfPageNumber: 'Page {page} of {pages}',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;
