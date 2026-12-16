@@ -220,6 +220,8 @@ export class BodyView<T> {
   private detailLayer: HTMLElement | null = null;
   private detailObserver: ResizeObserver | null = null;
   private detailOf = new WeakMap<Element, RowNode<T>>();
+  /** The strip under the special columns beside each detail panel. */
+  private gutters = new Map<RowNode<T>, HTMLElement>();
 
   /** Creates, moves and removes detail panels for the open master rows in view. */
   private placeDetails(): void {
@@ -239,6 +241,13 @@ export class BodyView<T> {
       g.frame.body.el.prepend(this.detailLayer);
     }
     const width = g.frame.scroller.clientWidth || g.columns.widths.center;
+    // the special columns (checkbox, row number, status) run on past the panel: it starts after
+    // them, and their gutter carries the master row's state bar down beside it
+    let gutter = 0;
+    for (const c of g.columns.displayed) {
+      if (!c.special) break;
+      gutter += c.width;
+    }
     const fresh: RowNode<T>[] = [];
     for (const [node, idx] of wanted) {
       let panel = this.details.get(node);
@@ -246,9 +255,28 @@ export class BodyView<T> {
         panel = this.createDetail(node);
         fresh.push(node);
       }
-      panel.style.transform = `translateY(${heights.bottom(idx)}px)`;
-      panel.style.height = `${g.details.height(node)}px`;
-      panel.style.width = `${width}px`;
+      const top = `translateY(${heights.bottom(idx)}px)`;
+      const height = `${g.details.height(node)}px`;
+      panel.style.transform = top;
+      panel.style.height = height;
+      panel.style.left = `${gutter}px`;
+      panel.style.width = `${Math.max(0, width - gutter)}px`;
+      let side = this.gutters.get(node);
+      if (gutter && !side) {
+        side = el('div', 'gn-detail-gutter', this.detailLayer!);
+        side.setAttribute('aria-hidden', 'true');
+        this.gutters.set(node, side);
+      } else if (!gutter && side) {
+        side.remove();
+        this.gutters.delete(node);
+        side = undefined;
+      }
+      if (side) {
+        side.className = `gn-detail-gutter gn-detail-gutter-${node.state}`;
+        side.style.transform = top;
+        side.style.height = height;
+        side.style.width = `${gutter}px`;
+      }
     }
     if (g.opts.detailHeight === 'auto' && fresh.length) {
       let changed = false;
@@ -298,6 +326,8 @@ export class BodyView<T> {
     this.g.mounts.dispose(panel);
     panel.remove();
     this.details.delete(node);
+    this.gutters.get(node)?.remove();
+    this.gutters.delete(node);
   }
 
   /** The detail panel of a row, while it is open and rendered. */

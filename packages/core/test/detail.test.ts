@@ -46,6 +46,33 @@ const panels = () => [...host.querySelectorAll<HTMLElement>('.gn-detail')];
 const mousedown = (target: Element) =>
   target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
 
+describe('master–detail beside the special columns', () => {
+  it('starts after them, with a gutter that carries the row state', () => {
+    grid = make({ checkboxColumn: true, rowNumbers: true, statusColumn: true, editable: true });
+    grid.setDetailOpen(1, true);
+    const panel = panels()[0];
+    // 36 checkbox + 50 row number + 34 status
+    expect(panel.style.left).toBe('120px');
+    const gutter = () => host.querySelector<HTMLElement>('.gn-detail-gutter')!;
+    expect(gutter().style.width).toBe('120px');
+    expect(gutter().style.height).toBe(panel.style.height);
+    expect(gutter().classList.contains('gn-detail-gutter-normal')).toBe(true);
+
+    grid.setValue(1, 'name', 'Anna');
+    expect(gutter().classList.contains('gn-detail-gutter-changed')).toBe(true);
+
+    grid.setDetailOpen(1, false);
+    expect(host.querySelector('.gn-detail-gutter')).toBeNull();
+  });
+
+  it('spans the whole width without special columns', () => {
+    grid = make();
+    grid.setDetailOpen(1, true);
+    expect(panels()[0].style.left).toBe('0px');
+    expect(host.querySelector('.gn-detail-gutter')).toBeNull();
+  });
+});
+
 describe('master–detail', () => {
   it('opens a detail panel under the row with its toggle', () => {
     grid = make();
