@@ -68,7 +68,14 @@ export function fillCell<T>(
       retry.type = 'button';
       retry.tabIndex = -1; // Enter on the row does the same
       retry.textContent = g.text('childrenRetry');
-    } else if (col.isData && !failed) el('span', 'gn-skeleton', cell);
+    } else if (col.isData && !failed) {
+      if (node.parent && col === g.treeColumn) {
+        // the loading row of lazy children sits at their level
+        el('span', 'gn-indent', cell).style.width = `${node.level * INDENT}px`;
+        el('span', 'gn-toggle gn-toggle-leaf', cell);
+      }
+      el('span', 'gn-skeleton', cell);
+    }
     cell.className = classes.join(' ');
     return;
   }

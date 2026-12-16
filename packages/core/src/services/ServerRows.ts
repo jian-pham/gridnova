@@ -248,6 +248,7 @@ export class ServerRows<T> {
     this.generation++;
     this.requests = 0;
     for (const store of this.allStores()) for (const c of store.pending.values()) c.abort();
+    this.rememberOpenTreeRows();
     this.root = this.newStore([]);
     this.stores.clear();
     this.queue = [{ store: this.root, b: 0 }];
@@ -450,7 +451,11 @@ export class ServerRows<T> {
       nodes = data.map((row) => g.pivot.serverNode(row, store.level));
     } else {
       nodes = g.rows.adopt(data);
-      for (const n of nodes) n.level = store.level;
+      for (const n of nodes) {
+        n.level = store.level;
+        // a tree row that was open before a new sort or filter opens again
+        if (this.treeOpen.has(n.id)) n.expanded = true;
+      }
     }
     if (result.pivotKeys && store === this.root) g.pivot.receiveKeys(result.pivotKeys);
     store.blocks.set(b, { nodes, used: Date.now() });
@@ -717,6 +722,23 @@ export class ServerRows<T> {
     all.sort((a, b) => a.used - b.used);
     const drop = Math.min(all.length, all.length + kept - max);
     for (const { store, b } of all.slice(0, drop)) store.blocks.delete(b);
+  }
+
+  /** Ids of open tree rows, kept across a new query (their nodes are made again). */
+  private treeOpen = new Set<string>();
+
+  private rememberOpenTreeRows(): void {
+    if (!this.isTree) {
+      this.treeOpen.clear();
+      return;
+    }
+    for (const store of this.allStores())
+      for (const block of store.blocks.values())
+        for (const n of block.nodes) {
+          if (n.loading || n.group) continue;
+          if (n.expanded) this.treeOpen.add(n.id);
+          else this.treeOpen.delete(n.id);
+        }
   }
 
   /** Blocks in the rows last on screen, as `store#block`. */

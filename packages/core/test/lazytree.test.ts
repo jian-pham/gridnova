@@ -189,5 +189,11 @@ describe('server tree (dataSource + isParent)', () => {
     expect(shown()).toEqual(['a', 'a.1', 'a.2', 'a.3', 'b']);
     // open rows are part of the saved state
     expect(grid.getState().expanded).toContain('a');
+    // and stay open across a new sort, each level asked for again
+    grid.setSortModel([{ colId: 'name', dir: 'desc' }]);
+    await tick(20);
+    expect(asked.at(-1)!.parentId).toBe('a');
+    expect(asked.at(-1)!.sort).toEqual([{ colId: 'name', dir: 'desc' }]);
+    expect(shown()).toEqual(['a', 'a.1', 'a.2', 'a.3', 'b']);
   });
 });
