@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { RowNode } from '../types';
+import type { OptionList, RowNode, SelectOption } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { CellUpdate } from '../services/EditService';
+import { normalizeOptions } from '../model/ColumnModel';
 import { cloneRow, isSame, toDateInputValue, toNumber } from '../utils/value';
 import { el } from './elements';
 
@@ -19,7 +20,13 @@ interface Field<T> {
   error: HTMLElement;
   /** Lists the choices again after another field changed (`options` as a function). */
   refresh?: () => void;
+  /** A message when the field cannot give a value (a lookup text that names no option). */
+  check?: () => string;
+  /** Stops a running lookup search. */
+  dispose?: () => void;
 }
+
+let lookupSeq = 0;
 
 /**
  * A dialog to add or edit one row, built from the column definitions.
@@ -27,6 +34,7 @@ interface Field<T> {
  */
 export class RowForm<T> {
   private dialog: HTMLDialogElement | null = null;
+  private disposers: Array<() => void> = [];
 
   constructor(private readonly g: GridCore<T>) {}
 
@@ -60,6 +68,7 @@ export class RowForm<T> {
     rowError.hidden = true;
 
     const fields = this.fields().map((col) => this.field(body, col, draft, node, isNew));
+    for (const f of fields) if (f.dispose) this.disposers.push(f.dispose);
     if (fields.some((f) => f.refresh)) {
       // a choice can depend on another field (country → port): follow the form, not the row
       form.addEventListener('change', () => {
@@ -92,6 +101,10 @@ export class RowForm<T> {
         e.preventDefault();
         for (const f of fields) f.col.setValue(draft, f.read());
         const errors = g.edits.validateRow(draft);
+        for (const f of fields) {
+          const msg = f.check?.();
+          if (msg && !errors[f.col.colId]) errors[f.col.colId] = msg;
+        }
         let first: HTMLElement | null = null;
         for (const f of fields) {
           const msg = errors[f.col.colId] ?? '';
@@ -151,8 +164,20 @@ export class RowForm<T> {
     let input: HTMLInputElement | HTMLSelectElement;
     let read: () => any;
     let refresh: (() => void) | undefined;
+    let check: (() => string) | undefined;
+    let dispose: (() => void) | undefined;
 
-    switch (col.type) {
+    // a server search, as the `combo` editor does in the cell
+    const lookup = col.def.lookup && !col.def.formulas && col.type !== 'boolean';
+    switch (lookup ? 'lookup' : col.type) {
+      case 'lookup': {
+        const f = this.lookupField(wrap, col, draft, value);
+        input = f.input;
+        read = f.read;
+        check = f.check;
+        dispose = f.dispose;
+        break;
+      }
       case 'boolean': {
         const box = el('input', 'gn-field-check');
         box.type = 'checkbox';
@@ -224,13 +249,187 @@ export class RowForm<T> {
       (input as HTMLInputElement).placeholder = opts.placeholder;
     input.name = col.colId;
     input.disabled = readOnly;
-    wrap.appendChild(input);
+    if (!input.parentNode) wrap.appendChild(input);
     const error = el('span', 'gn-field-error', wrap);
     error.setAttribute('aria-live', 'polite');
-    return { col, read, input, error, refresh };
+    return { col, read, input, error, refresh, check, dispose };
+  }
+
+  /**
+   * A text box that asks `lookup.search` as the user types (debounced, the older request
+   * aborted) and lists the answer under it. Arrows move in the list, Enter or a click picks.
+   * Text that names no option is an error on save; an empty box saves a blank value.
+   */
+  private lookupField(
+    wrap: HTMLElement,
+    col: Column<T>,
+    draft: T,
+    value: any,
+  ): {
+    input: HTMLInputElement;
+    read: () => any;
+    check: () => string;
+    dispose: () => void;
+  } {
+    const { g } = this;
+    const lookup = col.def.lookup!;
+    const box = el('div', 'gn-lookup', wrap);
+    const input = el('input', 'gn-input gn-lookup-input', box);
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-expanded', 'false');
+    const list = el('div', 'gn-lookup-list', box);
+    const listId = `gn-lookup-${++lookupSeq}`;
+    list.id = listId;
+    list.setAttribute('role', 'listbox');
+    list.hidden = true;
+    input.setAttribute('aria-controls', listId);
+
+    const startLabel = value == null || value === '' ? '' : col.labelOf(value, draft);
+    input.value = startLabel;
+    /** The value picked; the starting one until the text changes. */
+    let picked: { value: any; label: string } | null =
+      value == null || value === '' ? null : { value, label: startLabel };
+    let opts: SelectOption[] = [];
+    let active = -1;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let asking: AbortController | undefined;
+    let closed = false;
+
+    const setOpen = (open: boolean) => {
+      list.hidden = !open;
+      input.setAttribute('aria-expanded', String(open));
+    };
+    const setActive = (i: number) => {
+      active = Math.max(-1, Math.min(opts.length - 1, i));
+      list.querySelectorAll('.gn-lookup-option').forEach((o, j) => {
+        o.classList.toggle('gn-active', j === active);
+        o.setAttribute('aria-selected', String(j === active));
+        if (j === active) (o as HTMLElement).scrollIntoView?.({ block: 'nearest' });
+      });
+      if (active >= 0) input.setAttribute('aria-activedescendant', `${listId}-${active}`);
+      else input.removeAttribute('aria-activedescendant');
+    };
+    const pick = (o: SelectOption) => {
+      picked = { value: o.value, label: o.label };
+      input.value = o.label;
+      setOpen(false);
+      // dependent fields (`options` as a function) follow the pick
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const show = (list2: SelectOption[]) => {
+      opts = list2.slice(0, 200);
+      list.replaceChildren(
+        ...opts.map((o, i) => {
+          const item = el('div', 'gn-lookup-option');
+          item.id = `${listId}-${i}`;
+          item.setAttribute('role', 'option');
+          item.textContent = o.label;
+          if (picked && o.value === picked.value) item.classList.add('gn-current');
+          item.addEventListener('mousedown', (e) => e.preventDefault()); // keep the focus
+          item.addEventListener('click', () => pick(o));
+          return item;
+        }),
+      );
+      if (!opts.length && input.value.trim()) {
+        el('div', 'gn-lookup-empty', list).textContent = g.text('formLookupNoResults');
+      }
+      setOpen(list.childElementCount > 0);
+      setActive(opts.length ? 0 : -1);
+    };
+    const setSearching = (on: boolean) => {
+      box.classList.toggle('gn-lookup-searching', on);
+      if (on) input.setAttribute('aria-busy', 'true');
+      else input.removeAttribute('aria-busy');
+    };
+    const search = (text: string) => {
+      clearTimeout(timer);
+      asking?.abort();
+      asking = undefined;
+      if (text.length < (lookup.minLength ?? 1)) {
+        setSearching(false);
+        show([]);
+        return;
+      }
+      setSearching(true);
+      timer = setTimeout(() => {
+        const ask = (asking = new AbortController());
+        let answer: Promise<OptionList | null | undefined>;
+        try {
+          answer = Promise.resolve(lookup.search(text, draft, { signal: ask.signal }));
+        } catch (error) {
+          answer = Promise.reject(error);
+        }
+        const done = (found: OptionList | null | undefined) => {
+          if (ask.signal.aborted || closed) return;
+          asking = undefined;
+          const list2 = normalizeOptions(found ?? []);
+          col.remember(list2); // the cell shows the label of what is picked
+          setSearching(false);
+          show(list2);
+        };
+        answer.then(done, () => done([]));
+      }, lookup.delay ?? 250);
+    };
+
+    input.addEventListener('input', () => {
+      const text = input.value.trim();
+      if (picked && input.value !== picked.label) picked = null;
+      search(text);
+    });
+    input.addEventListener('keydown', (e) => {
+      const open = !list.hidden && opts.length > 0;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!open) {
+          search(input.value.trim());
+          return;
+        }
+        setActive(active + (e.key === 'ArrowDown' ? 1 : -1));
+      } else if (e.key === 'Enter' && open && active >= 0) {
+        e.preventDefault(); // pick, do not submit the form
+        pick(opts[active]);
+      } else if (e.key === 'Escape' && !list.hidden) {
+        e.preventDefault();
+        e.stopPropagation(); // close the list, not the dialog
+        setOpen(false);
+      }
+    });
+    input.addEventListener('blur', () => setOpen(false));
+
+    const read = () => {
+      const text = input.value.trim();
+      if (!text) return null;
+      if (picked && input.value === picked.label) return picked.value;
+      // typed in full: a label seen in an answer, or one the column knows, still names it
+      const lower = text.toLowerCase();
+      const hit =
+        opts.find((o) => o.label === text) ??
+        opts.find((o) => o.label.toLowerCase() === lower) ??
+        col.optionFromText(text, draft);
+      return hit ? hit.value : value;
+    };
+    const check = () => {
+      const text = input.value.trim();
+      if (!text || (picked && input.value === picked.label)) return '';
+      const lower = text.toLowerCase();
+      const known =
+        opts.some((o) => o.label.toLowerCase() === lower) || !!col.optionFromText(text, draft);
+      return known ? '' : g.text('formLookupNoMatch');
+    };
+    const dispose = () => {
+      closed = true;
+      clearTimeout(timer);
+      asking?.abort();
+    };
+    return { input, read, check, dispose };
   }
 
   close(): void {
+    for (const dispose of this.disposers) dispose();
+    this.disposers = [];
     if (!this.dialog) return;
     if (this.dialog.open && typeof this.dialog.close === 'function') this.dialog.close();
     this.dialog.remove();

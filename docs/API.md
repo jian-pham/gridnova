@@ -706,7 +706,7 @@ For a list too long to load (customers, products), give the column a `lookup`. T
 - Arrows and Enter or a click pick from the answer. Text that names no option keeps the old value.
 - The cell shows `formatter` if there is one, else `lookup.label(value, row)`, else the label of an option seen in an answer, else the value itself. `label` gets `row` undefined where there is no row (the filter list). Copy and export use the same text; a pasted label that was seen turns back into its value.
 - A column may have both: `options` for the labels known up front, `lookup` for the search.
-- Not done: the row form does not search. It shows a lookup column's label in a text field and turns it back into a value only for labels already seen.
+- The row form (`openRowForm`) searches too: a lookup column gets a text box with the same `search`, `minLength` and `delay` (the row is the form's draft), a list under it (arrows and Enter or a click pick; Escape closes the list, not the form) and a spinner while a search runs. Closing the form aborts a running search. Text that names no option marks the field (`localeText.formLookupNoMatch`) and the form does not save; an empty box saves a blank value. An answer with no options shows `localeText.formLookupNoResults`.
 
 ## Custom content and icons
 
