@@ -54,6 +54,7 @@
 | `rowStyle`                                                  | `(node) => style`                                                                              |                                    | Inline styles for a row.                                                                                                                                                                                                                                                                                                      |
 | `locale`                                                    | `string`                                                                                       | browser                            | Used by the default number and date formatting.                                                                                                                                                                                                                                                                               |
 | `enableRangeSelection` / `enableClipboard`                  | `boolean`                                                                                      | `true`                             |                                                                                                                                                                                                                                                                                                                               |
+| `keyBindings`                                               | `Partial<Record<KeyAction, string \| string[] \| null>>`                                       |                                    | Moves the grid's own key actions to other keys (`'Mod+Shift+F'`, several in an array) or turns them off (`null`). `Mod` is Ctrl, or Cmd on a Mac. See [Keyboard](#keyboard).                                                                                                                                                  |
 | `fillHandle`                                                | `boolean`                                                                                      | `true`                             | The small square on the range (shown when some column is editable). Drag it down, up, right or left to copy the range or continue its series: numbers and dates with a constant step, text ending in a number (`Item 1` → `Item 2`). Hold Ctrl to switch between copy and series. One undo step; read-only cells are skipped. |
 | `tooltipDelay`                                              | `number`                                                                                       | `500`                              | Milliseconds of hover before a tooltip shows. See [Tooltips](#tooltips).                                                                                                                                                                                                                                                      |
 | `rowClass`                                                  | `(node) => string`                                                                             |                                    | Extra class on a row.                                                                                                                                                                                                                                                                                                         |
@@ -139,7 +140,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Forms, validation and saving:** `openRowForm(rowId?, { title, initial })`, `validateRow(row)` → `{ colId: message }`, `validate({ onlyChanged, focus })`, `validateAsync({ onlyChanged, focus })` → `Promise<ValidationError[]>`, `isValidating`, `save(handler?, { validate })` → `SaveResult`, `isSaving`. See [Saving changes](#saving-changes).
 
-**Extending:** `use(plugin)`, `registerEditor(name, factory)`, `registerRenderer(name, fn)`, `registerAggregate(name, fn)`, `registerFunction(name, fn)`, `evaluateFormula(formula, row)` (see [Formulas](#formulas)), `registerPreset(name, columnDef)`, `addHook('cell' | 'header', fn)` (returns a remover), `elements` (`root`, `scroller`, `header`, `body`, `footer`). See [Extending](#extending).
+**Extending:** `use(plugin)`, `registerEditor(name, factory)`, `registerRenderer(name, fn)`, `registerAggregate(name, fn)`, `registerFunction(name, fn)`, `evaluateFormula(formula, row)` (see [Formulas](#formulas)), `registerPreset(name, columnDef)`, `addHook('cell' | 'header', fn)` (returns a remover), `registerShortcut(keys, handler)` (returns a remover; see [Keyboard](#keyboard)), `elements` (`root`, `scroller`, `header`, `body`, `footer`). See [Extending](#extending).
 
 **Editing:** `startEditing(row?, col?)`, `stopEditing(cancel?)`, `isEditing`, `startRowEdit(id, colId?)`, `stopRowEdit(cancel?)` (false when the row is invalid and stays open), `isRowEditing` (see [Full-row editing](#full-row-editing)), `undo()`, `redo()`, `canUndo`, `canRedo`, `clearRange()`, `pasteText(tsv)`, `getSelectionText()`, `copySelection(cut?)` (copies the selected range to the system clipboard, as Ctrl+C; for a cell context menu), `pasteFromClipboard()` (the browser may ask the user first; when it refuses, or on plain http, the grid pastes its own last copy).
 
@@ -649,7 +650,51 @@ createGrid(el, {
 | Ctrl+C / X / V                                                | Copy / cut / paste (TSV, works with Excel)        |
 | Ctrl+Z / Ctrl+Y                                               | Undo / redo                                       |
 | Ctrl+A                                                        | Select all                                        |
+| Ctrl+F / Ctrl+H                                               | Find / find and replace                           |
 | Left / Right on a group or tree row                           | Collapse / expand                                 |
+
+Ctrl is Cmd on a Mac (either works everywhere).
+
+### Custom keyboard shortcuts
+
+The command keys are named actions. `keyBindings` moves them to other keys or turns them off; the ones left out keep their keys. Moving keys (arrows, Tab, Home / End, PageUp / PageDown), Enter, Escape and Space are not actions.
+
+| Action      | Default keys           | Does                                         |
+| ----------- | ---------------------- | -------------------------------------------- |
+| `undo`      | `Mod+Z`                | Undo                                         |
+| `redo`      | `Mod+Y`, `Mod+Shift+Z` | Redo                                         |
+| `selectAll` | `Mod+A`                | Select every cell (with range selection)     |
+| `find`      | `Mod+F`                | Open the find bar (with `findBar`)           |
+| `replace`   | `Mod+H`                | Open find and replace                        |
+| `copy`      | `Mod+C`                | Copy the range                               |
+| `cut`       | `Mod+X`                | Cut the range                                |
+| `paste`     | `Mod+V`                | Paste at the range                           |
+| `clear`     | `Delete`, `Backspace`  | Clear the range                              |
+| `edit`      | `F2`                   | Edit the focused cell (Enter and typing too) |
+
+```ts
+const grid = createGrid(el, {
+  columns,
+  rowData,
+  keyBindings: {
+    find: 'Mod+Shift+F', // leave Ctrl+F to the browser
+    clear: ['Delete'], // Backspace no longer clears
+    paste: null, // no pasting into this grid
+  },
+});
+
+// your own actions; returns a function that removes the shortcut
+const off = grid.registerShortcut(['Mod+S', 'F9'], () => void grid.save());
+grid.registerShortcut('Mod+D', () => {
+  /* fill down */
+});
+```
+
+- A combination is modifiers and a key joined with `+`: `Mod` (Ctrl, or Cmd on a Mac), `Ctrl`, `Meta` / `Cmd`, `Alt` / `Option`, `Shift`, then a `KeyboardEvent.key` name in any case (`F`, `Enter`, `Delete`, `ArrowUp`, `F5`, `Space`, `Plus` for `+`). Letters and digits also match by their place on the keyboard, so `Alt+A` works on a Mac, where Alt+A types "å".
+- Modifiers match exactly: `Mod+Z` does not fire on Ctrl+Shift+Z or Ctrl+Alt+Z. A combination that cannot be read is skipped with a console warning.
+- A key works while the grid itself has the keyboard: not inside an editor, the find bar or a menu. `registerShortcut` keys are tried first (the newest first), after `cellKeyDown` handlers, and also on an empty grid. The key's default is prevented unless the handler returns false, which leaves the key to the grid.
+- Copy, cut and paste on their own keys (`Mod+C`, `Mod+X`, `Mod+V`) go through the browser's clipboard events, as before. Moved to other keys they use the clipboard API (`copySelection`, `pasteFromClipboard`), and the old keys stop copying in the grid. Turned off, the grid also ignores the browser's Copy / Paste menu.
+- `keyBindings` can change with `setOptions`. `DEFAULT_KEY_BINDINGS` holds the defaults; the `KeyAction`, `KeyBindings`, `KeyCombo` and `ShortcutHandler` types are exported.
 
 ## Tooltips
 

@@ -40,6 +40,29 @@ export class ClipboardService<T> {
     }
   }
 
+  /**
+   * Copies the selected range to the system clipboard (`copySelection`, a rebound copy key).
+   * With `cut` the range is cleared too. Resolves to the copied text ('' with no selection).
+   */
+  async copySelection(cut: boolean): Promise<string> {
+    const { g } = this;
+    if (!g.selection.range) return '';
+    const range = { ...g.selection.range };
+    const text = this.getSelectionText();
+    await this.write(text);
+    if (cut) g.edits.clearRange();
+    g.events.emit('copy', { range, text, cut });
+    return text;
+  }
+
+  /** Pastes the system clipboard (or the grid's last copy) at the selection. */
+  async pasteFromSystem(): Promise<boolean> {
+    const text = await this.read();
+    if (text === null) return false;
+    this.paste(text);
+    return true;
+  }
+
   /** The system clipboard text, or the grid's last copy when it cannot be read. */
   async read(): Promise<string | null> {
     try {

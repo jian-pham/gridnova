@@ -7,6 +7,7 @@ import type { DataSource } from './server';
 import type { PivotConfig } from './pivot';
 import type { GridPlugin } from '../core/plugin';
 import type { LocaleText } from '../core/locale';
+import type { KeyBindings } from './keys';
 
 export interface TreeDataOptions {
   /** Field that holds child rows (nested data). Default `children`. */
@@ -285,6 +286,12 @@ export interface GridOptions<T = RowData> {
   tooltipDelay?: number;
   /** Enable Ctrl+C / Ctrl+V. Default true. */
   enableClipboard?: boolean;
+  /**
+   * Moves the grid's own key actions to other keys, or turns them off with null:
+   * `{ find: 'Mod+Shift+F', clear: null }`. `Mod` is Ctrl, or Cmd on a Mac. Actions left out
+   * keep their keys. See [Keyboard](#keyboard).
+   */
+  keyBindings?: KeyBindings;
   rowClass?: (node: RowNode<T>) => string | undefined;
   /** Inline styles for a row (each pane's row element). Leave position and size to the grid. */
   rowStyle?: (node: RowNode<T>) => CellStyle | undefined;

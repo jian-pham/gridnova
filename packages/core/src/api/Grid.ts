@@ -36,10 +36,13 @@ import type {
   SaveRow,
   GridState,
   GridStatePart,
+  KeyCombo,
+  ShortcutHandler,
   SortItem,
   ValidationError,
 } from '../types';
 import { GridCore } from '../core/GridCore';
+import { parseCombo } from '../interaction/keys';
 import { Column } from '../model/ColumnModel';
 import {
   openRangeChart,
@@ -133,6 +136,23 @@ export class Grid<T = RowData> {
     this.core.use(plugin);
     this.redrawIfStarted();
     return this;
+  }
+
+  /**
+   * Runs `handler` when one of `keys` is pressed while the grid has the keyboard, before the
+   * grid's own actions (which it replaces for those keys). Keys are written like
+   * `keyBindings`: `'Mod+S'`, `['F9', 'Mod+Enter']`. The key's default is prevented unless the
+   * handler returns false. Returns a function that removes the shortcut.
+   */
+  registerShortcut(keys: KeyCombo | KeyCombo[], handler: ShortcutHandler): () => void {
+    const list = this.core.registry.shortcuts;
+    const entry = { keys: typeof keys === 'string' ? [keys] : [...keys], handler };
+    entry.keys.forEach(parseCombo); // warn about a combo that cannot be read now, not on a key press
+    list.unshift(entry);
+    return () => {
+      const i = list.indexOf(entry);
+      if (i >= 0) list.splice(i, 1);
+    };
   }
 
   /** Makes an editor usable by name: `{ editor: 'color' }`. */
@@ -528,14 +548,7 @@ export class Grid<T = RowData> {
    * With `cut` the range is cleared too. Resolves to the copied text ('' when nothing is selected).
    */
   async copySelection(cut = false): Promise<string> {
-    const g = this.core;
-    if (!g.selection.range) return '';
-    const range = { ...g.selection.range };
-    const text = g.clipboard.getSelectionText();
-    await g.clipboard.write(text);
-    if (cut) g.edits.clearRange();
-    g.events.emit('copy', { range, text, cut });
-    return text;
+    return this.core.clipboard.copySelection(cut);
   }
 
   /**
@@ -544,10 +557,7 @@ export class Grid<T = RowData> {
    * copy is pasted. Resolves to false when there was nothing to paste.
    */
   async pasteFromClipboard(): Promise<boolean> {
-    const text = await this.core.clipboard.read();
-    if (text === null) return false;
-    this.core.clipboard.paste(text);
-    return true;
+    return this.core.clipboard.pasteFromSystem();
   }
 
   // ================================================================ import
