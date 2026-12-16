@@ -5,7 +5,7 @@
   "packageManager": "pnpm@12.15.0",
   "scripts": {
     "dev": "pnpm --filter playground dev",
-    "build": "pnpm --filter gridnova build && pnpm --filter gridnova-react --filter gridnova-vue build",
+    "build": "pnpm --filter gridnova build && pnpm --filter gridnova-react --filter gridnova-vue --filter gridnova-element build",
     "test": "pnpm -r --filter \"./packages/*\" test",
     "typecheck": "pnpm -r --filter ./packages/** --filter playground typecheck",
     "lint": "eslint .",

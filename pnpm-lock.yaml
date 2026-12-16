@@ -209,6 +209,12 @@ importers:
 
   packages/core: {}
 
+  packages/element:
+    devDependencies:
+      gridnova:
+        specifier: workspace:^
+        version: link:../core
+
   packages/react:
     devDependencies:
       '@types/react':
