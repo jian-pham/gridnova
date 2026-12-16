@@ -122,6 +122,9 @@
   --gn-shadow-lg: 0 24px 60px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
   --gn-backdrop: rgba(0, 0, 0, 0.55);
   --gn-scrollbar: #334155;
+  --gn-note-bg: #2a2412;
+  --gn-note-fg: #fde68a;
+  --gn-note-border: #a16207;
   color-scheme: dark;
 }
 
@@ -297,6 +300,36 @@
   opacity: 0.6;
   pointer-events: none;
   transition: opacity 0.15s;
+}
+
+/* loading overlay: covers the body only, so the header stays usable */
+.gn-loading {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  background: color-mix(in srgb, var(--gn-bg) 70%, transparent);
+  color: var(--gn-fg-muted);
+  font-size: 13px;
+}
+
+.gn-loading[hidden] {
+  display: none;
+}
+
+.gn-loading-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--gn-accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: gn-spin 0.7s linear infinite;
 }
 
 @keyframes gn-spin {
@@ -763,6 +796,17 @@
   box-shadow: inset 0 -2px 0 var(--gn-invalid);
 }
 
+/* the server changed a cell the user changed too, to another value (applyTransaction) */
+.gn-cell-conflict {
+  box-shadow: inset 0 0 0 2px var(--gn-conflict, #d97706);
+}
+
+.gn-cell-conflict.gn-cell-invalid {
+  box-shadow:
+    inset 0 0 0 2px var(--gn-conflict, #d97706),
+    inset 0 -2px 0 var(--gn-invalid);
+}
+
 /* an asyncValidator is still waiting for its answer */
 .gn-cell-validating {
   background-image: linear-gradient(90deg, transparent, var(--gn-accent-soft), transparent);
@@ -1101,6 +1145,72 @@
 .gn-editor-invalid {
   border-color: var(--gn-invalid);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--gn-invalid) 25%, transparent);
+}
+
+/* full-row editing: every editable cell of the row holds an editor (its last child); the
+   focused one stands out */
+.gn-cell-row-editing > :not(:last-child) {
+  visibility: hidden;
+}
+
+.gn-cell-row-editing > .gn-editor:not(.gn-editor-checkbox) {
+  border-width: 1px;
+  border-color: var(--gn-border-strong);
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+.gn-cell-row-editing > .gn-editor:not(.gn-editor-checkbox):focus-within {
+  border-width: 2px;
+  border-color: var(--gn-accent);
+  box-shadow: 0 0 0 3px var(--gn-accent-ring);
+}
+
+.gn-cell-row-editing > .gn-editor-invalid:not(.gn-editor-checkbox) {
+  border-color: var(--gn-invalid);
+}
+
+.gn-cell-row-editing > .gn-editor-checkbox.gn-editor-invalid {
+  outline: 2px solid var(--gn-invalid);
+}
+
+.gn-row-editing {
+  z-index: 1;
+}
+
+.gn-cell-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.gn-row-action {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: 6px;
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gn-row-action:hover {
+  background: var(--gn-bg-alt);
+}
+
+.gn-row-action-save {
+  border-color: var(--gn-accent);
+  background: var(--gn-accent);
+  color: var(--gn-accent-fg);
+}
+
+.gn-row-action-save:hover {
+  background: color-mix(in srgb, var(--gn-accent) 88%, #000);
 }
 
 .gn-measure {
@@ -1792,6 +1902,75 @@
   color: #fff;
 }
 
+.gn-tooltip-note {
+  background: var(--gn-note-bg, #fffbeb);
+  color: var(--gn-note-fg, #422006);
+  border: 1px solid var(--gn-note-border, #fcd34d);
+}
+
+/* ------------------------------------------------------------ cell notes */
+
+/* top left, so it does not hide the changed / invalid mark at the top right */
+.gn-cell-has-note::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-top: 7px solid var(--gn-note-mark, #f59e0b);
+  border-right: 7px solid transparent;
+  pointer-events: none;
+}
+
+.gn-note-editor {
+  position: fixed;
+  z-index: 1050;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 240px;
+  padding: 8px;
+  border: 1px solid var(--gn-note-border, #fcd34d);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-note-bg, #fffbeb);
+  box-shadow: var(--gn-shadow-lg);
+  font-family: var(--gn-font);
+}
+
+.gn-note-input {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: 4px 6px;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: 4px;
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font: inherit;
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------ cell formats (menu) */
+
+.gn-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.2);
+  vertical-align: middle;
+}
+
+.gn-menu-current .gn-swatch {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: 1px;
+}
+
+.gn-note-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 /* ------------------------------------------------------------ data source placeholders */
 
 .gn-skeleton {
@@ -2227,6 +2406,25 @@
 
 .gn-combo-list[hidden] {
   display: none;
+}
+
+/* a `lookup` search on its way */
+.gn-editor-combo.gn-combo-searching .gn-editor-combo-input {
+  padding-inline-end: 28px;
+}
+
+.gn-editor-combo.gn-combo-searching::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 8px;
+  width: 10px;
+  height: 10px;
+  margin-top: -7px;
+  border: 2px solid var(--gn-accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: gn-spin 0.7s linear infinite;
 }
 
 .gn-combo-option {
@@ -2855,7 +3053,8 @@
 .gn-rtl .gn-group-panel,
 .gn-rtl .gn-statusbar,
 .gn-rtl .gn-pager,
-.gn-rtl .gn-overlay {
+.gn-rtl .gn-overlay,
+.gn-rtl .gn-loading {
   direction: rtl;
 }
 
@@ -3044,4 +3243,172 @@
 .gn-chart-mark:hover,
 .gn-chart-dot:hover {
   opacity: 0.8;
+}
+
+/* =============================================================== filter builder */
+
+.gn-filter-builder {
+  width: min(720px, calc(100vw - 32px));
+}
+
+.gn-fb-body {
+  padding: 12px 24px 8px;
+  overflow: auto;
+}
+
+.gn-fb-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--gn-border);
+  border-left: 3px solid var(--gn-accent);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+}
+
+.gn-fb-group .gn-fb-group {
+  background: var(--gn-bg-alt);
+}
+
+.gn-fb-root {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.gn-fb-head,
+.gn-fb-add,
+.gn-fb-cond {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.gn-fb-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gn-fb-join,
+.gn-fb-col,
+.gn-fb-op,
+.gn-fb-value {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--gn-border);
+  border-radius: 6px;
+  background: var(--gn-bg);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.gn-fb-col {
+  flex: 1 1 140px;
+}
+
+.gn-fb-op {
+  flex: 1 1 150px;
+}
+
+.gn-fb-value {
+  flex: 1 1 110px;
+}
+
+.gn-fb-join:focus,
+.gn-fb-col:focus,
+.gn-fb-op:focus,
+.gn-fb-value:focus {
+  outline: 2px solid color-mix(in srgb, var(--gn-accent) 35%, transparent);
+  border-color: var(--gn-accent);
+}
+
+.gn-fb-value[hidden] {
+  display: none;
+}
+
+.gn-fb-remove {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--gn-fg-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.gn-fb-remove:hover {
+  background: var(--gn-hover);
+  color: var(--gn-deleted);
+}
+
+.gn-fb-remove:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--gn-accent-ring);
+}
+
+.gn-fb-add .gn-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.gn-fb-empty {
+  margin: 0;
+  color: var(--gn-fg-muted);
+  font-size: 12px;
+}
+
+.gn-fb-empty[hidden] {
+  display: none;
+}
+
+/* ---- other people (setPresence) */
+
+.gn-cell-presence {
+  box-shadow: inset 0 0 0 2px var(--gn-presence-color, #2563eb);
+}
+
+.gn-cell-presence-editing {
+  box-shadow: none;
+  outline: 2px dashed var(--gn-presence-color, #2563eb);
+  outline-offset: -2px;
+}
+
+.gn-presence-tag {
+  position: absolute;
+  top: 0;
+  right: 0;
+  max-width: 100%;
+  padding: 0 4px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 13px;
+  color: #fff;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  background: var(--gn-presence-color, #2563eb);
+  border-bottom-left-radius: 4px;
+}
+
+.gn-cell-presence-row {
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--gn-presence-color, #2563eb) 9%, transparent),
+    color-mix(in srgb, var(--gn-presence-color, #2563eb) 9%, transparent)
+  );
+}
+
+/* the cell took someone else's value while this editor still shows the old one */
+.gn-editor-stale {
+  outline: 2px solid var(--gn-conflict, #d97706);
+  outline-offset: -2px;
 }

@@ -198,7 +198,17 @@ export class HeaderView<T> {
 
   /** Values offered by a select filter. */
   private choices(col: Column<T>): Array<{ value: any; label: string }> {
-    if (col.type === 'select') return col.options.map((o) => ({ value: o.value, label: o.label }));
+    if (col.type === 'select' && !col.dynamicOptions)
+      return col.options.map((o) => ({ value: o.value, label: o.label }));
+    if (col.dynamicOptions) {
+      // row-dependent options or a lookup: the values in the rows, named by their own row
+      const named = new Map<any, string>();
+      for (const n of this.g.rows.allNodes()) {
+        const v = col.getValue(n.data);
+        if (!isBlank(v) && !named.has(v)) named.set(v, col.labelOf(v, n.data));
+      }
+      return [...named].map(([value, label]) => ({ value, label }));
+    }
     if (col.type === 'boolean') {
       return [
         { value: true, label: this.g.text('yes') },

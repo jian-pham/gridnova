@@ -107,7 +107,7 @@ export class SaveService<T> {
     this.busy = busy;
     const { g } = this;
     g.root.classList.toggle('gn-busy', busy);
-    g.root.setAttribute('aria-busy', String(busy));
+    g.frame.updateBusy();
     g.frame.setStatus(busy ? g.text('saving') : null);
   }
 

@@ -5,8 +5,10 @@ import type { ChangeSet, GroupInfo, RowNode, SaveRow } from './row';
 import type { GridState, StatePersistOptions } from './state';
 import type { DataSource } from './server';
 import type { PivotConfig } from './pivot';
+import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
 import type { LocaleText } from '../core/locale';
+import type { KeyBindings } from './keys';
 
 export interface TreeDataOptions {
   /** Field that holds child rows (nested data). Default `children`. */
@@ -141,6 +143,17 @@ export interface GridOptions<T = RowData> {
   rowBuffer?: number;
   /** Grid-wide default for `editable`. */
   editable?: boolean;
+  /**
+   * What Enter, F2, typing and double click open: `cell` (default) one cell's editor; `row`
+   * editors in every editable cell of the row, checked and saved together as one undo step
+   * (Enter), or cancelled together (Escape). See [Full-row editing](#full-row-editing).
+   */
+  editType?: 'cell' | 'row';
+  /**
+   * Adds a column pinned right with an Edit button on each row, and Save / Cancel on the row
+   * being edited (full-row editing, whatever `editType` is). Default false.
+   */
+  rowEditActions?: boolean;
   rowSelection?: 'none' | 'single' | 'multiple';
   /** Adds a pinned checkbox column for row selection. */
   checkboxColumn?: boolean;
@@ -162,6 +175,12 @@ export interface GridOptions<T = RowData> {
    * a searchable list of the column's values to tick. Default true.
    */
   filterMenu?: boolean;
+  /**
+   * Adds a "Filter builder…" entry to the header menu and to the side panel's filters panel.
+   * The builder (`openFilterBuilder`) is a dialog for a filter across columns, with and / or
+   * groups. The API works without this option. Default false.
+   */
+  filterBuilder?: boolean;
   /** Shows the aggregate footer. Defaults to true when a column has `aggregate`. */
   footer?: boolean;
   groupBy?: string[];
@@ -225,6 +244,11 @@ export interface GridOptions<T = RowData> {
   adaptContent?: (out: unknown) => CellRendererResult;
   /** Overrides for the texts the grid shows (translations). */
   localeText?: Partial<LocaleText>;
+  /**
+   * Shows a spinner over the body and marks the grid `aria-busy`; a string replaces
+   * `localeText.loading`. The header stays usable. See also `grid.setLoading`. Default false.
+   */
+  loading?: boolean | string;
   /** Select the whole sheet range with Ctrl+A. Default true. */
   enableRangeSelection?: boolean;
   /**
@@ -272,8 +296,31 @@ export interface GridOptions<T = RowData> {
   findBar?: boolean;
   /** Milliseconds of hover before a tooltip shows. Default 500. */
   tooltipDelay?: number;
+  /**
+   * Lets the user add, edit and delete cell notes: "Add / Edit / Delete note" in the cell's
+   * right-click menu, and Shift+F2. Notes set with `cellNotes` or `setNote` show (corner mark
+   * and tooltip) whether this is on or not. Default false.
+   */
+  notes?: boolean;
+  /** Notes to start with. See [Cell notes](#cell-notes). */
+  cellNotes?: CellNote[];
+  /**
+   * Lets the user format cells: Ctrl+B / I / U and bold, italic, underline, text color, fill
+   * and alignment in the cell's right-click menu, on the selected range. An object picks the
+   * menu's colors. Formats set with `cellFormats` or `setCellFormat` show either way.
+   * Default false.
+   */
+  userFormatting?: boolean | UserFormattingOptions;
+  /** Cell formats to start with. See [Cell formats](#cell-formats). */
+  cellFormats?: CellFormatEntry[];
   /** Enable Ctrl+C / Ctrl+V. Default true. */
   enableClipboard?: boolean;
+  /**
+   * Moves the grid's own key actions to other keys, or turns them off with null:
+   * `{ find: 'Mod+Shift+F', clear: null }`. `Mod` is Ctrl, or Cmd on a Mac. Actions left out
+   * keep their keys. See [Keyboard](#keyboard).
+   */
+  keyBindings?: KeyBindings;
   rowClass?: (node: RowNode<T>) => string | undefined;
   /** Inline styles for a row (each pane's row element). Leave position and size to the grid. */
   rowStyle?: (node: RowNode<T>) => CellStyle | undefined;
@@ -294,6 +341,12 @@ export interface GridOptions<T = RowData> {
    * and marks the cell. Unset: the cell editor blocks, pastes, fills and API writes highlight.
    */
   validationMode?: ValidationMode;
+  /**
+   * Milliseconds an `asyncValidator` may take. After that its request is aborted and the cell
+   * is marked `localeText.asyncValidationTimedOut`, so `save()` does not wait forever.
+   * Default 15000; `0` waits without a limit.
+   */
+  asyncValidationTimeout?: number;
   /** Default handler for `grid.save()`: send the changes to your API. */
   onSave?: SaveHandler<T>;
   /** Asked before `grid.confirmDeleteRows()` deletes. Default: the browser `confirm()`. */
@@ -382,4 +435,8 @@ export interface ExportOptions {
   columns?: string[];
   sheetName?: string;
   separator?: string;
+  /** Excel: cell notes as Excel notes (comments). Default true. */
+  includeNotes?: boolean;
+  /** Excel: cell formats (`setCellFormat`, `userFormatting`) as cell styles. Default true. */
+  includeCellFormats?: boolean;
 }

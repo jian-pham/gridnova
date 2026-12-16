@@ -10,3 +10,6 @@ export * from './state';
 export * from './server';
 export * from './import';
 export * from './pivot';
+export * from './cells';
+export * from './collab';
+export * from './keys';

@@ -1,4 +1,12 @@
-import { createGrid, type ColumnDef, type Grid, type GridOptions, type GridPlugin } from 'gridnova';
+import {
+  createGrid,
+  exportWorkbook,
+  type ColumnDef,
+  type Grid,
+  type GridOptions,
+  type GridPlugin,
+  type PresenceUser,
+} from 'gridnova';
 import 'gridnova/style.css';
 import './style.css';
 import { customColumns, iconSets, makeRows } from './custom';
@@ -235,6 +243,12 @@ const ordersKit: GridPlugin<Row> = {
           { label: 'Paste', hint: 'Ctrl+V', action: () => void grid.pasteFromClipboard() },
           'separator',
           { label: 'Edit row…', action: () => grid.openRowForm(e.node.id) },
+          // this menu replaces the built-in one, so it offers the note itself
+          {
+            label: 'Note…',
+            hint: 'Shift+F2',
+            action: () => grid.openNoteEditor(e.node.id, e.column.colId),
+          },
           'separator',
           {
             label: 'Delete row',
@@ -318,6 +332,13 @@ function withFilterValues(cols: ColumnDef<Row>[]): ColumnDef<Row>[] {
 }
 
 const demos: Record<string, () => GridOptions<Row>> = {
+  // two people on the same rows: edits and positions travel over a BroadcastChannel
+  collab: () => ({
+    columns: orderColumns,
+    rowData: makeOrders(200),
+    getRowId: (r) => r.id,
+    editable: true,
+  }),
   events: () => ({
     columns: orderColumns,
     rowData: makeOrders(500),
@@ -328,6 +349,19 @@ const demos: Record<string, () => GridOptions<Row>> = {
     checkboxColumn: true,
     filterRow: true,
     headerGroupMenu,
+    onSave: (payload) => fakeApi(payload.rows),
+  }),
+  // Enter or the Edit button opens the whole row; Enter saves it as one undo step, Esc cancels
+  rowedit: () => ({
+    columns: orderColumns,
+    rowData: makeOrders(1_000),
+    getRowId: (r) => r.id,
+    editable: true,
+    editType: 'row',
+    rowEditActions: true,
+    statusColumn: true,
+    rowValidator: (r) =>
+      r.status === 'shipped' && !r.date ? { date: 'Shipped orders need a date' } : undefined,
     onSave: (payload) => fakeApi(payload.rows),
   }),
   // select badges, color fills, sliders, stars, switches, tags, data bars, sparklines
@@ -590,6 +624,8 @@ function load(name: string) {
     rtl: (document.getElementById('rtl') as HTMLInputElement).checked,
     // row count, and count / sum / average of a selected range
     statusBar: { aggregates: ['count', 'sum', 'avg', 'min', 'max'] },
+    // Filter builder… in the header menu and the side panel's filters panel
+    filterBuilder: true,
     // Columns / Filters / Pivot tabs at the right edge (on the server demo the server pivots)
     sidePanel: {
       panels: ['columns', 'filters', 'pivot'],
@@ -602,6 +638,9 @@ function load(name: string) {
     flashChanges: true,
     // column layout, sort, filters, grouping and open groups survive a page reload
     persistState: stateKey(name),
+    // right-click a cell: notes and formats; Ctrl+B / I / U on the range
+    notes: true,
+    userFormatting: true,
   });
   (document.getElementById('quick') as HTMLInputElement).value = grid.getState().quickFilter ?? '';
   log(
@@ -611,6 +650,8 @@ function load(name: string) {
     log(`${e.colId}: ${JSON.stringify(e.oldValue)} → ${JSON.stringify(e.newValue)} (${e.source})`),
   );
   grid.on('validationError', (e) => log(`invalid ${e.colId}: ${e.message}`));
+  grid.on('noteChanged', (e) => log(`note ${e.rowId}/${e.colId}: ${JSON.stringify(e.text)}`));
+  grid.on('cellFormatChanged', (e) => log(`formatted ${e.changes.length} cell(s) (${e.source})`));
   grid.on('rowsMoved', (e) => log(`moved ${e.nodes.length} row(s) ${e.position} ${e.target.id}`));
   grid.on('rowDetailToggled', (e) => log(`detail ${e.open ? 'opened' : 'closed'}: ${e.node.id}`));
   grid.on('saveEnd', ({ result }) =>
@@ -641,8 +682,83 @@ function load(name: string) {
     log('tip: right-click a group header (Customer, Line) for its menu');
   if (name === 'events') removePanel = mountEventPanel(grid, host.parentElement!);
   if (name === 'transfer') removePanel = mountPlanGrid(grid, host.parentElement!);
-  host.parentElement!.classList.toggle('with-panel', name === 'events' || name === 'transfer');
+  if (name === 'collab') removePanel = mountCollab(grid, host.parentElement!);
+  host.parentElement!.classList.toggle(
+    'with-panel',
+    name === 'events' || name === 'transfer' || name === 'collab',
+  );
 }
+
+/**
+ * The collaboration demo: a second grid for "Bob" next to "Ann"'s. Each side sends its edits
+ * and its position on its own BroadcastChannel, so it works across tabs too.
+ */
+function mountCollab(ann: Grid<Row>, parent: HTMLElement): () => void {
+  const box = document.createElement('div');
+  box.className = 'pg-second';
+  parent.appendChild(box);
+  const bob = createGrid<Row>(box, {
+    columns: orderColumns,
+    rowData: makeOrders(200),
+    getRowId: (r) => r.id,
+    editable: true,
+    theme: theme(),
+  });
+  const offs = [
+    connect(ann, { id: 'ann', name: 'Ann', color: '#2563eb' }),
+    connect(bob, { id: 'bob', name: 'Bob', color: '#db2777' }),
+  ];
+  log('collab: edit in either grid; the other one follows and shows where you are');
+  return () => {
+    offs.forEach((off) => off());
+    bob.destroy();
+    box.remove();
+  };
+}
+
+/** Sends a grid's edits and position, and applies what the others send. */
+function connect(g: Grid<Row>, me: { id: string; name: string; color: string }): () => void {
+  const channel = new BroadcastChannel('gridnova-collab');
+  const others = new Map<string, PresenceUser>();
+  const sendPosition = (editing = false) => {
+    const f = g.getFocusedCell();
+    channel.postMessage({
+      type: 'presence',
+      user: { ...me, rowId: f?.rowId, colId: f?.colId, editing },
+    });
+  };
+  channel.onmessage = ({ data }) => {
+    if (data.type === 'cells') g.applyRemoteChanges(data.changes, { flash: true });
+    if (data.type === 'presence') {
+      others.set(data.user.id, data.user);
+      g.setPresence([...others.values()]);
+    }
+    if (data.type === 'left') {
+      others.delete(data.id);
+      g.setPresence([...others.values()]);
+    }
+  };
+  const offs = [
+    // remote values arrive through applyRemoteChanges, which fires no cellValuesChanged: no echo
+    g.on('cellValuesChanged', ({ changes }) =>
+      channel.postMessage({
+        type: 'cells',
+        changes: changes.map((c) => ({ rowId: c.node.id, colId: c.colId, value: c.newValue })),
+      }),
+    ),
+    g.on('focusChanged', () => sendPosition()),
+    g.on('editStart', () => sendPosition(true)),
+    g.on('editStop', () => sendPosition()),
+  ];
+  return () => {
+    offs.forEach((off) => off());
+    channel.postMessage({ type: 'left', id: me.id });
+    channel.close();
+  };
+}
+
+/** The transfer demo's second grid, while it is shown. */
+let planGrid: Grid<Row> | null = null;
 
 /** The second grid of the transfer demo: rows dragged from the first one land here. */
 function mountPlanGrid(source: Grid<Row>, parent: HTMLElement): () => void {
@@ -660,6 +776,7 @@ function mountPlanGrid(source: Grid<Row>, parent: HTMLElement): () => void {
     theme: theme(),
     statusColumn: true,
   });
+  planGrid = plan;
   const offs = [
     source.addRowDropTarget(plan),
     // and back again
@@ -668,6 +785,7 @@ function mountPlanGrid(source: Grid<Row>, parent: HTMLElement): () => void {
   plan.on('rowsAdded', (e) => log(`planned ${e.nodes.map((n) => n.data.code).join(', ')}`));
   return () => {
     offs.forEach((off) => off());
+    planGrid = null;
     plan.destroy();
     box.remove();
   };
@@ -745,10 +863,22 @@ document.querySelector('.toolbar')!.addEventListener('click', async (e) => {
       grid.exportCsv({ fileName: 'gridnova' });
       break;
     case 'xlsx':
-      grid.exportExcel({ fileName: 'gridnova', sheetName: 'Data' });
+      // the transfer demo writes both grids, as two sheets of one file
+      if (planGrid)
+        exportWorkbook(
+          [
+            { grid, sheetName: 'Orders' },
+            { grid: planGrid, sheetName: 'Plan' },
+          ],
+          { fileName: 'gridnova' },
+        );
+      else grid.exportExcel({ fileName: 'gridnova', sheetName: 'Data' });
       break;
     case 'find':
       grid.openFind();
+      return;
+    case 'filterBuilder':
+      grid.openFilterBuilder();
       return;
     case 'import': {
       const result = await grid.openImportDialog();

@@ -1,14 +1,17 @@
 # gridnova
 
-A fast, free (MIT) data grid for the web. It doesn't depend on any framework, and ships thin React and Vue wrappers.
+A fast, free (MIT) data grid for the web. It doesn't depend on any framework, and ships thin wrappers for React, Vue, Angular and Svelte, plus a custom element for everything else.
 
 It handles large, editable business sheets: virtual scrolling over 100k+ rows, Excel-style keyboard and clipboard, inline editing with change tracking (I/U/D), validation, undo/redo, grouping, tree data, totals and Excel export.
 
-| Package                            |                                                |
-| ---------------------------------- | ---------------------------------------------- |
-| [`gridnova`](packages/core)        | Core grid, vanilla TypeScript, no dependencies |
-| [`gridnova-react`](packages/react) | React component                                |
-| [`gridnova-vue`](packages/vue)     | Vue 3 component                                |
+| Package                                |                                                |
+| -------------------------------------- | ---------------------------------------------- |
+| [`gridnova`](packages/core)            | Core grid, vanilla TypeScript, no dependencies |
+| [`gridnova-react`](packages/react)     | React component                                |
+| [`gridnova-vue`](packages/vue)         | Vue 3 component                                |
+| [`gridnova-angular`](packages/angular) | Angular component                              |
+| [`gridnova-svelte`](packages/svelte)   | Svelte 5 component                             |
+| [`gridnova-element`](packages/element) | `<gridnova-grid>` custom element               |
 
 ## Install
 
@@ -122,6 +125,7 @@ See [docs/API.md](docs/API.md) for every option, method and event.
 ```bash
 pnpm install
 pnpm dev          # playground (Vite)
+pnpm storybook    # a story for every feature, on http://localhost:6006
 pnpm test         # unit tests (vitest + jsdom)
 pnpm build        # build all packages
 pnpm lint

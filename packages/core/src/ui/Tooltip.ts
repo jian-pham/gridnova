@@ -1,12 +1,14 @@
 import type { GridCore } from '../core/GridCore';
 import { el } from './elements';
+import { presenceText } from './CellView';
 
 let tipId = 0;
 
-/** What a tooltip shows, and whether it is a validation message. */
+/** What a tooltip shows, and whether it is a validation message or a cell note. */
 interface TipContent {
   text: string;
   error: boolean;
+  note?: boolean;
 }
 
 /**
@@ -51,7 +53,11 @@ export class Tooltip<T> {
     const target = e.target as Element;
     const anchor = target.closest?.<HTMLElement>('.gn-cell, .gn-header-leaf');
     if (anchor === this.anchor && (this.tip || this.timer)) return;
-    if (target.closest('.gn-resize, .gn-header-tool, .gn-editor, .gn-menu, .gn-filter-menu')) {
+    if (
+      target.closest(
+        '.gn-resize, .gn-header-tool, .gn-editor, .gn-menu, .gn-filter-menu, .gn-note-editor',
+      )
+    ) {
       this.hide();
       return;
     }
@@ -93,6 +99,21 @@ export class Tooltip<T> {
     if (!node || !col || col.special) return null;
     const err = node.errors?.[col.colId];
     if (err) return { text: err, error: true };
+    const conflict = node.conflicts?.[col.colId];
+    if (conflict) {
+      const params = g.cellParams(node, col, hit.rowIndex);
+      const server = col.format(
+        conflict.server,
+        { ...params, value: conflict.server },
+        g.opts.locale,
+      );
+      return { text: g.text('cellConflict', { value: server }), error: false };
+    }
+    const people = g.presence.at(node, col.colId);
+    if (people.length) return { text: presenceText(g, people), error: false };
+    // a note says more than the column's tooltip, which is often the value again
+    const note = g.notes.of(node, col.colId);
+    if (note !== null) return { text: note, error: false, note: true };
     const how = col.def.tooltip;
     if (!how || node.group) return null;
     const params = g.cellParams(node, col, hit.rowIndex);
@@ -116,6 +137,7 @@ export class Tooltip<T> {
     tip.id = this.id;
     tip.setAttribute('role', 'tooltip');
     tip.classList.toggle('gn-tooltip-error', content.error);
+    tip.classList.toggle('gn-tooltip-note', !!content.note);
     tip.textContent = content.text;
     anchor.setAttribute('aria-describedby', this.id);
     this.place(anchor, tip);
@@ -149,6 +171,17 @@ export class Tooltip<T> {
       const cell = g.body.visibleCell(rowIndex, colIndex);
       const content = cell && this.contentOf(cell);
       if (cell && content?.error) this.show(cell, content);
+    });
+  }
+
+  /**
+   * Shows a validation message on an element after the next frame (moving to it may scroll),
+   * as for a row that full-row editing refused to save. `stillWanted` is asked again then.
+   */
+  showMessageAt(anchor: HTMLElement, text: string, stillWanted: () => boolean): void {
+    requestAnimationFrame(() => {
+      if (this.g.destroyed || !anchor.isConnected || !stillWanted()) return;
+      this.show(anchor, { text, error: true });
     });
   }
 

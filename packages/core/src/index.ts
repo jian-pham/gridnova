@@ -19,6 +19,7 @@ export type {
 } from './ui/RangeChart';
 export { Column } from './model/ColumnModel';
 export { builtinEditors } from './editing/editors';
+export { DEFAULT_KEY_BINDINGS } from './interaction/keys';
 export { aggregates } from './model/aggregate';
 export { BUILTIN_FUNCTIONS, isErrorCode } from './formula/formula';
 export { serverPivot, pivotCellId } from './model/pivot';
@@ -27,7 +28,9 @@ export type { FormulaFunction, FormulaErrorCode } from './formula/formula';
 // utilities
 export { parseFilterText } from './model/filter';
 export { parseDelimited, toDelimited } from './export/delimited';
-export { buildXlsx } from './export/xlsx';
+export { buildXlsx, buildWorkbook } from './export/xlsx';
+export { exportWorkbook, getWorkbookBytes } from './api/workbook';
+export type { WorkbookSheet } from './api/workbook';
 export { readXlsx } from './import/readXlsx';
 export type { ImportCell } from './import/readXlsx';
 export type { XlsxSheet, XlsxColumn, XlsxCell } from './export/xlsx';

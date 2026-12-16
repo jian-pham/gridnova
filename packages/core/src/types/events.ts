@@ -2,7 +2,7 @@
 import type { GridApi } from '../api/Grid';
 import type { CellPosition, CellRange, PinSide, RowData } from './common';
 import type { CellParams, ColumnDef } from './column';
-import type { FilterModel, SortItem } from './filter';
+import type { AdvancedFilter, FilterModel, SortItem } from './filter';
 import type { MenuEntry } from './menu';
 import type { RowNode } from './row';
 import type { Column } from '../model/ColumnModel';
@@ -10,6 +10,7 @@ import type { SavePayload, SaveResult } from './options';
 import type { GridState } from './state';
 import type { ImportResult } from './import';
 import type { PivotConfig } from './pivot';
+import type { CellFormat, CellMetaSource } from './cells';
 
 /** One cell write, as `beforeCellValueChange` and `cellValuesChanged` report it. */
 export interface CellValueChange<T = RowData> {
@@ -64,6 +65,10 @@ export interface GridEventPayloads<T = RowData> {
   beforeEdit: CellParams<T>;
   editStart: { node: RowNode<T>; colId: string };
   editStop: { node: RowNode<T>; colId: string; cancelled: boolean };
+  /** Full-row editing opened editors on a row. `editStart` does not fire for its cells. */
+  rowEditStart: { node: RowNode<T> };
+  /** Full-row editing closed: saved (`cancelled` false) or cancelled. */
+  rowEditStop: { node: RowNode<T>; cancelled: boolean };
   /** A value failed its checks. `rejected`: it was not written (blocking); otherwise it was, and the cell is marked. */
   validationError: {
     node: RowNode<T>;
@@ -95,6 +100,12 @@ export interface GridEventPayloads<T = RowData> {
   beforeRowsDelete: { nodes: RowNode<T>[] };
   rowsDeleted: { nodes: RowNode<T>[] };
   rowsRestored: { nodes: RowNode<T>[] };
+  /** Rows a transaction took out (`applyTransaction({ remove })`), whatever their state. */
+  rowsRemoved: { nodes: RowNode<T>[] };
+  /** A transaction brought a server value for a cell the user changed to another value. */
+  cellConflict: { node: RowNode<T>; colId: string; localValue: any; serverValue: any };
+  /** After `applyTransaction`. */
+  transactionApplied: { added: RowNode<T>[]; updated: RowNode<T>[]; removed: RowNode<T>[] };
   /** Cancelable. Before rows are moved by dragging or `grid.moveRows`. */
   beforeRowMove: { nodes: RowNode<T>[]; target: RowNode<T>; position: RowDropPosition };
   /** A row's detail panel was opened or closed. */
@@ -125,9 +136,21 @@ export interface GridEventPayloads<T = RowData> {
   /** Cancelable. Edit `sort` to sort differently. */
   beforeSort: { sort: SortItem[] };
   sortChanged: { sort: SortItem[] };
-  /** Cancelable. Edit `filter` / `quickFilter` to filter differently. */
-  beforeFilter: { filter: FilterModel; quickFilter: string };
-  filterChanged: { filter: FilterModel; quickFilter: string };
+  /**
+   * Cancelable. Edit `filter` / `quickFilter` / `advancedFilter` to filter differently.
+   * Fires for column filters, the quick filter and the advanced filter alike.
+   */
+  beforeFilter: {
+    filter: FilterModel;
+    quickFilter: string;
+    /** The cross-column filter (`setAdvancedFilter`, filter builder), or null. */
+    advancedFilter: AdvancedFilter | null;
+  };
+  filterChanged: {
+    filter: FilterModel;
+    quickFilter: string;
+    advancedFilter: AdvancedFilter | null;
+  };
   groupByChanged: { groupBy: string[] };
   rowToggled: { node: RowNode<T>; expanded: boolean };
   /** `expandAll()` / `collapseAll()`. */
@@ -162,6 +185,26 @@ export interface GridEventPayloads<T = RowData> {
    * selection, focus, scroll). Fired 300 ms after the last change.
    */
   stateChanged: { state: GridState };
+
+  // ---- notes and formats
+  /** A cell note was added, changed or deleted (`text` null). One event per cell. */
+  noteChanged: {
+    rowId: string;
+    colId: string;
+    oldText: string | null;
+    text: string | null;
+    source: CellMetaSource;
+  };
+  /** Cell formats changed, once per operation. `format` is null when the cell has none left. */
+  cellFormatChanged: {
+    changes: Array<{
+      rowId: string;
+      colId: string;
+      oldFormat: CellFormat | null;
+      format: CellFormat | null;
+    }>;
+    source: CellMetaSource;
+  };
 }
 
 /** Fields every event payload has. */
@@ -231,6 +274,8 @@ export const GRID_EVENTS = [
   'beforeEdit',
   'editStart',
   'editStop',
+  'rowEditStart',
+  'rowEditStop',
   'validationError',
   'copy',
   'beforePaste',
@@ -244,6 +289,9 @@ export const GRID_EVENTS = [
   'beforeRowsDelete',
   'rowsDeleted',
   'rowsRestored',
+  'rowsRemoved',
+  'cellConflict',
+  'transactionApplied',
   'beforeRowMove',
   'rowsMoved',
   'rowDetailToggled',
@@ -279,4 +327,6 @@ export const GRID_EVENTS = [
   'rowsLoadError',
   'pageChanged',
   'stateChanged',
+  'noteChanged',
+  'cellFormatChanged',
 ] as const satisfies readonly GridEventName[];

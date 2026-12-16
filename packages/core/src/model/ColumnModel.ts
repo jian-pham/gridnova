@@ -3,7 +3,7 @@ import type { CellParams, ColumnDef, ColumnType, PinSide, RowData, SelectOption 
 import { getPath, setPath, toDate, toNumber } from '../utils/value';
 import { FormulaEngine, FormulaError, isErrorCode } from '../formula/formula';
 
-export type SpecialColumn = 'rownum' | 'status' | 'check';
+export type SpecialColumn = 'rownum' | 'status' | 'check' | 'actions';
 
 /** A leaf column, resolved from a ColumnDef. */
 export class Column<T = RowData> {
@@ -92,29 +92,113 @@ export class Column<T = RowData> {
   }
 
   private optionsCache?: { source: ColumnDef<T>['options']; list: SelectOption[] };
+  /** Lists a row-dependent `options` returned, normalised once per list. */
+  private rowLists = new WeakMap<object, SelectOption[]>();
+  /**
+   * Labels of values met in row-dependent options and lookup answers, for places without a
+   * row (filter lists, the filter row) and for values the row's list no longer holds.
+   */
+  private seenLabels = new Map<any, string>();
 
+  /**
+   * The column's options. With `options` as a function or with `lookup`, the options seen so
+   * far: use `optionsFor(row)` where there is a row.
+   */
   get options(): SelectOption[] {
+    return this.optionsFor();
+  }
+
+  /** Whether the options depend on the row (`options` function) or come from a `lookup`. */
+  get dynamicOptions(): boolean {
+    return typeof this.def.options === 'function' || !!this.def.lookup;
+  }
+
+  /** Whether cells show an option's label instead of the raw value. */
+  get labelled(): boolean {
+    return this.type === 'select' || this.dynamicOptions;
+  }
+
+  /**
+   * The options a row may pick from: the list, or what the `options` function returns for
+   * the row. Without a row (or with a lookup only), the options seen so far.
+   */
+  optionsFor(row?: T): SelectOption[] {
     const source = this.def.options;
-    let cache = this.optionsCache;
-    if (!cache || cache.source !== source) {
-      const list = (source ?? []).map((o) =>
-        typeof o === 'object' ? o : { value: o, label: String(o) },
-      );
-      cache = this.optionsCache = { source, list };
+    if (Array.isArray(source)) {
+      let cache = this.optionsCache;
+      if (!cache || cache.source !== source) {
+        cache = this.optionsCache = { source, list: normalizeOptions(source) };
+      }
+      return cache.list;
     }
-    return cache.list;
+    if (typeof source !== 'function' || row === undefined || row === null) {
+      return this.seenOptions();
+    }
+    const raw = source(row);
+    if (!raw) return NO_OPTIONS;
+    let list = this.rowLists.get(raw);
+    if (!list) {
+      list = normalizeOptions(raw);
+      this.rowLists.set(raw, list);
+      this.remember(list);
+    }
+    return list;
+  }
+
+  /**
+   * The text of a value: its label among the row's options, else `lookup.label`, else a label
+   * seen before, else the value as text.
+   */
+  labelOf(value: any, row?: T): string {
+    if (this.def.options) {
+      const hit = this.optionsFor(row).find((o) => o.value === value);
+      if (hit) return hit.label;
+    }
+    const named = this.def.lookup?.label?.(value, row);
+    if (named !== undefined && named !== null && named !== '') return String(named);
+    return this.seenLabels.get(value) ?? String(value);
+  }
+
+  /** Keeps the labels of options met at run time (lookup answers, row lists). */
+  remember(list: SelectOption[]): void {
+    const seen = this.seenLabels;
+    for (const o of list) {
+      seen.delete(o.value); // newest last, so the oldest go first
+      seen.set(o.value, o.label);
+    }
+    while (seen.size > MAX_SEEN_LABELS) seen.delete(seen.keys().next().value);
+  }
+
+  /** The option a typed or pasted text names, by label or by value: the row's, else one seen. */
+  optionFromText(text: string, row?: T): SelectOption | undefined {
+    const named = (o: SelectOption) => o.label === text || String(o.value) === text;
+    const own = this.optionsFor(row).find(named);
+    if (own || typeof this.def.options !== 'function' || row == null) return own;
+    // not in this row's list: another row's may still name it (the `inOptions` rule then tells)
+    return this.seenOptions().find(named);
+  }
+
+  private seenOptions(): SelectOption[] {
+    if (!this.seenLabels.size) return NO_OPTIONS;
+    return [...this.seenLabels].map(([value, label]) => ({ value, label }));
   }
 
   /** Text shown in a cell or exported as formatted text. */
   format(value: any, params: CellParams<T>, locale?: string): string {
     if (this.def.formatter) return this.def.formatter(value, params);
-    return defaultFormat(this, value, locale);
+    // a group row is not a row of the data: row-dependent options cannot take it
+    return defaultFormat(this, value, locale, params?.node?.group ? undefined : params?.row);
   }
 
-  /** Text typed or pasted into the column, turned into a value. */
-  parse(text: string): any {
+  /** Text typed or pasted into the column, turned into a value; `row` for its own options. */
+  parse(text: string, row?: T): any {
     if (this.isFormulaText(text.trim())) return text.trim();
     if (this.def.parser) return this.def.parser(text);
+    if (this.labelled) {
+      const opt = this.optionFromText(text, row);
+      if (opt) return opt.value;
+      if (this.type === 'select') return text;
+    }
     switch (this.type) {
       case 'number':
         return toNumber(text);
@@ -122,22 +206,36 @@ export class Column<T = RowData> {
         const s = text.trim().toLowerCase();
         return s === 'true' || s === '1' || s === 'y' || s === 'yes' || s === 'x';
       }
-      case 'select': {
-        const opt = this.options.find((o) => o.label === text || String(o.value) === text);
-        return opt ? opt.value : text;
-      }
       default:
         return text;
     }
   }
 }
 
+/** Labels kept from lookups and row lists, per column; the oldest go first. */
+const MAX_SEEN_LABELS = 10000;
+const NO_OPTIONS: SelectOption[] = [];
+
+/** Options as `{ value, label }`: plain values are their own label. */
+export function normalizeOptions(
+  list: ReadonlyArray<SelectOption | string | number>,
+): SelectOption[] {
+  return list.map((o) => (typeof o === 'object' ? o : { value: o, label: String(o) }));
+}
+
 const numberFormats = new Map<string, Intl.NumberFormat>();
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
-export function defaultFormat(col: Column<any>, value: any, locale?: string): string {
+/** Text of a value as the column shows it; `row` picks row-dependent option labels. */
+export function defaultFormat(
+  col: Column<any>,
+  value: any,
+  locale?: string,
+  row?: unknown,
+): string {
   if (value === null || value === undefined) return '';
-  if (Array.isArray(value)) return value.map((v) => defaultFormat(col, v, locale)).join(', ');
+  if (Array.isArray(value)) return value.map((v) => defaultFormat(col, v, locale, row)).join(', ');
+  if (col.labelled) return col.labelOf(value, row as any);
   switch (col.type) {
     case 'number': {
       const n = toNumber(value);
@@ -157,10 +255,6 @@ export function defaultFormat(col: Column<any>, value: any, locale?: string): st
     }
     case 'boolean':
       return value ? 'true' : 'false';
-    case 'select': {
-      const opt = col.options.find((o) => o.value === value);
-      return opt ? opt.label : String(value);
-    }
     default:
       return String(value);
   }
@@ -271,8 +365,19 @@ export class ColumnModel<T = RowData> {
         filter: false,
         align: 'center',
       },
+      actions: {
+        header: '',
+        width: 116,
+        pinned: 'right',
+        resizable: true,
+        sortable: false,
+        movable: false,
+        filter: false,
+        align: 'center',
+      },
     };
     for (const s of specials) {
+      if (s === 'actions') continue; // last, after the data columns
       out.push(new Column<T>(specialDefs[s], `__${s}`, [], s));
       used.add(`__${s}`);
     }
@@ -300,6 +405,8 @@ export class ColumnModel<T = RowData> {
       }
     };
     walk(defs, []);
+    if (specials.includes('actions'))
+      out.push(new Column<T>(specialDefs.actions, '__actions', [], 'actions'));
     this.all = out;
     this.names = new Map();
     for (const c of out) {

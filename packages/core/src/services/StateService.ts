@@ -8,6 +8,7 @@ import type {
 } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
+import { pruneAdvanced } from '../model/filter';
 
 export const ALL_STATE_PARTS: GridStatePart[] = [
   'pivot',
@@ -15,6 +16,7 @@ export const ALL_STATE_PARTS: GridStatePart[] = [
   'sort',
   'filter',
   'quickFilter',
+  'advancedFilter',
   'groupBy',
   'expanded',
   'details',
@@ -32,6 +34,7 @@ export const DEFAULT_PERSIST_PARTS: GridStatePart[] = [
   'sort',
   'filter',
   'quickFilter',
+  'advancedFilter',
   'groupBy',
   'expanded',
   'details',
@@ -150,6 +153,7 @@ export class StateService<T> {
     if (want.has('sort')) out.sort = g.view.getSort();
     if (want.has('filter')) out.filter = structuredCopy(g.state.filter);
     if (want.has('quickFilter')) out.quickFilter = g.state.quickFilter;
+    if (want.has('advancedFilter')) out.advancedFilter = g.view.getAdvancedFilter();
     if (want.has('groupBy')) out.groupBy = [...g.opts.groupBy];
     if (want.has('expanded'))
       out.expanded = g.server.active ? g.server.expandedIds() : g.viewRows.expandedIds();
@@ -185,6 +189,10 @@ export class StateService<T> {
       g.state.filterText = {};
     }
     if (state.quickFilter !== undefined) g.state.quickFilter = state.quickFilter;
+    if (state.advancedFilter !== undefined)
+      g.state.advancedFilter = pruneAdvanced(
+        state.advancedFilter ? structuredCopy(state.advancedFilter) : null,
+      );
     if (state.groupBy) {
       g.opts.groupBy = [...state.groupBy];
       g.viewRows.clearGroupCache();
@@ -196,7 +204,13 @@ export class StateService<T> {
       g.server.setExpanded(new Set(state.expanded));
     }
     if (state.details) g.details.setOpenIds(state.details);
-    if (state.sort || state.filter || state.quickFilter !== undefined || state.groupBy)
+    if (
+      state.sort ||
+      state.filter ||
+      state.quickFilter !== undefined ||
+      state.advancedFilter !== undefined ||
+      state.groupBy
+    )
       g.state.page = 0;
     if (state.pageSize) g.state.pageSize = Math.max(1, Math.floor(state.pageSize));
     if (state.page !== undefined) g.state.page = Math.max(0, Math.floor(state.page));
@@ -242,10 +256,12 @@ export class StateService<T> {
       if (item.hidden !== undefined) col.hidden = item.hidden;
       if (item.pinned !== undefined) col.pinned = item.pinned ?? undefined;
     }
-    // special columns first, then the saved order, then columns the state does not know
-    const special = columns.all.filter((c) => !c.isData);
+    // special columns first, then the saved order, then columns the state does not know;
+    // the row actions column stays last
+    const special = columns.all.filter((c) => !c.isData && c.special !== 'actions');
     const rest = columns.all.filter((c) => c.isData && !listed.includes(c));
-    columns.all = [...special, ...listed, ...rest];
+    const actions = columns.all.filter((c) => c.special === 'actions');
+    columns.all = [...special, ...listed, ...rest, ...actions];
     columns.refresh();
   }
 }

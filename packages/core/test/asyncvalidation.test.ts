@@ -203,3 +203,70 @@ describe('asyncValidator', () => {
     expect(host.querySelector('.gn-cell-validating')).toBeNull();
   });
 });
+
+describe('asyncValidationTimeout', () => {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('aborts a check that takes too long and marks the cell', async () => {
+    const server = fakeServer();
+    const seen = vi.fn();
+    make([{ field: 'code', header: 'Code', asyncValidator: server.check }], {
+      asyncValidationTimeout: 20,
+    });
+    grid.on('validationError', seen);
+    grid.setValue(1, 'code', 'ZZZ');
+    await wait(40);
+    expect(server.calls[0].signal.aborted).toBe(true);
+    expect((server.calls[0].signal.reason as DOMException).name).toBe('TimeoutError');
+    expect(errors(1).code).toBe('Checking Code took too long');
+    expect(grid.isValidating).toBe(false);
+    expect(seen).toHaveBeenCalledWith(
+      expect.objectContaining({ colId: 'code', message: 'Checking Code took too long' }),
+    );
+    // a late answer changes nothing
+    server.calls[0].answer();
+    await flush();
+    expect(errors(1).code).toBe('Checking Code took too long');
+  });
+
+  it('lets save() finish when the server never answers', async () => {
+    const server = fakeServer();
+    make([{ field: 'code', header: 'Code', asyncValidator: server.check }], {
+      asyncValidationTimeout: 20,
+    });
+    grid.setValue(1, 'code', 'ZZZ');
+    const handler = vi.fn();
+    const result = await grid.save(handler);
+    expect(result).toMatchObject({ ok: false, reason: 'invalid' });
+    expect(result.errors).toEqual([
+      { rowId: '1', colId: 'code', message: 'Checking Code took too long' },
+    ]);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('keeps an answer that comes in time', async () => {
+    const server = fakeServer();
+    make([{ field: 'code', header: 'Code', asyncValidator: server.check }], {
+      asyncValidationTimeout: 30,
+    });
+    grid.setValue(1, 'code', 'BBB');
+    server.calls[0].answer('Code is taken');
+    await wait(50);
+    expect(server.calls[0].signal.aborted).toBe(false);
+    expect(errors(1).code).toBe('Code is taken');
+  });
+
+  it('waits without a limit with 0', async () => {
+    const server = fakeServer();
+    make([{ field: 'code', header: 'Code', asyncValidator: server.check }], {
+      asyncValidationTimeout: 0,
+    });
+    grid.setValue(1, 'code', 'BBB');
+    await wait(30);
+    expect(grid.isValidating).toBe(true);
+    server.calls[0].answer();
+    await flush();
+    expect(grid.isValidating).toBe(false);
+    expect(errors(1).code).toBeUndefined();
+  });
+});

@@ -15,6 +15,7 @@ export class ColumnService<T> {
     if (opts.checkboxColumn) specials.push('check');
     if (opts.rowNumbers) specials.push('rownum');
     if (opts.statusColumn) specials.push('status');
+    if (opts.rowEditActions) specials.push('actions');
     this.g.columns.setColumns(opts.columns, opts.defaultColumn, specials, this.g.registry.presets);
   }
 

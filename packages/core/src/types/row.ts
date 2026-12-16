@@ -33,6 +33,50 @@ export interface RowNode<T = RowData> {
    * Shown (and sorted, exported) instead of the row's own values in those columns.
    */
   aggregates?: Record<string, any>;
+  /**
+   * Cells where a transaction brought a server value that differs from the user's unsaved
+   * one, keyed by column id. Cleared when the cell is written again, on commit and revert.
+   */
+  conflicts?: Record<string, CellConflict>;
+}
+
+/** A cell the user and the server both changed, to different values. */
+export interface CellConflict {
+  /** The user's value, still in the cell. */
+  local: any;
+  /** The server's value, now the cell's baseline. */
+  server: any;
+}
+
+/**
+ * Data pushed by the server (`grid.applyTransaction`): applied as the saved state, not as the
+ * user's changes. Rows are found by `getRowId`.
+ */
+export interface RowTransaction<T = RowData> {
+  /** New rows. A row whose id is already in the grid is applied as an update. */
+  add?: T[];
+  /** Where `add` puts the rows among the top-level rows. Default: at the end. */
+  addIndex?: number;
+  /** Rows with their id and the fields that changed; other fields are left as they are. */
+  update?: Array<Partial<T>>;
+  /** Rows to take out, by id or row object, even when the user changed them. */
+  remove?: Array<string | number | T>;
+}
+
+export interface TransactionOptions {
+  /**
+   * Flash the cells whose value changed and the added rows. Default: as `flashChanges` and
+   * the columns' `flash` say.
+   */
+  flash?: boolean;
+}
+
+export interface TransactionResult<T = RowData> {
+  added: RowNode<T>[];
+  updated: RowNode<T>[];
+  removed: RowNode<T>[];
+  /** Ids in `update` and `remove` that matched no row; they were ignored. */
+  notFound: string[];
 }
 
 export interface GroupInfo<T = RowData> {

@@ -1,6 +1,8 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { CellEditor, RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
+import { cloneRow, isSame } from '../utils/value';
 import { editorFor } from './editors';
 
 export interface EditSession<T> {
@@ -12,21 +14,69 @@ export interface EditSession<T> {
   closing: boolean;
 }
 
-/** Opens and closes the in-cell editor. Values are written through `EditService`. */
+/** Full-row editing: one editor per editable cell of a row, saved or cancelled together. */
+export interface RowEditSession<T> {
+  node: RowNode<T>;
+  rowIndex: number;
+  /** The row's editors, in display order. */
+  cells: EditSession<T>[];
+  /** The editor the user is in (or was in last). */
+  active: EditSession<T>;
+  closing: boolean;
+}
+
+/** Row action buttons of the `rowEditActions` column. */
+export type RowEditAction = 'edit' | 'save' | 'cancel';
+
+/**
+ * Opens and closes the in-cell editors: one cell at a time, or every editable cell of a row
+ * (`editType: 'row'`). Values are written through `EditService`.
+ */
 export class CellEditing<T> {
   private session: EditSession<T> | null = null;
+  private row: RowEditSession<T> | null = null;
+
+  /**
+   * Editors whose cell someone else changed (`applyRemoteChanges`) while they still showed
+   * the old value, with that value. Kept as they are, they are not written.
+   */
+  private readonly stale = new WeakMap<EditSession<T>, unknown>();
 
   constructor(private readonly g: GridCore<T>) {}
 
-  get current(): EditSession<T> | null {
-    return this.session;
+  /** The cell under this editor took a remote value; `shown` is the old one it displays. */
+  markStale(s: EditSession<T>, shown: unknown, message: string): void {
+    this.stale.set(s, shown);
+    s.editor.el.classList.add('gn-editor-stale');
+    s.editor.el.title = message;
   }
 
-  /** Opens the editor on a cell (the focused one by default). Returns false when read-only. */
+  private isStale(s: EditSession<T>, value: unknown): boolean {
+    return this.stale.has(s) && isSame(this.stale.get(s), value);
+  }
+
+  /** The open editor: the cell editor, or in full-row editing the one the user is in. */
+  get current(): EditSession<T> | null {
+    return this.session ?? this.row?.active ?? null;
+  }
+
+  /** The row being edited in full-row editing. */
+  get rowSession(): RowEditSession<T> | null {
+    return this.row;
+  }
+
+  /**
+   * Opens the editor on a cell (the focused one by default), or with `editType: 'row'` the
+   * editors of its whole row. Returns false when read-only.
+   */
   start(rowIndex?: number, colIndex?: number, initialKey?: string): boolean {
     const { g } = this;
-    if (this.session && !this.stop()) return false;
     const f = g.selection.focus;
+    if (g.opts.editType === 'row') {
+      const r = rowIndex ?? f?.rowIndex;
+      return r !== undefined && this.startRow(r, colIndex ?? f?.colIndex ?? -1, initialKey);
+    }
+    if ((this.session || this.row) && !this.stop()) return false;
     const r = rowIndex ?? f?.rowIndex;
     const c = colIndex ?? f?.colIndex;
     if (r === undefined || c === undefined) return false;
@@ -92,14 +142,20 @@ export class CellEditing<T> {
     }
   }
 
-  /** Closes the editor. Returns false when the value is invalid (the editor stays open). */
+  /**
+   * Closes the editor (in full-row editing: saves or cancels the row). Returns false when a
+   * value is invalid (the editor stays open).
+   */
   stop(cancel = false): boolean {
+    if (this.row) return this.stopRow(cancel);
     const { g } = this;
     const s = this.session;
     if (!s || s.closing) return true;
     const { node, col, editor } = s;
     if (!cancel) {
       const value = editor.getValue();
+      // untouched while someone else changed the cell: writing it would undo their change
+      if (this.isStale(s, value)) return this.stop(true);
       // in highlight mode the value goes in and `apply` marks the cell and reports it
       const message =
         g.edits.modeOf(col) !== 'highlight' && g.edits.validateValue(node.data, col, value);
@@ -135,8 +191,251 @@ export class CellEditing<T> {
     s.editor.el.remove();
   }
 
-  /** Commits the open edit, or cancels it when the value is invalid. */
+  /** Commits the open edit, or cancels it when a value is invalid. */
   commitQuietly(): void {
-    if (this.session && !this.stop(false)) this.stop(true);
+    if (this.row) {
+      if (!this.saveRow(true)) this.stopRow(true);
+    } else if (this.session && !this.stop(false)) this.stop(true);
+  }
+
+  // ------------------------------------------------------------ full-row editing
+
+  /**
+   * Opens editors in every editable cell of a row and puts the keyboard in the one of
+   * `colIndex` (or the first one). On a row already being edited, moves to that cell.
+   * Another row being edited is saved first; when it cannot be, nothing happens.
+   */
+  startRow(rowIndex: number, colIndex = -1, initialKey?: string): boolean {
+    const { g } = this;
+    const open = this.row;
+    const node = g.display.rows[rowIndex];
+    if (open && open.node === node) {
+      const s = open.cells.find((c) => c.colIndex === colIndex);
+      if (s) this.focusCell(s);
+      return true;
+    }
+    if ((this.session || open) && !this.stop()) return false;
+    if (!node) return false;
+    const row: RowEditSession<T> = { node, rowIndex, cells: [], closing: false } as any;
+    g.columns.displayed.forEach((col, ci) => {
+      if (!g.isEditable(node, col, rowIndex)) return;
+      if (!g.events.ask('beforeEdit', g.cellParams(node, col, rowIndex))) return;
+      row.cells.push({ node, col, rowIndex, colIndex: ci, closing: false } as EditSession<T>);
+    });
+    if (!row.cells.length) return false;
+    const target = row.cells.find((s) => s.colIndex === colIndex) ?? row.cells[0];
+    for (const s of row.cells) {
+      s.editor = editorFor(
+        {
+          ...g.cellParams(node, s.col, rowIndex),
+          value: s.col.getRaw(node.data),
+          initialKey: s === target ? initialKey : undefined,
+          // an editor that "commits" (a select that changed) leaves the row open
+          commit: () => {},
+          cancel: () => this.row === row && this.stopRow(true),
+        },
+        g.registry.editors,
+      );
+      const el = s.editor.el;
+      el.addEventListener('keydown', (e: KeyboardEvent) => this.onRowKey(e, row, s));
+      el.addEventListener('focusin', () => {
+        if (this.row !== row || row.closing || row.active === s) return;
+        row.active = s;
+        g.selection.set({ rowIndex, colIndex: s.colIndex });
+        g.select.afterChange(false);
+      });
+      el.addEventListener('mousedown', (e) => e.stopPropagation());
+    }
+    row.active = target;
+    this.row = row;
+    g.tooltip.hide();
+    const f = g.selection.focus;
+    if (!f || f.rowIndex !== rowIndex || f.colIndex !== target.colIndex)
+      g.selection.set({ rowIndex, colIndex: target.colIndex });
+    g.frame.ensureVisible(rowIndex, target.colIndex);
+    // rebuilt cells of the row pick up their editors (see `decorate`)
+    g.body.refreshNodes([node]);
+    g.renderer.paint();
+    target.editor.focus();
+    g.events.emit('rowEditStart', { node });
+    return true;
+  }
+
+  /**
+   * Called for each new body cell: a cell of the row being edited gets its editor back. Cells
+   * come and go with scrolling; the editor elements, and what was typed in them, stay.
+   */
+  decorate(cell: HTMLElement, node: RowNode<T>, col: Column<T>): void {
+    const row = this.row;
+    if (!row || row.node !== node || row.closing) return;
+    const s = row.cells.find((c) => c.col === col);
+    if (!s) return;
+    cell.classList.add('gn-cell-editing', 'gn-cell-row-editing');
+    cell.appendChild(s.editor.el);
+  }
+
+  /** Moves the keyboard to one of the row's editors, scrolling it into view. */
+  private focusCell(s: EditSession<T>): void {
+    const row = this.row;
+    if (!row) return;
+    row.active = s;
+    this.g.select.setFocus({ rowIndex: row.rowIndex, colIndex: s.colIndex }, false);
+    s.editor.focus();
+  }
+
+  private onRowKey(e: KeyboardEvent, row: RowEditSession<T>, s: EditSession<T>): void {
+    e.stopPropagation();
+    if (e.isComposing || this.row !== row) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      this.stopRow(true);
+    } else if (e.key === 'Enter' && !e.altKey) {
+      e.preventDefault();
+      this.stopRow(false);
+    } else if (e.key === 'Tab') {
+      // round the row's editors, both ways
+      e.preventDefault();
+      const n = row.cells.length;
+      const i = row.cells.indexOf(s);
+      this.focusCell(row.cells[(i + (e.shiftKey ? n - 1 : 1)) % n]);
+    }
+  }
+
+  /** The `rowEditActions` buttons. */
+  rowAction(action: RowEditAction, rowIndex: number): void {
+    if (action === 'edit') this.startRow(rowIndex);
+    else if (this.row?.rowIndex === rowIndex) this.stopRow(action === 'cancel');
+  }
+
+  /**
+   * In full-row editing, a click on a cell of the edited row that is not an editor (a
+   * read-only cell, padding) puts the keyboard back in an editor instead of ending the edit.
+   * Returns false when the click is not on the edited row.
+   */
+  keepRow(rowIndex: number, colIndex: number): boolean {
+    const row = this.row;
+    if (!row || row.rowIndex !== rowIndex) return false;
+    this.focusCell(row.cells.find((c) => c.colIndex === colIndex) ?? row.active);
+    return true;
+  }
+
+  /** Saves (checks the whole row first) or cancels the row. False: invalid, still open. */
+  stopRow(cancel = false): boolean {
+    const row = this.row;
+    if (!row || row.closing) return true;
+    if (!cancel) return this.saveRow(false);
+    this.closeRow(row);
+    this.g.renderer.invalidateRows([row.node]);
+    this.afterRow(row, true);
+    return true;
+  }
+
+  /**
+   * Checks the row as it would be after the save: each edited cell (against the edited
+   * row, so cross-column rules see the new values) and `rowValidator`. Messages on columns
+   * in `highlight` mode do not stop the save: those cells are written and marked.
+   * `quiet`: on failure leave the editors as they are (the caller cancels).
+   */
+  private saveRow(quiet: boolean): boolean {
+    const { g } = this;
+    const row = this.row;
+    if (!row || row.closing) return true;
+    const { node } = row;
+    const draft = cloneRow(node.data);
+    // editors left untouched while someone else changed their cell keep that change
+    const values = row.cells.map((s) => s.editor.getValue());
+    const keep = row.cells.map((s, i) => !this.isStale(s, values[i]));
+    row.cells.forEach((s, i) => keep[i] && s.col.setValue(draft, values[i]));
+    const errors: Record<string, string> = {};
+    row.cells.forEach((s, i) => {
+      if (!keep[i]) return;
+      const message = g.edits.validateValue(draft, s.col, values[i]);
+      if (message) errors[s.col.colId] = message;
+    });
+    const extra = g.opts.rowValidator?.(draft);
+    if (extra) for (const [k, v] of Object.entries(extra)) if (v) errors[k] ??= v;
+    const blocks = (key: string) => {
+      const col = g.dataColumn(key);
+      return (col ? g.edits.modeOf(col) : g.opts.validationMode) !== 'highlight';
+    };
+    const blocking = Object.keys(errors).filter(blocks);
+    if (blocking.length) {
+      if (quiet) return false;
+      this.refuse(row, values, errors, blocking);
+      return false;
+    }
+    row.cells.forEach((s, i) => {
+      const message = errors[s.col.colId];
+      if (message && !isSame(s.col.getValue(node.data), values[i]))
+        g.events.emit('validationError', {
+          node,
+          colId: s.col.colId,
+          message,
+          value: values[i],
+          rejected: false,
+        });
+    });
+    this.closeRow(row);
+    const items = row.cells.flatMap((s, i) =>
+      keep[i] ? [{ node, col: s.col, value: values[i] }] : [],
+    );
+    g.edits.apply(items, 'edit', true);
+    this.afterRow(row, false);
+    return true;
+  }
+
+  /** Marks the invalid editors, reports them and shows the first message. */
+  private refuse(
+    row: RowEditSession<T>,
+    values: unknown[],
+    errors: Record<string, string>,
+    blocking: string[],
+  ): void {
+    const { g } = this;
+    let first: EditSession<T> | undefined;
+    row.cells.forEach((s, i) => {
+      const id = s.col.colId;
+      const message = blocking.includes(id) ? errors[id] : '';
+      s.editor.el.classList.toggle('gn-editor-invalid', !!message);
+      if (message) {
+        s.editor.el.title = message;
+        s.editor.el.setAttribute('aria-invalid', 'true');
+        first ??= s;
+        g.events.emit('validationError', {
+          node: row.node,
+          colId: id,
+          message,
+          value: values[i],
+          rejected: true,
+        });
+      } else {
+        s.editor.el.removeAttribute('title');
+        s.editor.el.removeAttribute('aria-invalid');
+      }
+    });
+    // a message for a column without an editor, or for the row (`_row`): show it where the user is
+    const target = first ?? row.active;
+    const text = first ? errors[first.col.colId] : errors[blocking[0]];
+    this.focusCell(target);
+    const anchor = target.editor.el.parentElement;
+    if (anchor)
+      g.tooltip.showMessageAt(anchor, text, () => this.row === row && row.active === target);
+  }
+
+  private closeRow(row: RowEditSession<T>): void {
+    row.closing = true;
+    this.row = null;
+    this.g.tooltip.hide();
+    for (const s of row.cells) {
+      s.closing = true;
+      s.editor.destroy?.();
+      s.editor.el.parentElement?.classList.remove('gn-cell-editing', 'gn-cell-row-editing');
+      s.editor.el.remove();
+    }
+  }
+
+  private afterRow(row: RowEditSession<T>, cancelled: boolean): void {
+    this.g.root.focus({ preventScroll: true });
+    this.g.events.emit('rowEditStop', { node: row.node, cancelled });
   }
 }

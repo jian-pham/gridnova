@@ -1,4 +1,5 @@
 import type { GridCore } from '../core/GridCore';
+import { keysOf } from './keys';
 
 /** Routes copy / cut / paste events to the grid while it has focus. */
 export class ClipboardHandler<T> {
@@ -9,7 +10,7 @@ export class ClipboardHandler<T> {
     g.listeners.on<ClipboardEvent>(document, 'copy', (e) => this.onCopy(e, false));
     g.listeners.on<ClipboardEvent>(document, 'cut', (e) => this.onCopy(e, true));
     g.listeners.on<ClipboardEvent>(document, 'paste', (e) => {
-      if (!g.clipboard.isActive()) return;
+      if (!g.clipboard.isActive() || this.off('paste')) return;
       const text = e.clipboardData?.getData('text/plain');
       if (text === undefined) return;
       e.preventDefault();
@@ -17,9 +18,14 @@ export class ClipboardHandler<T> {
     });
   }
 
+  /** `keyBindings` turned the action off: the browser's own menu does not reach the grid either. */
+  private off(action: 'copy' | 'cut' | 'paste'): boolean {
+    return keysOf(this.g.opts.keyBindings, action).length === 0;
+  }
+
   private onCopy(e: ClipboardEvent, cut: boolean): void {
     const { g } = this;
-    if (!g.clipboard.isActive()) return;
+    if (!g.clipboard.isActive() || this.off(cut ? 'cut' : 'copy')) return;
     e.preventDefault();
     const range = { ...g.selection.range! };
     const text = g.clipboard.getSelectionText();

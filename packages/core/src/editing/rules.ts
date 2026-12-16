@@ -75,6 +75,12 @@ function failure<T>(
     }
     case 'custom':
       return rule.fn(value, row) ? null : fillText(rule.message, vars);
+    case 'inOptions': {
+      // a lookup without `options` has no list to hold the value against
+      if (!col.def.options) return null;
+      vars.value = shown(value);
+      return col.optionsFor(row).some((o) => o.value === value) ? null : say('ruleInOptions');
+    }
   }
 }
 

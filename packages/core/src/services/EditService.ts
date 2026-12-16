@@ -138,8 +138,10 @@ export class EditService<T> {
   /**
    * Sets values as one undo step and redraws. A `beforeCellValueChange` handler sees the
    * changes first and may alter or drop them, or cancel them all.
+   * `rowChecked`: the values were already checked together as one row (full-row editing), so
+   * they are not screened one by one against the old row, and are marked once all are in.
    */
-  apply(items: CellUpdate<T>[], source: ValueSource): CellChange[] {
+  apply(items: CellUpdate<T>[], source: ValueSource, rowChecked = false): CellChange[] {
     const { g } = this;
     let pending: CellValueChange<T>[] = [];
     for (const { node, col, value } of items) {
@@ -152,7 +154,7 @@ export class EditService<T> {
       if (!g.events.ask('beforeCellValueChange', ask)) pending = [];
       else pending = ask.changes.filter((c) => !isSame(c.oldValue, c.newValue));
     }
-    pending = this.screen(pending);
+    if (!rowChecked) pending = this.screen(pending);
     if (!pending.length) {
       g.renderer.invalidateRows(items.map((x) => x.node));
       return [];
@@ -163,9 +165,12 @@ export class EditService<T> {
       const col = g.dataColumn(colId);
       if (!col) continue;
       g.rows.setValue(node, col, newValue);
-      this.markError(node, col, newValue);
+      if (!rowChecked) this.markError(node, col, newValue);
       changes.push({ node, colId, oldValue, newValue });
     }
+    if (rowChecked)
+      for (const c of changes)
+        this.markError(c.node as RowNode<T>, g.dataColumn(c.colId)!, c.newValue);
     this.recheck(changes);
     g.history.push({ kind: 'cells', changes });
     this.afterChange(changes, source, snap);
@@ -351,8 +356,25 @@ export class EditService<T> {
     if (e) this.replay(e, false);
   }
 
+  /** Takes the focus to a cell named by ids, as undo does for values. */
+  private focusCell(cell: { rowId: string; colId: string } | undefined): void {
+    const { g } = this;
+    const node = cell && g.rows.get(cell.rowId);
+    if (!node) return;
+    const ri = g.view.reveal(node);
+    const ci = g.columns.displayed.findIndex((c) => c.colId === cell.colId);
+    if (ri >= 0 && ci >= 0) g.select.setFocus({ rowIndex: ri, colIndex: ci }, false);
+  }
+
   private replay(entry: HistoryEntry, undo: boolean): void {
     const { g } = this;
+    if (entry.kind === 'notes' || entry.kind === 'formats') {
+      if (entry.kind === 'notes') g.notes.replay(entry.changes, undo);
+      else g.formats.replay(entry.changes, undo);
+      this.focusCell(entry.changes[0]);
+      this.emitHistory();
+      return;
+    }
     if (entry.kind === 'cells') {
       const snap = g.view.snapshotAggregates(entry.changes.map((c) => c.node as RowNode<T>));
       for (const c of entry.changes) {

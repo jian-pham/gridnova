@@ -11,6 +11,11 @@ import type {
   RowDropPosition,
   RowDropTargetOptions,
   SidePanelName,
+  CellNote,
+  CellFormat,
+  CellFormatEntry,
+  CellFormatPatch,
+  CellRef,
 } from '../types';
 import { summarize } from '../ui/StatusBar';
 import type {
@@ -23,6 +28,7 @@ import type {
   ColumnState,
   EditorFactory,
   ExportOptions,
+  AdvancedFilter,
   FilterCondition,
   FilterModel,
   GridEvents,
@@ -30,6 +36,12 @@ import type {
   PinSide,
   RowData,
   RowNode,
+  RowTransaction,
+  RemoteCellChange,
+  RemoteChangeResult,
+  PresenceUser,
+  TransactionOptions,
+  TransactionResult,
   PivotConfig,
   PivotResult,
   SaveHandler,
@@ -37,10 +49,14 @@ import type {
   SaveRow,
   GridState,
   GridStatePart,
+  KeyCombo,
+  ShortcutHandler,
   SortItem,
   ValidationError,
 } from '../types';
 import { GridCore } from '../core/GridCore';
+import type { XlsxSheet } from '../export/xlsx';
+import { parseCombo } from '../interaction/keys';
 import { Column } from '../model/ColumnModel';
 import {
   openRangeChart,
@@ -134,6 +150,23 @@ export class Grid<T = RowData> {
     this.core.use(plugin);
     this.redrawIfStarted();
     return this;
+  }
+
+  /**
+   * Runs `handler` when one of `keys` is pressed while the grid has the keyboard, before the
+   * grid's own actions (which it replaces for those keys). Keys are written like
+   * `keyBindings`: `'Mod+S'`, `['F9', 'Mod+Enter']`. The key's default is prevented unless the
+   * handler returns false. Returns a function that removes the shortcut.
+   */
+  registerShortcut(keys: KeyCombo | KeyCombo[], handler: ShortcutHandler): () => void {
+    const list = this.core.registry.shortcuts;
+    const entry = { keys: typeof keys === 'string' ? [keys] : [...keys], handler };
+    entry.keys.forEach(parseCombo); // warn about a combo that cannot be read now, not on a key press
+    list.unshift(entry);
+    return () => {
+      const i = list.indexOf(entry);
+      if (i >= 0) list.splice(i, 1);
+    };
   }
 
   /** Makes an editor usable by name: `{ editor: 'color' }`. */
@@ -320,11 +353,105 @@ export class Grid<T = RowData> {
     this.core.data.updateRow(rowId, values);
   }
 
+  /**
+   * Applies data pushed by the server: rows to add, partial rows to update (found by
+   * `getRowId`), rows to remove. Not the user's work: row states, the undo history and the
+   * changes to save stay as they were, and no `cellValueChanged` fires. Fields the user changed
+   * keep the local value; when the server changed one to another value the cell is marked as
+   * a conflict (`cellConflict`). Sorting, filters, groups and totals follow.
+   */
+  applyTransaction(tx: RowTransaction<T>, options?: TransactionOptions): TransactionResult<T> {
+    return this.core.transactions.apply(tx, options);
+  }
+
+  /**
+   * Applies cell values someone else changed (from your WebSocket, CRDT or BroadcastChannel)
+   * like `applyTransaction` updates: not counted as the user's changes, not undoable, and the
+   * user's unsaved values win and are marked as conflicts. An editor that is open stays open;
+   * a value that lands under it is marked as a conflict too, or, when the user has not typed
+   * yet, kept and not written back over.
+   */
+  applyRemoteChanges(
+    changes: RemoteCellChange[],
+    options?: TransactionOptions,
+  ): RemoteChangeResult<T> {
+    return this.core.transactions.applyCells(changes, options);
+  }
+
+  /**
+   * Shows where other people are: their cell outlined in their color with their name, or
+   * their row tinted. Replaces the previous list; pass `[]` to clear it.
+   */
+  setPresence(users: PresenceUser[]): void {
+    this.core.presence.set(users);
+  }
+
+  getPresence(): PresenceUser[] {
+    return this.core.presence.all.map((u) => ({ ...u }));
+  }
+
   /** Redraws cells without recomputing rows: use after changing row objects in place. */
   refreshCells(): void {
     this.core.view.forgetText();
     this.core.view.recalcAggregates();
     this.core.renderer.invalidate();
+  }
+
+  // ------------------------------------------------------------ notes
+
+  /**
+   * Sets the note of a cell; null or blank text deletes it. Undoable; emits `noteChanged`.
+   * Notes belong to the row id and column id, not to a position.
+   */
+  setNote(rowId: string | number, colId: string, text: string | null): void {
+    this.core.notes.set([{ rowId: String(rowId), colId, text }], 'api');
+  }
+
+  /** The note of a cell, or null. */
+  getNote(rowId: string | number, colId: string): string | null {
+    return this.core.notes.get(String(rowId), colId);
+  }
+
+  /** Every note of the rows the grid has, e.g. to save them with the data. */
+  getNotes(): CellNote[] {
+    return this.core.notes.list();
+  }
+
+  /**
+   * Opens the note editor on a cell (the focused one by default), as "Add note" in the cell
+   * menu does. Returns false when the cell is not shown. Works without `notes: true`.
+   */
+  openNoteEditor(rowId?: string | number, colId?: string): boolean {
+    const { core } = this;
+    const f = core.selection.focus;
+    const id = rowId !== undefined ? String(rowId) : f ? core.display.rows[f.rowIndex]?.id : '';
+    const col = colId ?? (f ? core.columns.displayed[f.colIndex]?.colId : '');
+    return !!id && !!col && core.noteEditor.open(id, col);
+  }
+
+  // ------------------------------------------------------------ cell formats
+
+  /**
+   * Formats cells: a list of `{ rowId, colId }`, or a range of display positions. In the
+   * format a value sets that part, null removes it and a missing key keeps it; `null` for the
+   * whole format clears it. One undo step; emits `cellFormatChanged`.
+   */
+  setCellFormat(cells: CellRef[] | CellRange, format: CellFormatPatch | null): void {
+    const { formats } = this.core;
+    const list = Array.isArray(cells)
+      ? cells.map((c) => ({ rowId: String(c.rowId), colId: c.colId }))
+      : formats.cellsIn(cells);
+    formats.set(list, format, 'api');
+  }
+
+  /** The format of a cell, or null. */
+  getCellFormat(rowId: string | number, colId: string): CellFormat | null {
+    return this.core.formats.get(String(rowId), colId);
+  }
+
+  /** Every cell format of the rows the grid has, e.g. to save them with the data. */
+  getCellFormats(): CellFormatEntry[] {
+    return this.core.formats.list();
   }
 
   // ------------------------------------------------------------ menus
@@ -425,6 +552,20 @@ export class Grid<T = RowData> {
     return this.core.saver.isSaving;
   }
 
+  /**
+   * Shows a spinner over the body, with `localeText.loading` or the text given, and marks the
+   * grid `aria-busy`; `false` hides it. The header stays usable. Same as the `loading` option.
+   */
+  setLoading(on: boolean | string): void {
+    this.core.opts.loading = on;
+    this.core.frame.setLoading(on);
+  }
+
+  /** Whether the loading overlay shows. */
+  get isLoading(): boolean {
+    return this.core.frame.isLoading;
+  }
+
   /** Rows added, changed and deleted since the last commit. */
   getChanges(): ChangeSet<T> {
     return this.core.rows.getChanges();
@@ -465,6 +606,34 @@ export class Grid<T = RowData> {
     return !!this.core.editing.current;
   }
 
+  /**
+   * Full-row editing: opens editors in every editable cell of a row, the keyboard in `colId`
+   * (or the first one). Works whatever `editType` is. Another row being edited is saved
+   * first. Returns false when the row is not shown, has no editable cell, or the other row
+   * could not be saved.
+   */
+  startRowEdit(rowId: string | number, colId?: string): boolean {
+    const { core } = this;
+    const node = core.rows.get(String(rowId));
+    const ri = node ? core.view.reveal(node) : -1;
+    if (ri < 0) return false;
+    const ci = colId ? core.columns.displayed.findIndex((c) => c.colId === colId) : -1;
+    return core.editing.startRow(ri, ci);
+  }
+
+  /**
+   * Saves the row being edited (one undo step) after checking it, or cancels it. Returns
+   * false when it is invalid: it stays open with the invalid cells marked.
+   */
+  stopRowEdit(cancel = false): boolean {
+    return this.core.editing.stopRow(cancel);
+  }
+
+  /** True while a row is open in full-row editing. */
+  get isRowEditing(): boolean {
+    return !!this.core.editing.rowSession;
+  }
+
   undo(): void {
     this.core.edits.undo();
   }
@@ -501,14 +670,7 @@ export class Grid<T = RowData> {
    * With `cut` the range is cleared too. Resolves to the copied text ('' when nothing is selected).
    */
   async copySelection(cut = false): Promise<string> {
-    const g = this.core;
-    if (!g.selection.range) return '';
-    const range = { ...g.selection.range };
-    const text = g.clipboard.getSelectionText();
-    await g.clipboard.write(text);
-    if (cut) g.edits.clearRange();
-    g.events.emit('copy', { range, text, cut });
-    return text;
+    return this.core.clipboard.copySelection(cut);
   }
 
   /**
@@ -517,10 +679,7 @@ export class Grid<T = RowData> {
    * copy is pasted. Resolves to false when there was nothing to paste.
    */
   async pasteFromClipboard(): Promise<boolean> {
-    const text = await this.core.clipboard.read();
-    if (text === null) return false;
-    this.core.clipboard.paste(text);
-    return true;
+    return this.core.clipboard.pasteFromSystem();
   }
 
   // ================================================================ import
@@ -683,6 +842,28 @@ export class Grid<T = RowData> {
   }
 
   /**
+   * Sets or clears (`null`) the cross-column filter: conditions on any columns joined by
+   * `and` / `or`, with nested groups. Rows must pass it and the column filters.
+   */
+  setAdvancedFilter(model: AdvancedFilter | null): void {
+    this.core.view.setAdvancedFilter(model);
+  }
+
+  /** The cross-column filter, or null. A copy: change it and pass it to `setAdvancedFilter`. */
+  getAdvancedFilter(): AdvancedFilter | null {
+    return this.core.view.getAdvancedFilter();
+  }
+
+  /** Opens the filter builder: a dialog to edit the cross-column filter. */
+  openFilterBuilder(): void {
+    this.core.filterBuilder.open();
+  }
+
+  closeFilterBuilder(): void {
+    this.core.filterBuilder.close();
+  }
+
+  /**
    * Lights cells up for a moment, as `flashChanges` does after a change: every cell of the
    * given rows and columns (all rows or all columns when left out). Rows by id.
    */
@@ -820,9 +1001,17 @@ export class Grid<T = RowData> {
     this.core.exporter.downloadCsv(options);
   }
 
-  /** .xlsx bytes of the displayed data. */
+  /** .xlsx bytes of the displayed data, with cell notes and formats. */
   getExcelBytes(options: ExportOptions = {}): Uint8Array {
     return this.core.exporter.excel(options);
+  }
+
+  /**
+   * The sheet `exportExcel` would write, as data: to put several grids (or sheets of your own)
+   * in one file with `buildWorkbook`. `exportWorkbook` does it for grids.
+   */
+  getExcelSheet(options: ExportOptions = {}): XlsxSheet {
+    return this.core.exporter.sheet(options);
   }
 
   /**
@@ -861,9 +1050,13 @@ export class Grid<T = RowData> {
   setOptions(options: Partial<Omit<GridOptions<T>, 'columns' | 'rowData' | 'plugins'>>): void {
     const { core } = this;
     core.editing.commitQuietly();
-    const structural = ['checkboxColumn', 'rowNumbers', 'statusColumn', 'defaultColumn'].some(
-      (k) => k in options,
-    );
+    const structural = [
+      'checkboxColumn',
+      'rowNumbers',
+      'statusColumn',
+      'rowEditActions',
+      'defaultColumn',
+    ].some((k) => k in options);
     const rowsChanged = 'treeData' in options || 'getRowId' in options;
     Object.assign(core.opts, options);
     core.frame.applyRootStyle();
@@ -882,6 +1075,7 @@ export class Grid<T = RowData> {
       core.rows.setData(options.dataSource ? [] : (core.opts.rowData ?? []));
       core.server.forget();
     }
+    if ('loading' in options) core.frame.setLoading(core.opts.loading);
     core.renderer.refresh();
   }
 

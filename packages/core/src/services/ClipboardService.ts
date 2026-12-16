@@ -40,6 +40,29 @@ export class ClipboardService<T> {
     }
   }
 
+  /**
+   * Copies the selected range to the system clipboard (`copySelection`, a rebound copy key).
+   * With `cut` the range is cleared too. Resolves to the copied text ('' with no selection).
+   */
+  async copySelection(cut: boolean): Promise<string> {
+    const { g } = this;
+    if (!g.selection.range) return '';
+    const range = { ...g.selection.range };
+    const text = this.getSelectionText();
+    await this.write(text);
+    if (cut) g.edits.clearRange();
+    g.events.emit('copy', { range, text, cut });
+    return text;
+  }
+
+  /** Pastes the system clipboard (or the grid's last copy) at the selection. */
+  async pasteFromSystem(): Promise<boolean> {
+    const text = await this.read();
+    if (text === null) return false;
+    this.paste(text);
+    return true;
+  }
+
   /** The system clipboard text, or the grid's last copy when it cannot be read. */
   async read(): Promise<string | null> {
     try {
@@ -67,7 +90,7 @@ export class ClipboardService<T> {
     if (col.def.formatter)
       return col.format(v, this.g.cellParams(node, col, -1), this.g.opts.locale);
     if (col.type === 'date') return toDateInputValue(v);
-    if (col.type === 'select') return col.options.find((o) => o.value === v)?.label ?? String(v);
+    if (col.labelled) return col.labelOf(v, node.group ? undefined : node.data);
     return String(v);
   }
 
@@ -120,7 +143,7 @@ export class ClipboardService<T> {
         const cellText = single ? data[0][0] : data[i]?.[j];
         const col = g.columns.displayed[ci];
         if (cellText === undefined || !g.isEditable(node, col, rowIndex)) return;
-        items.push({ node, col, value: col.parse(cellText) });
+        items.push({ node, col, value: col.parse(cellText, node.data) });
       });
     }
     const changes = g.edits.apply(items, 'paste');

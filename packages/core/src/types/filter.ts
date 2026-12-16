@@ -36,3 +36,21 @@ export interface SortItem {
   colId: string;
   dir: 'asc' | 'desc';
 }
+
+/** One condition of an advanced filter: a column and a condition on its values. */
+export type AdvancedFilterCondition = FilterCondition & {
+  /** The column the condition tests. Conditions on unknown columns are left out. */
+  colId: string;
+};
+
+/**
+ * A filter across columns (`setAdvancedFilter`, the filter builder): conditions on any
+ * columns, joined by `and` or `or`, with nested groups. Applied together with the column
+ * filters and the quick filter: a row must pass all of them.
+ *
+ * An item with a `colId` is a condition; an item without one is a nested group.
+ */
+export interface AdvancedFilter {
+  op: 'and' | 'or';
+  conditions: Array<AdvancedFilter | AdvancedFilterCondition>;
+}

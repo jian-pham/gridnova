@@ -5,3 +5,5 @@ coverage
 .DS_Store
 .vite
 *.tsbuildinfo
+.svelte-kit
+storybook-static

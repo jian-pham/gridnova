@@ -1,4 +1,4 @@
-import type { FilterModel, SortItem } from './filter';
+import type { AdvancedFilter, FilterModel, SortItem } from './filter';
 
 /** What the grid asks a data source for: a block of rows, sorted and filtered. */
 export interface DataSourceParams {
@@ -9,6 +9,11 @@ export interface DataSourceParams {
   sort: SortItem[];
   filter: FilterModel;
   quickFilter: string;
+  /**
+   * The cross-column filter (`setAdvancedFilter`), when one is set. Rows must pass it as
+   * well as `filter` and `quickFilter`. Its conditions are as in `filter`, plus a `colId`.
+   */
+  advancedFilter?: AdvancedFilter;
   /** Grouped column ids (`groupBy`). Empty without grouping. */
   groupBy: string[];
   /**

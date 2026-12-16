@@ -19,6 +19,8 @@
         <option value="custom">Custom cells · badges, icons, merge</option>
         <option value="widgets">Cell widgets · select badges, colors, sliders</option>
         <option value="events">Events · live log and rules</option>
+        <option value="rowedit">Full-row editing · Edit / Save / Cancel</option>
+        <option value="collab">Collaboration · two people, live edits and presence</option>
       </select>
       <input id="quick" type="search" placeholder="Search…" aria-label="Quick filter" />
       <span class="grow"></span>
@@ -49,6 +51,9 @@
       <span class="grow"></span>
       <div class="group">
         <button data-act="find" title="Ctrl+F">Find</button>
+        <button data-act="filterBuilder" title="Filter across columns with and / or">
+          Filter builder
+        </button>
         <button
           data-act="chart"
           title="Chart the selected cells (select a text column and number columns)"

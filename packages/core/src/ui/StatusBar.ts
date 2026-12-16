@@ -106,6 +106,7 @@ export class StatusBar<T> {
       g.pipeline.rows.length,
       g.display.rows.length,
       JSON.stringify(g.state.filter),
+      JSON.stringify(g.state.advancedFilter),
       g.state.quickFilter,
       g.opts.locale,
     ].join('|');

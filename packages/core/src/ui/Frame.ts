@@ -26,6 +26,7 @@ export interface PaneSet {
  *       .gn-body            virtual rows   → left | center | right panes
  *       .gn-footer          sticky bottom  → left | center | right panes
  *   .gn-overlay             "no rows" message
+ *   .gn-loading             spinner over the body (`loading`)
  * ```
  * Pinned panes use `position: sticky`, so horizontal scroll needs no JavaScript.
  */
@@ -42,6 +43,9 @@ export class Frame<T> {
   readonly overlay: HTMLElement;
   /** Small status chip (e.g. "Saving…") over the grid. */
   readonly status: HTMLElement;
+  /** Spinner and text over the body while `loading` is on. */
+  readonly loading: HTMLElement;
+  private loadingOn = false;
   private lastWidth = -1;
   private resizeObserver?: ResizeObserver;
 
@@ -67,6 +71,9 @@ export class Frame<T> {
     this.status = el('div', 'gn-status-chip', this.root);
     this.status.setAttribute('role', 'status');
     this.status.hidden = true;
+    this.loading = el('div', 'gn-loading', this.root);
+    this.loading.setAttribute('role', 'status');
+    this.loading.hidden = true;
   }
 
   private paneSet(cls: string): PaneSet {
@@ -216,7 +223,8 @@ export class Frame<T> {
   }
 
   updateOverlay(): void {
-    const empty = this.g.display.rows.length === 0;
+    // "No rows" while the rows are still coming would be wrong
+    const empty = this.g.display.rows.length === 0 && !this.loadingOn;
     this.overlay.textContent = empty ? this.g.text('noRows') : '';
     this.overlay.classList.remove('gn-has-icon');
     if (empty && addIcon(this.g, this.overlay, 'empty')) {
@@ -225,6 +233,42 @@ export class Frame<T> {
     this.overlay.style.display = empty ? '' : 'none';
     // the group panel (when shown) sits above the scroller
     this.overlay.style.top = `${this.bodyTop + this.scroller.offsetTop}px`;
+    this.placeLoading();
+  }
+
+  /** Whether the loading overlay shows. */
+  get isLoading(): boolean {
+    return this.loadingOn;
+  }
+
+  /** Shows the loading overlay (a string replaces `localeText.loading`) or hides it. */
+  setLoading(on: boolean | string | undefined): void {
+    this.loadingOn = !!on;
+    const box = this.loading;
+    box.hidden = !on;
+    box.replaceChildren();
+    if (on) {
+      el('span', 'gn-loading-spinner', box).setAttribute('aria-hidden', 'true');
+      el('span', 'gn-loading-text', box).textContent =
+        typeof on === 'string' ? on : this.g.text('loading');
+    }
+    this.updateBusy();
+    this.updateOverlay();
+  }
+
+  /** Covers the body only: the header stays usable. */
+  private placeLoading(): void {
+    if (!this.loadingOn) return;
+    const s = this.scroller;
+    const height = s.clientHeight - this.bodyTop - this.bodyBottom;
+    this.loading.style.top = `${s.offsetTop + this.bodyTop}px`;
+    this.loading.style.height = height > 0 ? `${height}px` : '';
+  }
+
+  /** `aria-busy` on the grid while it saves or loads. */
+  updateBusy(): void {
+    const busy = this.loadingOn || this.g.saver.isSaving;
+    this.root.setAttribute('aria-busy', String(busy));
   }
 
   setStatus(text: string | null): void {

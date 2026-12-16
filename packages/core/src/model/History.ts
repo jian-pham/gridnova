@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { RowNode } from '../types';
+import type { CellFormat, RowNode } from '../types';
 import type { RowPlace } from './RowModel';
 
 export interface CellChange {
@@ -9,10 +9,28 @@ export interface CellChange {
   newValue: any;
 }
 
+/** A note before and after (null: none). */
+export interface NoteChange {
+  rowId: string;
+  colId: string;
+  oldText: string | null;
+  newText: string | null;
+}
+
+/** A cell format before and after (null: none). */
+export interface FormatChange {
+  rowId: string;
+  colId: string;
+  oldFormat: CellFormat | null;
+  newFormat: CellFormat | null;
+}
+
 export type HistoryEntry =
   | { kind: 'cells'; changes: CellChange[] }
   | { kind: 'add'; entries: Array<{ node: RowNode<any>; index: number }> }
   | { kind: 'move'; from: RowPlace<any>[]; to: RowPlace<any>[] }
+  | { kind: 'notes'; changes: NoteChange[] }
+  | { kind: 'formats'; changes: FormatChange[] }
   | {
       kind: 'delete';
       marked: RowNode<any>[];
@@ -27,7 +45,7 @@ export class History {
   constructor(private limit = 100) {}
 
   push(entry: HistoryEntry): void {
-    if (entry.kind === 'cells' && !entry.changes.length) return;
+    if ('changes' in entry && !entry.changes.length) return;
     this.undoStack.push(entry);
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack = [];
@@ -51,6 +69,46 @@ export class History {
 
   get canRedo(): boolean {
     return this.redoStack.length > 0;
+  }
+
+  /** Drops what refers to rows that are gone (taken out by a transaction). */
+  forget(gone: Set<RowNode<any>>): void {
+    // notes and formats are kept by row id, not by node
+    const goneIds = new Set([...gone].map((n) => n.id));
+    const keep = (e: HistoryEntry): HistoryEntry | null => {
+      switch (e.kind) {
+        case 'cells': {
+          const changes = e.changes.filter((c) => !gone.has(c.node));
+          return changes.length ? { ...e, changes } : null;
+        }
+        case 'add': {
+          const entries = e.entries.filter((x) => !gone.has(x.node));
+          return entries.length ? { ...e, entries } : null;
+        }
+        case 'move': {
+          const from = e.from.filter((p) => !gone.has(p.node));
+          const to = e.to.filter((p) => !gone.has(p.node));
+          return from.length ? { ...e, from, to } : null;
+        }
+        case 'delete': {
+          const marked = e.marked.filter((n) => !gone.has(n));
+          const removed = e.removed.filter((x) => !gone.has(x.node));
+          return marked.length || removed.length ? { ...e, marked, removed } : null;
+        }
+        case 'notes': {
+          const changes = e.changes.filter((c) => !goneIds.has(c.rowId));
+          return changes.length ? { ...e, changes } : null;
+        }
+        case 'formats': {
+          const changes = e.changes.filter((c) => !goneIds.has(c.rowId));
+          return changes.length ? { ...e, changes } : null;
+        }
+      }
+    };
+    const clean = (list: HistoryEntry[]) =>
+      list.map(keep).filter((e): e is HistoryEntry => e !== null);
+    this.undoStack = clean(this.undoStack);
+    this.redoStack = clean(this.redoStack);
   }
 
   clear(): void {

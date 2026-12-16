@@ -1,0 +1,339 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type {
+  RemoteCellChange,
+  RemoteChangeResult,
+  RowNode,
+  RowTransaction,
+  TransactionOptions,
+  TransactionResult,
+} from '../types';
+import type { Column } from '../model/ColumnModel';
+import type { EditSession } from '../editing/CellEditing';
+import type { GridCore } from '../core/GridCore';
+import { rowsEqual } from '../model/RowModel';
+import { kindOf } from '../ui/CellFlash';
+import { isSame } from '../utils/value';
+
+interface Written<T> {
+  node: RowNode<T>;
+  colId: string;
+  oldValue: any;
+  newValue: any;
+}
+
+interface Draft<T> {
+  session: EditSession<T>;
+  value: unknown;
+}
+
+interface Conflict<T> {
+  node: RowNode<T>;
+  colId: string;
+  localValue: any;
+  serverValue: any;
+}
+
+/**
+ * Data pushed by the server (`applyTransaction`). Unlike `addRows`, `updateRow` and
+ * `deleteRows` it is not the user's work: it does not change row states, is not in the
+ * undo history and fires no `cellValueChanged`. The user's unsaved values win; where the
+ * server changed the same cell to something else, the cell is marked as a conflict.
+ */
+export class TransactionService<T> {
+  constructor(private readonly g: GridCore<T>) {}
+
+  apply(tx: RowTransaction<T>, options: TransactionOptions = {}): TransactionResult<T> {
+    const { g } = this;
+    g.editing.commitQuietly();
+    const result: TransactionResult<T> = { added: [], updated: [], removed: [], notFound: [] };
+    const written: Written<T>[] = [];
+    const conflicts: Conflict<T>[] = [];
+    // a data source owns which rows exist: only rows it loaded can take updates
+    const ownRows = !g.server.active;
+
+    if (ownRows && tx.remove?.length) this.remove(tx.remove, result);
+
+    const updates = [...(tx.update ?? [])];
+    const adds: T[] = [];
+    for (const row of tx.add ?? []) {
+      // an id the grid knows already: the server sent the row again, so update it
+      if (this.find(row)) updates.push(row);
+      else adds.push(row);
+    }
+    const updated = new Set<RowNode<T>>();
+    for (const row of updates) {
+      const node = this.find(row);
+      if (!node) {
+        result.notFound.push(this.idOf(row) ?? '');
+        continue;
+      }
+      this.write(node, row, written, conflicts);
+      updated.add(node);
+    }
+    result.updated = [...updated];
+    if (ownRows && adds.length) result.added = this.add(adds, tx.addIndex);
+
+    g.rows.touch();
+    g.view.forgetText(result.updated);
+    g.renderer.refresh();
+    this.flash(options, written, result.added);
+    if (result.removed.length) g.events.emit('rowsRemoved', { nodes: result.removed });
+    for (const c of conflicts) g.events.emit('cellConflict', c);
+    g.events.emit('transactionApplied', {
+      added: result.added,
+      updated: result.updated,
+      removed: result.removed,
+    });
+    return result;
+  }
+
+  /**
+   * Cell values changed by someone else (`applyRemoteChanges`): the update path of `apply`,
+   * one cell at a time, that leaves an open editor alone. A value that lands under an open
+   * editor marks the cell as a conflict, so the user sees it before saving over it.
+   */
+  applyCells(changes: RemoteCellChange[], options: TransactionOptions = {}): RemoteChangeResult<T> {
+    const { g } = this;
+    const result: RemoteChangeResult<T> = { updated: [], conflicts: 0, skipped: [] };
+    const byNode = new Map<RowNode<T>, Record<string, unknown>>();
+    for (const change of changes) {
+      const node = g.rows.get(String(change.rowId));
+      const field = g.dataColumn(change.colId)?.def.field;
+      // nested paths and computed columns have no single field to write the value to
+      if (!node || node.group || !field || field.includes('.')) {
+        result.skipped.push(change);
+        continue;
+      }
+      let partial = byNode.get(node);
+      if (!partial) byNode.set(node, (partial = {}));
+      partial[field] = change.value;
+    }
+    const written: Written<T>[] = [];
+    const conflicts: Conflict<T>[] = [];
+    for (const [node, partial] of byNode)
+      this.write(node, partial as Partial<T>, written, conflicts);
+    const open = this.openDrafts();
+    for (const w of written) {
+      const draft = open.get(w.node)?.get(w.colId);
+      if (!draft) continue;
+      if (isSame(draft.value, w.oldValue)) {
+        // not typed in yet: keep the remote value and do not write the old one back
+        const col = g.dataColumn(w.colId);
+        const rowIndex = draft.session.rowIndex;
+        const shown =
+          col &&
+          col.format(
+            w.newValue,
+            { ...g.cellParams(w.node, col, rowIndex), value: w.newValue },
+            g.opts.locale,
+          );
+        g.editing.markStale(
+          draft.session,
+          draft.value,
+          g.text('cellChangedRemotely', { value: shown ?? String(w.newValue ?? '') }),
+        );
+        continue;
+      }
+      (w.node.conflicts ??= {})[w.colId] = { local: draft.value, server: w.newValue };
+      conflicts.push({
+        node: w.node,
+        colId: w.colId,
+        localValue: draft.value,
+        serverValue: w.newValue,
+      });
+    }
+    result.updated = [...byNode.keys()];
+    result.conflicts = conflicts.length;
+    if (!result.updated.length) return result;
+    g.rows.touch();
+    g.view.forgetText(result.updated);
+    // a refresh would close what the user is typing in: redraw the other rows only; the
+    // edited row follows when its editor closes, and sorting catches up on the next refresh
+    if (open.size) g.renderer.invalidateRows(result.updated.filter((n) => !open.has(n)));
+    else g.renderer.refresh();
+    this.flash(options, written, []);
+    for (const c of conflicts) g.events.emit('cellConflict', c);
+    g.events.emit('transactionApplied', { added: [], updated: result.updated, removed: [] });
+    return result;
+  }
+
+  /** What the open editors hold, by row and column. */
+  private openDrafts(): Map<RowNode<T>, Map<string, Draft<T>>> {
+    const { g } = this;
+    const out = new Map<RowNode<T>, Map<string, Draft<T>>>();
+    const sessions = g.editing.rowSession?.cells ?? (g.editing.current ? [g.editing.current] : []);
+    for (const s of sessions) {
+      let cols = out.get(s.node);
+      if (!cols) out.set(s.node, (cols = new Map()));
+      cols.set(s.col.colId, { session: s, value: s.editor.getValue() });
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------ rows
+
+  private idOf(ref: unknown): string | undefined {
+    if (typeof ref === 'string' || typeof ref === 'number') return String(ref);
+    const getRowId = this.g.opts.getRowId;
+    if (!getRowId || !ref || typeof ref !== 'object') return undefined;
+    const id = getRowId(ref as T);
+    return id === undefined || id === null || id === '' ? undefined : String(id);
+  }
+
+  /** The data node of an id or a row object (by `getRowId`, else the same object). */
+  private find(ref: unknown): RowNode<T> | undefined {
+    const id = this.idOf(ref);
+    const node =
+      id !== undefined ? this.g.rows.get(id) : this.g.rows.allNodes().find((n) => n.data === ref);
+    return node && !node.group ? node : undefined;
+  }
+
+  private remove(refs: Array<string | number | T>, result: TransactionResult<T>): void {
+    const { g } = this;
+    const nodes: RowNode<T>[] = [];
+    for (const ref of refs) {
+      const node = this.find(ref);
+      if (node) nodes.push(node);
+      else result.notFound.push(this.idOf(ref) ?? '');
+    }
+    const picked = new Set(nodes);
+    // a row under another removed row goes with it
+    const top = nodes.filter((n) => {
+      for (let p = n.parent; p; p = p.parent) if (picked.has(p)) return false;
+      return true;
+    });
+    const gone = new Set<RowNode<T>>();
+    const collect = (n: RowNode<T>) => {
+      gone.add(n);
+      n.children?.forEach(collect);
+    };
+    top.forEach(collect);
+    g.rows.remove(top);
+    for (const n of gone) {
+      n.selected = false;
+      g.edits.async.drop(n);
+    }
+    // undo must not bring back or write into a row that is gone
+    g.history.forget(gone);
+    if (gone.size) g.edits.emitHistory();
+    result.removed = [...gone];
+  }
+
+  private add(rows: T[], index: number | undefined): RowNode<T>[] {
+    const { g } = this;
+    const tree = typeof g.opts.treeData === 'object' ? g.opts.treeData : null;
+    if (!tree?.parentIdField) return g.rows.add(rows, index, undefined, 'normal');
+    // flat tree data: each row goes under the row its parent id names
+    const idField = tree.idField ?? 'id';
+    const pf = tree.parentIdField;
+    const out: RowNode<T>[] = [];
+    for (const row of rows) {
+      const parentKey = (row as any)[pf];
+      const parent =
+        parentKey === undefined || parentKey === null
+          ? undefined
+          : g.rows.allNodes().find((n) => (n.data as any)[idField] === parentKey);
+      out.push(...g.rows.add([row], parent ? undefined : index, parent?.id, 'normal'));
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------ values
+
+  /**
+   * Writes the server's fields into a row. A field the user did not change takes the server
+   * value; one the user changed keeps the local value and takes the server value as its
+   * baseline (what revert goes back to, what tells the cell is changed).
+   */
+  private write(
+    node: RowNode<T>,
+    incoming: Partial<T>,
+    written: Written<T>[],
+    conflicts: Conflict<T>[],
+  ): void {
+    const data = node.data as any;
+    const original = node.original as any;
+    const byField = this.columnsByField();
+    // a row the user added has no saved state: every field in it is the user's
+    const allLocal = node.state === 'added';
+    for (const [key, server] of Object.entries(incoming as object)) {
+      const cols = byField.get(key) ?? [];
+      const local = data[key];
+      const touched = allLocal || (!!original && !isSame(original[key], local));
+      if (!touched) {
+        if (!isSame(local, server)) {
+          for (const col of cols)
+            written.push({ node, colId: col.colId, oldValue: local, newValue: server });
+        }
+        data[key] = server;
+        if (original) original[key] = server;
+        for (const col of cols) this.clearConflict(node, col);
+        continue;
+      }
+      const baseline = allLocal ? undefined : original[key];
+      if (isSame(local, server)) {
+        for (const col of cols) this.clearConflict(node, col);
+      } else if (allLocal || !isSame(baseline, server)) {
+        // both sides moved, to different places
+        for (const col of cols) {
+          (node.conflicts ??= {})[col.colId] = { local, server };
+          conflicts.push({ node, colId: col.colId, localValue: local, serverValue: server });
+        }
+      }
+      if (original) original[key] = server;
+    }
+    if (node.state === 'changed' && original && rowsEqual(node.data, original)) {
+      node.state = 'normal';
+      node.original = undefined;
+    }
+    this.recheckErrors(node);
+  }
+
+  private clearConflict(node: RowNode<T>, col: Column<T>): void {
+    if (!node.conflicts) return;
+    delete node.conflicts[col.colId];
+    if (!Object.keys(node.conflicts).length) node.conflicts = undefined;
+  }
+
+  /** Data columns by the top-level field they show. */
+  private columnsByField(): Map<string, Column<T>[]> {
+    const { g } = this;
+    const all = (g.pivot.active ? g.pivot.sourceColumns() : g.columns).all;
+    const out = new Map<string, Column<T>[]>();
+    for (const col of all) {
+      const field = col.def.field;
+      if (!col.isData || !field) continue;
+      const list = out.get(field);
+      if (list) list.push(col);
+      else out.set(field, [col]);
+    }
+    return out;
+  }
+
+  /** The row's marked cells may have become valid (or not) with the server's values. */
+  private recheckErrors(node: RowNode<T>): void {
+    const { g } = this;
+    if (!node.errors) return;
+    for (const colId of Object.keys(node.errors)) {
+      const col = g.dataColumn(colId);
+      if (!col) continue; // a row-level message stays until the next check
+      const message = g.edits.validateValue(node.data, col, col.getValue(node.data));
+      if (message) node.errors[colId] = message;
+      else delete node.errors[colId];
+    }
+    if (!Object.keys(node.errors).length) node.errors = undefined;
+  }
+
+  private flash(options: TransactionOptions, written: Written<T>[], added: RowNode<T>[]): void {
+    const { g } = this;
+    const wanted = (col: Column<T> | undefined) =>
+      !!col && (options.flash ?? col.def.flash ?? g.opts.flashChanges ?? false);
+    for (const w of written) {
+      if (wanted(g.dataColumn(w.colId)))
+        g.flash.mark(w.node, w.colId, kindOf(w.oldValue, w.newValue));
+    }
+    if (!added.length) return;
+    const cols = g.columns.displayed.filter((c) => c.isData && wanted(c));
+    for (const node of added) for (const col of cols) g.flash.mark(node, col.colId);
+  }
+}

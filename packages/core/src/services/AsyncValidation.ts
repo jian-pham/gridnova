@@ -6,6 +6,8 @@ import { isBlank, isSame } from '../utils/value';
 
 /** Answers kept per cell. */
 const KEPT_ANSWERS = 8;
+/** Default `asyncValidationTimeout`, in milliseconds. */
+const DEFAULT_TIMEOUT = 15000;
 
 interface Answer {
   value: any;
@@ -95,6 +97,14 @@ export class AsyncValidation<T> {
     this.g.renderer.invalidateRows([node]);
   }
 
+  /** Drops every running check of a row (the row is gone). */
+  drop(node: RowNode<T>): void {
+    const checks = this.running.get(node);
+    if (!checks) return;
+    for (const c of checks.values()) c.controller.abort();
+    this.running.delete(node);
+  }
+
   /** Resolves once no check is running, including checks started while waiting. */
   async settle(): Promise<void> {
     while (this.running.size) {
@@ -122,36 +132,54 @@ export class AsyncValidation<T> {
     } catch (error) {
       asked = Promise.reject(error);
     }
-    const done = asked
-      .then(
-        (out) => (typeof out === 'string' && out ? out : null),
-        // a check that could not run must not let the row through
-        () => g.text('asyncValidationFailed', { column: col.header }),
-      )
-      .then((message) => {
-        if (signal.aborted || g.destroyed) return;
-        const checks = this.running.get(node);
-        checks?.delete(col.colId);
-        if (checks && !checks.size) this.running.delete(node);
-        let answers = this.answers.get(node);
-        if (!answers) this.answers.set(node, (answers = new Map()));
-        const kept = (answers.get(col.colId) ?? []).filter((x) => !isSame(x.value, value));
-        answers.set(col.colId, [{ value, message }, ...kept].slice(0, KEPT_ANSWERS));
-        // the cell may have changed while waiting: then a newer check owns it
-        if (isSame(this.valueOf(node, col), value)) {
-          this.mark(node, col.colId, message);
-          if (message) {
-            g.events.emit('validationError', {
-              node,
-              colId: col.colId,
-              message,
-              value,
-              rejected: false,
+    const answered = asked.then(
+      (out) => (typeof out === 'string' && out ? out : null),
+      // a check that could not run must not let the row through
+      () => g.text('asyncValidationFailed', { column: col.header }),
+    );
+    const limit = g.opts.asyncValidationTimeout ?? DEFAULT_TIMEOUT;
+    let timedOut = false;
+    // a server that never answers must not hold save() forever
+    const outcome: Promise<string | null> =
+      limit > 0
+        ? new Promise((resolve) => {
+            const timer = setTimeout(() => {
+              timedOut = true;
+              resolve(g.text('asyncValidationTimedOut', { column: col.header }));
+            }, limit);
+            signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+            void answered.then((message) => {
+              clearTimeout(timer);
+              resolve(message);
             });
-          }
+          })
+        : answered;
+    const done = outcome.then((message) => {
+      if (signal.aborted || g.destroyed) return;
+      // nobody waits for this answer any more: let the request stop
+      if (timedOut) controller.abort(new DOMException('Validation timed out', 'TimeoutError'));
+      const checks = this.running.get(node);
+      checks?.delete(col.colId);
+      if (checks && !checks.size) this.running.delete(node);
+      let answers = this.answers.get(node);
+      if (!answers) this.answers.set(node, (answers = new Map()));
+      const kept = (answers.get(col.colId) ?? []).filter((x) => !isSame(x.value, value));
+      answers.set(col.colId, [{ value, message }, ...kept].slice(0, KEPT_ANSWERS));
+      // the cell may have changed while waiting: then a newer check owns it
+      if (isSame(this.valueOf(node, col), value)) {
+        this.mark(node, col.colId, message);
+        if (message) {
+          g.events.emit('validationError', {
+            node,
+            colId: col.colId,
+            message,
+            value,
+            rejected: false,
+          });
         }
-        g.renderer.invalidateRows([node]);
-      });
+      }
+      g.renderer.invalidateRows([node]);
+    });
     let checks = this.running.get(node);
     if (!checks) this.running.set(node, (checks = new Map()));
     checks.set(col.colId, { value, controller, done });

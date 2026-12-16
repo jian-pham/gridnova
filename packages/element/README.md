@@ -1,0 +1,64 @@
+# gridnova-element
+
+`<gridnova-grid>`, a custom element for [gridnova](https://www.npmjs.com/package/gridnova), a free data grid with virtual scrolling, editing with change tracking, grouping, tree data and Excel export. Use it on a plain page or in any framework that renders HTML (Lit, Solid, Astro, htmx, server templates, …).
+
+```bash
+npm install gridnova gridnova-element
+```
+
+```html
+<gridnova-grid id="orders" theme="gn-theme-striped" row-numbers editable style="height: 500px">
+</gridnova-grid>
+<button id="save">Save</button>
+
+<script type="module">
+  import 'gridnova-element/define'; // registers <gridnova-grid>
+  import 'gridnova/style.css'; // with a bundler; else a <link> to the CSS file
+
+  const grid = document.getElementById('orders');
+  grid.columns = [
+    { field: 'code', header: 'Order', pinned: 'left' },
+    { field: 'qty', header: 'Qty', type: 'number', aggregate: 'sum' },
+  ];
+  grid.rowData = [{ id: 1, code: 'SO-1', qty: 3 }];
+  grid.options = { getRowId: (r) => r.id, onSave: (payload) => postOrders(payload.rows) };
+
+  grid.addEventListener('gn-cell-value-changed', (e) => console.log(e.detail.newValue));
+  grid.addEventListener('gn-before-rows-delete', (e) => {
+    if (!confirm('Delete?')) e.preventDefault(); // cancels the delete
+  });
+
+  document.querySelector('#save').onclick = () => grid.api.save();
+</script>
+```
+
+## Properties
+
+| Property  | What                                                                                     |
+| --------- | ---------------------------------------------------------------------------------------- |
+| `columns` | Column definitions. A new array replaces them (`setColumns`).                            |
+| `rowData` | Rows. A new array replaces them (`setRowData`).                                          |
+| `options` | Every other grid option. Assign a new object to change options; only changed keys apply. |
+| `api`     | The grid API (`save`, `getChanges`, `setSortModel`, …), or `null` while not in the page. |
+
+Properties can be set before or after the element is in the page, and before the element is defined. `plugins` only applies when the grid is created. Renderers return text, DOM nodes, `{ html }` or `{ mount(el) { …; return cleanup } }` to put your own widgets in cells.
+
+## Attributes
+
+Simple options can also be attributes. An attribute wins over the same key in `options`.
+
+`theme`, `locale`, `row-height`, `header-height`, `page-size`, `tooltip-delay`, `row-selection`, `new-row-position`, `validation-mode`, and the flags `editable`, `pagination`, `row-numbers`, `status-column`, `checkbox-column`, `filter-row`, `group-panel`, `side-panel`, `status-bar`, `flash-changes`, `rtl` (present means true; `="false"` means false).
+
+## Events
+
+Every grid event is dispatched on the element as a `CustomEvent` named `gn-` plus the event name in kebab case: `cellValueChanged` → `gn-cell-value-changed`, `saveEnd` → `gn-save-end`. The grid's payload is `event.detail`. Events bubble and cross shadow roots. For cancelable grid events (`beforeSort`, `beforeRowsDelete`, …) `event.preventDefault()` cancels the operation.
+
+The `gn-` prefix keeps grid events apart from native DOM events of the same name (`copy`, `paste`, `scroll`) that bubble up from the cells, and the lowercase names work in HTML-based templates (`@gn-save-end` in Vue, `(gn-save-end)` in Angular).
+
+## Tag name and styling
+
+`import 'gridnova-element/define'` registers `<gridnova-grid>`. To choose the tag, call `define('my-grid')` from `gridnova-element` instead; it returns the element class (`GridNovaElement`).
+
+The grid renders in the light DOM, not a shadow root, so the page's `gridnova/style.css`, theme classes and `--gn-*` CSS variables style it as they do any grid. Give the element a height; it is made `display: block` when nothing else sets its display.
+
+When the element is moved in the page the grid is kept; when it is removed the grid is destroyed.

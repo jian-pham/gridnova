@@ -1,5 +1,6 @@
 import type {
   CellParams,
+  AdvancedFilter,
   CellRange,
   FilterModel,
   GridEventPayloads,
@@ -30,6 +31,8 @@ import { ViewService } from '../services/ViewService';
 import { SelectionService } from '../services/SelectionService';
 import { EditService } from '../services/EditService';
 import { DataService } from '../services/DataService';
+import { TransactionService } from '../services/TransactionService';
+import { PresenceService } from '../services/PresenceService';
 import { ColumnService } from '../services/ColumnService';
 import { ClipboardService } from '../services/ClipboardService';
 import { ExportService } from '../services/ExportService';
@@ -37,6 +40,7 @@ import { SaveService } from '../services/SaveService';
 import { RowForm } from '../ui/RowForm';
 import { Menu } from '../ui/Menu';
 import { FilterMenu } from '../ui/FilterMenu';
+import { FilterBuilder } from '../ui/FilterBuilder';
 import { Mounts } from '../ui/mounts';
 import { MouseHandler } from '../interaction/MouseHandler';
 import { RowHeights } from '../ui/RowHeights';
@@ -58,6 +62,9 @@ import { ImportService } from '../services/ImportService';
 import { PivotService } from '../services/PivotService';
 import { GroupPanel } from '../ui/GroupPanel';
 import { CellFlash } from '../ui/CellFlash';
+import { NoteService } from '../services/NoteService';
+import { NoteEditor } from '../ui/NoteEditor';
+import { FormatService } from '../services/FormatService';
 
 /** Sort, filter and quick filter currently applied. */
 export interface ViewState {
@@ -66,6 +73,8 @@ export interface ViewState {
   /** Raw text typed in filter-row inputs, kept while the header redraws. */
   filterText: Record<string, string>;
   quickFilter: string;
+  /** Cross-column filter (`setAdvancedFilter`), applied with the column filters. */
+  advancedFilter: AdvancedFilter | null;
   /** Current page, from 0, and rows per page (`pagination`). */
   page: number;
   pageSize: number;
@@ -103,6 +112,7 @@ export class GridCore<T = RowData> {
     filter: {},
     filterText: {},
     quickFilter: '',
+    advancedFilter: null,
     page: 0,
     pageSize: 100,
   };
@@ -124,6 +134,7 @@ export class GridCore<T = RowData> {
   readonly form: RowForm<T>;
   readonly menu: Menu<T>;
   readonly filterMenu: FilterMenu<T>;
+  readonly filterBuilder: FilterBuilder<T>;
   /** Cleanups of content that renderers mounted into cells and headers. */
   readonly mounts = new Mounts();
 
@@ -133,6 +144,10 @@ export class GridCore<T = RowData> {
   readonly select: SelectionService<T>;
   readonly edits: EditService<T>;
   readonly data: DataService<T>;
+  /** Server data pushed with `applyTransaction`. */
+  readonly transactions: TransactionService<T>;
+  /** Where other people are (`setPresence`). */
+  readonly presence: PresenceService<T>;
   readonly cols: ColumnService<T>;
   readonly clipboard: ClipboardService<T>;
   readonly exporter: ExportService<T>;
@@ -151,6 +166,11 @@ export class GridCore<T = RowData> {
   readonly pivot: PivotService<T>;
   readonly groupPanel: GroupPanel<T>;
   readonly flash: CellFlash<T>;
+  /** Cell notes and their editor. */
+  readonly notes: NoteService<T>;
+  readonly noteEditor: NoteEditor<T>;
+  /** Cell formats set by the user or by code. */
+  readonly formats: FormatService<T>;
 
   private pluginCleanups: Array<() => void> = [];
 
@@ -173,6 +193,8 @@ export class GridCore<T = RowData> {
     this.select = new SelectionService(this);
     this.edits = new EditService(this);
     this.data = new DataService(this);
+    this.transactions = new TransactionService(this);
+    this.presence = new PresenceService(this);
     this.cols = new ColumnService(this);
     this.clipboard = new ClipboardService(this);
     this.exporter = new ExportService(this);
@@ -191,6 +213,9 @@ export class GridCore<T = RowData> {
     this.pivot = new PivotService(this);
     this.groupPanel = new GroupPanel(this);
     this.flash = new CellFlash(this);
+    this.notes = new NoteService(this);
+    this.noteEditor = new NoteEditor(this);
+    this.formats = new FormatService(this);
     this.frame.root.prepend(this.groupPanel.el);
     this.frame.root.appendChild(this.pager.el);
     this.frame.root.appendChild(this.statusBar.el);
@@ -198,6 +223,7 @@ export class GridCore<T = RowData> {
     this.form = new RowForm(this);
     this.menu = new Menu(this);
     this.filterMenu = new FilterMenu(this);
+    this.filterBuilder = new FilterBuilder(this);
   }
 
   /** Mounts, sets up plugins, loads data and renders. Called by `Grid` once it holds the core. */
@@ -225,6 +251,7 @@ export class GridCore<T = RowData> {
     this.tooltip.attach();
     this.frame.observeResize();
 
+    if (this.opts.loading) this.frame.setLoading(this.opts.loading);
     this.started = true;
     this.renderer.refresh();
     this.stateSvc.applyAfterRender(initial);
@@ -324,6 +351,12 @@ export class GridCore<T = RowData> {
     return node.closest('.gn-root') === this.root;
   }
 
+  /** Drops the notes and formats of rows that no longer exist. */
+  forgetGoneRows(): void {
+    this.notes.prune();
+    this.formats.prune();
+  }
+
   /** Display index of the first non-special column. */
   firstDataCol(): number {
     const i = this.columns.displayed.findIndex((c) => c.isData);
@@ -352,7 +385,9 @@ export class GridCore<T = RowData> {
     this.pluginCleanups.forEach((f) => f());
     this.form.close();
     this.menu.close();
+    this.noteEditor.close(false);
     this.filterMenu.close();
+    this.filterBuilder.close();
     this.tooltip.hide();
     this.server.dispose();
     this.finder.close();

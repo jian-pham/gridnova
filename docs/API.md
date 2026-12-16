@@ -2,6 +2,18 @@
 
 `createGrid(container, options)` returns the grid, which is also the API object.
 
+## Frameworks
+
+The core works in any page. These packages wrap it for a framework; each re-exports the core's API and types.
+
+| Package                                             | What                                                                   |
+| --------------------------------------------------- | ---------------------------------------------------------------------- |
+| [`gridnova-react`](../packages/react/README.md)     | `<GridNova>` component; JSX in cells through portals                   |
+| [`gridnova-vue`](../packages/vue/README.md)         | `<GridNova>` component for Vue 3; vnodes in cells                      |
+| [`gridnova-angular`](../packages/angular/README.md) | `<gn-grid>` standalone component; `ngCell(Component, inputs)` in cells |
+| [`gridnova-svelte`](../packages/svelte/README.md)   | `<GridNova>` component for Svelte 5; `cell(Component, props)` in cells |
+| [`gridnova-element`](../packages/element/README.md) | `<gridnova-grid>` custom element, for any page or framework            |
+
 ## Grid options
 
 | Option                                                      | Type                                                                                           | Default                            |                                                                                                                                                                                                                                                                                                                               |
@@ -24,6 +36,8 @@
 | `pinnedTopRowData` / `pinnedBottomRowData`                  | `T[]`                                                                                          |                                    | Rows that stay under the header / above the footer: not sorted, filtered, paged or edited.                                                                                                                                                                                                                                    |
 | `ariaLabel`                                                 | `string`                                                                                       |                                    | Accessible name of the grid.                                                                                                                                                                                                                                                                                                  |
 | `editable`                                                  | `boolean`                                                                                      | `false`                            | Grid-wide default for `column.editable`.                                                                                                                                                                                                                                                                                      |
+| `editType`                                                  | `'cell' \| 'row'`                                                                              | `'cell'`                           | What Enter, F2, typing and double click open: one cell's editor, or editors in every editable cell of the row, saved together as one undo step. See [Full-row editing](#full-row-editing).                                                                                                                                    |
+| `rowEditActions`                                            | `boolean`                                                                                      | `false`                            | Adds a column pinned right with an Edit button on each editable row, and Save / Cancel on the row being edited. Works with either `editType`.                                                                                                                                                                                 |
 | `rowSelection`                                              | `'none' \| 'single' \| 'multiple'`                                                             | `'multiple'`                       |                                                                                                                                                                                                                                                                                                                               |
 | `checkboxColumn`                                            | `boolean`                                                                                      | `false`                            | Pinned checkbox column. Drag down it to select (or clear) every row it passes; Shift+click selects from the last row clicked.                                                                                                                                                                                                 |
 | `newRowPosition`                                            | `'focused'                                                                                     | 'top'                              | 'bottom'`                                                                                                                                                                                                                                                                                                                     | `'focused'`                                                                                                  | Where `addRows` and the add-row form put new rows without an `index`: under the focused row (or, with none, at the top of the page shown), at the top of the page shown, or after the last row. With a `dataSource` they go on top until saved. |
@@ -31,6 +45,7 @@
 | `statusColumn`                                              | `boolean`                                                                                      | `false`                            | Pinned column showing each row's unsaved state: I (added), U (changed), D (deleted); blank when unchanged. Hover for an explanation.                                                                                                                                                                                          |
 | `filterRow`                                                 | `boolean`                                                                                      | `false`                            | Filter inputs under the header.                                                                                                                                                                                                                                                                                               |
 | `filterMenu`                                                | `boolean`                                                                                      | `true`                             | A filter button in each header that opens the Excel-style filter popup. See [Filter popup](#filter-popup).                                                                                                                                                                                                                    |
+| `filterBuilder`                                             | `boolean`                                                                                      | `false`                            | Adds **Filter builder…** to the header menu and the side panel's filters panel. See [Filter builder](#filter-builder). The API works without it.                                                                                                                                                                              |
 | `footer`                                                    | `boolean`                                                                                      | auto                               | Totals row. On when a column has `aggregate`.                                                                                                                                                                                                                                                                                 |
 | `groupBy`                                                   | `string[]`                                                                                     | `[]`                               | Column ids or fields to group by.                                                                                                                                                                                                                                                                                             |
 | `groupPanel`                                                | `boolean`                                                                                      | `false`                            | A bar above the header to group rows by dragging headers onto it. See [Group panel](#group-panel).                                                                                                                                                                                                                            |
@@ -52,14 +67,21 @@
 | `rowStyle`                                                  | `(node) => style`                                                                              |                                    | Inline styles for a row.                                                                                                                                                                                                                                                                                                      |
 | `locale`                                                    | `string`                                                                                       | browser                            | Used by the default number and date formatting.                                                                                                                                                                                                                                                                               |
 | `enableRangeSelection` / `enableClipboard`                  | `boolean`                                                                                      | `true`                             |                                                                                                                                                                                                                                                                                                                               |
+| `keyBindings`                                               | `Partial<Record<KeyAction, string \| string[] \| null>>`                                       |                                    | Moves the grid's own key actions to other keys (`'Mod+Shift+F'`, several in an array) or turns them off (`null`). `Mod` is Ctrl, or Cmd on a Mac. See [Keyboard](#keyboard).                                                                                                                                                  |
 | `fillHandle`                                                | `boolean`                                                                                      | `true`                             | The small square on the range (shown when some column is editable). Drag it down, up, right or left to copy the range or continue its series: numbers and dates with a constant step, text ending in a number (`Item 1` → `Item 2`). Hold Ctrl to switch between copy and series. One undo step; read-only cells are skipped. |
 | `tooltipDelay`                                              | `number`                                                                                       | `500`                              | Milliseconds of hover before a tooltip shows. See [Tooltips](#tooltips).                                                                                                                                                                                                                                                      |
+| `notes`                                                     | `boolean`                                                                                      | `false`                            | Lets the user add, edit and delete [cell notes](#cell-notes) from the cell menu and with Shift+F2. Notes set in code show either way.                                                                                                                                                                                         |
+| `cellNotes`                                                 | `{ rowId, colId, text }[]`                                                                     |                                    | Notes to start with.                                                                                                                                                                                                                                                                                                          |
+| `userFormatting`                                            | `boolean \| { textColors?, fillColors? }`                                                      | `false`                            | Lets the user format cells: Ctrl+B / I / U, and bold, italic, underline, colors and alignment in the cell menu. See [Cell formats](#cell-formats).                                                                                                                                                                            |
+| `cellFormats`                                               | `{ rowId, colId, format }[]`                                                                   |                                    | Cell formats to start with.                                                                                                                                                                                                                                                                                                   |
 | `rowClass`                                                  | `(node) => string`                                                                             |                                    | Extra class on a row.                                                                                                                                                                                                                                                                                                         |
 | `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more.                                                                                                                                                                  |
+| `loading`                                                   | `boolean \| string`                                                                            | `false`                            | A spinner over the body and `aria-busy` on the grid; a string replaces `localeText.loading`. See [Loading overlay](#loading-overlay).                                                                                                                                                                                         |
 | `plugins`                                                   | `GridPlugin[]`                                                                                 |                                    | Run at creation. See [Extending](#extending).                                                                                                                                                                                                                                                                                 |
 | `rowValidator`                                              | `(row) => Record<colId, message> \| void`                                                      |                                    | Cross-field checks, run together with the column validators.                                                                                                                                                                                                                                                                  |
 | `validateRowOnEdit`                                         | `boolean`                                                                                      | `false`                            | Check the whole row, `rowValidator` included, after each change to it.                                                                                                                                                                                                                                                        |
 | `validationMode`                                            | `'blocking' \| 'highlight'`                                                                    |                                    | What happens to a value that fails its checks: `blocking` does not write it, `highlight` writes it and marks the cell. Unset: the cell editor blocks, other writes highlight. See [Validation rules](#validation-rules).                                                                                                      |
+| `asyncValidationTimeout`                                    | `number`                                                                                       | `15000`                            | Milliseconds an `asyncValidator` may take before its request is aborted and the cell is marked `localeText.asyncValidationTimedOut`. `0`: no limit. See [Asynchronous checks](#asynchronous-checks).                                                                                                                          |
 | `onSave`                                                    | `SaveHandler`                                                                                  |                                    | Default handler for `save()`.                                                                                                                                                                                                                                                                                                 |
 | `confirmDelete`                                             | `(rows) => boolean \| Promise<boolean>`                                                        | `window.confirm`                   | Used by `confirmDeleteRows()`.                                                                                                                                                                                                                                                                                                |
 | `initialState`                                              | `GridState`                                                                                    |                                    | State to start with, e.g. from `getState()`. See [Saving the state](#saving-the-state).                                                                                                                                                                                                                                       |
@@ -79,7 +101,7 @@
 | `hidden`, `sortable`, `resizable`, `movable` | `boolean`                                                                           |                                                                                                                                                                                                                                                                                                                                          |
 | `editable`                                   | `boolean \| (params) => boolean`                                                    |                                                                                                                                                                                                                                                                                                                                          |
 | `required`                                   | `boolean`                                                                           |                                                                                                                                                                                                                                                                                                                                          |
-| `rules`                                      | `ValidationRule[]`                                                                  | Built-in checks: `min`, `max`, `minLength`, `maxLength`, `pattern`, `compare`, `custom`. Run after `required`, before `validator`; skipped on a blank cell. See [Validation rules](#validation-rules).                                                                                                                                   |
+| `rules`                                      | `ValidationRule[]`                                                                  | Built-in checks: `min`, `max`, `minLength`, `maxLength`, `pattern`, `compare`, `inOptions`, `custom`. Run after `required`, before `validator`; skipped on a blank cell. See [Validation rules](#validation-rules).                                                                                                                      |
 | `dependsOn`                                  | `string[]`                                                                          | Column ids whose changes recheck this column on the same row. `compare` rules add theirs.                                                                                                                                                                                                                                                |
 | `validationMode`                             | `'blocking' \| 'highlight'`                                                         | Overrides the grid's `validationMode` for this column.                                                                                                                                                                                                                                                                                   |
 | `validator`                                  | `(value, row) => true \| string`                                                    | Return an error message to reject a value.                                                                                                                                                                                                                                                                                               |
@@ -95,7 +117,8 @@
 | `preset`                                     | `string`                                                                            | Name of a registered preset (a partial column definition merged under this one).                                                                                                                                                                                                                                                         |
 | `form`                                       | `false \| { span?: 1 \| 2, placeholder? }`                                          | Row-form field settings. `false` leaves the column out of the form.                                                                                                                                                                                                                                                                      |
 | `editor`                                     | `'text' \| 'number' \| 'date' \| 'select' \| 'checkbox' \| string \| EditorFactory` | Built-in or registered name, or a factory.                                                                                                                                                                                                                                                                                               |
-| `options`                                    | `Array<{ value, label } \| string \| number>`                                       | For `select`.                                                                                                                                                                                                                                                                                                                            |
+| `options`                                    | `Array<{ value, label } \| string \| number> \| (row) => that list`                 | For `select` and `combo`. A function gives each row its own list (country → port). See [Dependent options](#dependent-options).                                                                                                                                                                                                          |
+| `lookup`                                     | `{ search(text, row, { signal }), minLength?, delay?, label?(value, row) }`         | Turns the `combo` editor (the default with a lookup) into a server search. See [Server lookups](#server-lookups).                                                                                                                                                                                                                        |
 | `filter`                                     | `'text' \| 'number' \| 'date' \| 'select' \| false`                                 | Filter-row input kind.                                                                                                                                                                                                                                                                                                                   |
 | `filterMenu`                                 | `boolean`                                                                           | `false` hides the column's filter button and popup. `filter: false` hides them too.                                                                                                                                                                                                                                                      |
 | `filterValues`                               | `unknown[]`                                                                         | Values for the filter popup's list. With `dataSource` the list shows only when this is set.                                                                                                                                                                                                                                              |
@@ -131,15 +154,15 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 ## Methods
 
-**Data:** `setRowData(rows)`, `getRowData({ includeDeleted })`, `getDisplayedRows()`, `getDisplayedRowCount()`, `getNode(id)`, `getNodeAt(index)`, `getValue(id, colId)`, `setValue(id, colId, value)`, `updateRow(id, partial)`, `addRows(rows, { index, parentId, focus })` (without `index`, see `newRowPosition`), `deleteRows(ids?)`, `confirmDeleteRows(ids?)` (asks first; resolves to the deleted nodes), `restoreRows(ids?)`, `refreshCells()`.
+**Data:** `setRowData(rows)`, `getRowData({ includeDeleted })`, `getDisplayedRows()`, `getDisplayedRowCount()`, `getNode(id)`, `getNodeAt(index)`, `getValue(id, colId)`, `setValue(id, colId, value)`, `updateRow(id, partial)`, `addRows(rows, { index, parentId, focus })` (without `index`, see `newRowPosition`), `deleteRows(ids?)`, `confirmDeleteRows(ids?)` (asks first; resolves to the deleted nodes), `restoreRows(ids?)`, `refreshCells()`, `applyTransaction({ add, addIndex, update, remove }, { flash })` → `{ added, updated, removed, notFound }` (server data, not tracked; see [Transactions](#transactions)), `applyRemoteChanges([{ rowId, colId, value }], { flash })` → `{ updated, conflicts, skipped }`, `setPresence(users)`, `getPresence()` (see [Collaboration](#collaboration)).
 
 **Change tracking:** `getChanges()` → `{ added, changed, deleted }`, `getSaveData()` → rows with `_status` I/U/D, `hasChanges()`, `commitChanges()`, `revertChanges()`.
 
 **Forms, validation and saving:** `openRowForm(rowId?, { title, initial })`, `validateRow(row)` → `{ colId: message }`, `validate({ onlyChanged, focus })`, `validateAsync({ onlyChanged, focus })` → `Promise<ValidationError[]>`, `isValidating`, `save(handler?, { validate })` → `SaveResult`, `isSaving`. See [Saving changes](#saving-changes).
 
-**Extending:** `use(plugin)`, `registerEditor(name, factory)`, `registerRenderer(name, fn)`, `registerAggregate(name, fn)`, `registerFunction(name, fn)`, `evaluateFormula(formula, row)` (see [Formulas](#formulas)), `registerPreset(name, columnDef)`, `addHook('cell' | 'header', fn)` (returns a remover), `elements` (`root`, `scroller`, `header`, `body`, `footer`). See [Extending](#extending).
+**Extending:** `use(plugin)`, `registerEditor(name, factory)`, `registerRenderer(name, fn)`, `registerAggregate(name, fn)`, `registerFunction(name, fn)`, `evaluateFormula(formula, row)` (see [Formulas](#formulas)), `registerPreset(name, columnDef)`, `addHook('cell' | 'header', fn)` (returns a remover), `registerShortcut(keys, handler)` (returns a remover; see [Keyboard](#keyboard)), `elements` (`root`, `scroller`, `header`, `body`, `footer`). See [Extending](#extending).
 
-**Editing:** `startEditing(row?, col?)`, `stopEditing(cancel?)`, `isEditing`, `undo()`, `redo()`, `canUndo`, `canRedo`, `clearRange()`, `pasteText(tsv)`, `getSelectionText()`, `copySelection(cut?)` (copies the selected range to the system clipboard, as Ctrl+C; for a cell context menu), `pasteFromClipboard()` (the browser may ask the user first; when it refuses, or on plain http, the grid pastes its own last copy).
+**Editing:** `startEditing(row?, col?)`, `stopEditing(cancel?)`, `isEditing`, `startRowEdit(id, colId?)`, `stopRowEdit(cancel?)` (false when the row is invalid and stays open), `isRowEditing` (see [Full-row editing](#full-row-editing)), `undo()`, `redo()`, `canUndo`, `canRedo`, `clearRange()`, `pasteText(tsv)`, `getSelectionText()`, `copySelection(cut?)` (copies the selected range to the system clipboard, as Ctrl+C; for a cell context menu), `pasteFromClipboard()` (the browser may ask the user first; when it refuses, or on plain http, the grid pastes its own last copy).
 
 **Rows:** `addRowDropTarget(gridOrElement, { copy, onDrop })` (returns a remover), `setPinnedRows({ top, bottom })`, `getPinnedRows()`, `moveRows(ids, targetId, position)` (`before`, `after` or `inside`; undoable), `setRowHeight(id, px | null)`, `resetRowHeights()`, `setDetailOpen(id, open?)`, `isDetailOpen(id)`, `setAllDetailsOpen(open)`, `getDetailElement(id)`.
 
@@ -147,7 +170,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Columns:** `setColumns(defs)`, `getColumns()`, `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`.
 
-**Sort and filter:** `setSortModel([{ colId, dir }])`, `getSortModel()`, `setFilterModel({ colId: { op, value } })`, `getFilterModel()`, `setColumnFilter(id, cond | null)`, `setQuickFilter(text)`, `openFilterMenu(colId, at?)`, `closeFilterMenu()`.
+**Sort and filter:** `setSortModel([{ colId, dir }])`, `getSortModel()`, `setFilterModel({ colId: { op, value } })`, `getFilterModel()`, `setColumnFilter(id, cond | null)`, `setQuickFilter(text)`, `openFilterMenu(colId, at?)`, `closeFilterMenu()`, `setAdvancedFilter(model | null)`, `getAdvancedFilter()`, `openFilterBuilder()`, `closeFilterBuilder()` (see [Filter builder](#filter-builder)).
 
 Filter operators: `contains`, `notContains`, `equals`, `notEquals`, `startsWith`, `endsWith`, `gt`, `gte`, `lt`, `lte`, `between` (`value`, `value2`), `in` (`values`), `blank`, `notBlank`, and `and` / `or` (`conditions`, nested conditions). Example: `{ op: 'and', conditions: [{ op: 'gt', value: 10 }, { op: 'lt', value: 50 }] }`.
 
@@ -157,11 +180,15 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Charts:** `openChart({ type, range, container, title })` → handle, `getChartData(range?)`. See [Range charts](#range-charts).
 
+**Notes:** `setNote(rowId, colId, text | null)`, `getNote(rowId, colId)`, `getNotes()`, `openNoteEditor(rowId?, colId?)`. See [Cell notes](#cell-notes).
+
+**Cell formats:** `setCellFormat(cells | range, format | null)`, `getCellFormat(rowId, colId)`, `getCellFormats()`. See [Cell formats](#cell-formats).
+
 **Groups and tree:** `flashCells({ rows?, columns? })`, `setGroupBy(ids)`, `getGroupBy()`, `toggleNode(node, expanded?)`, `expandAll()`, `collapseAll()`.
 
 **Selection:** `getRangeSummary(range?)` → `{ cells, count, numbers, sum, avg, min, max }`, `getSelectedRows()`, `getSelectedNodes()`, `selectRows(ids, selected?)`, `selectAll()`, `deselectAll()`, `getFocusedCell()`, `setFocusedCell(row, col)`, `getSelectedRange()`, `setSelectedRange(range)`.
 
-**Export:** `getCsv(opts)`, `exportCsv(opts)`, `getExcelBytes(opts)`, `exportExcel(opts)`. The options are `fileName`, `sheetName`, `onlySelected`, `formatted`, `includeGroupRows`, `columns` and `separator`.
+**Export:** `getCsv(opts)`, `exportCsv(opts)`, `getExcelBytes(opts)`, `exportExcel(opts)`, `getExcelSheet(opts)`. The options are `fileName`, `sheetName`, `onlySelected`, `formatted`, `includeGroupRows`, `columns`, `separator`, and for Excel `includeNotes` and `includeCellFormats`. Several grids in one file: `exportWorkbook` (see [Excel export](#excel-export)).
 
 **Print:** `print({ title, orientation, fontSize, onlySelected, columns, includeGroupRows })` prints every page of rows with the header repeated on each printed page; `getPrintHtml(opts)` returns that page. See [Printing](#printing).
 
@@ -177,7 +204,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **State:** `getState(parts?)`, `setState(state)`. See [Saving the state](#saving-the-state).
 
-**Other:** `setOptions(partial)`, `getOptions()`, `scrollToRow(i)`, `ensureVisible(row, col)`, `focus()`, `refresh()`, `destroy()`, `on(event, fn)` (returns an unsubscribe function), `off(event, fn)`.
+**Other:** `setOptions(partial)`, `getOptions()`, `setLoading(on | text)`, `isLoading` (see [Loading overlay](#loading-overlay)), `scrollToRow(i)`, `ensureVisible(row, col)`, `focus()`, `refresh()`, `destroy()`, `on(event, fn)` (returns an unsubscribe function), `off(event, fn)`.
 
 ## Events
 
@@ -205,7 +232,7 @@ The `before…` events run before the grid does something. Call `e.cancel()` to 
 | `beforeImport`          | `rows`, `mode`                                             | `rows`                                                 |
 | `beforeSave`            | `payload` (after validation)                               |                                                        |
 | `beforeSort`            | `sort`                                                     | `sort`                                                 |
-| `beforeFilter`          | `filter`, `quickFilter`                                    | `filter`, `quickFilter`                                |
+| `beforeFilter`          | `filter`, `quickFilter`, `advancedFilter`                  | `filter`, `quickFilter`, `advancedFilter`              |
 | `beforeColumnMove`      | `colId`, `toIndex`                                         |                                                        |
 
 ```ts
@@ -224,19 +251,20 @@ grid.on('beforeRowsDelete', (e) => {
 
 ### All events
 
-| Group                   | Events                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lifecycle               | `ready`, `destroy`, `stateChanged` (300 ms after the last change to what `getState` returns)                                                                                                                                                                                                                                                                                                                           |
-| Cells                   | `cellClick`, `cellDoubleClick`, `cellContextMenu`, `cellKeyDown`                                                                                                                                                                                                                                                                                                                                                       |
-| Header                  | `headerClick`, `headerDoubleClick`, `headerContextMenu`, `headerGroupClick`, `headerGroupContextMenu` (`group`, `columns`), `menuItemClick`                                                                                                                                                                                                                                                                            |
-| Values                  | `beforeCellValueChange`, `cellValueChanged` (one per cell), `cellValuesChanged` (one per operation: `changes`, `source`)                                                                                                                                                                                                                                                                                               |
-| Editing                 | `beforeEdit`, `editStart`, `editStop` (`cancelled`), `validationError` (`rejected`: the value was not written)                                                                                                                                                                                                                                                                                                         |
-| Clipboard and fill      | `copy` (`range`, `text`, `cut`), `beforePaste`, `paste` (`range`, `changes`), `beforeFill`, `fill` (`source`, `target`, `changes`)                                                                                                                                                                                                                                                                                     |
-| Rows                    | `beforeRowsAdd`, `rowsAdded`, `beforeRowsDelete`, `rowsDeleted`, `rowsRestored`, `beforeRowMove`, `rowsMoved` (`nodes`, `target`, `position`), `rowDetailToggled` (`node`, `open`), `beforeImport`, `imported`, `rowDataChanged`, `changesCommitted`, `changesReverted`, `historyChanged`                                                                                                                              |
-| Saving and the row form | `beforeSave`, `saveStart`, `saveEnd`, `rowFormOpen` (`node`, null when adding), `rowFormClose` (`node`, `row`: null when cancelled)                                                                                                                                                                                                                                                                                    |
-| Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                 |
-| View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`) |
-| Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`                                                                                                                                                                                                                                                                                                                  |
+| Group                   | Events                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lifecycle               | `ready`, `destroy`, `stateChanged` (300 ms after the last change to what `getState` returns)                                                                                                                                                                                                                                                                                                                                            |
+| Cells                   | `cellClick`, `cellDoubleClick`, `cellContextMenu`, `cellKeyDown`                                                                                                                                                                                                                                                                                                                                                                        |
+| Header                  | `headerClick`, `headerDoubleClick`, `headerContextMenu`, `headerGroupClick`, `headerGroupContextMenu` (`group`, `columns`), `menuItemClick`                                                                                                                                                                                                                                                                                             |
+| Values                  | `beforeCellValueChange`, `cellValueChanged` (one per cell), `cellValuesChanged` (one per operation: `changes`, `source`)                                                                                                                                                                                                                                                                                                                |
+| Editing                 | `beforeEdit`, `editStart`, `editStop` (`cancelled`), `rowEditStart` (`node`), `rowEditStop` (`node`, `cancelled`), `validationError` (`rejected`: the value was not written)                                                                                                                                                                                                                                                            |
+| Clipboard and fill      | `copy` (`range`, `text`, `cut`), `beforePaste`, `paste` (`range`, `changes`), `beforeFill`, `fill` (`source`, `target`, `changes`)                                                                                                                                                                                                                                                                                                      |
+| Rows                    | `beforeRowsAdd`, `rowsAdded`, `beforeRowsDelete`, `rowsDeleted`, `rowsRestored`, `beforeRowMove`, `rowsMoved` (`nodes`, `target`, `position`), `rowDetailToggled` (`node`, `open`), `beforeImport`, `imported`, `rowDataChanged`, `changesCommitted`, `changesReverted`, `historyChanged`, `rowsRemoved` (`nodes`), `cellConflict` (`node`, `colId`, `localValue`, `serverValue`), `transactionApplied` (`added`, `updated`, `removed`) |
+| Saving and the row form | `beforeSave`, `saveStart`, `saveEnd`, `rowFormOpen` (`node`, null when adding), `rowFormClose` (`node`, `row`: null when cancelled)                                                                                                                                                                                                                                                                                                     |
+| Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                                  |
+| View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`)                  |
+| Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`                                                                                                                                                                                                                                                                                                                                   |
+| Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`)                                                                                                                                                                                                                                                                                         |
 
 Notes:
 
@@ -258,6 +286,43 @@ Each header has a filter button (shown on hover, and always while the column is 
 The header menu has the same popup under **Filter…**. Ticking values gives an `in` filter; with conditions as well, the result is `{ op: 'and', conditions: [condition, { op: 'in', values }] }`, so `getFilterModel()` / `setFilterModel()` save and restore it, and the popup reads it back when it opens again. The filter row and the popup edit the same filter.
 
 Turn it off with `filterMenu: false` on the grid or a column. Open it from code with `openFilterMenu(colId, at?)`, where `at` is a `{ x, y }` point or an element to place it under. Texts are in `localeText` (`filterSelectAll`, `filterBlanks`, `opContains`, …).
+
+## Filter builder
+
+Column filters are joined by **and**, one condition tree per column. The advanced filter is a tree across columns: conditions on any columns, joined by `and` or `or`, with nested groups. A row must pass it **and** the column filters **and** the quick filter.
+
+```ts
+// team A, or (qty > 3 and name starts with "c")
+grid.setAdvancedFilter({
+  op: 'or',
+  conditions: [
+    { colId: 'team', op: 'equals', value: 'A' },
+    {
+      op: 'and',
+      conditions: [
+        { colId: 'qty', op: 'gt', value: 3 },
+        { colId: 'name', op: 'startsWith', value: 'c' },
+      ],
+    },
+  ],
+});
+grid.getAdvancedFilter(); // a copy, or null
+grid.setAdvancedFilter(null); // clears it
+```
+
+- `AdvancedFilter = { op: 'and' | 'or', conditions: Array<AdvancedFilter | AdvancedFilterCondition> }`. An item with a `colId` is a condition (`{ colId } & FilterCondition`, so every operator of the column filters works, `in` and nested `and` / `or` included); an item without one is a group.
+- Conditions are tested like column filters: text ignores case and reads the shown text (the option label of `select` columns), numbers and dates compare as values.
+- Conditions on columns the grid does not have are ignored; groups left empty are dropped, and a filter with nothing left is `null`.
+- It always tests rows, also with `groupAggFiltering` (which applies to column filters only). With `groupBy` the groups show the rows that pass; with tree data the branches with a matching row stay visible.
+- Setting it goes through `beforeFilter` (cancel it, or change `e.advancedFilter`) and then `filterChanged`. Both carry `advancedFilter` on every filter change, also when only a column filter or the quick filter changed.
+- It is a state part (`advancedFilter`, see [Saving the state](#saving-the-state)), and a `dataSource` gets it as `advancedFilter` in its request (see [Server-side data](#server-side-data)).
+- Pivot mode clears it, as it does the column filters, because its conditions name the source columns; turning pivot off brings it back.
+
+`openFilterBuilder()` opens a dialog to edit it. Each condition has a column, an operator (the same list as the [filter popup](#filter-popup) for the column's type) and one or two values; **+ Add condition** and **+ Add group** add items, **×** removes one, and the select at the top of each group switches between **Match all (and)** and **Match any (or)**. **OK** (or Enter in a value) applies, **Clear** removes the advanced filter, **Cancel** or Esc closes without changes. Conditions without a value are left out. A condition the dialog has no row for (an `in` list, nested `and` / `or` within one column) shows as **(custom condition)** and is kept as it is unless you change it.
+
+The dialog is modal: focus moves into it, Tab stays inside, and focus goes back to where it was when it closes. Every control has a label. With `filterBuilder: true`, the header menu gets a **Filter builder…** item (id `filterBuilder`, checked while a filter is set) and the side panel's filters panel an entry with the same name; the panel also lists the advanced filter whenever one is set, with a button to clear it, and **Clear all** clears it too. The status bar's row count (`3 of 5 rows`) includes it.
+
+Texts are in `localeText`: `filterBuilderTitle`, `menuFilterBuilder`, `filterBuilderAll`, `filterBuilderAny`, `filterBuilderJoin`, `filterBuilderGroup`, `filterBuilderColumn`, `filterBuilderOperator`, `filterBuilderValueTo`, `filterBuilderCustom`, `filterBuilderAddCondition`, `filterBuilderAddGroup`, `filterBuilderRemoveCondition`, `filterBuilderRemoveGroup`, `filterBuilderEmpty`, `sideFilterBuilderOn`.
 
 ## Filtering groups
 
@@ -283,7 +348,7 @@ groupFilter: (group, level) => level > 0 || group.aggregates.amount > group.leaf
 
 ## Server-side data
 
-For tables too big to send to the browser, give a `dataSource` instead of `rowData`. The grid asks it for blocks of rows as they scroll into view, and sends the sort, the filters and the quick filter along; the server answers with the rows and, if it knows it, the total.
+For tables too big to send to the browser, give a `dataSource` instead of `rowData`. The grid asks it for blocks of rows as they scroll into view, and sends the sort, the filters, the quick filter and the advanced filter (`advancedFilter`, only when one is set) along; the server answers with the rows and, if it knows it, the total.
 
 ```ts
 createGrid(el, {
@@ -352,7 +417,7 @@ grid.on('pageChanged', (e) => console.log(e.page, e.pageCount, e.rowCount));
 
 ## Saving the state
 
-`getState()` returns what the user changed, as plain JSON: column order, widths, visibility and pinning, sort, filters, quick filter, grouping, open groups and tree rows, selected rows, focused cell and scroll position. `setState(state)` applies it back in one render; only the parts it is given change, and unknown column ids are skipped.
+`getState()` returns what the user changed, as plain JSON: column order, widths, visibility and pinning, sort, filters, quick filter, advanced filter, grouping, open groups and tree rows, selected rows, focused cell and scroll position. `setState(state)` applies it back in one render; only the parts it is given change, and unknown column ids are skipped.
 
 ```ts
 // keep it in localStorage: restored when the grid is created, saved as the user works
@@ -369,22 +434,94 @@ createGrid(el, {
 });
 ```
 
-| Part           | Holds                                                                                                    |
-| -------------- | -------------------------------------------------------------------------------------------------------- |
-| `columns`      | `[{ colId, width, hidden, pinned }]` for data columns, in order. Columns not listed go last.             |
-| `sort`         | As `getSortModel()`.                                                                                     |
-| `filter`       | As `getFilterModel()`, including filter-popup filters.                                                   |
-| `quickFilter`  | The quick filter text.                                                                                   |
-| `groupBy`      | Grouped column ids.                                                                                      |
-| `pivot`        | Pivot mode's settings, or `null` when off. Functions in them (`filter`, custom aggregates) are not kept. |
-| `expanded`     | Ids of the open group rows and tree rows. On restore the others are closed.                              |
-| `selectedRows` | Ids of the selected rows.                                                                                |
-| `focusedCell`  | `{ rowId, colId }` or `null`.                                                                            |
-| `page`         | The current page, from 0.                                                                                |
-| `pageSize`     | Rows per page.                                                                                           |
-| `scroll`       | `{ top, left }` in pixels.                                                                               |
+| Part             | Holds                                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| `columns`        | `[{ colId, width, hidden, pinned }]` for data columns, in order. Columns not listed go last.             |
+| `sort`           | As `getSortModel()`.                                                                                     |
+| `filter`         | As `getFilterModel()`, including filter-popup filters.                                                   |
+| `quickFilter`    | The quick filter text.                                                                                   |
+| `advancedFilter` | As `getAdvancedFilter()`: the cross-column filter, or `null`.                                            |
+| `groupBy`        | Grouped column ids.                                                                                      |
+| `pivot`          | Pivot mode's settings, or `null` when off. Functions in them (`filter`, custom aggregates) are not kept. |
+| `expanded`       | Ids of the open group rows and tree rows. On restore the others are closed.                              |
+| `selectedRows`   | Ids of the selected rows.                                                                                |
+| `focusedCell`    | `{ rowId, colId }` or `null`.                                                                            |
+| `page`           | The current page, from 0.                                                                                |
+| `pageSize`       | Rows per page.                                                                                           |
+| `scroll`         | `{ top, left }` in pixels.                                                                               |
 
-`persistState` keeps `columns`, `sort`, `filter`, `quickFilter`, `groupBy`, `expanded` and `pageSize` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
+`persistState` keeps `columns`, `sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, `expanded` and `pageSize` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
+
+## Transactions
+
+`setRowData` replaces every row, and `addRows`, `updateRow` and `deleteRows` are the user's work (rows marked I / U / D, undoable). For data the server pushes (a WebSocket message, a poll, another user's save) use `applyTransaction`:
+
+```ts
+const result = grid.applyTransaction(
+  {
+    add: [{ id: 7, name: 'New order', qty: 3 }],
+    update: [{ id: 2, qty: 25 }], // the id and the fields that changed
+    remove: [5], // ids or row objects
+  },
+  { flash: true },
+);
+// result: { added, updated, removed, notFound }
+```
+
+- Rows are found by `getRowId`. Ids in `update` and `remove` that match no row are ignored and listed in `notFound`. A row in `add` whose id is already there is applied as an update. `addIndex` places added rows among the top-level rows; with tree data and `parentIdField` each added row goes under the row its parent id names.
+- Nothing becomes a change: row states, `getChanges()`, `hasChanges()` and the undo history stay as they were, and `cellValueChanged` does not fire (so code that sends the user's changes to the server does not send them back). `transactionApplied` fires instead, and `rowsRemoved` for removed rows.
+- On a row the user changed and has not saved:
+  - a field the user did not change takes the server value;
+  - a field the user changed keeps the user's value, and the server value becomes its baseline (what `revertChanges()` goes back to, and what decides whether the cell still shows as changed). When the server brings the user's own value, the cell is no longer changed;
+  - when both changed the same field to different values, the cell is marked as a conflict: `node.conflicts[colId] = { local, server }`, class `gn-cell-conflict` (color `--gn-conflict`), a tooltip with the server value (`localeText.cellConflict`) and the event `cellConflict`. Writing the cell again, `commitChanges()` or `revertChanges()` clears it.
+  - A row the user added has no saved state: every field that differs from the server's is a conflict.
+- `remove` takes a row out even when the user changed it, with the rows under it in a tree. Undo forgets what it had for those rows.
+- Sorting, filters, groups, totals and pivot follow the new data. Cells already marked invalid are checked again.
+- Cells flash (see [Cell flash](#cell-flash)) as `flashChanges` and the columns' `flash` say; `{ flash: true }` or `false` decides for this call.
+- With a `dataSource` only `update` applies, to the rows loaded; `add` and `remove` are ignored (call `refreshServerRows()`).
+- An open editor is committed first, as with `setRowData`.
+
+## Collaboration
+
+The grid does not ship a server. It gives an app what it needs to let several people work on the same rows over its own channel (a WebSocket, a CRDT library, `BroadcastChannel`):
+
+```ts
+const channel = new WebSocket('wss://example.com/orders');
+const others = new Map<string, PresenceUser>();
+
+// send: the user's own edits (remote values arrive without this event, so nothing echoes)
+grid.on('cellValuesChanged', ({ changes }) =>
+  channel.send(
+    JSON.stringify({
+      type: 'cells',
+      changes: changes.map((c) => ({ rowId: c.node.id, colId: c.colId, value: c.newValue })),
+    }),
+  ),
+);
+// send: where the user is
+grid.on('focusChanged', () => {
+  const f = grid.getFocusedCell();
+  channel.send(
+    JSON.stringify({ type: 'presence', user: { ...me, rowId: f?.rowId, colId: f?.colId } }),
+  );
+});
+// receive
+channel.onmessage = ({ data }) => {
+  const msg = JSON.parse(data);
+  if (msg.type === 'cells') grid.applyRemoteChanges(msg.changes, { flash: true });
+  if (msg.type === 'presence') {
+    others.set(msg.user.id, msg.user);
+    grid.setPresence([...others.values()]);
+  }
+};
+```
+
+- `applyRemoteChanges(changes, { flash })` writes cell values like an `applyTransaction` update: they are not the user's changes (no I/U/D, no undo step, no `cellValueChanged`), sorting, filters and totals follow, and `transactionApplied` fires.
+- The user's unsaved value of a cell wins: the cell keeps it and is marked as a conflict (`gn-cell-conflict`, `cellConflict` event, the other value in the tooltip), as in [Transactions](#transactions).
+- An open editor stays open. If the user has typed in it, a value that lands under it marks a conflict. If they have not, the editor is outlined (`gn-editor-stale`, the new value in its title) and closing it keeps the remote value instead of writing the old one back; in full-row editing the same goes for each of the row's editors. The edited row is redrawn when its editor closes.
+- Changes are skipped (and listed in `skipped`) for unknown rows or columns, and for columns without a top-level `field` (computed with `valueGetter`, or a nested path like `meta.note`): send those as `applyTransaction` updates of the whole field.
+- `setPresence(users)` shows the others: `{ id, name, color?, rowId?, colId?, editing? }`. A cell gets an outline in the person's color and their name in its corner (dashed while `editing`); without `colId` their row is tinted. The tooltip and `aria-description` say who is there (`localeText.presenceHere`, `presenceEditing`). Without `color`, one is picked from `id`, the same every time. Each call replaces the list; `[]` clears it. `getPresence()` returns it.
+- Ordering and merging edits from several people (last write wins, operational transforms, CRDTs) is the app's or the server's job. The playground's "Collaboration" demo syncs two grids through a `BroadcastChannel`; open it in two tabs to see it across windows.
 
 ## Saving changes
 
@@ -437,18 +574,19 @@ Each cell is checked in this order, and the first failure gives its message: `re
 }
 ```
 
-| Rule                                                            | Passes when                                                                                             |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `{ type: 'min', value, exclusive? }`                            | value ≥ `value` (> with `exclusive`)                                                                    |
-| `{ type: 'max', value, exclusive? }`                            | value ≤ `value` (< with `exclusive`)                                                                    |
-| `{ type: 'minLength', value }` / `{ type: 'maxLength', value }` | the text has at least / at most `value` characters                                                      |
-| `{ type: 'pattern', value: /regex/ }`                           | the text matches                                                                                        |
-| `{ type: 'compare', column, op }`                               | value `op` the other column's value, `op` one of `= != < <= > >=`; skipped when the other cell is blank |
-| `{ type: 'custom', fn, message }`                               | `fn(value, row)` returns true                                                                           |
+| Rule                                                            | Passes when                                                                                                                 |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `{ type: 'min', value, exclusive? }`                            | value ≥ `value` (> with `exclusive`)                                                                                        |
+| `{ type: 'max', value, exclusive? }`                            | value ≤ `value` (< with `exclusive`)                                                                                        |
+| `{ type: 'minLength', value }` / `{ type: 'maxLength', value }` | the text has at least / at most `value` characters                                                                          |
+| `{ type: 'pattern', value: /regex/ }`                           | the text matches                                                                                                            |
+| `{ type: 'compare', column, op }`                               | value `op` the other column's value, `op` one of `= != < <= > >=`; skipped when the other cell is blank                     |
+| `{ type: 'custom', fn, message }`                               | `fn(value, row)` returns true                                                                                               |
+| `{ type: 'inOptions' }`                                         | the value is one of the row's `options` (see [Dependent options](#dependent-options)); passes on a column without `options` |
 
 - `min`, `max` and `compare` follow the column's `type`: numbers, dates, or text. A value that cannot be read as that type fails them.
 - Rules skip blank cells, so an optional cell may stay empty; add `required: true` to reject blanks. `validator` still runs on blanks, as before.
-- Every rule takes a `message` with `{column}` and `{value}` (`compare` adds `{other}` and `{op}`). The default texts are the `localeText` keys `ruleMin`, `ruleMinExclusive`, `ruleMax`, `ruleMaxExclusive`, `ruleMinLength`, `ruleMaxLength`, `rulePattern` and `ruleCompare`.
+- Every rule takes a `message` with `{column}` and `{value}` (`compare` adds `{other}` and `{op}`). The default texts are the `localeText` keys `ruleMin`, `ruleMinExclusive`, `ruleMax`, `ruleMaxExclusive`, `ruleMinLength`, `ruleMaxLength`, `rulePattern`, `ruleCompare` and `ruleInOptions`.
 - A change rechecks the changed cells and, on the same row, the columns that depend on them: those with a `compare` rule against a changed column, and those that list it in `dependsOn` (for a `validator` that reads other fields). Undo and redo recheck the same way.
 - `rowValidator` runs on `save()`, `validate()` and the row form. Set `validateRowOnEdit: true` to run it, with every column check, after each change to a row.
 - `validationMode` sets what happens to a value that fails, for every way a value is written (typing, paste, fill, Delete, find and replace, import, `setValue`):
@@ -480,8 +618,93 @@ Use `asyncValidator` for a check that needs the server, such as a code that must
 - A newer value for the cell aborts the older request through `signal`, and its answer is ignored.
 - Answers are remembered per cell and value, so undo, redo and saving again do not ask again. A change to a column in `dependsOn` asks again.
 - A rejected promise or a throw marks the cell with `localeText.asyncValidationFailed`, so a check that could not run never lets a row through.
+- A check that takes longer than `asyncValidationTimeout` (default 15 s; `0` for no limit) is aborted through `signal` (its reason is a `TimeoutError`) and marks the cell with `localeText.asyncValidationTimedOut`, so `save()` never waits forever for a server that does not answer. A late answer is ignored. Like a failed check, the result is remembered for that value until the cell or a column in `dependsOn` changes.
 - `save()` starts the checks it is missing, waits for every running one (the grid shows as busy), then refuses the save if any answer is an error. `validateAsync()` does the same without saving; `isValidating` says whether a check is still running.
 - The row form checks only the synchronous rules before it closes; its async answers mark the row afterwards, like any other write.
+
+## Full-row editing
+
+`editType: 'row'` edits a row at a time, as in a form, instead of a cell at a time.
+
+```ts
+const grid = createGrid(el, {
+  columns,
+  rowData,
+  editable: true,
+  editType: 'row',
+  rowEditActions: true, // Edit / Save / Cancel buttons in a column pinned right
+});
+grid.on('rowEditStop', ({ node, cancelled }) =>
+  console.log(node.id, cancelled ? 'cancelled' : 'saved'),
+);
+```
+
+- Enter, F2, typing, a double click or `startEditing()` opens an editor in every editable cell of the row (each one asks `beforeEdit`, which can leave a cell out); the keyboard goes to the cell that was focused, or the first editor. Typing a character starts the row with that character.
+- Tab and Shift+Tab go round the row's editors. **Enter saves** the row; **Escape cancels** the whole row. The grid's focused cell follows the editor you are in.
+- Saving checks the row as it will be: every edited cell (`required`, `rules`, `validator`, against the edited row, so a `compare` rule sees the other new values) and `rowValidator`. When something fails the row stays open, the invalid editors are marked (`gn-editor-invalid`), `validationError` fires with `rejected: true` for each, and the first message shows in a tooltip on its editor (a `_row` message shows on the editor you are in). Columns in `highlight` mode do not stop the save: their values go in and are marked.
+- A save writes every changed cell as **one undo step** with source `'edit'` (one `cellValuesChanged`). Saving without a change writes nothing.
+- Clicking another row saves the edited one first; when it is invalid it stays open and the click does nothing. Clicking a read-only cell of the edited row keeps the row open. Focus leaving the grid does not end the edit.
+- Sorting, filtering, changing columns or data, `save()` and the other operations that redraw rows save the row, or cancel it when it is invalid, as they do for a cell editor.
+- The edited row stays in the DOM while scrolled out of view, and editors of center columns scrolled out horizontally keep what was typed, so nothing is lost by scrolling.
+- `startRowEdit(id, colId?)`, `stopRowEdit(cancel?)` and `isRowEditing` drive it from code, also with `editType: 'cell'` (for an Edit button of your own). `isEditing` is true while a row is open too. Events: `rowEditStart { node }`, `rowEditStop { node, cancelled }`; `editStart` / `editStop` do not fire for the cells of a row.
+- `rowEditActions: true` adds the column `__actions`, pinned right and not exported: Edit on rows with an editable cell, Save and Cancel on the edited row. Texts are `rowEditEdit`, `rowEditSave` and `rowEditCancel` in `localeText`. The buttons are styled with `.gn-row-action` (`.gn-row-action-save` is the primary one); the row with `.gn-row-editing`.
+- Cells hidden under another cell's `colSpan` get no editor and keep their value.
+
+## Dependent options
+
+`options` can be a function of the row, for a list that depends on other cells:
+
+```ts
+const PORTS = {
+  VN: [
+    { value: 'HPH', label: 'Hai Phong' },
+    { value: 'SGN', label: 'Ho Chi Minh' },
+  ],
+  SG: [{ value: 'SIN', label: 'Singapore' }],
+};
+
+columns: [
+  { field: 'country', type: 'select', options: ['VN', 'SG'] },
+  {
+    field: 'port',
+    type: 'select',
+    options: (row) => PORTS[row.country],
+    dependsOn: ['country'], // a new country rechecks the port
+    rules: [{ type: 'inOptions' }], // and marks it when the new list lacks it
+  },
+];
+```
+
+- Every place that has a row uses that row's list: the cell text, the `select` and `combo` editors, paste, find and replace, copy, export and the row form (whose list follows the other fields as you change them).
+- Places without a row use the labels seen so far: the filter popup and the filter row list each value with the label from its own row, and the row headers of a pivot show the labels seen (for a `select` column).
+- Return the same array for the same choices (`PORTS[row.country]`, not a new array per call): labels are worked out once per array.
+- A value outside the list is still accepted, as with a fixed list. Add the rule `{ type: 'inOptions' }` to mark it (`localeText.ruleInOptions`); with `dependsOn` a change upstream rechecks it.
+
+### Server lookups
+
+For a list too long to load (customers, products), give the column a `lookup`. The `combo` editor (the default with a lookup) then asks the server as you type:
+
+```ts
+{
+  field: 'customerId',
+  header: 'Customer',
+  lookup: {
+    search: async (text, row, { signal }) => {
+      const res = await fetch(`/api/customers?q=${encodeURIComponent(text)}`, { signal });
+      return (await res.json()).map((c) => ({ value: c.id, label: c.name }));
+    },
+    minLength: 2, // default 1
+    delay: 300, // ms after the last key, default 250
+    label: (id, row) => row?.customerName, // text of values loaded with the rows
+  },
+}
+```
+
+- `search` runs once typing pauses for `delay` ms and the text has `minLength` characters. A newer search, or closing the editor, aborts the older one through `signal`; its answer is ignored. While it runs the editor shows a spinner (`gn-combo-searching`, `aria-busy`). A failed search lists nothing.
+- Arrows and Enter or a click pick from the answer. Text that names no option keeps the old value.
+- The cell shows `formatter` if there is one, else `lookup.label(value, row)`, else the label of an option seen in an answer, else the value itself. `label` gets `row` undefined where there is no row (the filter list). Copy and export use the same text; a pasted label that was seen turns back into its value.
+- A column may have both: `options` for the labels known up front, `lookup` for the search.
+- Not done: the row form does not search. It shows a lookup column's label in a text field and turns it back into a value only for labels already seen.
 
 ## Custom content and icons
 
@@ -572,6 +795,8 @@ Built-in item ids: `sortAsc`, `sortDesc`, `clearSort`, `filter`, `pinLeft`, `pin
 
 Methods: `openMenu(items, { x, y })`, `openHeaderMenu(colId, at?)`, `closeMenu()`.
 
+Cells have a built-in menu only when a feature needs one: `notes` (item ids `addNote` / `editNote`, `deleteNote`) and `userFormatting` (`bold`, `italic`, `underline`, `textColor`, `fillColor`, `align`, `clearFormats`). Without it right-clicking a cell shows the browser's menu, as before. A `cellContextMenu` handler that calls `event.preventDefault()` shows its own menu instead.
+
 ## Extending
 
 ```ts
@@ -609,18 +834,65 @@ createGrid(el, {
 
 ## Keyboard
 
-| Keys                                                          | Action                                           |
-| ------------------------------------------------------------- | ------------------------------------------------ |
-| Arrows, Tab / Shift+Tab                                       | Move                                             |
-| Shift + arrows                                                | Extend the range                                 |
-| Ctrl + arrows, Home / End, Ctrl+Home / End, PageUp / PageDown | Jump                                             |
-| Enter / F2 / typing                                           | Edit (Enter commits and moves down; Esc cancels) |
-| Space                                                         | Toggle a checkbox or row selection               |
-| Delete / Backspace                                            | Clear the range                                  |
-| Ctrl+C / X / V                                                | Copy / cut / paste (TSV, works with Excel)       |
-| Ctrl+Z / Ctrl+Y                                               | Undo / redo                                      |
-| Ctrl+A                                                        | Select all                                       |
-| Left / Right on a group or tree row                           | Collapse / expand                                |
+| Keys                                                          | Action                                                          |
+| ------------------------------------------------------------- | --------------------------------------------------------------- |
+| Arrows, Tab / Shift+Tab                                       | Move                                                            |
+| Shift + arrows                                                | Extend the range                                                |
+| Ctrl + arrows, Home / End, Ctrl+Home / End, PageUp / PageDown | Jump                                                            |
+| Enter / F2 / typing                                           | Edit (Enter commits and moves down; Esc cancels)                |
+| Enter / Esc / Tab in full-row editing                         | Save the row / cancel it / next editor of the row               |
+| Space                                                         | Toggle a checkbox or row selection                              |
+| Delete / Backspace                                            | Clear the range                                                 |
+| Ctrl+C / X / V                                                | Copy / cut / paste (TSV, works with Excel)                      |
+| Ctrl+Z / Ctrl+Y                                               | Undo / redo                                                     |
+| Ctrl+A                                                        | Select all                                                      |
+| Ctrl+F / Ctrl+H                                               | Find / find and replace                                         |
+| Left / Right on a group or tree row                           | Collapse / expand                                               |
+| Shift+F2                                                      | Add or edit the cell's note (`notes: true`)                     |
+| Ctrl+B / I / U                                                | Bold / italic / underline on the range (`userFormatting: true`) |
+
+Ctrl is Cmd on a Mac (either works everywhere).
+
+### Custom keyboard shortcuts
+
+The command keys are named actions. `keyBindings` moves them to other keys or turns them off; the ones left out keep their keys. Moving keys (arrows, Tab, Home / End, PageUp / PageDown), Enter, Escape and Space are not actions.
+
+| Action      | Default keys           | Does                                         |
+| ----------- | ---------------------- | -------------------------------------------- |
+| `undo`      | `Mod+Z`                | Undo                                         |
+| `redo`      | `Mod+Y`, `Mod+Shift+Z` | Redo                                         |
+| `selectAll` | `Mod+A`                | Select every cell (with range selection)     |
+| `find`      | `Mod+F`                | Open the find bar (with `findBar`)           |
+| `replace`   | `Mod+H`                | Open find and replace                        |
+| `copy`      | `Mod+C`                | Copy the range                               |
+| `cut`       | `Mod+X`                | Cut the range                                |
+| `paste`     | `Mod+V`                | Paste at the range                           |
+| `clear`     | `Delete`, `Backspace`  | Clear the range                              |
+| `edit`      | `F2`                   | Edit the focused cell (Enter and typing too) |
+
+```ts
+const grid = createGrid(el, {
+  columns,
+  rowData,
+  keyBindings: {
+    find: 'Mod+Shift+F', // leave Ctrl+F to the browser
+    clear: ['Delete'], // Backspace no longer clears
+    paste: null, // no pasting into this grid
+  },
+});
+
+// your own actions; returns a function that removes the shortcut
+const off = grid.registerShortcut(['Mod+S', 'F9'], () => void grid.save());
+grid.registerShortcut('Mod+D', () => {
+  /* fill down */
+});
+```
+
+- A combination is modifiers and a key joined with `+`: `Mod` (Ctrl, or Cmd on a Mac), `Ctrl`, `Meta` / `Cmd`, `Alt` / `Option`, `Shift`, then a `KeyboardEvent.key` name in any case (`F`, `Enter`, `Delete`, `ArrowUp`, `F5`, `Space`, `Plus` for `+`). Letters and digits also match by their place on the keyboard, so `Alt+A` works on a Mac, where Alt+A types "å".
+- Modifiers match exactly: `Mod+Z` does not fire on Ctrl+Shift+Z or Ctrl+Alt+Z. A combination that cannot be read is skipped with a console warning.
+- A key works while the grid itself has the keyboard: not inside an editor, the find bar or a menu. `registerShortcut` keys are tried first (the newest first), after `cellKeyDown` handlers, and also on an empty grid. The key's default is prevented unless the handler returns false, which leaves the key to the grid.
+- Copy, cut and paste on their own keys (`Mod+C`, `Mod+X`, `Mod+V`) go through the browser's clipboard events, as before. Moved to other keys they use the clipboard API (`copySelection`, `pasteFromClipboard`), and the old keys stop copying in the grid. Turned off, the grid also ignores the browser's Copy / Paste menu.
+- `keyBindings` can change with `setOptions`. `DEFAULT_KEY_BINDINGS` holds the defaults; the `KeyAction`, `KeyBindings`, `KeyCombo` and `ShortcutHandler` types are exported.
 
 ## Tooltips
 
@@ -639,6 +911,7 @@ createGrid(el, {
 - Headers show `headerTooltip`, or their text when it is cut off.
 - Validation messages show as a red tooltip on hover, and when the keyboard focus reaches the invalid cell. Invalid cells have `aria-invalid="true"`, and the cell under a tooltip points to it with `aria-describedby`.
 - Tooltips are plain text (set with `textContent`). Theme them with `--gn-tooltip-bg`, `--gn-tooltip-fg` and `--gn-tooltip-error-bg`, or the `.gn-tooltip` class.
+- A cell with a [note](#cell-notes) shows the note (class `gn-tooltip-note`) instead of its `tooltip`. A validation message wins over both.
 
 ## Tree totals
 
@@ -673,6 +946,23 @@ grid.flashCells({ rows: [7], columns: ['price'] }); // flash on demand
 ```
 
 A cell that scrolls out and back while it flashes continues where it was. Colors are `--gn-flash-up`, `--gn-flash-down` and `--gn-flash-change`.
+
+## Loading overlay
+
+Show that rows are on their way while your own code fetches them:
+
+```ts
+const grid = createGrid(el, { columns, rowData: [], loading: true });
+grid.setRowData(await fetchOrders());
+grid.setLoading(false);
+
+grid.setLoading('Refreshing prices…'); // a text of its own instead of `localeText.loading`
+```
+
+- The overlay covers the body only, so the header (sort, resize, filter) stays usable. It takes the mouse over the body; the keyboard still works.
+- The grid gets `aria-busy="true"` and the text is a `role="status"` region, so screen readers announce it. The "No rows to show" message waits until loading is off.
+- `setOptions({ loading })` does the same as `setLoading`; `isLoading` says whether it shows. With a `dataSource` the grid shows its own loading rows; this overlay is for data you load yourself.
+- Style it with `.gn-loading`, `.gn-loading-spinner` and `.gn-loading-text`.
 
 ## Moving rows
 
@@ -755,6 +1045,41 @@ grid.replace('Ha Noi', { all: true }); // only editable cells change; undo resto
 ```
 
 Replacements go through `beforeCellValueChange` with `source: 'replace'`.
+
+## Excel export
+
+`exportExcel(opts)` downloads the rows as an `.xlsx` file (`getExcelBytes(opts)` returns the bytes): header groups, group rows as an outline, totals, and the columns' number and date formats. [Cell notes](#cell-notes) become Excel notes and [cell formats](#cell-formats) become cell styles.
+
+```ts
+import { exportWorkbook } from 'gridnova';
+
+// one file, one sheet per grid
+exportWorkbook(
+  [
+    { grid: orders, sheetName: 'Orders' },
+    { grid: lines, sheetName: 'Lines', options: { columns: ['sku', 'qty'] } },
+  ],
+  { fileName: 'order-2026-001' },
+);
+```
+
+| Function or method                      | Returns      |                                                                                                   |
+| --------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------- |
+| `exportWorkbook(sheets, { fileName? })` |              | Downloads one `.xlsx` with each `{ grid, sheetName?, options? }` as a sheet, in order.            |
+| `getWorkbookBytes(sheets)`              | `Uint8Array` | The same file as bytes, e.g. to upload it.                                                        |
+| `grid.getExcelSheet(opts)`              | `XlsxSheet`  | The sheet `exportExcel` would write, as data.                                                     |
+| `buildWorkbook(sheets: XlsxSheet[])`    | `Uint8Array` | Any sheets, yours or from `getExcelSheet`, in one file. `buildXlsx(sheet)` is the one-sheet form. |
+
+| Export option        | Default |                                                                                                                              |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `includeNotes`       | `true`  | Cell notes as Excel notes (shown on hover in Excel).                                                                         |
+| `includeCellFormats` | `true`  | Cell formats as cell styles: bold, italic, underline, text color, fill, alignment. The column's number or date format stays. |
+
+- Sheet names lose the characters Excel does not allow (`[]*?/\:`), are cut to 31 characters and made unique (`Orders`, `Orders (2)`). Without `sheetName` a sheet is `Sheet1`, `Sheet2`, ...
+- The sheets share one style part, so the same format is written once.
+- Colors go into the file when they are `#rgb`, `#rrggbb` or `rgb()`; other CSS colors (names, `hsl()`, variables) are left out of the file. The menu's colors are all hex.
+- Conditional formats and `cellStyle` are not exported: they are code, worked out in the browser.
+- `readXlsx` and `importFile` still read the first sheet's values; notes and formats are not read back.
 
 ## Importing files
 
@@ -913,6 +1238,81 @@ const dataSource = {
 - `condition` is a filter condition on the cell value (any [filter operator](#methods)); `formula` is a [formula](#formulas) on the row; `when` is code.
 - `colorScale` colors the background from the first color (lowest) to the last (highest), through the middle one when there are three. The range is the column's over the rows that pass the filters, unless `min` / `max` are set. Cells redraw when an edit changes that range.
 - Built-in classes: `gn-cf-good`, `gn-cf-bad`, `gn-cf-warn`, `gn-cf-strong`, themed for light and dark.
+- A [cell format](#cell-formats) the user set wins over conditional formats.
+
+## Cell notes
+
+A note is text kept beside a cell, like an Excel note: a mark in the cell's top-left corner, and the text in a tooltip on hover.
+
+```ts
+const grid = createGrid(el, {
+  notes: true, // "Add / Edit / Delete note" in the cell menu, and Shift+F2
+  cellNotes: [{ rowId: 7, colId: 'qty', text: 'Waiting for the supplier' }],
+});
+grid.setNote(7, 'price', 'Price agreed by phone');
+grid.on('noteChanged', (e) => api.saveNote(e.rowId, e.colId, e.text)); // text null: deleted
+```
+
+| Option      | Type                                    | Default |                                                                |
+| ----------- | --------------------------------------- | ------- | -------------------------------------------------------------- |
+| `notes`     | `boolean`                               | `false` | The user can add, edit and delete notes (cell menu, Shift+F2). |
+| `cellNotes` | `CellNote[]` (`{ rowId, colId, text }`) |         | Notes to start with.                                           |
+
+| Method                                | Returns          |                                                                                               |
+| ------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------- |
+| `setNote(rowId, colId, text \| null)` |                  | Sets a note; null or blank text deletes it. One undo step.                                    |
+| `getNote(rowId, colId)`               | `string \| null` |                                                                                               |
+| `getNotes()`                          | `CellNote[]`     | Every note of the rows the grid has.                                                          |
+| `openNoteEditor(rowId?, colId?)`      | `boolean`        | Opens the note editor on a cell (default: the focused one). False when the cell is not shown. |
+
+| Event         | Payload                                                                       |                                                         |
+| ------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `noteChanged` | `rowId`, `colId`, `oldText`, `text`, `source` (`edit`, `api`, `undo`, `redo`) | One per cell. `text` is null when the note was deleted. |
+
+- The editor saves with Ctrl+Enter, the **Save** button or a press outside it, and cancels with Escape. Blank text deletes the note.
+- Notes belong to the row id and the column id, so they follow the row through sort, filter, grouping and paging.
+- Undo and redo (Ctrl+Z / Ctrl+Y) restore notes. A note is not row data: it does not mark the row changed, and `save()` does not send it. Save notes yourself from `noteChanged` or `getNotes()`.
+- `setRowData` keeps the notes of rows whose ids are still there (data reloaded) and drops the others; so does `commitChanges` for rows that were deleted. A new row removed by delete keeps its notes until then, so undo brings them back, but `getNotes()` leaves them out. With a `dataSource` nothing is dropped: rows come and go as they load.
+- Notes are not part of `getState()`: they are data, not how the grid is shown.
+- Group, pinned and pivot rows have no notes. Theme with `--gn-note-mark`, `--gn-note-bg`, `--gn-note-fg` and `--gn-note-border`.
+- `exportExcel` and `exportWorkbook` write notes as Excel notes. See [Excel export](#excel-export).
+
+## Cell formats
+
+Formats the user (or your code) puts on single cells, as in a spreadsheet: bold, italic, underline, text color, fill and alignment.
+
+```ts
+const grid = createGrid(el, {
+  userFormatting: true, // Ctrl+B / I / U and the cell menu, on the selected range
+  cellFormats: [{ rowId: 7, colId: 'qty', format: { bold: true, background: '#fef9c3' } }],
+});
+grid.setCellFormat([{ rowId: 7, colId: 'price' }], { color: '#dc2626', bold: null }); // null removes
+grid.setCellFormat({ startRow: 0, endRow: 4, startCol: 1, endCol: 2 }, { align: 'center' }); // a range
+grid.on('cellFormatChanged', (e) => api.saveFormats(grid.getCellFormats()));
+```
+
+`CellFormat` is `{ bold?, italic?, underline?, color?, background?, align? }` (`align`: `left`, `center`, `right`; colors are CSS colors).
+
+| Option           | Type                                                          | Default |                                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `userFormatting` | `boolean \| { textColors?: string[], fillColors?: string[] }` | `false` | The user can format the selected range: Ctrl+B / I / U, and the cell menu (bold, italic, underline, text color, fill color, align, clear formats). The object picks the menu's colors. |
+| `cellFormats`    | `CellFormatEntry[]` (`{ rowId, colId, format }`)              |         | Formats to start with.                                                                                                                                                                 |
+
+| Method                         | Returns              |                                                                                                                                                                                                                                |
+| ------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `setCellFormat(cells, format)` |                      | `cells` is `{ rowId, colId }[]` or a range of display positions (data cells of data rows only). In `format` a value sets that part, null removes it and a missing key keeps it; `null` clears the whole format. One undo step. |
+| `getCellFormat(rowId, colId)`  | `CellFormat \| null` |                                                                                                                                                                                                                                |
+| `getCellFormats()`             | `CellFormatEntry[]`  | Every format of the rows the grid has.                                                                                                                                                                                         |
+
+| Event               | Payload                                                                                    |                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `cellFormatChanged` | `changes: { rowId, colId, oldFormat, format }[]`, `source` (`edit`, `api`, `undo`, `redo`) | Once per operation. `format` is null when the cell has none left. |
+
+- Ctrl+B / I / U turn the style on for the whole range, or off when the focused cell already has it (as Excel does).
+- Precedence: the column's `align` and `conditionalFormats` < the cell format < the column's `cellStyle` (code has the last word). Formats are drawn as inline styles (alignment as the `gn-align-*` class) and the cell gets `gn-cell-formatted`.
+- Like notes, formats belong to the row id and column id, are undoable, do not mark rows changed, are not sent by `save()` and are not part of `getState()`. `setRowData` keeps those of rows still there, and `commitChanges` drops those of deleted rows.
+- Group, pinned and pivot rows cannot be formatted. Copy, paste and the fill handle move values only, not formats.
+- `exportExcel` and `exportWorkbook` write formats as cell styles. See [Excel export](#excel-export).
 
 ## Right to left
 

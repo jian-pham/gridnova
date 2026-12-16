@@ -5,9 +5,11 @@
   "packageManager": "pnpm@12.15.0",
   "scripts": {
     "dev": "pnpm --filter playground dev",
-    "build": "pnpm --filter gridnova build && pnpm --filter gridnova-react --filter gridnova-vue build",
-    "test": "pnpm -r --filter \"./packages/*\" test",
-    "typecheck": "pnpm -r --filter ./packages/** --filter playground typecheck",
+    "storybook": "pnpm --filter gridnova-storybook storybook",
+    "build-storybook": "pnpm --filter gridnova-storybook build-storybook",
+    "build": "pnpm --filter gridnova build && pnpm --filter gridnova-react --filter gridnova-vue --filter gridnova-element --filter gridnova-svelte --filter gridnova-angular build",
+    "test": "pnpm -r --filter \"./packages/*\" --filter gridnova-storybook test",
+    "typecheck": "pnpm -r --filter ./packages/** --filter playground --filter gridnova-storybook typecheck",
     "lint": "eslint .",
     "format": "prettier --write .",
     "changeset": "changeset",
@@ -26,6 +28,6 @@
     "vitest": "^3.2.7"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.22"
   }
 }

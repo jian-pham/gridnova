@@ -1,14 +1,21 @@
-import type { CellRendererResult, CellStyle, RowNode } from '../types';
+import type { CellRendererResult, CellStyle, PresenceUser, RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
+import type { RowEditAction } from '../editing/CellEditing';
 import { isSame } from '../utils/value';
 import { isErrorCode } from '../formula/formula';
 import { BUILTIN_RENDERERS } from './sparkline';
 import { conditionalFormat } from './conditional';
 import { el } from './elements';
 import { addIcon } from './icons';
+import { applyFormat } from '../services/FormatService';
 
 const STATUS_TEXT = { added: 'I', changed: 'U', deleted: 'D', normal: '' } as const;
+const ROW_ACTION_TEXT = {
+  edit: 'rowEditEdit',
+  save: 'rowEditSave',
+  cancel: 'rowEditCancel',
+} as const;
 const INDENT = 18;
 
 export function createCell<T>(
@@ -25,6 +32,7 @@ export function createCell<T>(
   cell.style.left = `${col.left}px`;
   cell.style.width = `${col.width}px`;
   fillCell(g, cell, node, col, rowIndex);
+  g.editing.decorate(cell, node, col);
   return cell;
 }
 
@@ -37,7 +45,9 @@ export function fillCell<T>(
   rowIndex: number,
 ): void {
   const classes = ['gn-cell'];
+  const fmt = col.isData ? g.formats.of(node, col.colId) : undefined;
   const align =
+    fmt?.align ??
     col.def.align ??
     (col.type === 'number' ? 'right' : col.type === 'boolean' ? 'center' : undefined);
   if (align) classes.push(`gn-align-${align}`);
@@ -122,6 +132,9 @@ export function fillCell<T>(
     classes.push('gn-cell-validating');
     cell.setAttribute('aria-busy', 'true');
   } else cell.removeAttribute('aria-busy');
+  if (g.notes.of(node, col.colId) !== null) classes.push('gn-cell-has-note');
+  if (node.conflicts?.[col.colId]) classes.push('gn-cell-conflict');
+  presence(g, cell, node, col.colId, classes);
   const err = node.errors?.[col.colId];
   if (err) {
     classes.push('gn-cell-invalid');
@@ -134,10 +147,50 @@ export function fillCell<T>(
   g.flash.decorate(node, col, classes, cell);
   cell.className = classes.join(' ');
   if (ruled) applyStyle(cell, ruled);
+  // the user's own format wins over rules; the column's cellStyle (code) still comes last
+  if (fmt) {
+    cell.classList.add('gn-cell-formatted');
+    applyFormat(cell, fmt);
+  }
   const style =
     typeof col.def.cellStyle === 'function' ? col.def.cellStyle(params) : col.def.cellStyle;
   if (style) applyStyle(cell, style);
   for (const hook of g.registry.cellHooks) hook(cell, params);
+}
+
+/** Other people on this cell (outline and name) or on its row (tint), from `setPresence`. */
+function presence<T>(
+  g: GridCore<T>,
+  cell: HTMLElement,
+  node: RowNode<T>,
+  colId: string,
+  classes: string[],
+): void {
+  const here = g.presence.at(node, colId);
+  const row = here.length ? [] : g.presence.onRow(node);
+  const first = here[0] ?? row[0];
+  if (!first) return;
+  cell.style.setProperty('--gn-presence-color', first.color ?? '');
+  if (!here.length) {
+    classes.push('gn-cell-presence-row');
+    return;
+  }
+  classes.push('gn-cell-presence');
+  if (here.some((u) => u.editing)) classes.push('gn-cell-presence-editing');
+  const tag = el('span', 'gn-presence-tag', cell);
+  tag.textContent = here.map((u) => u.name).join(', ');
+  tag.setAttribute('aria-hidden', 'true'); // the tooltip and aria-description say it
+  cell.setAttribute('aria-description', presenceText(g, here));
+}
+
+/** "Ann, Bob here" / "Ann editing", for the tooltip and screen readers. */
+export function presenceText<T>(g: GridCore<T>, users: PresenceUser[]): string {
+  const editing = users.filter((u) => u.editing).map((u) => u.name);
+  const here = users.filter((u) => !u.editing).map((u) => u.name);
+  const parts: string[] = [];
+  if (editing.length) parts.push(g.text('presenceEditing', { names: editing.join(', ') }));
+  if (here.length) parts.push(g.text('presenceHere', { names: here.join(', ') }));
+  return parts.join(' · ');
 }
 
 function fillSpecial<T>(
@@ -160,6 +213,19 @@ function fillSpecial<T>(
     if (node.group || node.state === 'normal') return;
     const badge = el('span', `gn-status gn-status-${node.state}`, cell);
     badge.textContent = STATUS_TEXT[node.state];
+  } else if (col.special === 'actions') {
+    if (node.group || node.loading || node.pinned) return;
+    const editing = g.editing.rowSession?.node === node;
+    if (!editing && !g.columns.displayed.some((c) => g.isEditable(node, c, rowIndex))) return;
+    const actions: RowEditAction[] = editing ? ['save', 'cancel'] : ['edit'];
+    for (const action of actions) {
+      const btn = el('button', `gn-row-action gn-row-action-${action}`, cell);
+      btn.type = 'button';
+      // the grid keeps the keyboard: Enter, F2 and Escape do the same
+      btn.tabIndex = -1;
+      btn.dataset.rowAction = action;
+      btn.textContent = g.text(ROW_ACTION_TEXT[action]);
+    }
   }
 }
 

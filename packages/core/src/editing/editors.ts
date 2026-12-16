@@ -1,5 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { BuiltinEditor, CellEditor, EditorFactory, EditorParams } from '../types';
+import type {
+  BuiltinEditor,
+  CellEditor,
+  EditorFactory,
+  EditorParams,
+  OptionList,
+  SelectOption,
+} from '../types';
+import { normalizeOptions } from '../model/ColumnModel';
 import { toDateInputValue, toNumber } from '../utils/value';
 
 function input(type: string, p: EditorParams<any>, initial: string): CellEditor {
@@ -29,7 +37,7 @@ function input(type: string, p: EditorParams<any>, initial: string): CellEditor 
 const textEditor: EditorFactory = (p) => {
   const start = p.initialKey ?? (p.value == null ? '' : String(p.value));
   const ed = input('text', p, start);
-  return { ...ed, getValue: () => p.column.parse((ed.el as HTMLInputElement).value) };
+  return { ...ed, getValue: () => p.column.parse((ed.el as HTMLInputElement).value, p.row) };
 };
 
 const numberEditor: EditorFactory = (p) => {
@@ -59,7 +67,7 @@ const dateEditor: EditorFactory = (p) => {
 const selectEditor: EditorFactory = (p) => {
   const el = document.createElement('select');
   el.className = 'gn-editor gn-editor-select';
-  const opts = p.column.options;
+  const opts = p.column.optionsFor(p.row);
   if (!p.column.def.required) el.appendChild(new Option('', ''));
   opts.forEach((o, i) => {
     const opt = new Option(o.label, String(i));
@@ -92,11 +100,15 @@ let comboSeq = 0;
 const COMBO_LIMIT = 200;
 
 /**
- * A text box over a filtered list of the column's options. Arrows move in the list, Enter
- * or a click picks; text that matches no option keeps the old value.
+ * A text box over a filtered list of the column's options (the row's, when `options` is a
+ * function). With `lookup` the list is the server's answer to what was typed. Arrows move in
+ * the list, Enter or a click picks; text that matches no option keeps the old value.
  */
 const comboEditor: EditorFactory = (p) => {
-  const opts = p.column.options;
+  const col = p.column;
+  const lookup = col.def.lookup;
+  // with a lookup: the latest answer; else the row's options
+  let opts: SelectOption[] = lookup ? [] : col.optionsFor(p.row);
   const wrap = document.createElement('div');
   wrap.className = 'gn-editor gn-editor-combo';
   const box = document.createElement('input');
@@ -105,8 +117,8 @@ const comboEditor: EditorFactory = (p) => {
   box.setAttribute('aria-autocomplete', 'list');
   box.setAttribute('aria-expanded', 'true');
   wrap.appendChild(box);
-  const current = opts.find((o) => o.value === p.value);
-  box.value = p.initialKey ?? current?.label ?? '';
+  const currentLabel = p.value == null || p.value === '' ? '' : col.labelOf(p.value, p.row);
+  box.value = p.initialKey ?? currentLabel;
 
   // a fixed list in the grid root, like the menus: the cell does not clip it, the theme applies
   const list = document.createElement('div');
@@ -114,11 +126,17 @@ const comboEditor: EditorFactory = (p) => {
   list.setAttribute('role', 'listbox');
   const listId = `gn-combo-${++comboSeq}`;
   list.id = listId;
+  // full-row editing keeps the editor while the user is in other cells: the list shows on focus
+  list.hidden = true;
+  box.addEventListener('blur', () => (list.hidden = true));
   box.setAttribute('aria-controls', listId);
   (p.api.elements?.root ?? document.body).appendChild(list);
 
-  let shown: typeof opts = [];
+  let shown: SelectOption[] = [];
   let active = -1;
+  let closed = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let asking: AbortController | undefined;
 
   const place = () => {
     const r = wrap.getBoundingClientRect();
@@ -145,11 +163,8 @@ const comboEditor: EditorFactory = (p) => {
     else box.removeAttribute('aria-activedescendant');
   };
 
-  const filter = () => {
-    const q = box.value.trim().toLowerCase();
-    // a box that still shows the current value lists everything
-    const all = !q || (current && box.value === current.label);
-    const matches = all ? opts : opts.filter((o) => o.label.toLowerCase().includes(q));
+  /** Lists `matches`; `all`: the box still names the current value, so mark it. */
+  const show = (matches: SelectOption[], all: boolean, typed: boolean) => {
     shown = matches.slice(0, COMBO_LIMIT);
     list.replaceChildren(
       ...shown.map((o, i) => {
@@ -169,8 +184,57 @@ const comboEditor: EditorFactory = (p) => {
       }),
     );
     list.hidden = !shown.length;
-    const at = all && current ? shown.indexOf(current) : q ? 0 : -1;
-    setActive(at);
+    setActive(all ? shown.findIndex((o) => o.value === p.value) : typed ? 0 : -1);
+  };
+
+  const setSearching = (on: boolean) => {
+    wrap.classList.toggle('gn-combo-searching', on);
+    if (on) box.setAttribute('aria-busy', 'true');
+    else box.removeAttribute('aria-busy');
+  };
+
+  /** Asks the lookup for `text` once typing pauses; a newer search aborts the older one. */
+  const search = (text: string) => {
+    clearTimeout(timer);
+    asking?.abort();
+    asking = undefined;
+    if (text.length < (lookup!.minLength ?? 1)) {
+      setSearching(false);
+      show([], false, false);
+      return;
+    }
+    setSearching(true);
+    timer = setTimeout(() => {
+      const ask = (asking = new AbortController());
+      let answer: Promise<OptionList | null | undefined>;
+      try {
+        answer = Promise.resolve(lookup!.search(text, p.row, { signal: ask.signal }));
+      } catch (error) {
+        answer = Promise.reject(error);
+      }
+      const done = (found: OptionList | null | undefined) => {
+        if (ask.signal.aborted || closed) return;
+        asking = undefined;
+        opts = normalizeOptions(found ?? []);
+        col.remember(opts); // so the cell can show the label of what is picked
+        setSearching(false);
+        show(opts, false, true);
+      };
+      // a failed search lists nothing; the cell keeps its value
+      answer.then(done, () => done([]));
+    }, lookup!.delay ?? 250);
+  };
+
+  const filter = () => {
+    const q = box.value.trim().toLowerCase();
+    // a box that still shows the current value lists everything
+    const all = !q || (!!currentLabel && box.value === currentLabel);
+    if (lookup) {
+      // the current value is no search; with `minLength: 0` an empty one lists the defaults
+      search(all ? '' : box.value.trim());
+      return;
+    }
+    show(all ? opts : opts.filter((o) => o.label.toLowerCase().includes(q)), all, !!q);
   };
 
   box.addEventListener('input', filter);
@@ -194,12 +258,21 @@ const comboEditor: EditorFactory = (p) => {
     getValue() {
       const text = box.value.trim();
       if (!text) return null;
+      if (text === currentLabel.trim()) return p.value;
+      const lower = text.toLowerCase();
       const hit =
         opts.find((o) => o.label === text) ??
-        opts.find((o) => o.label.toLowerCase() === text.toLowerCase());
+        opts.find((o) => o.label.toLowerCase() === lower) ??
+        // typed in full before the answer came: a label met earlier still names it
+        (lookup ? col.optionsFor().find((o) => o.label === text) : undefined);
       return hit ? hit.value : p.value;
     },
-    destroy: () => list.remove(),
+    destroy: () => {
+      closed = true;
+      clearTimeout(timer);
+      asking?.abort();
+      list.remove();
+    },
   };
 };
 
@@ -223,7 +296,7 @@ const textareaEditor: EditorFactory = (p) => {
       const len = el.value.length;
       el.setSelectionRange(len, len);
     },
-    getValue: () => p.column.parse(el.value),
+    getValue: () => p.column.parse(el.value, p.row),
   };
 };
 
@@ -252,7 +325,8 @@ export function editorFor(
   const e = p.column.def.editor;
   if (typeof e === 'function') return e(p);
   // formula columns take text, whatever their type
-  const name = e ?? (p.column.def.formulas ? 'text' : DEFAULT_EDITOR[p.column.type]);
+  const def = p.column.def;
+  const name = e ?? (def.formulas ? 'text' : def.lookup ? 'combo' : DEFAULT_EDITOR[p.column.type]);
   const factory = editors.get(name ?? 'text');
   if (!factory) throw new Error(`[gridnova] unknown editor "${String(e)}"`);
   return factory(p);

@@ -1,0 +1,19 @@
+{
+  "name": "gridnova-storybook",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build -o storybook-static",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@storybook/addon-docs": "^11.0.6",
+    "@storybook/html": "^11.0.6",
+    "@storybook/html-vite": "^11.0.6",
+    "@types/node": "^20.19.43",
+    "storybook": "^11.0.6",
+    "vite": "^8.4.3"
+  }
+}

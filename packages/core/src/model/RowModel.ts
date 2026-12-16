@@ -1,18 +1,20 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
+  AdvancedFilter,
   AggregateFn,
   ChangeSet,
   FilterModel,
   GroupInfo,
   RowData,
   RowNode,
+  RowState,
   SaveRow,
   SortItem,
   TreeDataOptions,
 } from '../types';
 import type { Column, ColumnModel } from './ColumnModel';
 import { computeAggregates } from './aggregate';
-import { matches } from './filter';
+import { matches, matchesAdvanced, pruneAdvanced } from './filter';
 import { cloneRow, compareValues, isBlank, valuesEqual } from '../utils/value';
 import { sortNodes } from './sort';
 
@@ -21,6 +23,8 @@ export interface PipelineInput<T> {
   sort: SortItem[];
   filter: FilterModel;
   quickFilter: string;
+  /** Cross-column filter: rows must pass it too. Conditions on unknown columns are ignored. */
+  advancedFilter?: AdvancedFilter | null;
   groupBy: string[];
   groupDefaultExpanded: boolean | number;
   /** With group by, filters on aggregated columns test each group's aggregate. */
@@ -261,12 +265,15 @@ export class RowModel<T = RowData> {
     return node.parent ? (node.parent.children ??= []) : this.roots;
   }
 
-  /** Adds rows as `added`. Without `index` they go to the end of the parent's children. */
-  add(rows: T[], index?: number, parentId?: string): RowNode<T>[] {
+  /**
+   * Adds rows as `added` (or `state`: `normal` for rows the server sent). Without `index`
+   * they go to the end of the parent's children.
+   */
+  add(rows: T[], index?: number, parentId?: string, state: RowState = 'added'): RowNode<T>[] {
     this.version++;
     const parent = parentId ? this.byId.get(parentId) : undefined;
     const level = parent ? parent.level + 1 : 0;
-    const nodes = this.build(rows, 'added');
+    const nodes = this.build(rows, state);
     const setParent = (list: RowNode<T>[], lvl: number, p?: RowNode<T>) => {
       for (const n of list) {
         n.parent = p;
@@ -279,7 +286,8 @@ export class RowModel<T = RowData> {
     const at = index === undefined || index < 0 || index > list.length ? list.length : index;
     list.splice(at, 0, ...nodes);
     if (parent) {
-      parent.expanded = true;
+      // the user's new rows show; the server's do not open the user's tree
+      if (state === 'added') parent.expanded = true;
       this.syncTreeData(parent);
     }
     if (this.tree?.parentIdField && parent) {
@@ -455,6 +463,11 @@ export class RowModel<T = RowData> {
       node.state = 'changed';
     }
     col.setValue(node.data, value);
+    if (node.conflicts) {
+      // the user wrote the cell again: their new value settles it
+      delete node.conflicts[col.colId];
+      if (!Object.keys(node.conflicts).length) node.conflicts = undefined;
+    }
     if (node.state === 'changed' && node.original && rowsEqual(node.data, node.original)) {
       node.state = 'normal';
       node.original = undefined;
@@ -494,6 +507,7 @@ export class RowModel<T = RowData> {
       n.original = undefined;
       n.stateBeforeDelete = undefined;
       n.errors = undefined;
+      n.conflicts = undefined;
     }
   }
 
@@ -513,6 +527,7 @@ export class RowModel<T = RowData> {
       n.original = undefined;
       n.stateBeforeDelete = undefined;
       n.errors = undefined;
+      n.conflicts = undefined;
     }
   }
 
@@ -537,12 +552,22 @@ export class RowModel<T = RowData> {
     const rowFilters = groupFilters.length
       ? filters.filter((f) => !groupFilters.includes(f))
       : filters;
+    // the advanced filter always tests rows (WHERE), also with groupAggFiltering
+    const advanced = pruneAdvanced(input.advancedFilter, (c) => !!columns.get(c.colId));
 
     const passes = (n: RowNode<T>): boolean => {
       if (input.hideDeleted && n.state === 'deleted') return false;
       for (const { col, cond } of rowFilters) {
         if (!matches(col, col.getValue(n.data), cond, () => input.textOf(col, n))) return false;
       }
+      if (
+        advanced &&
+        !matchesAdvanced(advanced, (c) => {
+          const col = columns.get(c.colId)!;
+          return matches(col, col.getValue(n.data), c, () => input.textOf(col, n));
+        })
+      )
+        return false;
       if (quick.length) {
         const text = input.quickTextOf
           ? input.quickTextOf(n, quickCols)
@@ -559,7 +584,7 @@ export class RowModel<T = RowData> {
       .map((s) => ({ col: columns.get(s.colId), dir: s.dir === 'desc' ? -1 : 1 }))
       .filter((s): s is { col: Column<T>; dir: number } => !!s.col);
     const sortList = (list: RowNode<T>[]) => sortNodes(list, sorters);
-    const filterActive = filters.length > 0 || quick.length > 0;
+    const filterActive = filters.length > 0 || quick.length > 0 || !!advanced;
 
     const rows: RowNode<T>[] = [];
     const leaves: RowNode<T>[] = [];
@@ -625,6 +650,7 @@ export class RowModel<T = RowData> {
         this.version,
         input.hideDeleted,
         JSON.stringify(input.filter),
+        advanced ? JSON.stringify(advanced) : '',
         quickCols.map((c) => c.colId).join(','),
         groupFilters.map((f) => f.col.colId).join(','),
       ].join('|');
@@ -815,7 +841,7 @@ export class RowModel<T = RowData> {
   }
 }
 
-function rowsEqual(a: any, b: any): boolean {
+export function rowsEqual(a: any, b: any): boolean {
   if (valuesEqual(a, b)) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   if (a instanceof Date || b instanceof Date) return false;
