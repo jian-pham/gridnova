@@ -65,6 +65,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `icons`                                                     | `Partial<Record<IconName, IconSpec>>`                                                          | built-in                           | Replace the grid's icons (`sort`, `sortDesc`, `toggle`, `check`, `indeterminate`, `empty`, `filter`) from any icon set. See [Custom content and icons](#custom-content-and-icons).                                                                                                                                            |
 | `headerMenu`                                                | `boolean                                                                                       | ({ column, items }) => MenuItem[]` | `true`                                                                                                                                                                                                                                                                                                                        | Right-click menu on headers. `false` turns it off; a function edits the built-in items.                      |
 | `headerGroupMenu`                                           | `boolean \| ({ group, columns, items }) => MenuItem[]`                                         | `true`                             | Right-click menu on group headers (columns with `children`). Off as well when `headerMenu` is `false`.                                                                                                                                                                                                                        |
+| `cellMenu`                                                  | `boolean \| ({ node, column, value, rowIndex, event, items }) => MenuItem[]`                   | `true`                             | Right-click menu of body cells: `false` turns the built-in one off, a function adds the app's items to the built-in ones. See [Menus](#menus).                                                                                                                                                                                |
 | `rowStyle`                                                  | `(node) => style`                                                                              |                                    | Inline styles for a row.                                                                                                                                                                                                                                                                                                      |
 | `locale`                                                    | `string`                                                                                       | browser                            | Used by the default number and date formatting.                                                                                                                                                                                                                                                                               |
 | `enableRangeSelection` / `enableClipboard`                  | `boolean`                                                                                      | `true`                             |                                                                                                                                                                                                                                                                                                                               |
@@ -797,6 +798,28 @@ Built-in item ids: `sortAsc`, `sortDesc`, `clearSort`, `filter`, `pinLeft`, `pin
 Methods: `openMenu(items, { x, y })`, `openHeaderMenu(colId, at?)`, `closeMenu()`.
 
 Cells have a built-in menu only when a feature needs one: `notes` (item ids `addNote` / `editNote`, `deleteNote`) and `userFormatting` (`bold`, `italic`, `underline`, `textColor`, `fillColor`, `align`, `clearFormats`). Without it right-clicking a cell shows the browser's menu, as before. A `cellContextMenu` handler that calls `event.preventDefault()` shows its own menu instead.
+
+The `cellMenu` option combines the built-in cell menu with the app's own, like `headerMenu` for headers. The function gets the cell (`node`, `column`, `value`, `rowIndex`, … as in `cellClick`), the `event` and the built-in `items`, and returns the items to show. It runs for every cell, group rows and special columns included (their `items` are empty); an empty list leaves the browser's menu. `cellMenu: false` turns the built-in items off.
+
+```ts
+createGrid(el, {
+  notes: true,
+  cellMenu: ({ node, column, items }) =>
+    node.group
+      ? []
+      : [
+          ...items, // add / edit / delete note
+          'separator',
+          { id: 'copy', label: 'Copy', hint: 'Ctrl+C', action: () => grid.copySelection() },
+          { id: 'editRow', label: 'Edit row…', action: () => grid.openRowForm(node.id) },
+          {
+            id: 'filterBy',
+            label: `Filter by this ${column.header}`,
+            action: () => filterBy(node, column),
+          },
+        ],
+});
+```
 
 ## Extending
 

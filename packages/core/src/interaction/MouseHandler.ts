@@ -1,7 +1,7 @@
 import type { CellRange } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { CellHit } from '../ui/BodyView';
-import { cellMenuItems } from '../ui/cellMenu';
+import { resolveCellMenu } from '../ui/cellMenu';
 import type { RowEditAction } from '../editing/CellEditing';
 
 /** Clicks, double clicks and drag-selection in the body. */
@@ -238,7 +238,7 @@ export class MouseHandler<T> {
     g.events.emit('cellContextMenu', { ...g.cellParams(node, col, hit.rowIndex), event: e });
     // a handler that called preventDefault() shows its own menu
     if (e.defaultPrevented) return;
-    const items = cellMenuItems(g, node, col);
+    const items = resolveCellMenu(g, node, col, hit.rowIndex, e);
     if (!items.length) return;
     e.preventDefault();
     g.editing.commitQuietly();
