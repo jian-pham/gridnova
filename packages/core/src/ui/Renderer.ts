@@ -25,6 +25,7 @@ export class Renderer<T> {
     // the side panel takes its width first: the columns lay out in what is left
     this.g.side.render();
     this.g.groupPanel.render();
+    this.g.sheetBar.render();
     frame.layout();
     header.render();
     body.clear();

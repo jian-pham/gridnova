@@ -145,3 +145,49 @@ export const FunctionGallery: StoryObj = {
       grid.on('cellValuesChanged', () => grid?.refreshCells());
     }),
 };
+
+export const SpreadsheetMode: StoryObj<{
+  columnLetters: boolean;
+  rowNumbers: boolean;
+  nameBox: boolean;
+  formulaBar: boolean;
+}> = {
+  name: 'Spreadsheet mode',
+  args: { columnLetters: true, rowNumbers: true, nameBox: true, formulaBar: true },
+  parameters: describe(
+    'spreadsheet: true adds column letters, row numbers, a name box and a formula bar. Click a cell: the name box shows its address and the formula bar its raw value or formula; edit there and press Enter. Type B7 or A1:C3 into the name box (Ctrl+G) and press Enter to go there. Click a letter to select the column.',
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const cell = (field: string, header: string) => ({
+        field,
+        header,
+        type: 'number' as const,
+        width: 100,
+        formulas: true,
+        numberFormat: { maximumFractionDigits: 0 },
+      });
+      const grid = s.grid<Row>({
+        columns: [
+          { field: 'item', header: 'Item', width: 130 },
+          cell('q1', 'Q1'),
+          cell('q2', 'Q2'),
+          cell('q3', 'Q3'),
+          cell('q4', 'Q4'),
+          { ...cell('total', 'Total'), width: 120 },
+          { field: 'note', header: 'Note', width: 220, formulas: true },
+        ],
+        rowData: budget(),
+        getRowId: (r) => r.id,
+        editable: true,
+        spreadsheet: { ...args },
+      });
+      grid.goToCell('F1');
+      s.button(bar, 'Go to E7', () => s.log(`goToCell("E7") → ${grid.goToCell('E7')}`));
+      s.button(bar, 'Address of focus', () => {
+        const f = grid.getFocusedCell();
+        s.log(f ? `${grid.getCellAddress(f.rowId, f.colId)}` : 'no focused cell');
+      });
+    }),
+};

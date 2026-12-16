@@ -976,6 +976,29 @@ export class Grid<T = RowData> {
     this.core.select.setFocused(rowIndex, col);
   }
 
+  /**
+   * The address formulas use for a cell (`B12`): columns lettered in definition order, rows
+   * numbered in data order. Null for group rows and special columns.
+   */
+  getCellAddress(rowId: string | number, colId: string): string | null {
+    const node = this.core.rows.get(String(rowId));
+    return this.core.sheetBar.address(node, this.core.dataColumn(colId));
+  }
+
+  /** The row and column at an address (`B12`), shown or not; null when there is none. */
+  getCellAt(address: string): { rowId: string; colId: string } | null {
+    const cell = this.core.sheetBar.cellAt(address);
+    return cell ? { rowId: cell.node.id, colId: cell.col.colId } : null;
+  }
+
+  /**
+   * Focuses the cell at an address (`B12`), or selects a range (`A1:C4`), and scrolls to it.
+   * False when the address is wrong or the cell is not shown (filtered out, hidden, collapsed).
+   */
+  goToCell(address: string): boolean {
+    return this.core.sheetBar.goTo(address);
+  }
+
   getSelectedRange(): CellRange | null {
     return this.core.select.getRange();
   }
@@ -1055,6 +1078,7 @@ export class Grid<T = RowData> {
     const structural = [
       'checkboxColumn',
       'rowNumbers',
+      'spreadsheet',
       'statusColumn',
       'rowEditActions',
       'defaultColumn',

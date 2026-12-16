@@ -65,6 +65,7 @@ import { CellFlash } from '../ui/CellFlash';
 import { NoteService } from '../services/NoteService';
 import { NoteEditor } from '../ui/NoteEditor';
 import { FormatService } from '../services/FormatService';
+import { SheetBar } from '../ui/SheetBar';
 
 /** Sort, filter and quick filter currently applied. */
 export interface ViewState {
@@ -165,6 +166,8 @@ export class GridCore<T = RowData> {
   readonly importer: ImportService<T>;
   readonly pivot: PivotService<T>;
   readonly groupPanel: GroupPanel<T>;
+  /** Spreadsheet mode's name box and formula bar (`spreadsheet`). */
+  readonly sheetBar: SheetBar<T>;
   readonly flash: CellFlash<T>;
   /** Cell notes and their editor. */
   readonly notes: NoteService<T>;
@@ -222,6 +225,8 @@ export class GridCore<T = RowData> {
     this.noteEditor = new NoteEditor(this);
     this.formats = new FormatService(this);
     this.frame.root.prepend(this.groupPanel.el);
+    this.sheetBar = new SheetBar(this);
+    this.frame.root.prepend(this.sheetBar.el);
     this.frame.root.appendChild(this.pager.el);
     this.frame.root.appendChild(this.statusBar.el);
     this.frame.root.appendChild(this.side.el);

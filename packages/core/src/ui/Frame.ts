@@ -105,7 +105,17 @@ export class Frame<T> {
 
   get headerHeight(): number {
     const { opts, columns } = this.g;
-    return columns.headerDepth * opts.headerHeight + (opts.filterRow ? opts.headerHeight : 0);
+    return (
+      this.lettersHeight +
+      columns.headerDepth * opts.headerHeight +
+      (opts.filterRow ? opts.headerHeight : 0)
+    );
+  }
+
+  /** The row of column letters over the headers in spreadsheet mode, else 0. */
+  get lettersHeight(): number {
+    if (!this.g.sheetBar?.options?.columnLetters) return 0;
+    return Math.max(20, Math.round(this.g.opts.headerHeight * 0.6));
   }
 
   /** From the top of the grid to the first scrolling row: header and top pinned rows. */

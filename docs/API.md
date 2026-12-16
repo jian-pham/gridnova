@@ -50,6 +50,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `footer`                                                    | `boolean`                                                                                      | auto                               | Totals row. On when a column has `aggregate`.                                                                                                                                                                                                                                                                                 |
 | `groupBy`                                                   | `string[]`                                                                                     | `[]`                               | Column ids or fields to group by.                                                                                                                                                                                                                                                                                             |
 | `groupPanel`                                                | `boolean`                                                                                      | `false`                            | A bar above the header to group rows by dragging headers onto it. See [Group panel](#group-panel).                                                                                                                                                                                                                            |
+| `spreadsheet`                                               | `boolean \| SpreadsheetOptions`                                                                | `false`                            | Column letters, row numbers, a name box and a formula bar. See [Spreadsheet mode](#spreadsheet-mode).                                                                                                                                                                                                                         |
 | `flashChanges` / `flashDuration`                            | `boolean` / `number`                                                                           | `false` / `1000`                   | Cells light up when their value changes. See [Cell flash](#cell-flash).                                                                                                                                                                                                                                                       |
 | `rtl`                                                       | `boolean`                                                                                      | `false`                            | Right-to-left layout. See [Right to left](#right-to-left).                                                                                                                                                                                                                                                                    |
 | `pivot`                                                     | `PivotConfig`                                                                                  |                                    | Starts in pivot mode. See [Pivot](#pivot).                                                                                                                                                                                                                                                                                    |
@@ -180,6 +181,8 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 **Pivot:** `setPivot(config | null)`, `getPivot()`, `computePivot(config)`. See [Pivot](#pivot).
 
 **Charts:** `openChart({ type, range, container, title })` → handle, `getChartData(range?)`. See [Range charts](#range-charts).
+
+**Cell addresses:** `getCellAddress(rowId, colId)` → `B12`, `getCellAt(address)` → `{ rowId, colId }`, `goToCell(address)`. See [Spreadsheet mode](#spreadsheet-mode).
 
 **Notes:** `setNote(rowId, colId, text | null)`, `getNote(rowId, colId)`, `getNotes()`, `openNoteEditor(rowId?, colId?)`. See [Cell notes](#cell-notes).
 
@@ -1413,6 +1416,38 @@ Arguments in `[brackets]` are optional. Results match a spreadsheet's (the tests
 `TEXT` format codes: `0`, `0.00`, `#,##0.00`, `0%`, `0.00E+00`, a trailing `,` per thousand, quoted text, up to three sections (`0;(0);"zero"`), and dates `yyyy yy mmmm mmm mm m dddd ddd dd d hh h mm ss AM/PM`.
 
 Differences from a spreadsheet, kept from 1.0 so existing formulas work the same: `COUNT` of a value given directly (not a range) counts any value that is not blank; text compares to a number as text (`qty = "3"` holds for 3); `TRUE` joins as `true`. Ranges skip text that does not read as a number, but read numeric text (`"12"`) as a number. Functions are worked out again on every change, so `NOW()`, `TODAY()` and `RAND()` change only then. No array arithmetic (`A1:A3 * 2`), no spilling, no sheet names.
+
+## Spreadsheet mode
+
+`spreadsheet: true` makes the grid look and work like a sheet, for users who know Excel:
+
+- **Column letters** (A, B, C…) in a row over the headers. Click one to select the column, Shift+click to extend.
+- **Row numbers**, the row number column numbering rows as formulas do.
+- **Name box** at the top left: the address of the active cell (`D3`) or range (`A1:C4`). Type an address or a range and press Enter to go there; a wrong one is marked and stays. Ctrl+G (Cmd+G) puts the keyboard there, Escape goes back to the grid.
+- **Formula bar** next to it: the raw value of the active cell, or its formula (`=B3*C3`, or `=qty * 2` for a `formula` column). Edit it and press Enter (or Tab, or click away) to write the cell, as one undo step, through the same checks as the cell editor; Escape leaves the cell as it was. It is read-only for read-only cells and formula columns.
+
+```ts
+createGrid(el, {
+  columns: [
+    { field: 'item' }, // A
+    { field: 'qty', type: 'number', formulas: true }, // B
+    { field: 'price', type: 'number', formulas: true }, // C
+    { field: 'total', type: 'number', formulas: true }, // D
+  ],
+  rowData: [{ item: 'Pen', qty: 3, price: 2, total: '=B1*C1' }],
+  editable: true,
+  spreadsheet: true, // or { columnLetters, rowNumbers, nameBox, formulaBar } to pick parts
+});
+
+grid.getCellAddress(rowId, 'total'); // 'D1'
+grid.getCellAt('B2'); // { rowId, colId: 'qty' }, shown or not
+grid.goToCell('C12'); // focus and scroll; false when the cell is filtered out or hidden
+grid.goToCell('A1:C4'); // select a range
+```
+
+Addresses are the ones [formulas](#cell-addresses) use: columns lettered in definition order (a moved column keeps its letter, a hidden one leaves a gap), rows numbered in data order (after sorting the numbers run out of order, so the number on screen is still the one to type). The address methods work without the mode too.
+
+Every part defaults to on; switch the mode or a part at any time with `setOptions({ spreadsheet })`. The bar is hidden in pivot mode. Texts are `sheetBar`, `sheetNameBox`, `sheetNameBoxHint`, `sheetFormulaBar`, `sheetFunctionMark` (`fx`) and `sheetColumnLetter` in `localeText`; colors follow the header (`.gn-sheet-bar`, `.gn-sheet-name`, `.gn-sheet-formula`, `.gn-sheet-letter`), the bar's height is `--gn-sheet-bar-height` (34px).
 
 ## Sparklines and data bars
 

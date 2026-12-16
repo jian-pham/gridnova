@@ -196,6 +196,13 @@ export interface GridOptions<T = RowData> {
    */
   groupPanel?: boolean;
   /**
+   * Spreadsheet mode: column letters (A, B, C…) over the headers, row numbers, a name box
+   * with the active cell's address (type `B12` and Enter to go there; Ctrl+G focuses it) and
+   * a formula bar that edits the raw value or formula of the active cell. Addresses are the
+   * ones formulas use. `true` turns every part on. Default false.
+   */
+  spreadsheet?: boolean | SpreadsheetOptions;
+  /**
    * Right-to-left layout for Arabic, Hebrew, …: the first column at the right, pinned
    * `left` columns at the right edge, text and arrow keys right to left. Default false.
    */
@@ -445,4 +452,16 @@ export interface ExportOptions {
   includeNotes?: boolean;
   /** Excel: cell formats (`setCellFormat`, `userFormatting`) as cell styles. Default true. */
   includeCellFormats?: boolean;
+}
+
+/** The parts of spreadsheet mode (`spreadsheet` option); each defaults to true. */
+export interface SpreadsheetOptions {
+  /** A row of column letters over the headers; a click selects the column. */
+  columnLetters?: boolean;
+  /** The row number column, numbering rows as formulas do (data order). */
+  rowNumbers?: boolean;
+  /** The name box: the active cell's address, and a field to type one to go to. */
+  nameBox?: boolean;
+  /** The formula bar: the raw value or formula of the active cell, editable. */
+  formulaBar?: boolean;
 }

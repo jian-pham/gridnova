@@ -186,6 +186,12 @@ export const DEFAULT_LOCALE_TEXT = {
   menuAlignRight: 'Right',
   menuAlignDefault: 'Column default',
   menuClearFormats: 'Clear formats',
+  sheetBar: 'Formula bar',
+  sheetNameBox: 'Name box',
+  sheetNameBoxHint: 'Type a cell address (B12) or a range (A1:C4) and press Enter',
+  sheetFormulaBar: 'Value or formula of the active cell',
+  sheetFunctionMark: 'fx',
+  sheetColumnLetter: 'Column {letter}',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;
