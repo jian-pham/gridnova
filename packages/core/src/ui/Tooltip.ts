@@ -3,10 +3,11 @@ import { el } from './elements';
 
 let tipId = 0;
 
-/** What a tooltip shows, and whether it is a validation message. */
+/** What a tooltip shows, and whether it is a validation message or a cell note. */
 interface TipContent {
   text: string;
   error: boolean;
+  note?: boolean;
 }
 
 /**
@@ -51,7 +52,11 @@ export class Tooltip<T> {
     const target = e.target as Element;
     const anchor = target.closest?.<HTMLElement>('.gn-cell, .gn-header-leaf');
     if (anchor === this.anchor && (this.tip || this.timer)) return;
-    if (target.closest('.gn-resize, .gn-header-tool, .gn-editor, .gn-menu, .gn-filter-menu')) {
+    if (
+      target.closest(
+        '.gn-resize, .gn-header-tool, .gn-editor, .gn-menu, .gn-filter-menu, .gn-note-editor',
+      )
+    ) {
       this.hide();
       return;
     }
@@ -93,6 +98,9 @@ export class Tooltip<T> {
     if (!node || !col || col.special) return null;
     const err = node.errors?.[col.colId];
     if (err) return { text: err, error: true };
+    // a note says more than the column's tooltip, which is often the value again
+    const note = g.notes.of(node, col.colId);
+    if (note !== null) return { text: note, error: false, note: true };
     const how = col.def.tooltip;
     if (!how || node.group) return null;
     const params = g.cellParams(node, col, hit.rowIndex);
@@ -116,6 +124,7 @@ export class Tooltip<T> {
     tip.id = this.id;
     tip.setAttribute('role', 'tooltip');
     tip.classList.toggle('gn-tooltip-error', content.error);
+    tip.classList.toggle('gn-tooltip-note', !!content.note);
     tip.textContent = content.text;
     anchor.setAttribute('aria-describedby', this.id);
     this.place(anchor, tip);

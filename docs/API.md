@@ -54,6 +54,8 @@
 | `enableRangeSelection` / `enableClipboard`                  | `boolean`                                                                                      | `true`                             |                                                                                                                                                                                                                                                                                                                               |
 | `fillHandle`                                                | `boolean`                                                                                      | `true`                             | The small square on the range (shown when some column is editable). Drag it down, up, right or left to copy the range or continue its series: numbers and dates with a constant step, text ending in a number (`Item 1` → `Item 2`). Hold Ctrl to switch between copy and series. One undo step; read-only cells are skipped. |
 | `tooltipDelay`                                              | `number`                                                                                       | `500`                              | Milliseconds of hover before a tooltip shows. See [Tooltips](#tooltips).                                                                                                                                                                                                                                                      |
+| `notes`                                                     | `boolean`                                                                                      | `false`                            | Lets the user add, edit and delete [cell notes](#cell-notes) from the cell menu and with Shift+F2. Notes set in code show either way.                                                                                                                                                                                         |
+| `cellNotes`                                                 | `{ rowId, colId, text }[]`                                                                     |                                    | Notes to start with.                                                                                                                                                                                                                                                                                                          |
 | `rowClass`                                                  | `(node) => string`                                                                             |                                    | Extra class on a row.                                                                                                                                                                                                                                                                                                         |
 | `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more.                                                                                                                                                                  |
 | `plugins`                                                   | `GridPlugin[]`                                                                                 |                                    | Run at creation. See [Extending](#extending).                                                                                                                                                                                                                                                                                 |
@@ -157,6 +159,8 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Charts:** `openChart({ type, range, container, title })` → handle, `getChartData(range?)`. See [Range charts](#range-charts).
 
+**Notes:** `setNote(rowId, colId, text | null)`, `getNote(rowId, colId)`, `getNotes()`, `openNoteEditor(rowId?, colId?)`. See [Cell notes](#cell-notes).
+
 **Groups and tree:** `flashCells({ rows?, columns? })`, `setGroupBy(ids)`, `getGroupBy()`, `toggleNode(node, expanded?)`, `expandAll()`, `collapseAll()`.
 
 **Selection:** `getRangeSummary(range?)` → `{ cells, count, numbers, sum, avg, min, max }`, `getSelectedRows()`, `getSelectedNodes()`, `selectRows(ids, selected?)`, `selectAll()`, `deselectAll()`, `getFocusedCell()`, `setFocusedCell(row, col)`, `getSelectedRange()`, `setSelectedRange(range)`.
@@ -235,6 +239,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                 |
 | View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`) |
 | Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`                                                                                                                                                                                                                                                                                                                  |
+| Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`)                                                                                                                                                                                                                                                                                                                                                          |
 
 Notes:
 
@@ -570,6 +575,8 @@ Built-in item ids: `sortAsc`, `sortDesc`, `clearSort`, `filter`, `pinLeft`, `pin
 
 Methods: `openMenu(items, { x, y })`, `openHeaderMenu(colId, at?)`, `closeMenu()`.
 
+Cells have a built-in menu only when a feature needs one: `notes` (item ids `addNote` / `editNote`, `deleteNote`). Without it right-clicking a cell shows the browser's menu, as before. A `cellContextMenu` handler that calls `event.preventDefault()` shows its own menu instead.
+
 ## Extending
 
 ```ts
@@ -619,6 +626,7 @@ createGrid(el, {
 | Ctrl+Z / Ctrl+Y                                               | Undo / redo                                      |
 | Ctrl+A                                                        | Select all                                       |
 | Left / Right on a group or tree row                           | Collapse / expand                                |
+| Shift+F2                                                      | Add or edit the cell's note (`notes: true`)      |
 
 ## Tooltips
 
@@ -637,6 +645,7 @@ createGrid(el, {
 - Headers show `headerTooltip`, or their text when it is cut off.
 - Validation messages show as a red tooltip on hover, and when the keyboard focus reaches the invalid cell. Invalid cells have `aria-invalid="true"`, and the cell under a tooltip points to it with `aria-describedby`.
 - Tooltips are plain text (set with `textContent`). Theme them with `--gn-tooltip-bg`, `--gn-tooltip-fg` and `--gn-tooltip-error-bg`, or the `.gn-tooltip` class.
+- A cell with a [note](#cell-notes) shows the note (class `gn-tooltip-note`) instead of its `tooltip`. A validation message wins over both.
 
 ## Tree totals
 
@@ -862,6 +871,42 @@ const dataSource = {
 - `condition` is a filter condition on the cell value (any [filter operator](#methods)); `formula` is a [formula](#formulas) on the row; `when` is code.
 - `colorScale` colors the background from the first color (lowest) to the last (highest), through the middle one when there are three. The range is the column's over the rows that pass the filters, unless `min` / `max` are set. Cells redraw when an edit changes that range.
 - Built-in classes: `gn-cf-good`, `gn-cf-bad`, `gn-cf-warn`, `gn-cf-strong`, themed for light and dark.
+
+## Cell notes
+
+A note is text kept beside a cell, like an Excel note: a mark in the cell's top-left corner, and the text in a tooltip on hover.
+
+```ts
+const grid = createGrid(el, {
+  notes: true, // "Add / Edit / Delete note" in the cell menu, and Shift+F2
+  cellNotes: [{ rowId: 7, colId: 'qty', text: 'Waiting for the supplier' }],
+});
+grid.setNote(7, 'price', 'Price agreed by phone');
+grid.on('noteChanged', (e) => api.saveNote(e.rowId, e.colId, e.text)); // text null: deleted
+```
+
+| Option      | Type                                    | Default |                                                                |
+| ----------- | --------------------------------------- | ------- | -------------------------------------------------------------- |
+| `notes`     | `boolean`                               | `false` | The user can add, edit and delete notes (cell menu, Shift+F2). |
+| `cellNotes` | `CellNote[]` (`{ rowId, colId, text }`) |         | Notes to start with.                                           |
+
+| Method                                | Returns          |                                                                                               |
+| ------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------- |
+| `setNote(rowId, colId, text \| null)` |                  | Sets a note; null or blank text deletes it. One undo step.                                    |
+| `getNote(rowId, colId)`               | `string \| null` |                                                                                               |
+| `getNotes()`                          | `CellNote[]`     | Every note of the rows the grid has.                                                          |
+| `openNoteEditor(rowId?, colId?)`      | `boolean`        | Opens the note editor on a cell (default: the focused one). False when the cell is not shown. |
+
+| Event         | Payload                                                                       |                                                         |
+| ------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `noteChanged` | `rowId`, `colId`, `oldText`, `text`, `source` (`edit`, `api`, `undo`, `redo`) | One per cell. `text` is null when the note was deleted. |
+
+- The editor saves with Ctrl+Enter, the **Save** button or a press outside it, and cancels with Escape. Blank text deletes the note.
+- Notes belong to the row id and the column id, so they follow the row through sort, filter, grouping and paging.
+- Undo and redo (Ctrl+Z / Ctrl+Y) restore notes. A note is not row data: it does not mark the row changed, and `save()` does not send it. Save notes yourself from `noteChanged` or `getNotes()`.
+- `setRowData` keeps the notes of rows whose ids are still there (data reloaded) and drops the others; so does `commitChanges` for rows that were deleted. A new row removed by delete keeps its notes until then, so undo brings them back, but `getNotes()` leaves them out. With a `dataSource` nothing is dropped: rows come and go as they load.
+- Notes are not part of `getState()`: they are data, not how the grid is shown.
+- Group, pinned and pivot rows have no notes. Theme with `--gn-note-mark`, `--gn-note-bg`, `--gn-note-fg` and `--gn-note-border`.
 
 ## Right to left
 

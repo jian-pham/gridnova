@@ -10,6 +10,7 @@ import type { SavePayload, SaveResult } from './options';
 import type { GridState } from './state';
 import type { ImportResult } from './import';
 import type { PivotConfig } from './pivot';
+import type { CellMetaSource } from './cells';
 
 /** One cell write, as `beforeCellValueChange` and `cellValuesChanged` report it. */
 export interface CellValueChange<T = RowData> {
@@ -162,6 +163,16 @@ export interface GridEventPayloads<T = RowData> {
    * selection, focus, scroll). Fired 300 ms after the last change.
    */
   stateChanged: { state: GridState };
+
+  // ---- notes and formats
+  /** A cell note was added, changed or deleted (`text` null). One event per cell. */
+  noteChanged: {
+    rowId: string;
+    colId: string;
+    oldText: string | null;
+    text: string | null;
+    source: CellMetaSource;
+  };
 }
 
 /** Fields every event payload has. */
@@ -279,4 +290,5 @@ export const GRID_EVENTS = [
   'rowsLoadError',
   'pageChanged',
   'stateChanged',
+  'noteChanged',
 ] as const satisfies readonly GridEventName[];

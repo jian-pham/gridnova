@@ -9,10 +9,19 @@ export interface CellChange {
   newValue: any;
 }
 
+/** A note before and after (null: none). */
+export interface NoteChange {
+  rowId: string;
+  colId: string;
+  oldText: string | null;
+  newText: string | null;
+}
+
 export type HistoryEntry =
   | { kind: 'cells'; changes: CellChange[] }
   | { kind: 'add'; entries: Array<{ node: RowNode<any>; index: number }> }
   | { kind: 'move'; from: RowPlace<any>[]; to: RowPlace<any>[] }
+  | { kind: 'notes'; changes: NoteChange[] }
   | {
       kind: 'delete';
       marked: RowNode<any>[];
@@ -27,7 +36,7 @@ export class History {
   constructor(private limit = 100) {}
 
   push(entry: HistoryEntry): void {
-    if (entry.kind === 'cells' && !entry.changes.length) return;
+    if ('changes' in entry && !entry.changes.length) return;
     this.undoStack.push(entry);
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack = [];

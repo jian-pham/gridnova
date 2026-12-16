@@ -1,4 +1,6 @@
 import type { GridCore } from '../core/GridCore';
+import type { Column } from '../model/ColumnModel';
+import type { RowNode } from '../types';
 
 /** Excel-like keyboard: move, extend, edit, clear, undo, select all. */
 export class KeyboardHandler<T> {
@@ -58,6 +60,8 @@ export class KeyboardHandler<T> {
     };
     const toggleBool = () =>
       g.edits.apply([{ node, col, value: !col.getValue(node.data) }], 'edit');
+
+    if (this.cellMetaKey(e, key, ctrl, node, col)) return;
 
     if (ctrl) {
       switch (key.toLowerCase()) {
@@ -156,5 +160,25 @@ export class KeyboardHandler<T> {
       e.preventDefault();
       g.editing.start(f.rowIndex, f.colIndex, key);
     }
+  }
+
+  // ---- notes and cell formats: kept apart so key bindings can take them over
+
+  /** Shift+F2 opens the note editor (`notes`). True when the key was handled. */
+  private cellMetaKey(
+    e: KeyboardEvent,
+    key: string,
+    ctrl: boolean,
+    node: RowNode<T> | undefined,
+    col: Column<T> | undefined,
+  ): boolean {
+    const { g } = this;
+    if (!node || !col?.isData || node.group || node.pinned || node.loading) return false;
+    if (g.opts.notes && key === 'F2' && e.shiftKey && !ctrl && !e.altKey) {
+      e.preventDefault();
+      g.noteEditor.open(node.id, col.colId);
+      return true;
+    }
+    return false;
   }
 }

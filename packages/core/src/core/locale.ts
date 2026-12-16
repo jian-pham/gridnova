@@ -140,6 +140,12 @@ export const DEFAULT_LOCALE_TEXT = {
   sideClearFilters: 'Clear all',
   sideClearFilter: 'Clear the filter on {column}',
   sideFiltered: 'filtered',
+  menuAddNote: 'Add note',
+  menuEditNote: 'Edit note',
+  menuDeleteNote: 'Delete note',
+  noteEditorLabel: 'Note',
+  noteSave: 'Save',
+  noteCancel: 'Cancel',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

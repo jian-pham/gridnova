@@ -10,6 +10,7 @@ import type {
   RowDropPosition,
   RowDropTargetOptions,
   SidePanelName,
+  CellNote,
 } from '../types';
 import { summarize } from '../ui/StatusBar';
 import type {
@@ -324,6 +325,38 @@ export class Grid<T = RowData> {
     this.core.view.forgetText();
     this.core.view.recalcAggregates();
     this.core.renderer.invalidate();
+  }
+
+  // ------------------------------------------------------------ notes
+
+  /**
+   * Sets the note of a cell; null or blank text deletes it. Undoable; emits `noteChanged`.
+   * Notes belong to the row id and column id, not to a position.
+   */
+  setNote(rowId: string | number, colId: string, text: string | null): void {
+    this.core.notes.set([{ rowId: String(rowId), colId, text }], 'api');
+  }
+
+  /** The note of a cell, or null. */
+  getNote(rowId: string | number, colId: string): string | null {
+    return this.core.notes.get(String(rowId), colId);
+  }
+
+  /** Every note of the rows the grid has, e.g. to save them with the data. */
+  getNotes(): CellNote[] {
+    return this.core.notes.list();
+  }
+
+  /**
+   * Opens the note editor on a cell (the focused one by default), as "Add note" in the cell
+   * menu does. Returns false when the cell is not shown. Works without `notes: true`.
+   */
+  openNoteEditor(rowId?: string | number, colId?: string): boolean {
+    const { core } = this;
+    const f = core.selection.focus;
+    const id = rowId !== undefined ? String(rowId) : f ? core.display.rows[f.rowIndex]?.id : '';
+    const col = colId ?? (f ? core.columns.displayed[f.colIndex]?.colId : '');
+    return !!id && !!col && core.noteEditor.open(id, col);
   }
 
   // ------------------------------------------------------------ menus

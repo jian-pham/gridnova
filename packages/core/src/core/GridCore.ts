@@ -57,6 +57,8 @@ import { ImportService } from '../services/ImportService';
 import { PivotService } from '../services/PivotService';
 import { GroupPanel } from '../ui/GroupPanel';
 import { CellFlash } from '../ui/CellFlash';
+import { NoteService } from '../services/NoteService';
+import { NoteEditor } from '../ui/NoteEditor';
 
 /** Sort, filter and quick filter currently applied. */
 export interface ViewState {
@@ -150,6 +152,9 @@ export class GridCore<T = RowData> {
   readonly pivot: PivotService<T>;
   readonly groupPanel: GroupPanel<T>;
   readonly flash: CellFlash<T>;
+  /** Cell notes and their editor. */
+  readonly notes: NoteService<T>;
+  readonly noteEditor: NoteEditor<T>;
 
   private pluginCleanups: Array<() => void> = [];
 
@@ -190,6 +195,8 @@ export class GridCore<T = RowData> {
     this.pivot = new PivotService(this);
     this.groupPanel = new GroupPanel(this);
     this.flash = new CellFlash(this);
+    this.notes = new NoteService(this);
+    this.noteEditor = new NoteEditor(this);
     this.frame.root.prepend(this.groupPanel.el);
     this.frame.root.appendChild(this.pager.el);
     this.frame.root.appendChild(this.statusBar.el);
@@ -324,6 +331,11 @@ export class GridCore<T = RowData> {
     return node.closest('.gn-root') === this.root;
   }
 
+  /** Drops the notes and formats of rows that no longer exist. */
+  forgetGoneRows(): void {
+    this.notes.prune();
+  }
+
   firstDataCol(): number {
     const i = this.columns.displayed.findIndex((c) => c.isData);
     return i < 0 ? 0 : i;
@@ -338,6 +350,7 @@ export class GridCore<T = RowData> {
     this.pluginCleanups.forEach((f) => f());
     this.form.close();
     this.menu.close();
+    this.noteEditor.close(false);
     this.filterMenu.close();
     this.tooltip.hide();
     this.server.dispose();
