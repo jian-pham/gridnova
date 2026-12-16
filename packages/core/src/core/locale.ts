@@ -12,6 +12,7 @@ export const DEFAULT_LOCALE_TEXT = {
   rulePattern: '{column} is not in the right format',
   ruleCompare: '{column} must be {op} {other}',
   asyncValidationFailed: 'Could not check {column}',
+  asyncValidationTimedOut: 'Checking {column} took too long',
   filterPlaceholder: 'Filter…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
