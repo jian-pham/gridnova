@@ -107,4 +107,14 @@ describe('right to left with the theme stylesheet', () => {
       host.remove();
     }
   });
+
+  it('puts the resize handle on the left edge of a header, where the column ends', () => {
+    // it sat on the right edge (where the column starts) yet dragging it left widened the
+    // column: the edge moved away from the mouse
+    grid = inPage(true);
+    const handle = host.querySelector<HTMLElement>('.gn-header-leaf .gn-resize')!;
+    const s = getComputedStyle(handle);
+    expect(s.left).toBe('-3px');
+    expect(s.right).toBe('auto');
+  });
 });

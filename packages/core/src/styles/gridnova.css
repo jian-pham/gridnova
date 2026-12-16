@@ -3056,6 +3056,12 @@
   text-align: left;
 }
 
+/* a column ends at its left edge, so that is where it is resized from */
+.gn-rtl .gn-resize {
+  right: auto;
+  left: -3px;
+}
+
 .gn-rtl .gn-side,
 .gn-rtl .gn-group-panel,
 .gn-rtl .gn-statusbar,
