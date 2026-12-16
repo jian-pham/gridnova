@@ -328,7 +328,11 @@ export class EditService<T> {
       const ci = first ? g.columns.displayed.findIndex((c) => c.colId === first.colId) : -1;
       const node = first && g.rows.get(first.rowId);
       const ri = node ? g.view.reveal(node) : -1;
-      if (ri >= 0 && ci >= 0) g.select.setFocus({ rowIndex: ri, colIndex: ci }, false);
+      if (ri >= 0 && ci >= 0) {
+        g.select.setFocus({ rowIndex: ri, colIndex: ci }, false);
+        // say why, not only where
+        g.tooltip.showErrorAt(ri, ci);
+      }
     }
     return errors;
   }

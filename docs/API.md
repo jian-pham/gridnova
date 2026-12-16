@@ -410,7 +410,7 @@ await grid.confirmDeleteRows(); // delete the selected rows
 const result = await grid.save();
 ```
 
-- Invalid rows stop the save: `result.reason` is `'invalid'` and the cells are marked.
+- Invalid rows stop the save: `result.reason` is `'invalid'`, the cells are marked, and the grid moves to the first one and shows its message. `validate()` does the same unless called with `focus: false`.
 - `updates` are written into the rows (for example ids from the server) before the commit.
 - `errors` mark the cells and keep the changes: `result.reason` is `'server'`.
 - A thrown error keeps the changes: `result.reason` is `'exception'`, with `result.error`.

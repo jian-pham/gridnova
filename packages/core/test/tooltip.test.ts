@@ -134,3 +134,35 @@ describe('tooltips', () => {
     expect(tip()).toBeNull();
   });
 });
+
+describe('the message of a refused save', () => {
+  it('shows by itself on the first invalid cell', async () => {
+    grid = make({
+      columns: [{ field: 'name', required: true }, { field: 'note' }, { field: 'qty' }],
+      editable: true,
+    });
+    grid.setValue(2, 'name', '');
+    const result = await grid.save(() => undefined);
+    expect(result.reason).toBe('invalid');
+    expect(tip()).toBeNull(); // not before the grid has scrolled to the cell
+    vi.advanceTimersToNextFrame();
+    expect(tip()!.textContent).toBe('name is required');
+    expect(tip()!.classList.contains('gn-tooltip-error')).toBe(true);
+    expect(cell(1, 'name').getAttribute('aria-describedby')).toBe(tip()!.id);
+  });
+
+  it('stays hidden when the user moved on, or with focus: false', () => {
+    grid = make({
+      columns: [{ field: 'name', required: true }, { field: 'note' }, { field: 'qty' }],
+      editable: true,
+    });
+    grid.setValue(2, 'name', '');
+    grid.validate();
+    grid.setFocusedCell(0, 'note');
+    vi.advanceTimersToNextFrame();
+    expect(tip()).toBeNull();
+    grid.validate({ focus: false });
+    vi.advanceTimersToNextFrame();
+    expect(tip()).toBeNull();
+  });
+});

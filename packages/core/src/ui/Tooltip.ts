@@ -135,6 +135,23 @@ export class Tooltip<T> {
     tip.style.top = `${Math.round(top)}px`;
   }
 
+  /**
+   * Shows the message of the invalid cell the grid just took the user to, as after a refused
+   * save, when the keyboard is not in the grid (the save button has it). Waits a frame:
+   * scrolling to the cell would hide a tooltip shown earlier.
+   */
+  showErrorAt(rowIndex: number, colIndex: number): void {
+    const { g } = this;
+    requestAnimationFrame(() => {
+      const f = g.selection.focus;
+      // the user moved on in the meantime
+      if (g.destroyed || f?.rowIndex !== rowIndex || f.colIndex !== colIndex) return;
+      const cell = g.body.visibleCell(rowIndex, colIndex);
+      const content = cell && this.contentOf(cell);
+      if (cell && content?.error) this.show(cell, content);
+    });
+  }
+
   hide(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
