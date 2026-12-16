@@ -8,20 +8,20 @@ How to use a feature: see [API.md](API.md). This file says what is planned and w
 
 ## Status
 
-| #   | Item                                         | Status      | Docs (API.md)                          |
-| --- | -------------------------------------------- | ----------- | -------------------------------------- |
-| 1   | Dependent options and server lookups         | done        | Column definition, Dependent options   |
-| 2   | Transactions: server updates without dirt    | done        | Transactions                           |
-| 3   | Full-row editing                             | done        | Full-row editing                       |
-| 4   | Loading overlay                              | done        | Loading overlay                        |
-| 5   | Filter builder (cross-column AND/OR)         | done        | Filter builder                         |
-| 6   | PDF export                                   | done        | PDF export                             |
-| 7   | Custom keyboard shortcuts                    | done        | Keyboard                               |
-| 8   | Timeout for `asyncValidator`                 | done        | Asynchronous checks                    |
-| 9   | Angular, Svelte and Web Component adapters   | done        | Frameworks; each package's README      |
-| 10  | Spreadsheet features: notes, formats, sheets | done        | Cell notes, Cell formats, Excel export |
-| 11  | Real-time collaboration hooks                | done        | Collaboration                          |
-| 12  | Storybook                                    | in progress | apps/storybook; CONTRIBUTING.md        |
+| #   | Item                                         | Status | Docs (API.md)                          |
+| --- | -------------------------------------------- | ------ | -------------------------------------- |
+| 1   | Dependent options and server lookups         | done   | Column definition, Dependent options   |
+| 2   | Transactions: server updates without dirt    | done   | Transactions                           |
+| 3   | Full-row editing                             | done   | Full-row editing                       |
+| 4   | Loading overlay                              | done   | Loading overlay                        |
+| 5   | Filter builder (cross-column AND/OR)         | done   | Filter builder                         |
+| 6   | PDF export                                   | done   | PDF export                             |
+| 7   | Custom keyboard shortcuts                    | done   | Keyboard                               |
+| 8   | Timeout for `asyncValidator`                 | done   | Asynchronous checks                    |
+| 9   | Angular, Svelte and Web Component adapters   | done   | Frameworks; each package's README      |
+| 10  | Spreadsheet features: notes, formats, sheets | done   | Cell notes, Cell formats, Excel export |
+| 11  | Real-time collaboration hooks                | done   | Collaboration                          |
+| 12  | Storybook                                    | done   | apps/storybook; CONTRIBUTING.md        |
 
 ## What changed against the plan
 
@@ -180,6 +180,10 @@ BroadcastChannel).
 - `apps/storybook` with `@storybook/html-vite` (the core is framework-free), stories for every
   documented feature, with controls for the main options. `pnpm storybook` to run,
   `pnpm build-storybook` for a static site.
+- Done: Storybook 11 with 53 stories in 11 groups, a toolbar theme switch, and a jsdom
+  smoke test that renders every story (`pnpm --filter gridnova-storybook test`). CI builds
+  the static site. The stories have not been checked in a browser yet; wrapper packages
+  get a note story only.
 
 ## Order
 
