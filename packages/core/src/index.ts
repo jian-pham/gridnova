@@ -22,6 +22,8 @@ export { builtinEditors } from './editing/editors';
 export { DEFAULT_KEY_BINDINGS } from './interaction/keys';
 export { aggregates } from './model/aggregate';
 export { BUILTIN_FUNCTIONS, isErrorCode } from './formula/formula';
+export { functionNames as formulaFunctionNames } from './formula/functions';
+export { columnLetter, columnIndex } from './formula/a1';
 export { serverPivot, pivotCellId } from './model/pivot';
 export type { FormulaFunction, FormulaErrorCode } from './formula/formula';
 

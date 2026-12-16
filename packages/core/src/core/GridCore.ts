@@ -179,6 +179,11 @@ export class GridCore<T = RowData> {
     this.container = container;
     this.opts = resolveOptions(options);
     this.history = new History(this.opts.undoLimit);
+    // cell addresses in formulas (`B3`) read the rows in source order
+    this.columns.sheet = {
+      rows: () => this.rows.allNodes().map((n) => n.data),
+      version: () => this.rows.dataVersion,
+    };
     this.state.pageSize = Math.max(1, this.opts.pageSize ?? 100);
 
     this.frame = new Frame(this);

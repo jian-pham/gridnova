@@ -195,6 +195,7 @@ export class Grid<T = RowData> {
    */
   registerFunction(name: string, fn: FormulaFunction): this {
     this.core.columns.formulas.functions.set(name.toUpperCase(), fn);
+    this.core.columns.clearFormulaResults();
     if (this.core.started) {
       this.core.view.forgetText();
       this.core.renderer.refresh();
@@ -392,6 +393,7 @@ export class Grid<T = RowData> {
 
   /** Redraws cells without recomputing rows: use after changing row objects in place. */
   refreshCells(): void {
+    this.core.columns.clearFormulaResults();
     this.core.view.forgetText();
     this.core.view.recalcAggregates();
     this.core.renderer.invalidate();

@@ -1,0 +1,188 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { isBlank, toDate, toNumber } from '../utils/value';
+
+/** A formula that cannot give a value. Shows as its code (`#DIV/0!`, …). */
+export class FormulaError extends Error {
+  constructor(readonly code: FormulaErrorCode) {
+    super(code);
+  }
+}
+
+export type FormulaErrorCode =
+  '#ERROR!' | '#NAME?' | '#VALUE!' | '#DIV/0!' | '#CYCLE!' | '#N/A' | '#NUM!' | '#REF!';
+
+const CODES = new Set<string>([
+  '#ERROR!',
+  '#NAME?',
+  '#VALUE!',
+  '#DIV/0!',
+  '#CYCLE!',
+  '#N/A',
+  '#NUM!',
+  '#REF!',
+]);
+
+/** True for the text a failed formula gives. */
+export function isErrorCode(v: unknown): v is FormulaErrorCode {
+  return typeof v === 'string' && CODES.has(v);
+}
+
+export const fail = (code: FormulaErrorCode = '#VALUE!'): never => {
+  throw new FormulaError(code);
+};
+
+/** Throws the error a value stands for (an error kept inside a range, or its code). */
+export function check(v: any): any {
+  if (v instanceof FormulaError) throw v;
+  return v;
+}
+
+export const DAY = 86_400_000;
+
+/** A number for arithmetic: blanks are 0, text must read as a number. */
+export function num(v: any): number {
+  if (v instanceof FormulaError) throw v;
+  if (isBlank(v)) return 0;
+  if (typeof v === 'boolean') return v ? 1 : 0;
+  if (v instanceof Date) return v.getTime();
+  if (Array.isArray(v)) return num(first(v));
+  const n = typeof v === 'number' ? v : toNumber(v);
+  if (n === null || Number.isNaN(n)) {
+    const pct =
+      typeof v === 'string' && /^\s*-?[\d.,]+\s*%\s*$/.test(v)
+        ? toNumber(v.replace('%', ''))
+        : null;
+    if (pct !== null) return pct / 100;
+    throw new FormulaError('#VALUE!');
+  }
+  return n;
+}
+
+/** A whole number argument (count, index): truncated toward zero. */
+export const int = (v: any): number => Math.trunc(num(v));
+
+export function text(v: any): string {
+  if (v instanceof FormulaError) throw v;
+  if (isBlank(v)) return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (Array.isArray(v)) return text(first(v));
+  return String(v);
+}
+
+export function truthy(v: any): boolean {
+  if (v instanceof FormulaError) throw v;
+  if (Array.isArray(v)) return truthy(first(v));
+  if (typeof v === 'string') return v !== '' && v.toUpperCase() !== 'FALSE';
+  return !!v;
+}
+
+const isNumberLike = (v: any) =>
+  typeof v === 'number' || typeof v === 'boolean' || v instanceof Date;
+
+/** Compares as a spreadsheet does: numbers by value, text without case. */
+export function compare(a: any, b: any): number {
+  check(a);
+  check(b);
+  if (Array.isArray(a)) a = first(a);
+  if (Array.isArray(b)) b = first(b);
+  if (isBlank(a) && isBlank(b)) return 0;
+  const na = isNumberLike(a);
+  const nb = isNumberLike(b);
+  if ((na || isBlank(a)) && (nb || isBlank(b))) return num(a) - num(b);
+  // a number against text compares as text, so `qty = "3"` holds for 3 (as in 1.0)
+  return text(a).localeCompare(text(b), undefined, { sensitivity: 'accent' });
+}
+
+/** The top-left value of a range (or the value itself). */
+export function first(v: any): any {
+  while (Array.isArray(v)) v = v[0];
+  return v ?? null;
+}
+
+/** A range as rows of values: a list becomes one column, a value a 1×1 range. */
+export type Matrix = any[][];
+export function matrix(v: any): Matrix {
+  if (Array.isArray(v)) {
+    if (v.length && Array.isArray(v[0])) return v as Matrix;
+    return v.map((x) => [x]);
+  }
+  return [[v]];
+}
+
+/** Every value of a range (row by row), or the value alone. */
+export function cells(v: any): any[] {
+  return Array.isArray(v) ? v.flat(Infinity) : [v];
+}
+
+/** A list of values (one row or one column of a range). */
+export function vector(v: any): any[] {
+  const m = matrix(v);
+  if (m.length === 1) return m[0];
+  if (m[0]?.length === 1) return m.map((r) => r[0]);
+  return m.flat();
+}
+
+/**
+ * Numbers of the arguments, as SUM reads them: a value given directly must read as a
+ * number (blanks skipped); in a range, text and true / false are skipped, errors thrown.
+ */
+export function numbers(args: any[]): number[] {
+  const out: number[] = [];
+  for (const a of args) {
+    if (Array.isArray(a)) {
+      for (const v of a.flat(Infinity)) {
+        if (v instanceof FormulaError) throw v;
+        if (typeof v === 'number') out.push(v);
+        else if (v instanceof Date) out.push(v.getTime());
+        else if (typeof v === 'string' && v.trim() !== '') {
+          const n = toNumber(v);
+          if (n !== null) out.push(n);
+        }
+      }
+    } else if (!isBlank(a)) out.push(num(a));
+  }
+  return out;
+}
+
+/** Numbers as the `…A` functions read them: text counts as 0 and TRUE as 1. */
+export function numbersA(args: any[]): number[] {
+  const out: number[] = [];
+  for (const a of args) {
+    for (const v of cells(a)) {
+      if (v instanceof FormulaError) throw v;
+      if (isBlank(v)) continue;
+      if (typeof v === 'number') out.push(v);
+      else if (typeof v === 'boolean') out.push(v ? 1 : 0);
+      else if (v instanceof Date) out.push(v.getTime());
+      else out.push(Array.isArray(a) ? 0 : num(v));
+    }
+  }
+  return out;
+}
+
+export function date(v: any): Date {
+  check(v);
+  if (Array.isArray(v)) v = first(v);
+  const d = toDate(v);
+  if (!d) throw new FormulaError('#VALUE!');
+  return d;
+}
+
+/** Midnight of a date's day, local time. */
+export const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+/** Whole days from `a` to `b`, safe across daylight saving changes. */
+export const daysBetween = (a: Date, b: Date) =>
+  Math.round((dayOf(b).getTime() - dayOf(a).getTime()) / DAY);
+
+export const addDays = (d: Date, n: number) =>
+  new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate() + n,
+    d.getHours(),
+    d.getMinutes(),
+    d.getSeconds(),
+  );
+
+export { isBlank };

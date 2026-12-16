@@ -463,6 +463,8 @@ export class RowModel<T = RowData> {
       node.state = 'changed';
     }
     col.setValue(node.data, value);
+    // again after the write: reading the old value above may have cached formula results
+    this.version++;
     if (node.conflicts) {
       // the user wrote the cell again: their new value settles it
       delete node.conflicts[col.colId];
