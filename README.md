@@ -9,6 +9,7 @@ It handles large, editable business sheets: virtual scrolling over 100k+ rows, E
 | [`gridnova`](packages/core)            | Core grid, vanilla TypeScript, no dependencies |
 | [`gridnova-react`](packages/react)     | React component                                |
 | [`gridnova-vue`](packages/vue)         | Vue 3 component                                |
+| [`gridnova-svelte`](packages/svelte)   | Svelte 5 component                             |
 | [`gridnova-element`](packages/element) | `<gridnova-grid>` custom element               |
 
 ## Install
