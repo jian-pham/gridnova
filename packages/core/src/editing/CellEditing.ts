@@ -132,7 +132,9 @@ export class CellEditing<T> {
     } else if (e.key === 'Enter' && !e.altKey) {
       e.preventDefault();
       if (!this.stop(false)) return;
-      const next = rowIndex + (e.shiftKey ? -1 : 1);
+      // a row span is one cell: Enter goes on below (or above) the whole of it
+      const span = this.g.body.rowSpanAt(rowIndex, colIndex);
+      const next = e.shiftKey ? (span?.[0] ?? rowIndex) - 1 : (span?.[1] ?? rowIndex) + 1;
       if (next >= 0 && next < this.g.display.rows.length) {
         this.g.select.setFocus({ rowIndex: next, colIndex }, false);
       }

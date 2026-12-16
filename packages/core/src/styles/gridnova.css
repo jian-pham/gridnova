@@ -155,6 +155,14 @@
   scrollbar-color: var(--gn-scrollbar) transparent;
 }
 
+/*
+ * Aligned grids (alignedGrids): every one keeps the vertical scrollbar's room, so a grid with
+ * few rows has the same column area as one that scrolls, and their columns line up.
+ */
+.gn-aligned > .gn-scroller {
+  scrollbar-gutter: stable;
+}
+
 .gn-scroller::-webkit-scrollbar {
   width: 10px;
   height: 10px;

@@ -27,6 +27,11 @@ export interface XlsxSheet {
   cellFormats?: Array<{ row: number; col: number; format: CellFormat }>;
   /** Notes (Excel comments) on cells (`row` 0-based in `rows`). */
   notes?: Array<{ row: number; col: number; text: string }>;
+  /**
+   * Merged cells of the data (`row` and `col` 0-based in `rows`, of `rows` × `cols` cells,
+   * at least 2 in all). The value is the one of the top-left cell; the others should be empty.
+   */
+  merges?: Array<{ row: number; col: number; rows: number; cols?: number }>;
 }
 
 const esc = (s: string) =>
@@ -250,6 +255,13 @@ function sheetXml(
     r++;
   });
 
+  for (const m of sheet.merges ?? []) {
+    const rows = Math.max(1, m.rows);
+    const span = Math.max(1, m.cols ?? 1);
+    if (rows * span < 2 || m.row < 0 || m.col < 0) continue;
+    const top = first + m.row;
+    merges.push(`${colName(m.col)}${top}:${colName(m.col + span - 1)}${top + rows - 1}`);
+  }
   const cols = sheet.columns
     .map(
       (c, i) =>

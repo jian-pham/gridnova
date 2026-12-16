@@ -8,6 +8,7 @@ import type { PrintAlign, PrintRow, PrintTable } from '../export/pdf/table';
 import { buildXlsx, XLSX_MIME, type XlsxCell, type XlsxSheet } from '../export/xlsx';
 import { downloadBlob } from '../ui/elements';
 import { toDate, toDateInputValue } from '../utils/value';
+import { rowSpanRuns, type SpanRuns } from '../model/rowspan';
 
 /** CSV and Excel export of what is displayed. */
 export class ExportService<T> {
@@ -38,6 +39,22 @@ export class ExportService<T> {
     return rows;
   }
 
+  /**
+   * Row spans (`column.rowSpan`) over the exported rows, by column: they are worked out again
+   * here because an export covers every page, not just the rows on screen.
+   */
+  private rowSpans(cols: Column<T>[], rows: RowNode<T>[]): Map<Column<T>, SpanRuns> {
+    const out = new Map<Column<T>, SpanRuns>();
+    const open = (i: number) => !rows[i].group && !rows[i].loading;
+    for (const c of cols) {
+      const fn = c.def.rowSpan;
+      if (!fn) continue;
+      const runs = rowSpanRuns(rows.length, (i) => fn(this.g.cellParams(rows[i], c, i)), open);
+      if (runs.end.some((e, i) => e !== i)) out.set(c, runs);
+    }
+    return out;
+  }
+
   private format(c: Column<T>, v: any, node?: RowNode<T>): string {
     const params = node ? this.g.cellParams(node, c, -1) : ({ value: v } as any);
     return c.format(v, params, this.g.opts.locale);
@@ -48,9 +65,12 @@ export class ExportService<T> {
     const formatted = o.formatted ?? true;
     const tree = this.g.treeColumn;
     const lines: string[][] = [cols.map((c) => c.header)];
-    for (const node of this.rows(o)) {
+    const rows = this.rows(o);
+    const spans = this.rowSpans(cols, rows);
+    rows.forEach((node, i) => {
       lines.push(
         cols.map((c) => {
+          if (spans.get(c) && spans.get(c)!.start[i] !== i) return ''; // under a row span
           if (node.group) {
             if (c === tree) return `${node.group.label} (${node.group.leafCount})`;
             const v = node.group.aggregates[c.colId];
@@ -63,7 +83,7 @@ export class ExportService<T> {
           return c.type === 'date' ? toDateInputValue(v) : String(v);
         }),
       );
-    }
+    });
     return toDelimited(lines, o.separator ?? ',', '\r\n');
   }
 
@@ -103,7 +123,17 @@ export class ExportService<T> {
     const formats: NonNullable<XlsxSheet['cellFormats']> = [];
     const withNotes = o.includeNotes !== false;
     const withFormats = o.includeCellFormats !== false;
-    for (const node of this.rows(o)) {
+    const list = this.rows(o);
+    const spans = this.rowSpans(cols, list);
+    const merges: NonNullable<XlsxSheet['merges']> = [];
+    cols.forEach((c, col) => {
+      const runs = spans.get(c);
+      if (runs)
+        runs.start.forEach((s, i) => {
+          if (s === i && runs.end[i] > i) merges.push({ row: i, col, rows: runs.end[i] - i + 1 });
+        });
+    });
+    for (const [i, node] of list.entries()) {
       if (!node.group && (withNotes || withFormats))
         cols.forEach((c, col) => {
           const note = withNotes && g.notes.of(node, c.colId);
@@ -121,7 +151,11 @@ export class ExportService<T> {
           ),
         );
       } else {
-        rows.push(cols.map((c) => value(c, c.valueOf(node), node)));
+        rows.push(
+          cols.map((c) =>
+            spans.get(c) && spans.get(c)!.start[i] !== i ? null : value(c, c.valueOf(node), node),
+          ),
+        );
       }
     }
     if (g.showFooter && !o.onlySelected) {
@@ -151,6 +185,7 @@ export class ExportService<T> {
       outline,
       notes,
       cellFormats: formats,
+      ...(merges.length ? { merges } : {}),
     };
   }
 
@@ -168,7 +203,9 @@ export class ExportService<T> {
       g.hierarchical && c === tree ? node.level * 16 : undefined;
 
     const rows: PrintRow[] = [];
-    for (const node of this.rows(o)) {
+    const list = this.rows(o);
+    const spans = this.rowSpans(cols, list);
+    for (const [i, node] of list.entries()) {
       if (node.group) {
         const grp = node.group;
         rows.push({
@@ -187,10 +224,16 @@ export class ExportService<T> {
         rows.push({
           kind: 'data',
           cells: cols.map((c) => {
+            const runs = spans.get(c);
+            // a row span prints once, over its rows: the rows under it point back to it
+            if (runs && runs.start[i] !== i) return { text: '', spanned: true };
+            const rowSpan = runs ? runs.end[i] - i + 1 : 1;
             const v = c.valueOf(node);
             const text =
               c.type === 'boolean' && !c.def.formatter ? (v ? check : '') : this.format(c, v, node);
-            return { text, indent: indent(node, c) };
+            return rowSpan > 1
+              ? { text, indent: indent(node, c), rowSpan }
+              : { text, indent: indent(node, c) };
           }),
         });
       }
@@ -234,9 +277,10 @@ export class ExportService<T> {
     const body = t.rows.map(
       (r) =>
         `<tr${cls[r.kind]}>${r.cells
-          .map(
-            (c, i) =>
-              `<td class="a-${t.columns[i].align}"${c.indent === undefined ? '' : ` style="padding-left:${8 + c.indent}px"`}>${html(c.text)}</td>`,
+          .map((c, i) =>
+            c.spanned
+              ? ''
+              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}"${c.indent === undefined ? '' : ` style="padding-left:${8 + c.indent}px"`}>${html(c.text)}</td>`,
           )
           .join('')}</tr>`,
     );
@@ -261,6 +305,7 @@ th, td { border: 1px solid #999; padding: 3px 8px; vertical-align: top; overflow
 th { background: #eee; font-weight: 600; }
 .a-right { text-align: right; } .a-center { text-align: center; } .a-left { text-align: left; }
 th[colspan] { text-align: center; }
+td[rowspan] { vertical-align: middle; }
 tr.group td { background: #f4f4f4; font-weight: 600; }
 tr.total td { font-weight: 700; border-top: 2px solid #000; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

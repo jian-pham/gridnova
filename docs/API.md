@@ -52,6 +52,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `groupPanel`                                                | `boolean`                                                                                      | `false`                            | A bar above the header to group rows by dragging headers onto it. See [Group panel](#group-panel).                                                                                                                                                                                                                            |
 | `flashChanges` / `flashDuration`                            | `boolean` / `number`                                                                           | `false` / `1000`                   | Cells light up when their value changes. See [Cell flash](#cell-flash).                                                                                                                                                                                                                                                       |
 | `rtl`                                                       | `boolean`                                                                                      | `false`                            | Right-to-left layout. See [Right to left](#right-to-left).                                                                                                                                                                                                                                                                    |
+| `alignedGrids`                                              | `Grid[]`                                                                                       |                                    | Grids whose columns and horizontal scroll stay lined up with this one, both ways. See [Aligned grids](#aligned-grids).                                                                                                                                                                                                        |
 | `pivot`                                                     | `PivotConfig`                                                                                  |                                    | Starts in pivot mode. See [Pivot](#pivot).                                                                                                                                                                                                                                                                                    |
 | `groupDefaultExpanded`                                      | `boolean \| number`                                                                            | `false`                            | `true` expands all levels; a number expands that many levels.                                                                                                                                                                                                                                                                 |
 | `groupAggFiltering`                                         | `boolean`                                                                                      | `false`                            | With group by, a filter on a column with `aggregate` tests each group's aggregate instead of the rows (SQL HAVING). See [Filtering groups](#filtering-groups).                                                                                                                                                                |
@@ -135,6 +136,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `rowDrag`                                    | `boolean`                                                                           | A drag handle in the cell to move rows. See [Moving rows](#moving-rows).                                                                                                                                                                                                                                                                 |
 | `detailToggle`                               | `boolean`                                                                           | Puts the master–detail toggle in this column (default: the first data column).                                                                                                                                                                                                                                                           |
 | `colSpan`                                    | `(params) => number`                                                                | The cell spans this many columns to the right (within its pinned side). See [Column spans](#column-spans).                                                                                                                                                                                                                               |
+| `rowSpan`                                    | `(params) => number`                                                                | The cell spans this many rows down: one real, editable cell (unlike `merge`). See [Row spans](#row-spans).                                                                                                                                                                                                                               |
 | `cellStyle`                                  | `style                                                                              | (params) => style`                                                                                                                                                                                                                                                                                                                       | Inline styles for the cell element (`{ color: 'red', '--my-var': '1' }`). Leave position and size to the grid. |
 
 ### Custom editor
@@ -169,7 +171,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Side panel:** `openSidePanel(name?)`, `closeSidePanel()`, `getOpenSidePanel()`.
 
-**Columns:** `setColumns(defs)`, `getColumns()`, `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`.
+**Columns:** `setColumns(defs)`, `getColumns()`, `setColumnVisible(id, bool)`, `setColumnPinned(id, side)`, `setColumnWidth(id, px)`, `moveColumn(id, index)`, `autoSizeColumns(ids?)`, `setAlignedGrids(grids)`, `getAlignedGrids()` (see [Aligned grids](#aligned-grids)).
 
 **Sort and filter:** `setSortModel([{ colId, dir }])`, `getSortModel()`, `setFilterModel({ colId: { op, value } })`, `getFilterModel()`, `setColumnFilter(id, cond | null)`, `setQuickFilter(text)`, `openFilterMenu(colId, at?)`, `closeFilterMenu()`, `setAdvancedFilter(model | null)`, `getAdvancedFilter()`, `openFilterBuilder()`, `closeFilterBuilder()` (see [Filter builder](#filter-builder)).
 
@@ -1348,6 +1350,27 @@ Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in th
 
 `pinnedTopRowData` rows stay under the header and `pinnedBottomRowData` rows above the footer while the other rows scroll. Use them for targets, a summary or a second totals line. They use the columns' formats, renderers and classes, and are left out of sorting, filters, pages, selection, editing, export and `getRowData()`. Replace them with `grid.setPinnedRows({ top, bottom })`. They carry `node.pinned` (`'top'` / `'bottom'`) for `rowClass` and renderers.
 
+## Aligned grids
+
+`alignedGrids` keeps the columns of several grids lined up, for a totals grid under the main grid, a second header band above it, or two grids compared side by side:
+
+```ts
+const main = createGrid(el, { columns, rowData });
+const totals = createGrid(totalsEl, {
+  columns,
+  rowData: [totalsRow],
+  headerHeight: 0,
+  alignedGrids: [main],
+});
+totals.elements.scroller.style.overflowX = 'hidden'; // scrolls with the main grid
+```
+
+- **Both ways.** Linking `totals` to `main` links `main` to `totals` too: horizontal scroll, column widths (a drag, `setColumnWidth`, a fit to a new grid width), order, visibility and pinning of either one follow in the other. A grid passes a change on to the grids it is linked with, so chains (A–B–C) work.
+- **Shared columns only.** Columns are matched by `colId`. A column only one grid has keeps its place there; the shared columns take the other grid's order around it.
+- **Joining.** A grid created with `alignedGrids`, or given them with `grid.setAlignedGrids(grids)`, first takes the layout and scroll position of the first grid listed. `setAlignedGrids([])` unlinks it; `getAlignedGrids()` lists the links; destroying a grid unlinks it.
+- **Widths.** A copied width counts as set by hand (`fitColumns` and `flex` leave it alone in that grid). Aligned grids have the class `gn-aligned`, which keeps room for the vertical scrollbar (`scrollbar-gutter: stable`) so a grid with few rows has the same column area as one that scrolls.
+- The grid that follows fires no column events (`columnResized`, `columnMoved`, …) for the changes it copies; listen on the grid where they happen. Vertical scroll, sort and filter are not shared.
+
 ## Formulas
 
 A column can be computed from the other fields of its row with `formula`. It is read-only, and sorting, filtering, totals, copy and export all use the result:
@@ -1415,6 +1438,24 @@ Copy and export see the plain values (`12, 18, 9`). Registering a renderer under
 ```
 
 A span stops at the edge of its pinned side. The covered cells are not drawn; arrows step over them, a range that touches a spanning cell takes all of it, and copy / export still see every column's value. For cells that merge downwards, see `merge`.
+
+## Row spans
+
+`rowSpan` lets a cell run down over the rows below it, for example an order over its lines:
+
+```ts
+{ field: 'order', rowSpan: (p) => p.row.lineCount ?? 1 }
+```
+
+Unlike `merge`, which draws equal neighbours as one box while every row keeps its own value, a row span is one real cell: it shows, edits and validates the value of its first row.
+
+- **Where it stops.** A span is cut before a group row, a loading row (server data), a cell under a `colSpan`, and at the end of the page. It works in pinned columns. On the same column `rowSpan` wins over `merge`.
+- **Scrolling.** The cell is drawn while any of its rows is in view, even when its first row has scrolled away; an open editor on it stays open.
+- **Keyboard and mouse.** It is one focus stop: a click anywhere on it, and the arrows up and down, land on its first row; ArrowDown, and Enter after an edit, go on below the whole span. ArrowLeft / ArrowRight and Tab along a row it covers step past it. A range that touches it takes all of it.
+- **The covered cells** are not drawn (they are `aria-hidden`), are read-only (paste, fill, Delete and the row editor skip them) and copy as blank, as merged cells do in a spreadsheet.
+- **Export.** Excel gets a merged cell; CSV has the value on the first row and blanks under it; print uses `rowspan`; the PDF draws one box per span and page, repeating the text at the top of a page that a span runs onto. Exports ask `rowSpan` again for the exported rows (every page), with `rowIndex` their place in the export.
+- **Accessibility.** The cell has `aria-rowspan`.
+- Rows in `pinnedTopRowData` / `pinnedBottomRowData` do not span.
 
 ## Status bar
 

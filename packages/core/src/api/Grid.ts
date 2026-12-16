@@ -1077,6 +1077,22 @@ export class Grid<T = RowData> {
     }
     if ('loading' in options) core.frame.setLoading(core.opts.loading);
     core.renderer.refresh();
+    if ('alignedGrids' in options) core.align.set(options.alignedGrids ?? []);
+  }
+
+  /**
+   * Lines this grid's columns up with other grids, both ways (replacing the grids it was aligned
+   * with; `[]` unlinks it): horizontal scroll, column widths, order, visibility and pinning
+   * follow each other for the columns they share by `colId`. This grid first takes the layout
+   * and scroll position of the first grid listed.
+   */
+  setAlignedGrids(grids: Array<GridApi<any>>): void {
+    this.core.align.set(grids);
+  }
+
+  /** The grids this one is aligned with (`alignedGrids`, `setAlignedGrids`). */
+  getAlignedGrids(): Array<GridApi<any>> {
+    return this.core.align.grids;
   }
 
   getOptions(): Readonly<GridOptions<T>> {

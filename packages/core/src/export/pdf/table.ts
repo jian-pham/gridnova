@@ -5,6 +5,10 @@ export type PrintAlign = 'left' | 'right' | 'center';
 export interface PrintCell {
   text: string;
   indent?: number;
+  /** Rows this cell covers (`column.rowSpan`), when more than one. */
+  rowSpan?: number;
+  /** True for a cell under a row span from a row above: it is drawn by that cell. */
+  spanned?: boolean;
 }
 
 /** A body row: plain data, a group row (bold) or the totals row (bold, rule above). */
