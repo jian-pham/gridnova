@@ -51,6 +51,7 @@ import type {
   GridStatePart,
   KeyCombo,
   ShortcutHandler,
+  ShortcutOptions,
   SortItem,
   ValidationError,
 } from '../types';
@@ -157,10 +158,20 @@ export class Grid<T = RowData> {
    * grid's own actions (which it replaces for those keys). Keys are written like
    * `keyBindings`: `'Mod+S'`, `['F9', 'Mod+Enter']`. The key's default is prevented unless the
    * handler returns false. Returns a function that removes the shortcut.
+   * `{ inEditors: true }`: the shortcut also fires while a cell editor or the find bar has the
+   * keyboard, before their own keys (an open editor stays open).
    */
-  registerShortcut(keys: KeyCombo | KeyCombo[], handler: ShortcutHandler): () => void {
+  registerShortcut(
+    keys: KeyCombo | KeyCombo[],
+    handler: ShortcutHandler,
+    options: ShortcutOptions = {},
+  ): () => void {
     const list = this.core.registry.shortcuts;
-    const entry = { keys: typeof keys === 'string' ? [keys] : [...keys], handler };
+    const entry = {
+      keys: typeof keys === 'string' ? [keys] : [...keys],
+      handler,
+      inEditors: !!options.inEditors,
+    };
     entry.keys.forEach(parseCombo); // warn about a combo that cannot be read now, not on a key press
     list.unshift(entry);
     return () => {

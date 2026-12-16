@@ -19,8 +19,18 @@ export type KeyCombo = string;
 export type KeyBindings = Partial<Record<KeyAction, KeyCombo | KeyCombo[] | null>>;
 
 /**
- * Runs when its keys are pressed while the grid has the keyboard (not inside an editor or the
- * find bar), before the grid's own actions. The key's default is prevented; return false to
+ * Runs when its keys are pressed while the grid has the keyboard (inside an editor or the find
+ * bar only when registered with `inEditors`), before the grid's own actions. The key's default is prevented; return false to
  * leave the key to the grid as if the shortcut did not exist.
  */
 export type ShortcutHandler = (event: KeyboardEvent) => boolean | void;
+
+/** The third argument of `grid.registerShortcut`. */
+export interface ShortcutOptions {
+  /**
+   * Also fire while a cell editor (cell or full-row editing) or the find bar has the keyboard,
+   * before the editor's own keys. The editor stays open: the handler can read
+   * `grid.isEditing` and commit with `grid.stopEditing()` itself. Default false.
+   */
+  inEditors?: boolean;
+}

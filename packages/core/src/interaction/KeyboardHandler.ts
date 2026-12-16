@@ -2,7 +2,7 @@ import type { KeyAction } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { Column } from '../model/ColumnModel';
 import type { RowNode } from '../types';
-import { actionFor, matchesAny } from './keys';
+import { actionFor, runShortcut } from './keys';
 
 /** The keys the browser turns into copy / cut / paste events. */
 const NATIVE_CLIPBOARD: Record<string, 'copy' | 'cut' | 'paste'> = {
@@ -187,13 +187,7 @@ export class KeyboardHandler<T> {
 
   /** Runs the first `registerShortcut` handler for this key. True when it took the key. */
   private runShortcut(e: KeyboardEvent): boolean {
-    for (const s of [...this.g.registry.shortcuts]) {
-      if (!matchesAny(e, s.keys)) continue;
-      if (s.handler(e) === false) return false;
-      e.preventDefault();
-      return true;
-    }
-    return false;
+    return runShortcut(this.g, e, false);
   }
 
   private run(action: KeyAction, e: KeyboardEvent): void {

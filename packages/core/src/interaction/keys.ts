@@ -1,4 +1,5 @@
 import type { KeyAction, KeyBindings, KeyCombo } from '../types';
+import type { GridCore } from '../core/GridCore';
 
 /** The keys of the grid's actions when `keyBindings` does not change them. */
 export const DEFAULT_KEY_BINDINGS: Readonly<Record<KeyAction, readonly KeyCombo[]>> = {
@@ -116,4 +117,21 @@ export function keysOf(bindings: KeyBindings | undefined, action: KeyAction): re
 export function actionFor(e: KeyboardEvent, bindings: KeyBindings | undefined): KeyAction | null {
   for (const action of KEY_ACTIONS) if (matchesAny(e, keysOf(bindings, action))) return action;
   return null;
+}
+
+/**
+ * Runs the first `registerShortcut` handler for this key; `inEditor`: the key was pressed in a
+ * cell editor or the find bar, where only shortcuts registered with `inEditors` run. True when
+ * a handler took the key (its default is then prevented).
+ */
+export function runShortcut<T>(g: GridCore<T>, e: KeyboardEvent, inEditor: boolean): boolean {
+  if (inEditor && e.isComposing) return false; // typing through an IME
+  for (const s of [...g.registry.shortcuts]) {
+    if (inEditor && !s.inEditors) continue;
+    if (!matchesAny(e, s.keys)) continue;
+    if (s.handler(e) === false) return false;
+    e.preventDefault();
+    return true;
+  }
+  return false;
 }
