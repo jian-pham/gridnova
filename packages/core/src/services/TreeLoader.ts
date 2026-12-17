@@ -10,6 +10,8 @@ export class TreeLoader<T> {
   private pending = new Map<RowNode<T>, AbortController>();
   /** Loading and error rows, one per parent, kept so a parent shows the same node each pass. */
   private stand = new Map<RowNode<T>, RowNode<T>>();
+  /** `expandAll()` is in force: rows that load open too, until `collapseAll()` or new data. */
+  allOpen = false;
 
   constructor(private readonly g: GridCore<T>) {}
 
@@ -102,6 +104,8 @@ export class TreeLoader<T> {
       g.history.forget(gone);
     }
     const added = rows.length ? g.rows.add(rows, undefined, node.id, 'normal') : [];
+    // after expandAll() the new rows open as well (and load at the next pass)
+    if (this.allOpen) for (const n of added) if (this.needsLoad(n)) n.expanded = true;
     g.view.forgetText();
     return added;
   }
@@ -128,6 +132,7 @@ export class TreeLoader<T> {
 
   /** New data: every request is dropped. */
   reset(): void {
+    this.allOpen = false;
     for (const c of this.pending.values()) c.abort();
     this.pending.clear();
     this.stand.clear();

@@ -453,6 +453,7 @@ export class ServerRows<T> {
         n.level = store.level;
         // a tree row that was open before a new sort or filter opens again
         if (this.treeOpen.has(n.id)) n.expanded = true;
+        else if (this.allOpen && this.isTree && g.canOpen(n)) n.expanded = true;
       }
     }
     if (result.pivotKeys && store === this.root) g.pivot.receiveKeys(result.pivotKeys);
@@ -696,6 +697,7 @@ export class ServerRows<T> {
   /** Opens the listed groups (also ones that load later) and closes the others. */
   setExpanded(ids: Set<string> | null): void {
     this.openIds = ids;
+    this.allOpen = false;
     if (ids) for (const n of this.groups.values()) n.expanded = ids.has(n.id);
   }
 
@@ -703,7 +705,18 @@ export class ServerRows<T> {
   setAllExpanded(expanded: boolean): void {
     this.openIds = null;
     for (const n of this.groups.values()) n.expanded = expanded;
+    // tree rows: the loaded ones open or close; after expandAll() the ones that load open too
+    this.allOpen = expanded && this.isTree;
+    if (!this.isTree) return;
+    if (!expanded) this.treeOpen.clear();
+    for (const store of this.allStores())
+      for (const block of store.blocks.values())
+        for (const n of block.nodes)
+          if (!n.loading && !n.group) n.expanded = expanded && this.g.canOpen(n);
   }
+
+  /** `expandAll()` is in force for tree rows: rows that load open too. */
+  private allOpen = false;
 
   /** Drops the blocks seen longest ago once there are more than `serverMaxBlocks`. */
   private evict(): void {

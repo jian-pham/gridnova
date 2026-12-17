@@ -597,7 +597,13 @@ export class ViewService<T> {
       g.opts.groupDefaultExpanded = expanded;
       rows.clearGroupCache(); // groups take the new default
     }
-    for (const n of rows.allNodes()) if (n.children?.length) n.expanded = expanded;
+    const lazy = g.treeLoader;
+    lazy.allOpen = expanded && lazy.active;
+    for (const n of rows.allNodes()) {
+      if (n.children?.length) n.expanded = expanded;
+      // lazy rows whose children are not there yet: open them, the next pass loads them
+      else if (lazy.active && n.childrenState !== 'loaded' && g.canOpen(n)) n.expanded = expanded;
+    }
     g.renderer.refresh();
     g.events.emit('allRowsToggled', { expanded });
   }

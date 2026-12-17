@@ -511,7 +511,7 @@ still apply: every new behaviour is opt-in.
 
 | #   | Item                                                      | Status  |
 | --- | --------------------------------------------------------- | ------- |
-| 39  | `expandAll()` loads lazy tree children                    | planned |
+| 39  | `expandAll()` loads lazy tree children                    | done    |
 | 40  | Group total rows with a `dataSource`                      | planned |
 | 41  | Keyboard path to sticky group rows and group chevrons     | planned |
 | 42  | Strict CSP: no inline styles the policy blocks, and tests | planned |
@@ -534,7 +534,7 @@ Vietnamese; testing with NVDA, JAWS and VoiceOver; a VPAT signed by an auditor.
 
 `expandAll()` opened only rows whose children were already there. It now opens every row that
 `isParent` says can open and loads it; rows that arrive while "all open" is in force open too,
-until `collapseAll()` or a toggle by hand. In memory every level loads (as `defaultExpanded`
+until `collapseAll()` or new data. In memory every level loads (as `defaultExpanded`
 does); with a `dataSource` only the blocks in view load, as for any open row.
 
 ## 40. Group total rows with a `dataSource`

@@ -197,3 +197,102 @@ describe('server tree (dataSource + isParent)', () => {
     expect(shown()).toEqual(['a', 'a.1', 'a.2', 'a.3', 'b']);
   });
 });
+
+describe('expandAll() with lazy children', () => {
+  // a.1 and a.1.1 are parents too; three levels below a
+  const deep = (r: Row) => !!r.kids && r.id.split('.').length < 4;
+
+  it('in memory: loads every level, and collapseAll() stops it', async () => {
+    const asked: string[] = [];
+    grid = make({
+      treeData: {
+        isParent: deep,
+        getChildren: async (p) => {
+          asked.push(p.id);
+          return childrenOf(p);
+        },
+      },
+    });
+    grid.expandAll();
+    for (let i = 0; i < 6; i++) await tick();
+    expect(asked).toEqual(['a', 'a.1', 'a.1.1']);
+    expect(shown()).toEqual([
+      'a',
+      'a.1',
+      'a.1.1',
+      'a.1.1.1',
+      'a.1.1.2',
+      'a.1.1.3',
+      'a.1.2',
+      'a.1.3',
+      'a.2',
+      'a.3',
+      'b',
+    ]);
+    grid.collapseAll();
+    expect(shown()).toEqual(['a', 'b']);
+    // closed again: opening a by hand shows its loaded children, closed
+    grid.toggleNode('a', true);
+    expect(shown()).toEqual(['a', 'a.1', 'a.2', 'a.3', 'b']);
+    expect(asked).toEqual(['a', 'a.1', 'a.1.1']);
+  });
+
+  it('collapseAll() before the rows arrive leaves them closed', async () => {
+    const asked: string[] = [];
+    grid = make({
+      treeData: {
+        isParent: deep,
+        getChildren: async (p) => {
+          asked.push(p.id);
+          return childrenOf(p);
+        },
+      },
+    });
+    grid.expandAll();
+    grid.collapseAll();
+    for (let i = 0; i < 4; i++) await tick();
+    expect(shown()).toEqual(['a', 'b']);
+    grid.toggleNode('a', true);
+    for (let i = 0; i < 4; i++) await tick();
+    expect(shown()).toEqual(['a', 'a.1', 'a.2', 'a.3', 'b']);
+  });
+
+  it('with a dataSource: open rows load with parentId, and new ones open too', async () => {
+    const asked: Array<string | undefined> = [];
+    grid = make({
+      rowData: undefined,
+      treeData: { isParent: deep },
+      dataSource: {
+        getRows: async (p) => {
+          asked.push(p.parentId);
+          const rows = p.parentId
+            ? childrenOf({ id: p.parentId, name: p.parentId.toUpperCase() })
+            : [
+                { id: 'a', name: 'A', kids: true },
+                { id: 'b', name: 'B' },
+              ];
+          return { rows, rowCount: rows.length };
+        },
+      },
+    });
+    await tick(10);
+    grid.expandAll();
+    for (let i = 0; i < 4; i++) await tick(10);
+    expect(asked).toEqual([undefined, 'a', 'a.1', 'a.1.1']);
+    expect(shown()).toEqual([
+      'a',
+      'a.1',
+      'a.1.1',
+      'a.1.1.1',
+      'a.1.1.2',
+      'a.1.1.3',
+      'a.1.2',
+      'a.1.3',
+      'a.2',
+      'a.3',
+      'b',
+    ]);
+    grid.collapseAll();
+    expect(shown()).toEqual(['a', 'b']);
+  });
+});
