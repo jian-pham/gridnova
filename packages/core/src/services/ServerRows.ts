@@ -119,9 +119,7 @@ export class ServerRows<T> {
   /** The grouped columns. The server gets their ids. */
   get groupCols(): Column<T>[] {
     const { columns, opts } = this.g;
-    return opts.groupBy
-      .map((id) => columns.find(id))
-      .filter((c): c is Column<T> => !!c);
+    return opts.groupBy.map((id) => columns.find(id)).filter((c): c is Column<T> => !!c);
   }
 
   /**
