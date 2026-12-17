@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>gridnova under a strict Content Security Policy</title>
+    <link rel="stylesheet" href="/__core/gridnova.css" />
+    <link rel="stylesheet" href="./csp.css" />
+  </head>
+  <body>
+    <!-- served with style-src 'self' and script-src 'self': no inline style or script -->
+    <div id="grid" class="box"></div>
+    <div id="chart" class="chart"></div>
+    <script src="/__core/gridnova.global.js"></script>
+    <script src="./csp.js"></script>
+  </body>
+</html>

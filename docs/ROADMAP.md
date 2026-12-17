@@ -514,7 +514,7 @@ still apply: every new behaviour is opt-in.
 | 39  | `expandAll()` loads lazy tree children                    | done    |
 | 40  | Group total rows with a `dataSource`                      | done    |
 | 41  | Keyboard path to sticky group rows and group chevrons     | done    |
-| 42  | Strict CSP: no inline styles the policy blocks, and tests | planned |
+| 42  | Strict CSP: no inline styles the policy blocks, and tests | done    |
 | 43  | Server rendering of the adapters, tested                  | planned |
 | 44  | Firefox, WebKit and touch in the browser tests            | planned |
 | 45  | Frame time measured in a real browser                     | planned |
@@ -561,6 +561,14 @@ The grid sets many styles. Styles set through the CSSOM (`el.style.x = …`) are
 `style-src 'self'`; `style="…"` in markup, `setAttribute('style')` and injected `<style>`
 elements are not. Remove the blocked ones (or take a `nonce`), and add a browser test that
 serves the stories with `style-src 'self'` (no `'unsafe-inline'`) and fails on any violation.
+
+Done: Storybook's own page has inline scripts and styles, so the test serves a page of its own
+(`apps/e2e/csp`) that loads the core build and drives 45 steps. It found one real refusal, the
+chart colors (a `style` attribute on each SVG mark), now set through the CSSOM. The adapters
+lost their `style` attributes (Angular also its injected `<style>`), and the CDN element build
+takes the script's nonce. **Not done:** `print()` writes a `<style>` into its frame and stays
+unstyled under the policy; `ExportService.ts` had uncommitted work in the main checkout, so it
+was left alone.
 
 ## 43. Server rendering of the adapters
 

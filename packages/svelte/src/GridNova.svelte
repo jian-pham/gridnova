@@ -89,4 +89,5 @@
   });
 </script>
 
-<div bind:this={host} class={className} style="height: 100%; min-height: 0; {style ?? ''}"></div>
+<!-- sized by gridnova.css (.gn-host), not a style attribute: a strict CSP refuses those -->
+<div bind:this={host} class={className ? `gn-host ${className}` : 'gn-host'} {style}></div>

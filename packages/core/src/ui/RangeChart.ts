@@ -98,7 +98,16 @@ function svg<K extends keyof SVGElementTagNameMap>(
   parent?: Element,
 ): SVGElementTagNameMap[K] {
   const e = document.createElementNS(SVG, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  for (const [k, v] of Object.entries(attrs)) {
+    // through the CSSOM, not a style attribute: a strict Content Security Policy
+    // (style-src without 'unsafe-inline') refuses the attribute
+    if (k === 'style') {
+      for (const decl of String(v).split(';')) {
+        const at = decl.indexOf(':');
+        if (at > 0) e.style.setProperty(decl.slice(0, at).trim(), decl.slice(at + 1).trim());
+      }
+    } else e.setAttribute(k, String(v));
+  }
   parent?.appendChild(e);
   return e;
 }

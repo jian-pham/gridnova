@@ -24,6 +24,14 @@ describe('global (CDN) build entry', () => {
     other.remove();
   });
 
+  it('gives the <style> a nonce for a strict Content Security Policy', async () => {
+    const { injectStyles } = await import('../src/cdn');
+    document.head.querySelectorAll('[data-gridnova]').forEach((n) => n.remove());
+    injectStyles(document, 'abc123');
+    const style = document.head.querySelector<HTMLStyleElement>('style[data-gridnova]')!;
+    expect(style.nonce).toBe('abc123');
+  });
+
   it('skips the CSS when the page marks its own link with data-gridnova', async () => {
     const link = document.createElement('link');
     link.setAttribute('data-gridnova', '');

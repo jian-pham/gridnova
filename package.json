@@ -7,7 +7,7 @@
     "dev": "pnpm --filter playground dev",
     "storybook": "pnpm --filter gridnova-storybook storybook",
     "build-storybook": "pnpm --filter gridnova-storybook build-storybook",
-    "e2e": "pnpm build-storybook && pnpm --filter gridnova-e2e e2e",
+    "e2e": "pnpm build-storybook && pnpm --filter gridnova build && pnpm --filter gridnova-e2e e2e",
     "docs:api": "typedoc",
     "site": "pnpm build-storybook && pnpm docs:api && node scripts/build-site.mjs",
     "build": "pnpm --filter gridnova build && pnpm --filter gridnova-react --filter gridnova-vue --filter gridnova-element --filter gridnova-svelte --filter gridnova-angular build",

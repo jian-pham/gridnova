@@ -1,0 +1,12 @@
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+.box {
+  height: 420px;
+  width: 900px;
+}
+.chart {
+  height: 300px;
+  width: 600px;
+}

@@ -232,8 +232,10 @@ function GridNovaInner<T = RowData>(props: GridNovaProps<T>, ref: ForwardedRef<G
     <>
       <div
         ref={host}
-        className={props.className}
-        style={{ height: '100%', minHeight: 0, ...props.style }}
+        // the size comes from gridnova.css (.gn-host), not a style attribute: server-rendered
+        // markup then passes a strict Content Security Policy
+        className={props.className ? `gn-host ${props.className}` : 'gn-host'}
+        style={props.style}
       />
       <PortalHost store={portals} />
     </>

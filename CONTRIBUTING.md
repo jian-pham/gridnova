@@ -99,13 +99,16 @@ Storybook stories in a real Chromium with [Playwright](https://playwright.dev):
   fitColumns and viewport resizing, column resize, sort, filter row and popup, cell editing and
   validation, range select with copy and paste, fill handle, row drag, pinned columns, merged
   cells, tooltips, right to left and arrow keys.
+- `tests/csp.spec.ts`: the page in `apps/e2e/csp`, served with a Content Security Policy that
+  has no `'unsafe-inline'`, loads the core build (`packages/core/dist`, so `pnpm e2e` builds the
+  core too) and drives the grid through its features; any refused style or script fails it.
 
 Tests assert geometry and the DOM (boxes, classes, text), never screenshots, so they do not
 depend on the fonts of the machine. Scrollbars are shown, as on a desktop.
 
 ```bash
 pnpm --filter gridnova-e2e exec playwright install chromium   # once (add --with-deps on Linux)
-pnpm e2e                                    # builds Storybook, then runs the tests
+pnpm e2e                                    # builds Storybook and the core, then runs the tests
 pnpm --filter gridnova-e2e e2e              # runs again against the existing build
 pnpm --filter gridnova-e2e e2e --ui         # Playwright's UI, to watch a test step by step
 ```

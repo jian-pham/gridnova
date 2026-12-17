@@ -65,8 +65,9 @@ const CREATE_ONLY = new Set(['plugins']);
 @Component({
   selector: 'gn-grid',
   standalone: true,
-  template: '<div #host style="height: 100%; min-height: 0"></div>',
-  styles: [':host { display: block; height: 100%; min-height: 0; }'],
+  // sized by gridnova.css (gn-grid, .gn-host): no style attribute and no injected <style>, so a
+  // strict Content Security Policy (style-src without 'unsafe-inline') has nothing to refuse
+  template: '<div #host class="gn-host"></div>',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {

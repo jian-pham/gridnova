@@ -174,7 +174,8 @@ export const GridNova = defineComponent({
     });
 
     expose({ api });
-    return () => h('div', { ref: host, style: { height: '100%', minHeight: 0 } });
+    // sized by gridnova.css (.gn-host): no style attribute in server-rendered markup (strict CSP)
+    return () => h('div', { ref: host, class: 'gn-host' });
   },
 });
 

@@ -3334,6 +3334,19 @@
 }
 
 /* ---------- sparklines and data bars ---------- */
+/* the element a framework adapter mounts the grid in: sized here rather than with a style
+   attribute, which a Content Security Policy without 'unsafe-inline' refuses */
+.gn-host {
+  height: 100%;
+  min-height: 0;
+}
+
+gn-grid {
+  display: block;
+  height: 100%;
+  min-height: 0;
+}
+
 .gn-root {
   --gn-spark-color: var(--gn-accent);
   --gn-spark-negative: var(--gn-deleted);
