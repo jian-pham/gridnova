@@ -135,6 +135,37 @@ describe('workbook', () => {
     expect(book.activeSheet).toBe('Sheet3');
     expect(book.removeSheet('Sheet3')).toBe(true);
     expect(book.activeSheet).toBe('Sheet2');
+    const active = () => h.querySelector('.gn-workbook-tab-active')?.textContent;
+    expect(active()).toBe('Sheet2');
+    expect(h.querySelectorAll('.gn-workbook-tab-active')).toHaveLength(1);
+  });
+
+  it('keeps the tab a click activated, so a double click renames that sheet', () => {
+    const h = host();
+    book = createWorkbook(h, {
+      sheets: [
+        {
+          name: 'Orders',
+          options: { columns: [{ field: 'x', formulas: true }], rowData: [{ x: '=Rates!A1*2' }] },
+        },
+        { name: 'Rates', options: { columns: [{ field: 'r' }], rowData: [{ r: 5 }] } },
+      ],
+    });
+    const tab = h.querySelectorAll<HTMLElement>('.gn-workbook-tab')[1];
+    tab.click();
+    // the browser sends the double click to the element under both clicks
+    expect(tab.isConnected).toBe(true);
+    expect(tab.classList.contains('gn-workbook-tab-active')).toBe(true);
+    tab.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    const input = h.querySelector<HTMLInputElement>('.gn-workbook-rename')!;
+    input.value = 'Tax rates';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect([...h.querySelectorAll('.gn-workbook-tab')].map((t) => t.textContent)).toEqual([
+      'Orders',
+      'Tax rates',
+    ]);
+    expect(book.activeSheet).toBe('Tax rates');
+    expect(book.getSheet('Orders')!.getRowData()[0].x).toBe("='Tax rates'!A1*2");
   });
 
   it('shares workbook names with every sheet', () => {

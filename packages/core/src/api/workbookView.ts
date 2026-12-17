@@ -307,7 +307,8 @@ export class Workbook extends SheetLinker {
     for (const s of this.list) this.hosts.get(s.grid)!.hidden = s !== hit;
     // a grid that was hidden has no size yet: lay it out now that it shows
     hit.grid.refresh();
-    this.drawTabs();
+    // mark the tabs in place: redrawing them would replace the tab under a double click
+    this.markTabs();
     if (changed) this.emit('sheetActivated', { name: hit.name });
     return true;
   }
@@ -323,8 +324,8 @@ export class Workbook extends SheetLinker {
     this.hosts.set(grid, host);
     this.link(sheetName, grid);
     this.emit('sheetAdded', { name: sheetName });
+    this.drawTabs();
     if (activate) this.setActiveSheet(sheetName);
-    else this.drawTabs();
     return grid;
   }
 
@@ -338,9 +339,9 @@ export class Workbook extends SheetLinker {
     this.hosts.get(hit.grid)?.remove();
     this.hosts.delete(hit.grid);
     this.emit('sheetRemoved', { name: hit.name });
+    this.drawTabs();
     if (this.active === hit.name)
       this.setActiveSheet(this.list[Math.min(index, this.list.length - 1)].name);
-    else this.drawTabs();
     return true;
   }
 
@@ -385,10 +386,6 @@ export class Workbook extends SheetLinker {
       tab.title = s.name;
       tab.dataset.sheet = s.name;
       tab.setAttribute('role', 'tab');
-      const on = s.name === this.active;
-      tab.setAttribute('aria-selected', String(on));
-      tab.tabIndex = on ? 0 : -1;
-      tab.classList.toggle('gn-workbook-tab-active', on);
       tab.addEventListener('click', () => this.setActiveSheet(s.name));
       tab.addEventListener('dblclick', () => this.editName(tab, s.name));
       tab.addEventListener('keydown', (e) => this.onTabKey(e, s.name));
@@ -407,6 +404,17 @@ export class Workbook extends SheetLinker {
         const opts = make(name);
         if (opts) this.addSheet(name, opts);
       });
+    }
+    this.markTabs();
+  }
+
+  /** Marks the active sheet's tab as selected, and only it. */
+  private markTabs(): void {
+    for (const tab of this.tabs.querySelectorAll<HTMLElement>('.gn-workbook-tab')) {
+      const on = tab.dataset.sheet === this.active;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      tab.classList.toggle('gn-workbook-tab-active', on);
     }
   }
 
