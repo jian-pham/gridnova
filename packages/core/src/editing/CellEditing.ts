@@ -4,6 +4,7 @@ import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { cloneRow, isSame } from '../utils/value';
 import { editorFor } from './editors';
+import { EditorRing } from './EditorRing';
 import { runShortcut } from '../interaction/keys';
 
 export interface EditSession<T> {
@@ -43,7 +44,12 @@ export class CellEditing<T> {
    */
   private readonly stale = new WeakMap<EditSession<T>, unknown>();
 
-  constructor(private readonly g: GridCore<T>) {}
+  /** The ring and shadow of the open cell editor, over the header and the pinned columns. */
+  readonly ring: EditorRing<T>;
+
+  constructor(private readonly g: GridCore<T>) {
+    this.ring = new EditorRing(g);
+  }
 
   /** The cell under this editor took a remote value; `shown` is the old one it displays. */
   markStale(s: EditSession<T>, shown: unknown, message: string): void {
@@ -119,6 +125,7 @@ export class CellEditing<T> {
     });
     editor.el.addEventListener('mousedown', (e) => e.stopPropagation());
     editor.focus();
+    if (!editor.el.classList.contains('gn-editor-checkbox')) this.ring.show(editor.el);
     g.events.emit('editStart', { node, colId: col.colId });
     return true;
   }
@@ -189,6 +196,7 @@ export class CellEditing<T> {
   private close(s: EditSession<T>): void {
     s.closing = true;
     this.session = null;
+    this.ring.hide();
     s.editor.destroy?.();
     s.editor.el.parentElement?.classList.remove('gn-cell-editing');
     s.editor.el.remove();
@@ -244,6 +252,7 @@ export class CellEditing<T> {
       el.addEventListener('focusin', () => {
         if (this.row !== row || row.closing || row.active === s) return;
         row.active = s;
+        this.ringRow(s);
         g.selection.set({ rowIndex, colIndex: s.colIndex });
         g.select.afterChange(false);
       });
@@ -260,6 +269,7 @@ export class CellEditing<T> {
     g.body.refreshNodes([node]);
     g.renderer.paint();
     target.editor.focus();
+    this.ringRow(target);
     g.events.emit('rowEditStart', { node });
     return true;
   }
@@ -284,6 +294,13 @@ export class CellEditing<T> {
     row.active = s;
     this.g.select.setFocus({ rowIndex: row.rowIndex, colIndex: s.colIndex }, false);
     s.editor.focus();
+    this.ringRow(s);
+  }
+
+  /** In full-row editing the ring layer follows the focused editor (a check box has none). */
+  private ringRow(s: EditSession<T>): void {
+    if (s.editor.el.classList.contains('gn-editor-checkbox')) this.ring.hide();
+    else this.ring.show(s.editor.el);
   }
 
   private onRowKey(e: KeyboardEvent, row: RowEditSession<T>, s: EditSession<T>): void {
@@ -429,6 +446,7 @@ export class CellEditing<T> {
     row.closing = true;
     this.row = null;
     this.g.tooltip.hide();
+    this.ring.hide();
     for (const s of row.cells) {
       s.closing = true;
       s.editor.destroy?.();

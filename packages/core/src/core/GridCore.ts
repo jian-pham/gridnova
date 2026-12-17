@@ -503,6 +503,7 @@ export class GridCore<T = RowData> {
     this.treeLoader.dispose();
     this.live.dispose();
     this.finder.close();
+    this.editing.ring.hide();
     this.body.disposeDetails();
     this.mounts.disposeAll();
     this.renderer.dispose();

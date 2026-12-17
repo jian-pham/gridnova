@@ -95,6 +95,8 @@ export class Renderer<T> {
       const offset = g.opts.pagination ? g.state.page * g.state.pageSize : 0;
       g.server.want(r0 + offset, r1 + offset);
     }
+    // the open editor moved with the rows: its ring layer follows
+    g.editing.ring.update();
   }
 
   private viewport = '';

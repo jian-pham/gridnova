@@ -43,6 +43,9 @@
   --gn-accent-fg: #ffffff;
   --gn-accent-soft: rgba(79, 70, 229, 0.08);
   --gn-accent-ring: rgba(79, 70, 229, 0.28);
+  /* the ring of the cell editor: the ring color laid over the background, opaque, so the grid
+     lines and cells under it do not show through */
+  --gn-editor-ring: color-mix(in srgb, var(--gn-accent) 28%, var(--gn-bg));
   /* outlines: the focused cell, and a range of several cells */
   --gn-focus-border: 1px solid var(--gn-accent);
   --gn-focus-border-blur: var(--gn-border-strong);
@@ -110,6 +113,7 @@
   --gn-accent-fg: #0f141b;
   --gn-accent-soft: rgba(129, 140, 248, 0.14);
   --gn-accent-ring: rgba(129, 140, 248, 0.4);
+  --gn-editor-ring: color-mix(in srgb, var(--gn-accent) 40%, var(--gn-bg));
   --gn-selected: rgba(129, 140, 248, 0.1);
   --gn-added: #4ade80;
   --gn-added-bg: rgba(74, 222, 128, 0.08);
@@ -1053,6 +1057,15 @@
   overflow: visible;
 }
 
+/*
+ * Rows are placed with a transform, so each is its own stacking layer and a cell's z-index only
+ * counts inside its row: raise the row of the open editor, so its ring and shadow lie over the
+ * rows below and over the range outline and fill handle (.gn-range-box), which it covers.
+ */
+.gn-row:has(> .gn-cell-editing) {
+  z-index: calc(var(--gn-merge-z, 1) + 2);
+}
+
 .gn-footer-cell {
   border-top: 1px solid var(--gn-border);
   border-bottom: none;
@@ -1241,7 +1254,7 @@
   font: inherit;
   outline: none;
   box-shadow:
-    0 0 0 4px var(--gn-accent-ring),
+    0 0 0 4px var(--gn-editor-ring),
     0 8px 24px -10px rgba(15, 23, 42, 0.35);
   -webkit-user-select: text;
   user-select: text;
@@ -1258,7 +1271,38 @@
 
 .gn-editor-invalid {
   border-color: var(--gn-invalid);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--gn-invalid) 25%, transparent);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--gn-invalid) 25%, var(--gn-bg)),
+    0 8px 24px -10px rgba(15, 23, 42, 0.35);
+}
+
+/*
+ * The editor's border, ring and shadow on a layer over the grid (EditorRing), so the header, the
+ * filter row and the pinned columns do not cut them. While it shows, the editor draws none.
+ */
+.gn-editor-ring {
+  position: absolute;
+  z-index: 4;
+  box-sizing: border-box;
+  border: 2px solid var(--gn-accent);
+  border-radius: 4px;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 4px var(--gn-editor-ring),
+    0 8px 24px -10px rgba(15, 23, 42, 0.35);
+}
+
+.gn-editor-ring-invalid {
+  border-color: var(--gn-invalid);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--gn-invalid) 25%, var(--gn-bg)),
+    0 8px 24px -10px rgba(15, 23, 42, 0.35);
+}
+
+/* the layer draws the border too: the editor's own is cut by 1px where it meets them */
+.gn-editor.gn-editor-ringed {
+  border-color: transparent;
+  box-shadow: none;
 }
 
 /* full-row editing: every editable cell of the row holds an editor (its last child); the
@@ -1282,6 +1326,21 @@
 
 .gn-cell-row-editing > .gn-editor-invalid:not(.gn-editor-checkbox) {
   border-color: var(--gn-invalid);
+}
+
+/* the focused editor of the row, when the layer draws its border and ring */
+.gn-cell-row-editing > .gn-editor.gn-editor-ringed:not(.gn-editor-checkbox) {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.gn-editor-ring-row {
+  border-radius: 2px;
+  box-shadow: 0 0 0 3px var(--gn-editor-ring);
+}
+
+.gn-editor-ring-row.gn-editor-ring-invalid {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gn-invalid) 25%, var(--gn-bg));
 }
 
 .gn-cell-row-editing > .gn-editor-checkbox.gn-editor-invalid {
