@@ -389,6 +389,27 @@ test.describe('editor ring', () => {
   });
 });
 
+test.describe('live updates', () => {
+  test('the editor stays open while the server pushes prices', async ({ page }) => {
+    const grid = await openStory(page, 'data--live-updates', { tickMs: 100 });
+    const c = cell(grid, 2, await colIndex(grid, 'Customer'));
+    await c.dblclick();
+    const editor = grid.locator('.gn-editor');
+    await expect(editor).toBeFocused();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('Typed while live');
+    // several ticks of six price updates in the first twenty rows
+    const flashes = grid.locator('.gn-cell-flash');
+    await expect(flashes.first()).toBeVisible();
+    await page.waitForTimeout(800);
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveValue('Typed while live');
+    await page.keyboard.press('Enter');
+    await expect(grid.locator('.gn-editor')).toHaveCount(0);
+    await expect(c).toHaveText('Typed while live');
+  });
+});
+
 test.describe('ranges', () => {
   async function selectRange(page: Page, from: Locator, to: Locator): Promise<void> {
     await drag(page, center(await box(from)), center(await box(to)));

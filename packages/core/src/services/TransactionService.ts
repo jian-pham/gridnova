@@ -54,7 +54,17 @@ export class TransactionService<T> {
     light = false,
   ): TransactionResult<T> {
     const { g } = this;
-    if (!light) g.editing.commitQuietly();
+    // an open editor stays open when the rows stay where they are (live prices ticking while
+    // the user types): only adding or removing rows moves it, and then it is committed first
+    const ownRows = !g.server.active;
+    const open = light ? null : this.openDrafts();
+    const moves =
+      !!server?.added.length ||
+      !!server?.removed.length ||
+      (ownRows && !!tx.remove?.length) ||
+      (ownRows && (tx.add ?? []).some((row) => !this.find(row)));
+    const keep = !!open?.size && !moves;
+    if (!light && !keep) g.editing.commitQuietly();
     const result: TransactionResult<T> = {
       added: server ? [...server.added] : [],
       updated: [],
@@ -63,8 +73,6 @@ export class TransactionService<T> {
     };
     const written: Written<T>[] = [];
     const conflicts: Conflict<T>[] = [];
-    // a data source owns which rows exist: only rows it loaded can take updates
-    const ownRows = !g.server.active;
 
     if (ownRows && tx.remove?.length) this.remove(tx.remove, result);
 
@@ -76,11 +84,12 @@ export class TransactionService<T> {
       else adds.push(row);
     }
     const updated = new Set<RowNode<T>>();
-    const snap = light
-      ? g.view.snapshotAggregates(
-          updates.map((row) => this.find(row)).filter((n): n is RowNode<T> => !!n),
-        )
-      : null;
+    const snap =
+      light || keep
+        ? g.view.snapshotAggregates(
+            updates.map((row) => this.find(row)).filter((n): n is RowNode<T> => !!n),
+          )
+        : null;
     for (const row of updates) {
       const node = this.find(row);
       if (!node) {
@@ -93,9 +102,16 @@ export class TransactionService<T> {
     result.updated = [...updated];
     if (ownRows && adds.length) result.added = this.add(adds, tx.addIndex);
 
+    if (keep) this.meetDrafts(written, conflicts, open!);
+
     g.rows.touch();
     g.view.forgetText(result.updated);
-    if (light && !result.added.length && !result.removed.length) {
+    if (keep) {
+      // a refresh would close what the user is typing in: redraw the other rows only; the
+      // edited row follows when its editor closes, and sorting catches up on the next refresh
+      g.view.updateAggregates(snap);
+      g.renderer.invalidateRows(result.updated.filter((n) => !open!.has(n)));
+    } else if (light && !result.added.length && !result.removed.length) {
       g.view.updateAggregates(snap);
       g.renderer.invalidateRows(result.updated);
     } else g.renderer.refresh();
@@ -136,6 +152,33 @@ export class TransactionService<T> {
     for (const [node, partial] of byNode)
       this.write(node, partial as Partial<T>, written, conflicts);
     const open = this.openDrafts();
+    this.meetDrafts(written, conflicts, open);
+    result.updated = [...byNode.keys()];
+    result.conflicts = conflicts.length;
+    if (!result.updated.length) return result;
+    g.rows.touch();
+    g.view.forgetText(result.updated);
+    // a refresh would close what the user is typing in: redraw the other rows only; the
+    // edited row follows when its editor closes, and sorting catches up on the next refresh
+    if (open.size) g.renderer.invalidateRows(result.updated.filter((n) => !open.has(n)));
+    else g.renderer.refresh();
+    this.flash(options, written, []);
+    for (const c of conflicts) g.events.emit('cellConflict', c);
+    g.events.emit('transactionApplied', { added: [], updated: result.updated, removed: [] });
+    return result;
+  }
+
+  /**
+   * Server values that landed under an open editor: one the user has not typed over yet is
+   * shown on the editor as changed (the server value stays, the old one is not written
+   * back); one the user changed marks the cell as a conflict, so they see it before saving.
+   */
+  private meetDrafts(
+    written: Written<T>[],
+    conflicts: Conflict<T>[],
+    open: Map<RowNode<T>, Map<string, Draft<T>>>,
+  ): void {
+    const { g } = this;
     for (const w of written) {
       const draft = open.get(w.node)?.get(w.colId);
       if (!draft) continue;
@@ -165,19 +208,6 @@ export class TransactionService<T> {
         serverValue: w.newValue,
       });
     }
-    result.updated = [...byNode.keys()];
-    result.conflicts = conflicts.length;
-    if (!result.updated.length) return result;
-    g.rows.touch();
-    g.view.forgetText(result.updated);
-    // a refresh would close what the user is typing in: redraw the other rows only; the
-    // edited row follows when its editor closes, and sorting catches up on the next refresh
-    if (open.size) g.renderer.invalidateRows(result.updated.filter((n) => !open.has(n)));
-    else g.renderer.refresh();
-    this.flash(options, written, []);
-    for (const c of conflicts) g.events.emit('cellConflict', c);
-    g.events.emit('transactionApplied', { added: [], updated: result.updated, removed: [] });
-    return result;
   }
 
   /** What the open editors hold, by row and column. */

@@ -216,6 +216,57 @@ describe('applyTransaction', () => {
   });
 });
 
+describe('applyTransaction with an open editor', () => {
+  const input = () => host.querySelector<HTMLInputElement>('.gn-editor')!;
+
+  it('leaves the editor open while other rows update, and keeps what was typed', () => {
+    make();
+    grid.startEditing(0, 0);
+    input().value = 'Annie';
+    grid.applyTransaction({
+      update: [
+        { id: 2, qty: 21 },
+        { id: 3, qty: 31 },
+      ],
+    });
+    expect(grid.isEditing).toBe(true);
+    expect(input().value).toBe('Annie');
+    expect(grid.getValue(2, 'qty')).toBe(21);
+    // the other rows show the new values, the totals moved
+    expect(host.querySelector('.gn-row[data-r="1"] .gn-cell[data-c="2"]')!.textContent).toBe('21');
+    expect(core().display.totals.qty).toBe(62);
+    grid.stopEditing();
+    expect(grid.getValue(1, 'name')).toBe('Annie');
+  });
+
+  it('takes a server value under the editor: stale when not typed over, a conflict when it was', () => {
+    make();
+    grid.startEditing(0, 2);
+    grid.applyTransaction({ update: [{ id: 1, qty: 11 }] });
+    expect(grid.isEditing).toBe(true);
+    expect(input().classList.contains('gn-editor-stale')).toBe(true);
+    grid.stopEditing(true);
+
+    const seen: unknown[] = [];
+    grid.on('cellConflict', (e) => seen.push(e.serverValue));
+    grid.startEditing(1, 2);
+    input().value = '99';
+    grid.applyTransaction({ update: [{ id: 2, qty: 22 }] });
+    expect(grid.isEditing).toBe(true);
+    expect(seen).toEqual([22]);
+    expect(node(2).conflicts?.qty).toEqual({ local: 99, server: 22 });
+  });
+
+  it('commits the editor first when rows are added or removed', () => {
+    make();
+    grid.startEditing(0, 0);
+    input().value = 'Annie';
+    grid.applyTransaction({ remove: [3] });
+    expect(grid.isEditing).toBe(false);
+    expect(grid.getValue(1, 'name')).toBe('Annie');
+  });
+});
+
 describe('transactions with notes and formats', () => {
   it('drops the undo steps of notes and formats on rows a transaction removed', () => {
     make();
