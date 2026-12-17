@@ -273,7 +273,7 @@ opt-in) except where an item says otherwise.
   the built-in `gn-cf-*` classes go in. Row-dependent option lists get no dropdown.
 - Excel import does not read theme colors, number formats, borders or fonts.
 - `expandAll()` does not trigger lazy tree loads. Done in round 3.
-- Only Chromium is in the browser tests; touch is not tested.
+- Only Chromium is in the browser tests; touch is not tested. Done in round 3.
 - The CI, Pages and release workflows have not run on GitHub yet.
 - Spreadsheet mode, after the Handsontable / Excel comparison (insert and delete columns, merge
   cells, freeze panes, named ranges, arrays and spilling, serial dates and workbooks are built,
@@ -516,7 +516,7 @@ still apply: every new behaviour is opt-in.
 | 41  | Keyboard path to sticky group rows and group chevrons     | done    |
 | 42  | Strict CSP: no inline styles the policy blocks, and tests | done    |
 | 43  | Server rendering of the adapters, tested                  | done    |
-| 44  | Firefox, WebKit and touch in the browser tests            | planned |
+| 44  | Firefox, WebKit and touch in the browser tests            | done    |
 | 45  | Frame time measured in a real browser                     | planned |
 | 46  | Accessibility: axe in the browser tests, conformance docs | planned |
 | 47  | More chart kinds                                          | planned |
@@ -585,6 +585,21 @@ jsdom without a mismatch warning. Svelte's tests run as two Vitest projects (cli
 
 Playwright projects for Firefox and WebKit, and a touch project (tap to select, long press,
 swipe to scroll).
+
+Done: every test runs in Chromium, Firefox and WebKit, plus six touch tests on a phone
+(Chromium, touch from the DevTools protocol). The first run failed 23 tests in Firefox and
+WebKit. Fixed in the grid: Safari's "ResizeObserver loop" page error (16 of them), and a paste
+with no text (an image) that cleared the range. Fixed in the tests: the clipboard (Firefox and
+WebKit grant no clipboard permission; the copy and paste events are read and sent instead), and
+clicks on cells that live updates keep replacing. Still open, marked in the tests:
+
+- **Firefox, right to left:** the column resize handle does not get the mouse (the events go to
+  the header pane, although `elementFromPoint` finds the handle), so columns cannot be resized
+  by dragging. `test.fail` marks it.
+- **Firefox:** the cell menu opens 3 px lower than the pointer inside a transformed page.
+- **`applyTransaction`** draws the header and every row in view again on each call (only an
+  open editor's row is spared), so under fast pushes a cell element is replaced between the
+  two clicks of a double click. `viewportSource` updates only the changed rows.
 
 ## 45. Frame time in a real browser
 

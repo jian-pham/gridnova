@@ -91,7 +91,8 @@ get a control.
 
 jsdom does no layout: a grid of height 0, a merged cell that is never drawn or a pinned column
 that scrolls away passes every unit test. `apps/e2e` (package `gridnova-e2e`) drives the
-Storybook stories in a real Chromium with [Playwright](https://playwright.dev):
+Storybook stories in real browsers with [Playwright](https://playwright.dev): Chromium, Firefox
+and WebKit (Safari's engine) run every test, and a phone (Pixel 7 in Chromium) the touch tests:
 
 - `tests/stories.spec.ts`: every story in `storybook-static/index.json` renders a grid larger
   than 200 × 50 px with cells, and logs no page error or `console.error`.
@@ -99,6 +100,10 @@ Storybook stories in a real Chromium with [Playwright](https://playwright.dev):
   fitColumns and viewport resizing, column resize, sort, filter row and popup, cell editing and
   validation, range select with copy and paste, fill handle, row drag, pinned columns, merged
   cells, tooltips, right to left and arrow keys.
+- `tests/touch.spec.ts` (the `touch` project only): tap to focus, double tap to edit, tap a
+  header to sort, swipe to scroll, long press and drag to select a range, long press for the
+  menu. The fingers come from the DevTools protocol (real touch and pointer events, native
+  scrolling), so this runs in Chromium only.
 - `tests/csp.spec.ts`: the page in `apps/e2e/csp`, served with a Content Security Policy that
   has no `'unsafe-inline'`, loads the core build (`packages/core/dist`, so `pnpm e2e` builds the
   core too) and drives the grid through its features; any refused style or script fails it.
@@ -107,7 +112,8 @@ Tests assert geometry and the DOM (boxes, classes, text), never screenshots, so 
 depend on the fonts of the machine. Scrollbars are shown, as on a desktop.
 
 ```bash
-pnpm --filter gridnova-e2e exec playwright install chromium   # once (add --with-deps on Linux)
+pnpm --filter gridnova-e2e exec playwright install chromium firefox webkit   # once (--with-deps on Linux)
+E2E_BROWSERS=chromium pnpm --filter gridnova-e2e e2e   # one browser (or a comma list)
 pnpm e2e                                    # builds Storybook and the core, then runs the tests
 pnpm --filter gridnova-e2e e2e              # runs again against the existing build
 pnpm --filter gridnova-e2e e2e --ui         # Playwright's UI, to watch a test step by step
