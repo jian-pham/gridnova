@@ -4176,6 +4176,241 @@ gn-grid {
   fill-opacity: 0.85;
 }
 
+/* ---------- chart kinds, format panel, downloads, cross-filter ---------- */
+.gn-chart-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.gn-chart-body > .gn-chart-plot {
+  flex: 1;
+  min-width: 0;
+}
+
+.gn-chart-tool {
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 8px;
+  background: transparent;
+  color: var(--gn-fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.gn-chart-tool:hover,
+.gn-chart-tool[aria-expanded='true'] {
+  background: var(--gn-accent-soft);
+  color: var(--gn-accent);
+}
+
+.gn-chart-head {
+  position: relative;
+}
+
+.gn-chart-download-menu {
+  position: absolute;
+  top: 100%;
+  right: 8px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  padding: 4px;
+  border: 1px solid var(--gn-border);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  box-shadow: var(--gn-shadow-lg);
+  cursor: default;
+}
+
+.gn-chart-download-item {
+  border: 0;
+  border-radius: 4px;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--gn-fg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.gn-chart-download-item:hover,
+.gn-chart-download-item:focus-visible {
+  background: var(--gn-hover-strong, var(--gn-accent-soft));
+}
+
+.gn-chart-side {
+  flex: none;
+  width: 200px;
+  overflow: auto;
+  padding: 6px 10px;
+  border-inline-start: 1px solid var(--gn-border);
+}
+
+.gn-chart-side-section {
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+
+.gn-chart-side-title {
+  padding: 0;
+  margin-bottom: 4px;
+  color: var(--gn-fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.gn-chart-side-field,
+.gn-chart-side-series {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.gn-chart-side-field input[type='text'],
+.gn-chart-side-field input[type='number'],
+.gn-chart-side-field select {
+  width: 96px;
+  min-width: 0;
+  font: inherit;
+}
+
+.gn-chart-side-check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-chart-side-color {
+  flex: none;
+  width: 28px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--gn-border);
+  border-radius: 4px;
+  background: none;
+}
+
+.gn-chart-label {
+  fill: var(--gn-fg);
+  font-size: 10px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.gn-chart-label-in,
+.gn-chart-tile-label {
+  fill: #fff;
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 2.5px;
+  paint-order: stroke;
+}
+
+.gn-chart-label-start {
+  text-anchor: start;
+}
+
+.gn-chart-axis-title {
+  fill: var(--gn-fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.gn-chart-center-label,
+.gn-chart-center-value {
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.gn-chart-center-label {
+  fill: var(--gn-fg-muted);
+  font-size: 11px;
+}
+
+.gn-chart-center-value {
+  fill: var(--gn-fg);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.gn-chart-connector {
+  stroke: var(--gn-border-strong);
+  stroke-dasharray: 3 2;
+}
+
+.gn-chart-tile-label {
+  font-size: 11px;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.gn-chart-tile-value {
+  font-weight: 600;
+}
+
+.gn-chart-heat-empty {
+  fill: var(--gn-grid-line);
+}
+
+.gn-chart-ring {
+  fill: none;
+}
+
+.gn-chart-tick-r {
+  font-size: 10px;
+  text-anchor: start;
+}
+
+.gn-chart-radar-area {
+  fill-opacity: 0.18;
+}
+
+.gn-chart-whisker,
+.gn-chart-median {
+  stroke: var(--gn-fg-muted);
+  stroke-width: 1.5;
+}
+
+.gn-chart-median {
+  stroke: var(--gn-fg);
+  stroke-width: 2;
+}
+
+.gn-chart-box-body {
+  fill-opacity: 0.55;
+}
+
+.gn-chart-outlier {
+  fill: var(--gn-bg);
+  stroke-width: 1.5;
+}
+
+.gn-chart-cross-filter [data-i] {
+  cursor: pointer;
+}
+
+.gn-chart-dim {
+  opacity: 0.25;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gn-chart-picked [data-i] {
+    transition: opacity 0.15s;
+  }
+}
+
 /* ------------------------------------------------------------------ toolbar */
 
 .gn-toolbar {

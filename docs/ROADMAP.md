@@ -519,10 +519,10 @@ still apply: every new behaviour is opt-in.
 | 44  | Firefox, WebKit and touch in the browser tests            | done    |
 | 45  | Frame time measured in a real browser                     | done    |
 | 46  | Accessibility: axe in the browser tests, conformance docs | done    |
-| 47  | More chart kinds                                          | planned |
-| 48  | Chart export (SVG, PNG) and charts in Excel and PDF       | planned |
-| 49  | Chart cross-filter                                        | planned |
-| 50  | Chart format panel                                        | planned |
+| 47  | More chart kinds                                          | done    |
+| 48  | Chart export (SVG, PNG) and charts in Excel and PDF       | done    |
+| 49  | Chart cross-filter                                        | done    |
+| 50  | Chart format panel                                        | done    |
 | 51  | AI column hook                                            | planned |
 | 52  | Smart paste hook                                          | planned |
 | 53  | Agent tools: the grid's actions as tool definitions       | planned |
@@ -649,6 +649,34 @@ technology, keyboard column resize, forced colours) is the next work here.
 - **49:** opt-in cross-filter: clicking a bar or slice filters the grid to that category.
 - **50:** a format panel in the chart: series shown, colors, axis titles and range, legend
   position, data labels.
+
+Done. The drawing moved into `chartKinds.ts` (one drawer per kind, each told its area) and
+`chartParts.ts` (axes, legend, labels); `drawChart` lays out the legend and gives the kind the
+rest, which is what made legend positions and the format possible.
+
+- **47:** all seven kinds, still SVG without a dependency. Decisions: the histogram bins the
+  first series only (Sturges' rule, round edges); the waterfall ends with a total bar; the
+  heatmap is categories down and series across, as the grid shows them; the box plot draws
+  one box per series (whiskers at 1.5 IQR, Tukey). Rejected: a charting library (ECharts,
+  Chart.js): 200–900 kB for kinds that take a few hundred lines here, and a second theming
+  system next to the CSS variables.
+- **48:** `toSvg()` writes the theme's computed colors and fonts on each element, so the file
+  looks the same outside the page; `toPng()` / `toCanvas()` draw that SVG on a canvas. In
+  Excel the charts are pictures under the rows; in the PDF, pictures on pages after the table
+  (RGB image XObjects, the canvas's pixels composited on white). Only the async exports can
+  draw them. Rejected: native Excel charts (DrawingML chart parts): they would follow edits in
+  Excel, but need a chart part per kind and several kinds (treemap, box plot, waterfall) only
+  exist in the newer `cx:` format that older Excel and LibreOffice cannot open. A picture
+  looks the same everywhere. Worth doing later for bar, line and pie.
+- **49:** `crossFilter: true` on a range chart: a click on a category's mark sets an `in`
+  filter on the range's text column, a second click clears it, others are dimmed. The chart
+  keeps the rows it was opened on, so it still shows every category while the grid is
+  filtered. Not done: pivot charts (a category there is several row fields), keyboard access
+  to the marks.
+- **50:** the Format button opens a side panel (series shown, colors as `<input type="color">`,
+  legend place, data labels, axis titles, value range); `setFormat` / `getFormat` /
+  `format` do the same from code, so an app can store a user's chart. 31 new texts in all
+  eight languages.
 
 ## 51–53. AI hooks
 

@@ -3,40 +3,30 @@ import type { ColumnDef } from '../types';
 import type { LocaleText } from '../core/locale';
 import type { GridCore } from '../core/GridCore';
 import { Column } from '../model/ColumnModel';
-import { el } from './elements';
+import { downloadBlob, el } from './elements';
 import { toNumber } from '../utils/value';
+import {
+  type ChartFormat,
+  type ChartTexts,
+  type KindContext,
+  type RangeChartData,
+  type RangeChartSeriesOptions,
+  type RangeChartType,
+  DEFAULT_TEXTS,
+  KINDS,
+} from './chartKinds';
+import {
+  type Area,
+  LEGEND_ROW,
+  SLOTS,
+  drawLegend,
+  legendRows,
+  slotColor,
+  svg,
+  textWidth,
+} from './chartParts';
 
-/**
- * Chart kinds. `bar`, `line`, `area` draw each series side by side or over each other;
- * `stackedBar` / `percentBar` / `stackedArea` stack the series (the percent kind scales every
- * category to 100%); `combo` draws the first series as bars and the others as lines (or as
- * `series` says); `scatter` plots the first series as x against the others; `pie` the first
- * series.
- */
-export type RangeChartType =
-  | 'bar'
-  | 'line'
-  | 'pie'
-  | 'area'
-  | 'scatter'
-  | 'stackedBar'
-  | 'percentBar'
-  | 'stackedArea'
-  | 'combo';
-
-/** How one series is drawn in `bar`, `line`, `area` and `combo` charts. */
-export interface RangeChartSeriesOptions {
-  /** Draw this series as bars, a line or an area, whatever the chart type. */
-  type?: 'bar' | 'line' | 'area';
-  /** `'secondary'` puts the series on a second value axis at the right. */
-  axis?: 'primary' | 'secondary';
-}
-
-/** Numbers of a cell range, ready to chart: one category per row, one series per column. */
-export interface RangeChartData {
-  categories: string[];
-  series: Array<{ colId: string; name: string; values: Array<number | null> }>;
-}
+export type { ChartFormat, RangeChartData, RangeChartSeriesOptions, RangeChartType };
 
 export interface RangeChartOptions {
   type?: RangeChartType;
@@ -49,10 +39,24 @@ export interface RangeChartOptions {
   series?: Record<string, RangeChartSeriesOptions>;
   /** The type buttons in the chart's head. Default bar, line and pie. */
   types?: RangeChartType[];
+  /** How the chart looks (legend, colors, labels, axes); the format panel edits it. */
+  format?: ChartFormat;
+  /**
+   * A click on a bar, slice, point or box of a category filters the grid to that category's
+   * value (in the range's first, text column); a second click, or a click on another
+   * category, changes or clears it. The chart keeps the rows it was opened on, so it still
+   * shows every category while the grid is filtered.
+   */
+  crossFilter?: boolean;
+  /** The format panel and download buttons in the head. Default true. */
+  tools?: boolean;
 }
 
 /** Options of `openPivotChart`: a chart of a pivot's rows (categories) and columns (series). */
-export interface PivotChartOptions<T = unknown> extends Omit<RangeChartOptions, 'range'> {
+export interface PivotChartOptions<T = unknown> extends Omit<
+  RangeChartOptions,
+  'range' | 'crossFilter'
+> {
   /** The pivot to chart. Default the grid's own pivot (pivot mode), followed as it changes. */
   pivot?: PivotConfig<T>;
 }
@@ -66,7 +70,16 @@ export interface RangeChartHandle {
   setRange(range?: CellRange): void;
   /** Changes how series are drawn (see `RangeChartOptions.series`). */
   setSeries(series: Record<string, RangeChartSeriesOptions>): void;
+  /** Changes how the chart looks; merged into the current format. */
+  setFormat(format: ChartFormat): void;
+  getFormat(): ChartFormat;
   getData(): RangeChartData;
+  /** The chart as a standalone SVG document, with its colors and fonts written in. */
+  toSvg(): string;
+  /** The chart as a PNG, at `scale` times its size on screen (default 2). */
+  toPng(scale?: number): Promise<Blob>;
+  /** The chart drawn on a canvas, at `scale` times its size on screen (default 2). */
+  toCanvas(scale?: number): Promise<HTMLCanvasElement>;
   close(): void;
 }
 
@@ -75,10 +88,6 @@ export interface PivotChartHandle<T = unknown> extends Omit<RangeChartHandle, 's
   /** Charts another pivot; null goes back to the grid's own. */
   setPivot(config: PivotConfig<T> | null): void;
 }
-
-const SVG = 'http://www.w3.org/2000/svg';
-/** Categorical slots in fixed order (see --gn-chart-1…8). More series fold into "Other" (pie). */
-const SLOTS = 8;
 
 const TYPE_TEXT: Record<RangeChartType, keyof LocaleText> = {
   bar: 'chartBar',
@@ -90,26 +99,61 @@ const TYPE_TEXT: Record<RangeChartType, keyof LocaleText> = {
   percentBar: 'chartPercentBar',
   stackedArea: 'chartStackedArea',
   combo: 'chartCombo',
+  doughnut: 'chartDoughnut',
+  histogram: 'chartHistogram',
+  waterfall: 'chartWaterfall',
+  treemap: 'chartTreemap',
+  heatmap: 'chartHeatmap',
+  radar: 'chartRadar',
+  boxPlot: 'chartBoxPlot',
 };
 
-function svg<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string | number>,
-  parent?: Element,
-): SVGElementTagNameMap[K] {
-  const e = document.createElementNS(SVG, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    // through the CSSOM, not a style attribute: a strict Content Security Policy
-    // (style-src without 'unsafe-inline') refuses the attribute
-    if (k === 'style') {
-      for (const decl of String(v).split(';')) {
-        const at = decl.indexOf(':');
-        if (at > 0) e.style.setProperty(decl.slice(0, at).trim(), decl.slice(at + 1).trim());
-      }
-    } else e.setAttribute(k, String(v));
+/** Kinds without a value axis: no axis titles or range in the format panel. */
+const NO_AXES = new Set<RangeChartType>(['pie', 'doughnut', 'treemap', 'heatmap']);
+/** Kinds colored by category, not by series. */
+const BY_CATEGORY = new Set<RangeChartType>(['pie', 'doughnut', 'treemap']);
+
+interface RangeRow<T> {
+  node: RowNode<T>;
+  r: number;
+}
+
+function rangeRows<T>(g: GridCore<T>, range: CellRange): RangeRow<T>[] {
+  const rows: RangeRow<T>[] = [];
+  for (let r = range.startRow; r <= range.endRow; r++) {
+    const node = g.display.rows[r];
+    if (node && !node.group && !node.loading) rows.push({ node, r });
   }
-  parent?.appendChild(e);
-  return e;
+  return rows;
+}
+
+function rangeColumns<T>(g: GridCore<T>, range: CellRange, rows: RangeRow<T>[]) {
+  const cols = g.columns.displayed
+    .slice(range.startCol, range.endCol + 1)
+    .filter((c) => c.isData && !c.special);
+  const numeric = (c: Column<T>) =>
+    c.type === 'number' || rows.some(({ node }) => typeof c.valueOf(node) === 'number');
+  const label = cols[0] && !numeric(cols[0]) ? cols[0] : null;
+  return { label, values: cols.filter((c) => c !== label && numeric(c)) };
+}
+
+function chartDataOf<T>(
+  g: GridCore<T>,
+  rows: RangeRow<T>[],
+  label: Column<T> | null,
+  values: Column<T>[],
+): RangeChartData {
+  const categories = rows.map(({ node, r }) => {
+    if (!label) return String(g.display.rowNumbers[r] || r + 1);
+    const v = label.valueOf(node);
+    return v == null ? '' : label.format(v, g.cellParams(node, label, r), g.opts.locale);
+  });
+  const series = values.map((c) => ({
+    colId: c.colId,
+    name: c.header,
+    values: rows.map(({ node }) => toNumber(c.valueOf(node))),
+  }));
+  return { categories, series };
 }
 
 /**
@@ -117,30 +161,9 @@ function svg<K extends keyof SVGElementTagNameMap>(
  * series. Without a text column the rows are numbered.
  */
 export function rangeChartData<T>(g: GridCore<T>, range: CellRange): RangeChartData {
-  const rows: Array<{ node: RowNode<T>; r: number }> = [];
-  for (let r = range.startRow; r <= range.endRow; r++) {
-    const node = g.display.rows[r];
-    if (node && !node.group && !node.loading) rows.push({ node, r });
-  }
-  const cols = g.columns.displayed
-    .slice(range.startCol, range.endCol + 1)
-    .filter((c) => c.isData && !c.special);
-  const numeric = (c: Column<T>) =>
-    c.type === 'number' || rows.some(({ node }) => typeof c.valueOf(node) === 'number');
-  const label = cols[0] && !numeric(cols[0]) ? cols[0] : null;
-  const categories = rows.map(({ node, r }) => {
-    if (!label) return String(g.display.rowNumbers[r] || r + 1);
-    const v = label.valueOf(node);
-    return v == null ? '' : label.format(v, g.cellParams(node, label, r), g.opts.locale);
-  });
-  const series = cols
-    .filter((c) => c !== label && numeric(c))
-    .map((c) => ({
-      colId: c.colId,
-      name: c.header,
-      values: rows.map(({ node }) => toNumber(c.valueOf(node))),
-    }));
-  return { categories, series };
+  const rows = rangeRows(g, range);
+  const { label, values } = rangeColumns(g, range, rows);
+  return chartDataOf(g, rows, label, values);
 }
 
 /**
@@ -182,36 +205,7 @@ export function pivotChartData(result: PivotResult, locale?: string): RangeChart
   };
 }
 
-/** "Nice" round steps for an axis from `min` to `max`. */
-function ticks(min: number, max: number, count = 5): number[] {
-  if (min === max) max = min + 1;
-  const raw = (max - min) / count;
-  const mag = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
-  const out: number[] = [];
-  for (let v = Math.floor(min / step) * step; v <= max + step * 0.001; v += step)
-    out.push(Number(v.toPrecision(12)));
-  if (out[out.length - 1] < max) out.push(out[out.length - 1] + step);
-  return out;
-}
-
-/** An axis label: compact for large steps (2K), with as many decimals as the step needs. */
-function tickText(axis: number[], v: number, locale?: string): string {
-  const step = axis.length > 1 ? Math.abs(axis[1] - axis[0]) : 1;
-  if (step >= 1)
-    return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(
-      v,
-    );
-  const digits = Math.min(
-    6,
-    Math.ceil(-Math.log10(step) - 1e-9) + ((step * 10 ** Math.ceil(-Math.log10(step))) % 1 ? 1 : 0),
-  );
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(v);
-}
-
-const color = (i: number) => `var(--gn-chart-${(i % SLOTS) + 1})`;
-
-/** Draws the chart as SVG at the given size. */
+/** Draws the chart as SVG at the given size: the legend where the format says, the kind in the rest. */
 export function drawChart(
   data: RangeChartData,
   type: RangeChartType,
@@ -219,6 +213,8 @@ export function drawChart(
   height: number,
   locale?: string,
   seriesOptions: Record<string, RangeChartSeriesOptions> = {},
+  format: ChartFormat = {},
+  texts: ChartTexts = DEFAULT_TEXTS,
 ): SVGSVGElement {
   const root = svg('svg', {
     class: `gn-chart-svg gn-chart-${type}`,
@@ -228,7 +224,14 @@ export function drawChart(
     role: 'img',
   });
   const fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
-  const { categories, series } = data;
+  // a series keeps its color when others are hidden
+  const slot = new Map(data.series.map((s, i) => [s.colId, i]));
+  const hidden = new Set(format.hidden ?? []);
+  const shown: RangeChartData = {
+    categories: data.categories,
+    series: data.series.filter((s) => !hidden.has(s.colId)),
+  };
+  const { categories, series } = shown;
   root.setAttribute(
     'aria-label',
     series
@@ -242,411 +245,164 @@ export function drawChart(
     t.textContent = '—';
     return root;
   }
-  if (type === 'pie') drawPie(root, data, width, height, fmt);
-  else if (type === 'scatter') drawScatter(root, data, width, height, locale);
-  else drawCartesian(root, data, type, width, height, locale, seriesOptions);
+  const kind = KINDS[type] ?? KINDS.bar;
+  const base = {
+    data: shown,
+    type,
+    paint: (i: number, key: string) => format.colors?.[key] ?? slotColor(slot.get(key) ?? i),
+    locale,
+    fmt,
+    format,
+    series: seriesOptions,
+    texts,
+  };
+  const items = kind.legend(base);
+  const at = format.legend ?? (items.length ? (kind.legendAt ?? 'top') : 'none');
+  let area: Area = { x: 0, y: 0, width, height };
+  if (items.length && at !== 'none') {
+    if (at === 'right') {
+      const lw = Math.min(
+        Math.max(...items.map((i) => 26 + textWidth(i.name))),
+        Math.max(80, width * 0.4),
+      );
+      const top = Math.max(12, height / 2 - (items.length * LEGEND_ROW) / 2);
+      drawLegend(root, items, width - lw, top, lw, true);
+      area = { x: 0, y: 0, width: width - lw - 8, height };
+    } else {
+      const rows = legendRows(items, width - 16).length;
+      const h = rows * LEGEND_ROW + 6;
+      drawLegend(root, items, 8, at === 'top' ? 12 : height - h + 9, width - 16, false);
+      area = { x: 0, y: at === 'top' ? h : 0, width, height: height - h };
+    }
+  }
+  const ctx: KindContext = { ...base, root, area };
+  kind.draw(ctx);
   return root;
 }
 
-function drawPie(
-  root: SVGSVGElement,
-  data: RangeChartData,
+// ------------------------------------------------------------------ export
+
+/** Presentation properties copied from the page's CSS into an exported SVG. */
+const EXPORTED = [
+  'fill',
+  'fill-opacity',
+  'stroke',
+  'stroke-width',
+  'stroke-opacity',
+  'stroke-dasharray',
+  'opacity',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'text-anchor',
+  'dominant-baseline',
+  'paint-order',
+];
+
+/**
+ * A chart's SVG as a standalone document: the colors, fonts and lines the theme's CSS gives
+ * each element are written on it as attributes, so it looks the same outside the page.
+ */
+export function svgDocument(chart: SVGSVGElement, background?: string): string {
+  const copy = chart.cloneNode(true) as SVGSVGElement;
+  const from = [chart, ...chart.querySelectorAll('*')];
+  const to = [copy, ...copy.querySelectorAll('*')];
+  const view = chart.ownerDocument.defaultView;
+  from.forEach((src, i) => {
+    const dst = to[i];
+    dst.removeAttribute('style');
+    if (src.tagName === 'title') return;
+    const cs = view?.getComputedStyle(src);
+    if (!cs) return;
+    for (const p of EXPORTED) {
+      const v = cs.getPropertyValue(p);
+      if (v && !v.includes('var(')) dst.setAttribute(p, v);
+    }
+  });
+  copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  copy.removeAttribute('class');
+  if (background) {
+    const bg = svg('rect', { width: '100%', height: '100%', fill: background });
+    copy.insertBefore(bg, copy.firstChild);
+  }
+  return new XMLSerializer().serializeToString(copy);
+}
+
+/** Draws an SVG document on a canvas `scale` times its size. */
+export function svgToCanvas(
+  doc: string,
   width: number,
   height: number,
-  fmt: Intl.NumberFormat,
-): void {
-  // one series; slices past the last slot fold into "Other"
-  const s = data.series[0];
-  let parts = data.categories
-    .map((name, i) => ({ name, value: Math.max(0, s.values[i] ?? 0) }))
-    .filter((p) => p.value > 0);
-  if (parts.length > SLOTS) {
-    const rest = parts.slice(SLOTS - 1).reduce((t, p) => t + p.value, 0);
-    parts = [...parts.slice(0, SLOTS - 1), { name: 'Other', value: rest }];
-  }
-  const total = parts.reduce((t, p) => t + p.value, 0) || 1;
-  const legendW = Math.min(160, width * 0.4);
-  const r = Math.max(10, Math.min((width - legendW) / 2, height / 2) - 12);
-  const cx = r + 12;
-  const cy = height / 2;
-  let a0 = -Math.PI / 2;
-  parts.forEach((p, i) => {
-    const a1 = a0 + (p.value / total) * Math.PI * 2;
-    const large = a1 - a0 > Math.PI ? 1 : 0;
-    const pt = (a: number) => `${cx + r * Math.cos(a)},${cy + r * Math.sin(a)}`;
-    const d =
-      parts.length === 1
-        ? `M${cx - r},${cy}a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0`
-        : `M${cx},${cy}L${pt(a0)}A${r},${r} 0 ${large} 1 ${pt(a1)}Z`;
-    const slice = svg('path', { d, class: 'gn-chart-mark', style: `fill:${color(i)}` }, root);
-    svg('title', {}, slice).textContent =
-      `${p.name}: ${fmt.format(p.value)} (${Math.round((p.value / total) * 100)}%)`;
-    a0 = a1;
+  scale = 2,
+): Promise<HTMLCanvasElement> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(new Blob([doc], { type: 'image/svg+xml' }));
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      const c = canvas.getContext('2d');
+      if (!c) return reject(new Error('gridnova: no 2D canvas to draw the chart on'));
+      c.scale(scale, scale);
+      c.drawImage(img, 0, 0, width, height);
+      resolve(canvas);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('gridnova: the chart SVG did not load as an image'));
+    };
+    img.src = url;
   });
-  legend(
-    root,
-    parts.map((p, i) => ({ name: p.name, color: color(i) })),
-    cx + r + 16,
-    Math.max(12, cy - (parts.length * 18) / 2),
-    true,
+}
+
+/** A canvas as a PNG. */
+export function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('gridnova: PNG export failed')))),
   );
 }
 
-type Kind = 'bar' | 'line' | 'area';
-
-/** Bars, lines and areas over categories, with one or two value axes. */
-function drawCartesian(
-  root: SVGSVGElement,
-  data: RangeChartData,
-  type: RangeChartType,
-  width: number,
-  height: number,
-  locale: string | undefined,
-  options: Record<string, RangeChartSeriesOptions>,
-): void {
-  const { categories, series } = data;
-  const fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
-  const stacked = type === 'stackedBar' || type === 'percentBar' || type === 'stackedArea';
-  const percent = type === 'percentBar';
-  const base: Kind =
-    type === 'stackedArea' || type === 'area' ? 'area' : type === 'line' ? 'line' : 'bar';
-  const kinds: Kind[] = series.map((s, i) => {
-    if (stacked) return base;
-    const own = options[s.colId]?.type;
-    if (own) return own;
-    return type === 'combo' ? (i === 0 ? 'bar' : 'line') : base;
-  });
-  // stacked charts share one axis; otherwise a series may ask for the secondary one
-  const secondary = series.map((s) => !stacked && options[s.colId]?.axis === 'secondary');
-  const twoAxes = secondary.some(Boolean) && secondary.some((x) => !x);
-
-  // values as drawn: percent charts scale each category to 100
-  const shown = series.map((s) =>
-    s.values.map((v, i) => {
-      if (v === null || !percent) return v;
-      const total = series.reduce((t, x) => t + Math.abs(x.values[i] ?? 0), 0);
-      return total ? (Math.abs(v) / total) * 100 : 0;
-    }),
-  );
-  // stacked: each series sits on the ones before it, positives up and negatives down
-  const lows: number[][] = [];
-  const highs: number[][] = [];
-  if (stacked) {
-    const up = categories.map(() => 0);
-    const down = categories.map(() => 0);
-    shown.forEach((vals, si) => {
-      lows[si] = [];
-      highs[si] = [];
-      vals.forEach((v, i) => {
-        const x = v ?? 0;
-        const from = x >= 0 ? up[i] : down[i];
-        lows[si][i] = from;
-        highs[si][i] = from + x;
-        if (x >= 0) up[i] += x;
-        else down[i] += x;
-      });
-    });
-  }
-  const extent = (pick: (si: number) => boolean): [number, number] => {
-    const all: number[] = [];
-    shown.forEach((vals, si) => {
-      if (!pick(si)) return;
-      if (stacked) all.push(...highs[si], ...lows[si]);
-      else for (const v of vals) if (v !== null) all.push(v);
-    });
-    return [Math.min(0, ...all), Math.max(0, ...all)];
-  };
-  const axisL = percent
-    ? [0, 25, 50, 75, 100]
-    : ticks(...extent((si) => !secondary[si] || !twoAxes));
-  const axisR = twoAxes ? ticks(...extent((si) => secondary[si])) : null;
-
-  const legendH = series.length > 1 ? 22 : 0;
-  const pad = { top: 10 + legendH, right: axisR ? 48 : 12, bottom: 26, left: 44 };
-  const w = Math.max(10, width - pad.left - pad.right);
-  const h = Math.max(10, height - pad.top - pad.bottom);
-  const scale = (axis: number[]) => {
-    const lo = axis[0];
-    const hi = axis[axis.length - 1];
-    return (v: number) => pad.top + h - ((v - lo) / (hi - lo)) * h;
-  };
-  const yL = scale(axisL);
-  const yR = axisR ? scale(axisR) : yL;
-  const yOf = (si: number) => (secondary[si] && twoAxes ? yR : yL);
-  const label = (v: number) => (percent ? `${Math.round(v)}%` : tickText(axisL, v, locale));
-
-  // recessive grid and axis labels (the grid follows the primary axis)
-  for (const t of axisL) {
-    svg(
-      'line',
-      {
-        x1: pad.left,
-        x2: pad.left + w,
-        y1: yL(t),
-        y2: yL(t),
-        class: t === 0 ? 'gn-chart-zero' : 'gn-chart-grid',
-      },
-      root,
-    );
-    const text = svg(
-      'text',
-      { x: pad.left - 6, y: yL(t), class: 'gn-chart-tick gn-chart-tick-y' },
-      root,
-    );
-    text.textContent = label(t);
-  }
-  if (axisR) {
-    for (const t of axisR) {
-      const text = svg(
-        'text',
-        { x: pad.left + w + 6, y: yR(t), class: 'gn-chart-tick gn-chart-tick-y2' },
-        root,
-      );
-      text.textContent = tickText(axisR, t, locale);
-    }
-  }
-  const n = categories.length;
-  const band = w / n;
-  const every = Math.ceil((n * 48) / w); // skip labels that would collide
-  categories.forEach((c, i) => {
-    if (i % every) return;
-    const t = svg(
-      'text',
-      {
-        x: pad.left + band * (i + 0.5),
-        y: pad.top + h + 16,
-        class: 'gn-chart-tick gn-chart-tick-x',
-      },
-      root,
-    );
-    t.textContent = c.length > 12 ? `${c.slice(0, 11)}…` : c;
-  });
-  const tip = (si: number, i: number) => {
-    const raw = series[si].values[i];
-    const text = raw === null ? '–' : fmt.format(raw);
-    return `${categories[i]} · ${series[si].name}: ${text}${percent && shown[si][i] !== null ? ` (${Math.round(shown[si][i]!)}%)` : ''}`;
-  };
-
-  // bars: side by side, or one stacked bar per category
-  const barIdx = series.map((_, si) => si).filter((si) => kinds[si] === 'bar');
-  const groupW = band * 0.72;
-  const slots = stacked ? 1 : barIdx.length;
-  const gap = slots > 1 ? 2 : 0;
-  const barW = Math.max(1, (groupW - gap * (slots - 1)) / Math.max(1, slots));
-  barIdx.forEach((si, k) => {
-    const y = yOf(si);
-    shown[si].forEach((v, i) => {
-      if (v === null) return;
-      const from = stacked ? lows[si][i] : 0;
-      const to = stacked ? highs[si][i] : v;
-      if (from === to && stacked) return;
-      const x = pad.left + band * i + (band - groupW) / 2 + (stacked ? 0 : k * (barW + gap));
-      const top = Math.min(y(to), y(from));
-      const bar = svg(
-        'rect',
-        {
-          x,
-          y: top,
-          width: barW,
-          height: Math.max(1, Math.abs(y(to) - y(from))),
-          rx: stacked ? 1 : Math.min(4, barW / 2),
-          class: 'gn-chart-mark',
-          style: `fill:${color(si)}`,
-        },
-        root,
-      );
-      svg('title', {}, bar).textContent = tip(si, i);
-    });
-  });
-
-  // areas and lines, drawn over the bars; stacked areas fill down to the series below
-  series.forEach((_, si) => {
-    if (kinds[si] === 'bar') return;
-    const y = yOf(si);
-    const xAt = (i: number) => pad.left + band * (i + 0.5);
-    const top = shown[si].map((v, i) =>
-      v === null && !stacked ? null : stacked ? highs[si][i] : v!,
-    );
-    const bottom = shown[si].map((_, i) => (stacked ? lows[si][i] : 0));
-    // runs of points without gaps
-    const runs: number[][] = [];
-    let run: number[] = [];
-    top.forEach((v, i) => {
-      if (v === null) {
-        if (run.length) runs.push(run);
-        run = [];
-      } else run.push(i);
-    });
-    if (run.length) runs.push(run);
-    if (kinds[si] === 'area') {
-      for (const r of runs) {
-        const upper = r.map((i) => `${xAt(i)},${y(top[i]!)}`);
-        const lower = [...r].reverse().map((i) => `${xAt(i)},${y(bottom[i])}`);
-        svg(
-          'path',
-          {
-            d: `M${upper.join('L')}L${lower.join('L')}Z`,
-            class: 'gn-chart-area',
-            style: `fill:${color(si)}`,
-          },
-          root,
-        );
-      }
-    }
-    const d = runs.map((r) => `M${r.map((i) => `${xAt(i)},${y(top[i]!)}`).join('L')}`).join('');
-    const line = svg('path', { d, class: 'gn-chart-line', style: `stroke:${color(si)}` }, root);
-    if (secondary[si] && twoAxes) line.classList.add('gn-chart-secondary');
-    top.forEach((v, i) => {
-      if (v === null || (stacked && shown[si][i] === null)) return;
-      const dot = svg(
-        'circle',
-        {
-          cx: xAt(i),
-          cy: y(v),
-          r: kinds[si] === 'area' ? 3 : 4,
-          class: 'gn-chart-dot',
-          style: `fill:${color(si)}`,
-        },
-        root,
-      );
-      svg('title', {}, dot).textContent = tip(si, i);
-    });
-  });
-
-  if (series.length > 1)
-    legend(
-      root,
-      series.map((s, i) => ({
-        // the axis is named in the legend: the second axis is never told by color alone
-        name: twoAxes && secondary[i] ? `${s.name} (→)` : s.name,
-        color: color(i),
-        line: kinds[i] !== 'bar',
-      })),
-      pad.left,
-      12,
-      false,
-    );
+/** `#rrggbb` of a CSS color (for `<input type="color">`), or null. */
+function toHex(color: string): string | null {
+  const c = color.trim();
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(c))
+    return `#${[...c.slice(1)].map((x) => x + x).join('')}`.toLowerCase();
+  const m = /^rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(c);
+  if (m)
+    return `#${m
+      .slice(1, 4)
+      .map((x) => Number(x).toString(16).padStart(2, '0'))
+      .join('')}`;
+  return null;
 }
 
-/** The first series as x against the others as y (or the row number against a single one). */
-function drawScatter(
-  root: SVGSVGElement,
-  data: RangeChartData,
-  width: number,
-  height: number,
-  locale: string | undefined,
-): void {
-  const { categories, series } = data;
-  const fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
-  const xs: Array<number | null> =
-    series.length > 1 ? series[0].values : categories.map((_, i) => i + 1);
-  const ys = series.length > 1 ? series.slice(1) : series;
-  const xName = series.length > 1 ? series[0].name : '#';
-  const xv = xs.filter((v): v is number => v !== null);
-  const yv = ys.flatMap((s) => s.values).filter((v): v is number => v !== null);
-  if (!xv.length || !yv.length) return;
-  const ax = ticks(Math.min(...xv), Math.max(...xv));
-  const ay = ticks(Math.min(0, ...yv), Math.max(0, ...yv));
-  const legendH = ys.length > 1 ? 22 : 0;
-  const pad = { top: 10 + legendH, right: 16, bottom: 26, left: 44 };
-  const w = Math.max(10, width - pad.left - pad.right);
-  const h = Math.max(10, height - pad.top - pad.bottom);
-  const x = (v: number) => pad.left + ((v - ax[0]) / (ax[ax.length - 1] - ax[0])) * w;
-  const y = (v: number) => pad.top + h - ((v - ay[0]) / (ay[ay.length - 1] - ay[0])) * h;
-  for (const t of ay) {
-    svg(
-      'line',
-      {
-        x1: pad.left,
-        x2: pad.left + w,
-        y1: y(t),
-        y2: y(t),
-        class: t === 0 ? 'gn-chart-zero' : 'gn-chart-grid',
-      },
-      root,
-    );
-    svg(
-      'text',
-      { x: pad.left - 6, y: y(t), class: 'gn-chart-tick gn-chart-tick-y' },
-      root,
-    ).textContent = tickText(ay, t, locale);
-  }
-  const every = Math.ceil((ax.length * 48) / w);
-  ax.forEach((t, i) => {
-    if (i % every) return;
-    svg('line', { x1: x(t), x2: x(t), y1: pad.top, y2: pad.top + h, class: 'gn-chart-grid' }, root);
-    svg(
-      'text',
-      { x: x(t), y: pad.top + h + 16, class: 'gn-chart-tick gn-chart-tick-x' },
-      root,
-    ).textContent = tickText(ax, t, locale);
-  });
-  ys.forEach((s, k) => {
-    const si = series.length > 1 ? k + 1 : 0;
-    s.values.forEach((v, i) => {
-      const xi = xs[i];
-      if (v === null || xi === null) return;
-      const dot = svg(
-        'circle',
-        {
-          cx: x(xi),
-          cy: y(v),
-          r: 5,
-          class: 'gn-chart-dot gn-chart-point',
-          style: `fill:${color(si)}`,
-        },
-        root,
-      );
-      svg('title', {}, dot).textContent =
-        `${categories[i]} · ${xName}: ${fmt.format(xi)}, ${s.name}: ${fmt.format(v)}`;
-    });
-  });
-  if (ys.length > 1)
-    legend(
-      root,
-      ys.map((s, k) => ({ name: s.name, color: color(k + 1) })),
-      pad.left,
-      12,
-      false,
-    );
-}
-
-function legend(
-  root: SVGSVGElement,
-  items: Array<{ name: string; color: string; line?: boolean }>,
-  x: number,
-  y: number,
-  vertical: boolean,
-): void {
-  const g = svg('g', { class: 'gn-chart-legend' }, root);
-  let cx = x;
-  items.forEach((item, i) => {
-    const top = vertical ? y + i * 18 : y;
-    if (item.line)
-      svg(
-        'rect',
-        { x: cx, y: top - 1.5, width: 12, height: 3, rx: 1.5, style: `fill:${item.color}` },
-        g,
-      );
-    else
-      svg(
-        'rect',
-        { x: cx, y: top - 5, width: 10, height: 10, rx: 2, style: `fill:${item.color}` },
-        g,
-      );
-    const t = svg('text', { x: cx + 16, y: top, class: 'gn-chart-legend-text' }, g);
-    t.textContent = item.name;
-    if (!vertical) cx += 26 + item.name.length * 6.5;
-  });
-}
+// ------------------------------------------------------------------ panel
 
 interface PanelSource {
   data(): RangeChartData;
   /** Events that redraw the chart. */
   events: Array<'cellValuesChanged' | 'rowDataChanged' | 'pivotChanged'>;
+  /** Cross-filtering: filters the grid to category `i`, or clears it (null). */
+  pick?(i: number | null): void;
+  /** The category the grid is filtered to, if any. */
+  picked?(): number | null;
 }
 
-/** The panel (or inline element) a chart lives in, with its type buttons. */
+function chartTexts<T>(g: GridCore<T>): ChartTexts {
+  return {
+    other: g.text('chartOther'),
+    total: g.text('chartTotal'),
+    increase: g.text('chartIncrease'),
+    decrease: g.text('chartDecrease'),
+    bin: g.text('chartBin'),
+    box: g.text('chartBox'),
+  };
+}
+
+/** The panel (or inline element) a chart lives in, with its type buttons and tools. */
 function openPanel<T>(
   g: GridCore<T>,
   options: Omit<RangeChartOptions, 'range'>,
@@ -655,6 +411,7 @@ function openPanel<T>(
 ) {
   let type: RangeChartType = options.type ?? 'bar';
   let seriesOptions = options.series ?? {};
+  let format: ChartFormat = { ...options.format };
   const inline = !!options.container;
   // an inline chart sits outside the grid: it carries the grid's theme classes for its colors
   const panel = el(
@@ -667,7 +424,9 @@ function openPanel<T>(
   const types = el('div', 'gn-chart-types', head);
   types.setAttribute('role', 'group');
   types.setAttribute('aria-label', g.text('chartTypes'));
-  const plot = el('div', 'gn-chart-plot', panel);
+  const body = el('div', 'gn-chart-body', panel);
+  const plot = el('div', 'gn-chart-plot', body);
+  if (source.pick) plot.classList.add('gn-chart-cross-filter');
   const list = options.types ?? defaultTypes;
   const buttons = list.map((t) => {
     const b = el('button', 'gn-chart-type', types) as HTMLButtonElement;
@@ -680,6 +439,208 @@ function openPanel<T>(
     });
     return b;
   });
+
+  // ---- tools: the format panel and downloads
+  let side: HTMLElement | null = null;
+  let sideKey = '';
+  const toolButton = (cls: string, label: string, text: string) => {
+    const b = el('button', `gn-chart-tool ${cls}`, head) as HTMLButtonElement;
+    b.type = 'button';
+    b.textContent = text;
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    return b;
+  };
+  let menu: HTMLElement | null = null;
+  const closeMenu = () => {
+    menu?.remove();
+    menu = null;
+    downloadBtn?.setAttribute('aria-expanded', 'false');
+  };
+  let formatBtn: HTMLButtonElement | null = null;
+  let downloadBtn: HTMLButtonElement | null = null;
+  if (options.tools !== false) {
+    formatBtn = toolButton('gn-chart-format-btn', g.text('chartFormat'), g.text('chartFormat'));
+    formatBtn.setAttribute('aria-expanded', 'false');
+    formatBtn.addEventListener('click', () => toggleFormat());
+    downloadBtn = toolButton('gn-chart-download-btn', g.text('chartDownload'), '⤓');
+    downloadBtn.setAttribute('aria-haspopup', 'menu');
+    downloadBtn.setAttribute('aria-expanded', 'false');
+    downloadBtn.addEventListener('click', () => {
+      if (menu) return closeMenu();
+      menu = el('div', 'gn-chart-download-menu', head);
+      menu.setAttribute('role', 'menu');
+      const item = (label: string, run: () => void) => {
+        const b = el('button', 'gn-chart-download-item', menu!) as HTMLButtonElement;
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        b.textContent = label;
+        b.addEventListener('click', () => {
+          closeMenu();
+          run();
+        });
+        return b;
+      };
+      const name = (title.textContent || 'chart').replace(/[\\/:*?"<>|]+/g, '-');
+      item(g.text('chartDownloadPng'), () => {
+        void base.toPng().then((b) => downloadBlob(b, `${name}.png`));
+      }).focus();
+      item(g.text('chartDownloadSvg'), () =>
+        downloadBlob(new Blob([base.toSvg()], { type: 'image/svg+xml' }), `${name}.svg`),
+      );
+      menu.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          closeMenu();
+          downloadBtn!.focus();
+        }
+      });
+      downloadBtn!.setAttribute('aria-expanded', 'true');
+    });
+  }
+
+  const toggleFormat = (open = !side) => {
+    if (!open) {
+      side?.remove();
+      side = null;
+      formatBtn?.setAttribute('aria-expanded', 'false');
+      draw();
+      return;
+    }
+    formatBtn?.setAttribute('aria-expanded', 'true');
+    renderFormat(source.data());
+    draw();
+  };
+
+  /** Applies a change from the format panel and redraws the plot (not the panel). */
+  const update = (patch: Partial<ChartFormat>) => {
+    format = { ...format, ...patch };
+    for (const k of Object.keys(patch) as Array<keyof ChartFormat>)
+      if (patch[k] === undefined) delete format[k];
+    drawPlot(source.data());
+  };
+
+  const renderFormat = (data: RangeChartData) => {
+    const at = side ?? el('div', 'gn-chart-side', body);
+    side = at;
+    at.replaceChildren();
+    at.setAttribute('role', 'group');
+    at.setAttribute('aria-label', g.text('chartFormat'));
+    sideKey = `${type}|${data.series.map((s) => s.colId).join(',')}|${data.categories.length}`;
+    const section = (label: string) => {
+      const box = el('fieldset', 'gn-chart-side-section', at);
+      el('legend', 'gn-chart-side-title', box).textContent = label;
+      return box;
+    };
+    const field = (parent: HTMLElement, label: string, input: HTMLElement) => {
+      const row = el('label', 'gn-chart-side-field', parent);
+      el('span', 'gn-chart-side-label', row).textContent = label;
+      row.appendChild(input);
+      return row;
+    };
+    const resolve = (color: string) => {
+      const v = /^var\((--[\w-]+)\)$/.exec(color);
+      const raw = v ? getComputedStyle(panel).getPropertyValue(v[1]) : color;
+      return toHex(raw) ?? '#888888';
+    };
+    const colorInput = (key: string, i: number, name: string) => {
+      const input = el('input', 'gn-chart-side-color') as HTMLInputElement;
+      input.type = 'color';
+      input.value = resolve(format.colors?.[key] ?? slotColor(i));
+      input.setAttribute('aria-label', g.text('chartColorOf', { name }));
+      input.addEventListener('input', () =>
+        update({ colors: { ...format.colors, [key]: input.value } }),
+      );
+      return input;
+    };
+
+    // series: shown or not, and their colors
+    const series = section(g.text('chartSeriesShown'));
+    data.series.forEach((s, i) => {
+      const row = el('div', 'gn-chart-side-series', series);
+      const check = el('label', 'gn-chart-side-check', row);
+      const box = el('input', '', check) as HTMLInputElement;
+      box.type = 'checkbox';
+      box.checked = !format.hidden?.includes(s.colId);
+      box.addEventListener('change', () => {
+        const hidden = new Set(format.hidden);
+        if (box.checked) hidden.delete(s.colId);
+        else hidden.add(s.colId);
+        update({ hidden: hidden.size ? [...hidden] : undefined });
+      });
+      el('span', '', check).textContent = s.name;
+      if (!BY_CATEGORY.has(type) && type !== 'waterfall' && type !== 'heatmap')
+        row.appendChild(colorInput(s.colId, i, s.name));
+    });
+    // colors that are not per series
+    const keys: Array<{ key: string; i: number; name: string }> = BY_CATEGORY.has(type)
+      ? data.categories.slice(0, SLOTS).map((c, i) => ({ key: c, i, name: c }))
+      : type === 'waterfall'
+        ? [
+            { key: 'increase', i: 2, name: g.text('chartIncrease') },
+            { key: 'decrease', i: 7, name: g.text('chartDecrease') },
+            { key: 'total', i: 0, name: g.text('chartTotal') },
+          ]
+        : type === 'heatmap'
+          ? [{ key: 'heat', i: 0, name: g.text('chartHeatmap') }]
+          : [];
+    if (keys.length) {
+      const colors = section(g.text('chartColors'));
+      for (const k of keys) field(colors, k.name, colorInput(k.key, k.i, k.name));
+    }
+
+    // legend and labels
+    const look = section(g.text('chartLegend'));
+    const legend = el('select', 'gn-chart-side-legend') as HTMLSelectElement;
+    for (const [value, key] of [
+      ['', 'chartLegendAuto'],
+      ['top', 'chartLegendTop'],
+      ['right', 'chartLegendRight'],
+      ['bottom', 'chartLegendBottom'],
+      ['none', 'chartLegendNone'],
+    ] as const) {
+      const o = el('option', '', legend) as HTMLOptionElement;
+      o.value = value;
+      o.textContent = g.text(key);
+    }
+    legend.value = format.legend ?? '';
+    legend.addEventListener('change', () =>
+      update({ legend: (legend.value || undefined) as ChartFormat['legend'] }),
+    );
+    field(look, g.text('chartLegend'), legend);
+    const labels = el('input', 'gn-chart-side-labels') as HTMLInputElement;
+    labels.type = 'checkbox';
+    labels.checked = !!format.dataLabels;
+    labels.addEventListener('change', () => update({ dataLabels: labels.checked || undefined }));
+    field(look, g.text('chartDataLabels'), labels).classList.add('gn-chart-side-inline');
+
+    // axes
+    if (!NO_AXES.has(type)) {
+      const axes = section(g.text('chartAxes'));
+      const text = (key: 'xTitle' | 'yTitle', label: keyof LocaleText) => {
+        const input = el('input', `gn-chart-side-${key}`) as HTMLInputElement;
+        input.type = 'text';
+        input.value = format[key] ?? '';
+        input.addEventListener('input', () => update({ [key]: input.value || undefined }));
+        field(axes, g.text(label), input);
+      };
+      text('xTitle', 'chartXTitle');
+      text('yTitle', 'chartYTitle');
+      const num = (key: 'yMin' | 'yMax', label: keyof LocaleText) => {
+        const input = el('input', `gn-chart-side-${key}`) as HTMLInputElement;
+        input.type = 'number';
+        input.value = format[key] === undefined ? '' : String(format[key]);
+        input.addEventListener('input', () => {
+          const n = input.value === '' ? undefined : Number(input.value);
+          update({ [key]: n === undefined || Number.isNaN(n) ? undefined : n });
+        });
+        field(axes, g.text(label), input);
+      };
+      num('yMin', 'chartYMin');
+      num('yMax', 'chartYMax');
+    }
+  };
+
   let close = () => {};
   if (!inline) {
     const x = el('button', 'gn-chart-close', head) as HTMLButtonElement;
@@ -691,6 +652,33 @@ function openPanel<T>(
   }
   (options.container ?? g.root).appendChild(panel);
 
+  // cross-filter: a click on a category's mark filters the grid to it
+  if (source.pick) {
+    plot.addEventListener('click', (e) => {
+      const mark = (e.target as Element).closest?.('[data-i]');
+      if (!mark) return;
+      const i = Number(mark.getAttribute('data-i'));
+      source.pick!(source.picked!() === i ? null : i);
+      paintPicked();
+    });
+  }
+  const paintPicked = () => {
+    if (!source.picked) return;
+    const at = source.picked();
+    for (const m of plot.querySelectorAll('[data-i]'))
+      m.classList.toggle('gn-chart-dim', at !== null && Number(m.getAttribute('data-i')) !== at);
+    plot.classList.toggle('gn-chart-picked', at !== null);
+  };
+
+  const drawPlot = (data: RangeChartData) => {
+    const w = plot.clientWidth || (inline ? 480 : 420);
+    const h = plot.clientHeight || 240;
+    plot.replaceChildren(
+      drawChart(data, type, w, h, g.opts.locale, seriesOptions, format, chartTexts(g)),
+    );
+    paintPicked();
+  };
+
   const draw = () => {
     const data = source.data();
     title.textContent =
@@ -701,9 +689,13 @@ function openPanel<T>(
       b.classList.toggle('gn-active', on);
       b.setAttribute('aria-pressed', String(on));
     }
-    const w = plot.clientWidth || (inline ? 480 : 420);
-    const h = plot.clientHeight || 240;
-    plot.replaceChildren(drawChart(data, type, w, h, g.opts.locale, seriesOptions));
+    // the series or type changed under an open format panel: draw it again
+    if (
+      side &&
+      sideKey !== `${type}|${data.series.map((s) => s.colId).join(',')}|${data.categories.length}`
+    )
+      renderFormat(data);
+    drawPlot(data);
     return data;
   };
   let frame = 0;
@@ -712,6 +704,8 @@ function openPanel<T>(
     frame = requestAnimationFrame(() => draw());
   };
   const offs = source.events.map((name) => g.events.on(name, redrawSoon));
+  if (source.picked) offs.push(g.events.on('filterChanged', () => paintPicked()));
+  const chartSvg = () => plot.querySelector<SVGSVGElement>('svg.gn-chart-svg');
   const base = {
     element: panel,
     get type() {
@@ -725,10 +719,38 @@ function openPanel<T>(
       seriesOptions = s;
       draw();
     },
+    setFormat(f: ChartFormat) {
+      format = { ...format, ...f };
+      for (const k of Object.keys(f) as Array<keyof ChartFormat>)
+        if (f[k] === undefined) delete format[k];
+      if (side) renderFormat(source.data());
+      draw();
+    },
+    getFormat: (): ChartFormat => structuredClone(format),
     getData: () => source.data(),
+    toSvg() {
+      const s = chartSvg();
+      if (!s) return '';
+      const bg = getComputedStyle(panel).backgroundColor;
+      return svgDocument(s, bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#ffffff');
+    },
+    toCanvas(scale = 2) {
+      const s = chartSvg();
+      if (!s) return Promise.reject(new Error('gridnova: the chart is not drawn'));
+      return svgToCanvas(
+        base.toSvg(),
+        Number(s.getAttribute('width')),
+        Number(s.getAttribute('height')),
+        scale,
+      );
+    },
+    toPng(scale = 2) {
+      return base.toCanvas(scale).then(canvasToPng);
+    },
     close() {
       cancelAnimationFrame(frame);
       offs.forEach((off) => off());
+      closeMenu();
       panel.remove();
     },
     draw,
@@ -744,12 +766,40 @@ export function openRangeChart<T>(
 ): RangeChartHandle | null {
   let range = options.range ?? g.selection.range ?? null;
   if (!range) return null;
-  const panel = openPanel(
-    g,
-    options,
-    { data: () => rangeChartData(g, range!), events: ['cellValuesChanged', 'rowDataChanged'] },
-    ['bar', 'line', 'pie'],
-  );
+  // a cross-filtering chart keeps its rows: filtering the grid must not change what it shows
+  let kept: { rows: RangeRow<T>[]; label: Column<T> | null; values: Column<T>[] } | null = null;
+  const keep = () => {
+    const rows = rangeRows(g, range!);
+    kept = { rows, ...rangeColumns(g, range!, rows) };
+  };
+  if (options.crossFilter) keep();
+  let picked: { i: number; colId: string } | null = null;
+  const source: PanelSource = {
+    data: () =>
+      kept ? chartDataOf(g, kept.rows, kept.label, kept.values) : rangeChartData(g, range!),
+    events: ['cellValuesChanged', 'rowDataChanged'],
+  };
+  if (options.crossFilter) {
+    source.pick = (i) => {
+      const label = kept?.label;
+      if (!label) return; // rows numbered, not named: nothing to filter on
+      if (i === null) {
+        if (picked) g.view.setColumnFilter(picked.colId, null);
+        picked = null;
+        return;
+      }
+      const node = kept!.rows[i]?.node;
+      if (!node) return;
+      picked = { i, colId: label.colId };
+      g.view.setColumnFilter(label.colId, { op: 'in', values: [label.valueOf(node)] });
+    };
+    source.picked = () => {
+      // the filter was changed or cleared elsewhere: the chart lets go of it
+      if (picked && g.state.filter[picked.colId]?.op !== 'in') picked = null;
+      return picked?.i ?? null;
+    };
+  }
+  const panel = openPanel(g, options, source, ['bar', 'line', 'pie']);
   const handle: RangeChartHandle = {
     element: panel.element,
     get type() {
@@ -757,12 +807,18 @@ export function openRangeChart<T>(
     },
     setType: panel.setType,
     setSeries: panel.setSeries,
+    setFormat: panel.setFormat,
+    getFormat: panel.getFormat,
     setRange(r) {
       const next = r ?? g.selection.range;
       if (next) range = next;
+      if (kept) keep();
       panel.draw();
     },
     getData: panel.getData,
+    toSvg: panel.toSvg,
+    toPng: panel.toPng,
+    toCanvas: panel.toCanvas,
     close: panel.close,
   };
   panel.draw();
@@ -801,11 +857,16 @@ export function openPivotChart<T>(
     },
     setType: panel.setType,
     setSeries: panel.setSeries,
+    setFormat: panel.setFormat,
+    getFormat: panel.getFormat,
     setPivot(c) {
       config = c;
       panel.draw();
     },
     getData: panel.getData,
+    toSvg: panel.toSvg,
+    toPng: panel.toPng,
+    toCanvas: panel.toCanvas,
     close: panel.close,
   };
   panel.draw();
@@ -814,7 +875,7 @@ export function openPivotChart<T>(
 
 /** Moves the floating panel by its header. */
 function drag(e: PointerEvent, panel: HTMLElement): void {
-  if (e.button !== 0 || (e.target as Element).closest('button')) return;
+  if (e.button !== 0 || (e.target as Element).closest('button, .gn-chart-download-menu')) return;
   const startX = e.clientX - panel.offsetLeft;
   const startY = e.clientY - panel.offsetTop;
   const move = (ev: PointerEvent) => {

@@ -17,6 +17,7 @@ export type {
   RangeChartOptions,
   RangeChartType,
   RangeChartSeriesOptions,
+  ChartFormat,
   PivotChartOptions,
   PivotChartHandle,
 } from './ui/RangeChart';
