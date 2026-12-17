@@ -496,3 +496,103 @@ Known gaps:
 - The drill-down dialog has no keyboard trap outside `showModal` (older browsers) and was
   checked in jsdom only, not in a browser.
 - Bench not re-run: grouping only changed its column lookup.
+
+---
+
+# Round 3: proof, browsers, charts and AI hooks
+
+What a buyer checks after the features: does it run under a strict Content Security Policy,
+on the server, in every browser, with a screen reader; plus the open behaviour gaps of round 2,
+the charts against AG Grid's Integrated Charts, and two AI hooks the other grids have. Built
+on `feat/round-3-gaps`, one item at a time, merged into `master` at the end. The rules above
+still apply: every new behaviour is opt-in.
+
+## Status (round 3)
+
+| #   | Item                                                      | Status  |
+| --- | --------------------------------------------------------- | ------- |
+| 39  | `expandAll()` loads lazy tree children                    | planned |
+| 40  | Group total rows with a `dataSource`                      | planned |
+| 41  | Keyboard path to sticky group rows and group chevrons     | planned |
+| 42  | Strict CSP: no inline styles the policy blocks, and tests | planned |
+| 43  | Server rendering of the adapters, tested                  | planned |
+| 44  | Firefox, WebKit and touch in the browser tests            | planned |
+| 45  | Frame time measured in a real browser                     | planned |
+| 46  | Accessibility: axe in the browser tests, conformance docs | planned |
+| 47  | More chart kinds                                          | planned |
+| 48  | Chart export (SVG, PNG) and charts in Excel and PDF       | planned |
+| 49  | Chart cross-filter                                        | planned |
+| 50  | Chart format panel                                        | planned |
+| 51  | AI column hook                                            | planned |
+| 52  | Smart paste hook                                          | planned |
+| 53  | Agent tools: the grid's actions as tool definitions       | planned |
+
+Not doable here, and left for people: a native-speaker review of the translations other than
+Vietnamese; testing with NVDA, JAWS and VoiceOver; a VPAT signed by an auditor.
+
+## 39. `expandAll()` and lazy tree children
+
+`expandAll()` opened only rows whose children were already there. It now opens every row that
+`isParent` says can open and loads it; rows that arrive while "all open" is in force open too,
+until `collapseAll()` or a toggle by hand. In memory every level loads (as `defaultExpanded`
+does); with a `dataSource` only the blocks in view load, as for any open row.
+
+## 40. Group total rows with a `dataSource`
+
+`groupTotalRow: 'bottom'` with server groups: a total row under each open group's rows, with
+the totals the server sent on the group row, as in memory.
+
+## 41. Keyboard for sticky group rows and the column-group chevron
+
+The pinned copies of group rows and the chevron of a collapsible column group could only be
+clicked. Keyboard: Alt+Enter... (decided while building, see What changed).
+
+## 42. Strict CSP
+
+The grid sets many styles. Styles set through the CSSOM (`el.style.x = …`) are allowed by
+`style-src 'self'`; `style="…"` in markup, `setAttribute('style')` and injected `<style>`
+elements are not. Remove the blocked ones (or take a `nonce`), and add a browser test that
+serves the stories with `style-src 'self'` (no `'unsafe-inline'`) and fails on any violation.
+
+## 43. Server rendering of the adapters
+
+React, Vue, Svelte, Angular and the custom element are imported and rendered on Node without a
+DOM; the grid starts on the client. A test per adapter.
+
+## 44. Firefox, WebKit and touch
+
+Playwright projects for Firefox and WebKit, and a touch project (tap to select, long press,
+swipe to scroll).
+
+## 45. Frame time in a real browser
+
+The 1,000,000-row bench ran in jsdom, which has no layout or paint. A Playwright script scrolls
+the grid in Chromium and records frame times (median, p95, longest).
+
+## 46. Accessibility
+
+axe-core over every story in the browser tests; fix what it finds. A conformance report against
+WCAG 2.2 AA (self-assessed, marked as such) in the VPAT layout, so a buyer has a starting
+document; it says plainly that screen readers were not tested.
+
+## 47–50. Charts against AG Grid's Integrated Charts
+
+- **47:** doughnut, histogram, waterfall, treemap, heatmap, radar, box plot. Still SVG, no
+  dependency.
+- **48:** `chart.toSvg()`, `chart.toPng()` and a download button; charts open in the grid can be
+  put into the Excel and PDF exports.
+- **49:** opt-in cross-filter: clicking a bar or slice filters the grid to that category.
+- **50:** a format panel in the chart: series shown, colors, axis titles and range, legend
+  position, data labels.
+
+## 51–53. AI hooks
+
+As with item 25, no provider in core: the app passes a function.
+
+- **51:** an AI column: a column whose values a hook fills row by row (the app calls its LLM),
+  with loading and error states, a cache by row, and a way to fill again.
+- **52:** smart paste: free text on the clipboard goes to a hook that returns field values for
+  one or more rows; the grid checks them as it does any paste.
+- **53:** agent tools: the grid's actions (sort, filter, group, read rows, edit) as tool
+  definitions with JSON schemas, in the shape MCP and the LLM APIs take, and one function that
+  runs a tool call against the grid. The app wires them to its own agent or MCP server.
