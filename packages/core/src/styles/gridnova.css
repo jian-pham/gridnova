@@ -1018,6 +1018,16 @@
   border-color: var(--gn-focus-border-blur);
 }
 
+/* the header cell the keyboard is on (↑ from the first row) */
+.gn-header-focused {
+  outline: var(--gn-focus-border);
+  outline-offset: -2px;
+}
+
+.gn-root:not(:focus-within) .gn-header-focused {
+  outline-color: var(--gn-border-strong);
+}
+
 /* the cells a fill-handle drag will write */
 .gn-fill-box {
   position: absolute;

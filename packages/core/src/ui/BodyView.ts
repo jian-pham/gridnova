@@ -971,6 +971,8 @@ export class BodyView<T> {
       this.focusEl.removeAttribute('id');
     this.focusEl = cell ?? null;
     if (cell) cell.id = this.focusId;
+    // the header has the keyboard: the root points at its cell
+    if (this.g.headerKeys.active) return;
     setAria(this.g.root, 'aria-activedescendant', cell ? this.focusId : null);
   }
 

@@ -425,6 +425,7 @@ export class HeaderView<T> {
       check.classList.toggle('gn-checked', n > 0 && n === leaves.length);
       check.classList.toggle('gn-indeterminate', n > 0 && n < leaves.length);
     }
+    g.headerKeys.paint();
   }
 
   dispose(): void {

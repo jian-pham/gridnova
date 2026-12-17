@@ -1128,10 +1128,29 @@ createGrid(el, {
 | Ctrl+A                                                        | Select all                                                      |
 | Ctrl+F / Ctrl+H                                               | Find / find and replace                                         |
 | Left / Right on a group or tree row                           | Collapse / expand                                               |
+| Alt+Up                                                        | Go to the row's group row or tree parent (then Left closes it)  |
+| Up on the first row                                           | Into the header (see [Header keyboard](#header-keyboard))       |
 | Shift+F2                                                      | Add or edit the cell's note (`notes: true`)                     |
 | Ctrl+B / I / U                                                | Bold / italic / underline on the range (`userFormatting: true`) |
 
 Ctrl is Cmd on a Mac (either works everywhere).
+
+### Header keyboard
+
+Up on the first row moves the keyboard into the header, onto the column's header. The grid keeps the focus on its root, as for cells: `aria-activedescendant` points at the header cell, which gets the class `gn-header-focused`.
+
+| Keys (in the header)  | Action                                                                     |
+| --------------------- | -------------------------------------------------------------------------- |
+| Left / Right          | The next header on the same row (a group's cell counts once)               |
+| Up / Down             | The group above / the row below; Down from a column's header to the rows   |
+| Home / End            | The first / last column                                                    |
+| Enter                 | Sort (Shift+Enter adds to the sort); on a collapsible group, open or close |
+| Space                 | The select-all checkbox                                                    |
+| Alt+Down              | The column's filter popup                                                  |
+| Shift+F10 or Menu key | The header (or header group) menu                                          |
+| Escape / Tab          | Back to the rows (Tab then moves as it does there)                         |
+
+Down lands on the first row in view (below sticky group rows), in the same column. A click, or any move of the cell focus, leaves the header.
 
 ### Custom keyboard shortcuts
 
@@ -1246,7 +1265,7 @@ createGrid(el, {
 With `stickyGroupRows: true`, while the rows of an open group scroll under the header, the group's row stays pinned there, with the rows of its parent groups stacked above it, so you always see which group (and which branch of a tree) the rows in view belong to. It works with `groupBy`, tree data and groups from a `dataSource`.
 
 - When a group ends, the next group's row pushes its row up and takes its place.
-- Click a sticky row to collapse its group; the body first scrolls so the real group row sits where the sticky one was.
+- Click a sticky row to collapse its group; the body first scrolls so the real group row sits where the sticky one was. From the keyboard, Alt+Up goes to the group row of the focused row (again for the group above it), and Left closes it.
 - The sticky rows are drawn copies over the body (`.gn-sticky-groups`, hidden from screen readers: the real rows stay in the grid). Keyboard moves and `ensureVisible` keep the focused row below them.
 - Off by default.
 
@@ -1432,6 +1451,7 @@ columns: [
 - Nested groups collapse level by level: a group can itself have `columnGroupShow`.
 - Columns of a closed group are left out like hidden columns (not drawn, not exported) but are not `hidden`: `getColumns()` lists them after the shown ones.
 - The button's label is `localeText.columnGroupExpand` / `columnGroupCollapse` (`{group}` is the header).
+- From the keyboard: Up into the header, Up again onto the group, Enter opens or closes it (see [Header keyboard](#header-keyboard)).
 
 ## Header height
 

@@ -39,6 +39,7 @@ export class KeyboardHandler<T> {
           ? 'ArrowRight'
           : 'ArrowLeft'
         : e.key;
+    if (g.headerKeys.active && g.headerKeys.onKey(e, key)) return;
     const f = g.selection.focus ?? { rowIndex: 0, colIndex: g.firstDataCol() };
     const node = g.display.rows[f.rowIndex];
     const col = g.columns.displayed[f.colIndex];
@@ -89,6 +90,20 @@ export class KeyboardHandler<T> {
 
     switch (key) {
       case 'ArrowUp':
+        // Alt+↑: the group row (or tree parent) of the row, even when only its sticky copy shows
+        if (e.altKey && !ctrl && !e.shiftKey) {
+          e.preventDefault();
+          const at = this.parentRow(f.rowIndex);
+          // on the column with the chevron, so ← closes the group from there
+          const tree = g.treeColumn ? g.columns.displayed.indexOf(g.treeColumn) : -1;
+          if (at >= 0) go(at, tree >= 0 ? tree : f.colIndex);
+          return;
+        }
+        // ↑ on the first row: into the header
+        if (!ctrl && !e.shiftKey && f.rowIndex === 0 && !g.frame.header.el.hidden) {
+          e.preventDefault();
+          return g.headerKeys.enter(f.colIndex);
+        }
         return go(ctrl ? 0 : step(-1), f.colIndex, e.shiftKey);
       case 'ArrowDown':
         return go(ctrl ? rows - 1 : step(1), f.colIndex, e.shiftKey);
@@ -166,6 +181,14 @@ export class KeyboardHandler<T> {
       e.preventDefault();
       g.editing.start(f.rowIndex, f.colIndex, key);
     }
+  }
+
+  /** Display index of the row's group row or tree parent (the nearest row above it a level up), or -1. */
+  private parentRow(rowIndex: number): number {
+    const rows = this.g.display.rows;
+    const level = rows[rowIndex]?.level ?? 0;
+    for (let i = rowIndex - 1; i >= 0; i--) if (rows[i].level < level) return i;
+    return -1;
   }
 
   // ---- notes and cell formats: kept apart so key bindings can take them over

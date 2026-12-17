@@ -58,6 +58,7 @@ import { StateService } from '../services/StateService';
 import { Pager } from '../ui/Pager';
 import { PinnedRows } from '../ui/PinnedRows';
 import { StickyGroupRows } from '../ui/StickyGroupRows';
+import { HeaderKeyboard } from '../interaction/HeaderKeyboard';
 import { StatusBar } from '../ui/StatusBar';
 import { SidePanel } from '../ui/SidePanel';
 import { Tooltip } from '../ui/Tooltip';
@@ -173,6 +174,8 @@ export class GridCore<T = RowData> {
   readonly pinned: PinnedRows<T>;
   /** Open group rows kept under the header while their rows scroll (`stickyGroupRows`). */
   readonly stickyRows: StickyGroupRows<T>;
+  /** The keyboard in the header (↑ from the first row). */
+  readonly headerKeys: HeaderKeyboard<T>;
   readonly statusBar: StatusBar<T>;
   readonly side: SidePanel<T>;
   /** Row dragging, also across grids. */
@@ -246,6 +249,7 @@ export class GridCore<T = RowData> {
     this.pinned.set('top', this.opts.pinnedTopRowData);
     this.pinned.set('bottom', this.opts.pinnedBottomRowData);
     this.stickyRows = new StickyGroupRows(this);
+    this.headerKeys = new HeaderKeyboard(this);
     this.statusBar = new StatusBar(this);
     this.side = new SidePanel(this);
     this.tooltip = new Tooltip(this);

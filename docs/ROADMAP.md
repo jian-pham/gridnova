@@ -266,7 +266,7 @@ opt-in) except where an item says otherwise.
 
 - Translations other than Vietnamese have no native-speaker review.
 - Group total rows are not drawn with a `dataSource` (the grand total row is). Done in round 3.
-- Sticky group rows and the column-group chevron have no keyboard path.
+- Sticky group rows and the column-group chevron have no keyboard path. Done in round 3.
 - Excel export writes formula results, not formulas.
 - Excel export (`includeCellStyles`) writes what rules and `cellStyle` gave each cell, not Excel
   conditional formatting, so a value changed in Excel keeps its old color; of `cellClass` only
@@ -513,7 +513,7 @@ still apply: every new behaviour is opt-in.
 | --- | --------------------------------------------------------- | ------- |
 | 39  | `expandAll()` loads lazy tree children                    | done    |
 | 40  | Group total rows with a `dataSource`                      | done    |
-| 41  | Keyboard path to sticky group rows and group chevrons     | planned |
+| 41  | Keyboard path to sticky group rows and group chevrons     | done    |
 | 42  | Strict CSP: no inline styles the policy blocks, and tests | planned |
 | 43  | Server rendering of the adapters, tested                  | planned |
 | 44  | Firefox, WebKit and touch in the browser tests            | planned |
@@ -545,7 +545,15 @@ the totals the server sent on the group row, as in memory.
 ## 41. Keyboard for sticky group rows and the column-group chevron
 
 The pinned copies of group rows and the chevron of a collapsible column group could only be
-clicked. Keyboard: Alt+Enter... (decided while building, see What changed).
+clicked; the header as a whole had no keyboard path (sort, filter, menu were mouse only).
+
+- **Header keyboard:** Up on the first row moves into the header (WAI-ARIA grid pattern: the
+  header row is a row of the grid). Enter sorts or opens a collapsible group, Alt+Down the
+  filter, Shift+F10 the menu. Rejected: making the chevron a Tab stop, which would put one Tab
+  stop per group in the page and still leave sort and filter without a key.
+- **Sticky group rows:** Alt+Up goes to the focused row's group row; Left then closes it, as a
+  click on its sticky copy does. Rejected: a key that closes the group from inside it, since it
+  would move the focus to a row the user did not pick.
 
 ## 42. Strict CSP
 

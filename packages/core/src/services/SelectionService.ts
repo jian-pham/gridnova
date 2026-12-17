@@ -61,6 +61,8 @@ export class SelectionService<T> {
     // a range that touches a merged cell takes all of it
     if (sel.range && sel.isMulti) sel.range = g.body.expandToMerges(sel.range);
     const f = sel.focus;
+    // a cell took the focus: the header lets go of the keyboard
+    g.headerKeys.focus = null;
     if (scroll && f) g.frame.ensureVisible(f.rowIndex, f.colIndex);
     g.body.render();
     g.renderer.paint();

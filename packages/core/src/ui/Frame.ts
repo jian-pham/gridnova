@@ -342,15 +342,18 @@ export class Frame<T> {
     this.status.hidden = !text;
   }
 
-  /** Scrolls so the cell is in view, clear of the pinned panes, header and footer. */
+  /**
+   * Scrolls so the cell is in view, clear of the pinned panes, header and footer. A row of -1
+   * scrolls the column only (the header keyboard).
+   */
   ensureVisible(rowIndex: number, colIndex?: number): void {
-    const y = this.g.heights.top(rowIndex);
-    const rh = this.g.heights.heightOf(rowIndex);
-    const vh = this.bodyViewportHeight;
     const s = this.scroller;
     // sticky group rows and frozen rows cover the top of the body: keep the row below them;
     // a frozen row is always in view
-    if (rowIndex >= this.g.sheetSvc.frozenRows) {
+    if (rowIndex >= 0 && rowIndex >= this.g.sheetSvc.frozenRows) {
+      const y = this.g.heights.top(rowIndex);
+      const rh = this.g.heights.heightOf(rowIndex);
+      const vh = this.bodyViewportHeight;
       const cover = Math.max(this.g.stickyRows.cover(rowIndex), this.frozenHeight);
       if (y - cover < s.scrollTop) s.scrollTop = Math.max(0, y - cover);
       else if (y + rh > s.scrollTop + vh) s.scrollTop = y + rh - vh;
