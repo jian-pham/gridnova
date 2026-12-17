@@ -16,7 +16,7 @@ const entries = Object.values(
 const stories = entries.filter((e) => e.type === 'story');
 
 test('the build has stories', () => {
-  expect(stories.length).toBeGreaterThan(40);
+  expect(stories.length).toBeGreaterThanOrEqual(12);
 });
 
 for (const story of stories) {

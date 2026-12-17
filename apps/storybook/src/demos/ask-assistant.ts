@@ -1,32 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/html-vite';
-import type { ColumnDef, GridQuery, QueryAssistant, QueryColumn } from 'gridnova';
-import {
-  describe,
-  makeOrders,
-  money,
-  mount,
-  PRODUCTS,
-  REGIONS,
-  STATUSES,
-  type Row,
-} from '../support';
-
-const columns: ColumnDef<Row>[] = [
-  { field: 'code', header: 'Order', width: 120 },
-  { field: 'customer', header: 'Customer', width: 160 },
-  { field: 'region', header: 'Region', width: 100, type: 'select', options: REGIONS },
-  { field: 'product', header: 'Product', width: 120, type: 'select', options: PRODUCTS },
-  { field: 'qty', header: 'Qty', width: 80, type: 'number', aggregate: 'sum' },
-  { field: 'price', header: 'Price', width: 110, type: 'number', numberFormat: money },
-  { field: 'date', header: 'Date', width: 120, type: 'date' },
-  { field: 'status', header: 'Status', width: 110, type: 'select', options: STATUSES },
-];
+import type { GridQuery, QueryAssistant, QueryColumn } from 'gridnova';
 
 /**
  * A stand-in for a language model: a few patterns over the column headers and option labels.
  * A real app sends `question` and `context.columns` to its own model and returns its JSON.
  */
-const ruleAssistant: QueryAssistant = (question, context) => {
+export const ruleAssistant: QueryAssistant = (question, context) => {
   const q = question.toLowerCase();
   const byName = (name: string): QueryColumn | undefined =>
     context.columns.find(
@@ -113,40 +91,4 @@ const ruleAssistant: QueryAssistant = (question, context) => {
   out.message = said.join(', ');
   // a model takes a moment
   return new Promise((resolve) => setTimeout(() => resolve(out), 250));
-};
-
-const meta: Meta = { title: 'Natural-language queries' };
-export default meta;
-
-export const AskTheGrid: StoryObj = {
-  name: 'Ask the grid',
-  parameters: describe(
-    'queryAssistant turns a question into sort, filters, grouping and pivot; the grid checks the answer (unknown columns are rejected) and applies it as one undo step. Try "paid laptop orders with qty over 10, largest price first", "group by region", "pivot qty by region and product", "sort by column foo" (rejected) or "reset". This demo assistant is a few rules; an app calls its own language model.',
-  ),
-  render: (_args, ctx) =>
-    mount(ctx, (s) => {
-      const bar = s.toolbar();
-      const grid = s.grid<Row>({
-        columns,
-        rowData: makeOrders(2000),
-        getRowId: (r) => r.id,
-        queryAssistant: ruleAssistant,
-        statusBar: true,
-      });
-      grid.on('queryAnswered', (e) =>
-        s.log(
-          e.applied
-            ? `"${e.question}" → ${JSON.stringify({ ...e.query, message: undefined })}`
-            : `"${e.question}" rejected: ${e.errors.join('; ')}`,
-        ),
-      );
-      for (const question of [
-        'paid orders with qty over 15, newest first',
-        'group by region',
-        'pivot qty by region and product',
-        'reset',
-      ])
-        s.button(bar, question, () => void grid.ask(question));
-      s.button(bar, 'Undo', () => grid.undo());
-    }),
 };

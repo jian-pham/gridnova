@@ -20,17 +20,24 @@ export function watchErrors(page: Page): string[] {
 
 /**
  * Opens a story alone (no Storybook UI) and waits for its first grid to have cells. `args`
- * overrides the story's args, as Controls would.
+ * overrides the story's args, as Controls would; `globals` the toolbar's (gridTheme, gridLocale,
+ * gridDir).
  */
 export async function openStory(
   page: Page,
   id: string,
   args: Record<string, string | number | boolean> = {},
+  globals: Record<string, string> = {},
 ): Promise<Locator> {
-  const a = Object.entries(args)
-    .map(([k, v]) => `${k}:${v}`)
-    .join(';');
-  await page.goto(`/iframe.html?id=${id}&viewMode=story${a ? `&args=${a}` : ''}`);
+  const pairs = (o: Record<string, string | number | boolean>) =>
+    Object.entries(o)
+      .map(([k, v]) => `${k}:${v}`)
+      .join(';');
+  const a = pairs(args);
+  const g = pairs(globals);
+  await page.goto(
+    `/iframe.html?id=${id}&viewMode=story${a ? `&args=${a}` : ''}${g ? `&globals=${g}` : ''}`,
+  );
   const grid = page.locator('.gn-root').first();
   await expect(grid.locator('.gn-cell').first()).toBeVisible();
   return grid;

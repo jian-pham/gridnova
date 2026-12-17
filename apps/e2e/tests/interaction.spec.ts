@@ -60,7 +60,7 @@ test.afterEach(() => {
 
 test.describe('scrolling', () => {
   test('vertical scroll renders only the rows in view', async ({ page }) => {
-    const grid = await openStory(page, 'basics--basic-grid'); // 10,000 rows
+    const grid = await openStory(page, 'grid--playground'); // 10,000 rows
     const first = await bodyRows(grid);
     expect(Math.min(...first)).toBe(0);
     expect(first.length).toBeGreaterThan(5);
@@ -87,7 +87,10 @@ test.describe('scrolling', () => {
 
   test('pinned columns stay while the center scrolls sideways', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 720 });
-    const grid = await openStory(page, 'layout--pinned-columns-and-rows');
+    const grid = await openStory(page, 'grid--playground', {
+      pinnedColumns: true,
+      pinnedRows: true,
+    });
     const order = header(grid, 'Order');
     const status = header(grid, 'Status');
     const customer = header(grid, 'Customer');
@@ -110,7 +113,7 @@ test.describe('scrolling', () => {
 test.describe('column sizing', () => {
   test('fitColumns fills the width and follows the viewport', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 720 });
-    const grid = await openStory(page, 'basics--basic-grid');
+    const grid = await openStory(page, 'grid--playground');
     for (const width of [1600, 1200, 1500]) {
       await page.setViewportSize({ width, height: 720 });
       await expect
@@ -131,7 +134,7 @@ test.describe('column sizing', () => {
   });
 
   test('dragging a header edge resizes the column and its cells', async ({ page }) => {
-    const grid = await openStory(page, 'basics--sorting');
+    const grid = await openStory(page, 'grid--playground');
     const customer = header(grid, 'Customer');
     const before = await box(customer);
     const handle = customer.locator('.gn-resize');
@@ -150,7 +153,7 @@ test.describe('column sizing', () => {
 
 test.describe('sorting and filtering', () => {
   test('clicking a header sorts, again sorts descending', async ({ page }) => {
-    const grid = await openStory(page, 'basics--sorting');
+    const grid = await openStory(page, 'grid--playground');
     const qty = header(grid, 'Qty');
     const ci = await colIndex(grid, 'Qty');
     const numbers = async () => (await columnTexts(grid, ci)).map(Number);
@@ -169,7 +172,7 @@ test.describe('sorting and filtering', () => {
   });
 
   test('typing in the filter row filters the rows', async ({ page }) => {
-    const grid = await openStory(page, 'filtering--filter-row-and-popup');
+    const grid = await openStory(page, 'grid--playground');
     const ci = await colIndex(grid, 'Qty');
     // the filter cell under the Qty header
     const hx = (await box(header(grid, 'Qty'))).x;
@@ -188,7 +191,7 @@ test.describe('sorting and filtering', () => {
   });
 
   test('the filter popup filters by the values picked', async ({ page }) => {
-    const grid = await openStory(page, 'filtering--filter-row-and-popup');
+    const grid = await openStory(page, 'grid--playground');
     const region = header(grid, 'Region');
     await region.hover();
     await region.locator('.gn-filter-btn').click();
@@ -213,7 +216,7 @@ test.describe('sorting and filtering', () => {
 
 test.describe('editing', () => {
   test('Enter edits a cell and Enter commits it', async ({ page }) => {
-    const grid = await openStory(page, 'editing-validation--cell-editing');
+    const grid = await openStory(page, 'editing--editing');
     const c = cell(grid, 0, await colIndex(grid, 'Customer'));
     await c.click();
     await page.keyboard.press('Enter');
@@ -243,7 +246,7 @@ test.describe('editing', () => {
   }
 
   test('the editor refuses a bad value by default', async ({ page }) => {
-    const grid = await openStory(page, 'editing-validation--validation-rules');
+    const grid = await openStory(page, 'editing--editing');
     const c = cell(grid, 0, await colIndex(grid, 'Qty'));
     const old = (await c.textContent())!.trim();
     const editor = await typeInto(page, c, '3');
@@ -259,7 +262,7 @@ test.describe('editing', () => {
   });
 
   test('in highlight mode a bad value marks the cell and shows a tooltip', async ({ page }) => {
-    const grid = await openStory(page, 'editing-validation--validation-rules', {
+    const grid = await openStory(page, 'editing--editing', {
       validationMode: 'highlight',
     });
     const c = cell(grid, 0, await colIndex(grid, 'Qty'));
@@ -286,7 +289,7 @@ test.describe('ranges', () => {
 
   test('dragging selects a range and Ctrl+C copies it as TSV', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    const grid = await openStory(page, 'editing-validation--undo-clipboard-fill');
+    const grid = await openStory(page, 'editing--editing');
     const c0 = await colIndex(grid, 'Customer');
     await selectRange(page, cell(grid, 0, c0), cell(grid, 2, c0 + 1));
     await expect(
@@ -304,7 +307,7 @@ test.describe('ranges', () => {
 
   test('Ctrl+V pastes TSV from the clipboard, Ctrl+Z undoes it', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    const grid = await openStory(page, 'editing-validation--undo-clipboard-fill');
+    const grid = await openStory(page, 'editing--editing');
     const ci = await colIndex(grid, 'Customer');
     const old = [
       (await cell(grid, 4, ci).textContent())!,
@@ -322,7 +325,7 @@ test.describe('ranges', () => {
   });
 
   test('dragging the fill handle copies the value down', async ({ page }) => {
-    const grid = await openStory(page, 'editing-validation--undo-clipboard-fill');
+    const grid = await openStory(page, 'editing--editing');
     const ci = await colIndex(grid, 'Region');
     const source = cell(grid, 0, ci);
     const value = (await source.textContent())!.trim();
@@ -341,7 +344,7 @@ test.describe('ranges', () => {
 
 test.describe('rows', () => {
   test('dragging a row by its handle moves it', async ({ page }) => {
-    const grid = await openStory(page, 'data--row-drag');
+    const grid = await openStory(page, 'data--group-tree-pivot', { mode: 'tree' });
     const names = () => columnTexts(grid, 0);
     const before = await names();
     expect(before.indexOf('Finance')).toBeGreaterThan(before.indexOf('Engineering'));
@@ -357,7 +360,7 @@ test.describe('rows', () => {
   });
 
   test('merged cells under a spanning row are drawn as one tall cell', async ({ page }) => {
-    const grid = await openStory(page, 'layout--column-groups-and-spans');
+    const grid = await openStory(page, 'grid--layouts', { layout: 'sections' });
     const rowHeight = (await box(grid.locator('.gn-body .gn-row').first())).height;
     for (const region of ['North', 'South', 'East']) {
       // bring the section row of the region to the top
@@ -385,7 +388,7 @@ test.describe('rows', () => {
 
 test.describe('tooltips', () => {
   test('a cut-off cell shows its text on hover, a computed tooltip its own', async ({ page }) => {
-    const grid = await openStory(page, 'basics--tooltips', { tooltipDelay: 0 });
+    const grid = await openStory(page, 'grid--column-types', { tooltipDelay: 0 });
     const tip = grid.locator('.gn-tooltip');
     const ci = await colIndex(grid, 'Customer');
     // the first Customer cell whose text does not fit
@@ -415,9 +418,15 @@ test.describe('tooltips', () => {
 
 test.describe('right to left', () => {
   test('columns run from the right and pinned columns stay put', async ({ page }) => {
-    // the story sets dir="rtl" on its root, as an Arabic or Hebrew page would
+    // the Direction toolbar sets dir="rtl" on the story root, as an Arabic or Hebrew page would,
+    // and rtl: true on the grid
     await page.setViewportSize({ width: 900, height: 720 });
-    const grid = await openStory(page, 'layout--right-to-left');
+    const grid = await openStory(
+      page,
+      'grid--playground',
+      { pinnedColumns: true },
+      { gridDir: 'rtl' },
+    );
     const scroller = await box(grid.locator('.gn-scroller'));
     const order = header(grid, 'Order'); // pinned left: the right edge in rtl
     const customer = header(grid, 'Customer');
@@ -447,7 +456,7 @@ test.describe('right to left', () => {
 
 test.describe('keyboard', () => {
   test('arrow keys move the focus and keep it in view', async ({ page }) => {
-    const grid = await openStory(page, 'basics--basic-grid');
+    const grid = await openStory(page, 'grid--playground');
     const ci = await colIndex(grid, 'Customer');
     await cell(grid, 0, ci).click();
     await expect(cell(grid, 0, ci)).toHaveClass(/gn-cell-focus/);

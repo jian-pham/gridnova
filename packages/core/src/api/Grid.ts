@@ -63,6 +63,7 @@ import type {
   ValidationError,
 } from '../types';
 import { GridCore } from '../core/GridCore';
+import { assignOptions } from '../core/options';
 import type { XlsxSheet } from '../export/xlsx';
 import { parseCombo } from '../interaction/keys';
 import { Column } from '../model/ColumnModel';
@@ -1244,7 +1245,7 @@ export class Grid<T = RowData> {
       'listView',
     ].some((k) => k in options);
     const rowsChanged = 'treeData' in options || 'getRowId' in options;
-    Object.assign(core.opts, options);
+    assignOptions(core.opts, options);
     core.frame.applyRootStyle();
     if ('getRowHeight' in options || 'detailHeight' in options || 'detailRenderer' in options)
       core.heights.invalidate();

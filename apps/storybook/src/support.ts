@@ -2,10 +2,26 @@
  * Shared helpers for the stories: a scope that creates grids and tears them down when the story
  * goes away, small toolbar and log widgets, and demo data. Stories stay self-contained otherwise.
  */
-import { createGrid, type Grid, type GridOptions, type RowData } from 'gridnova';
+import {
+  createGrid,
+  type ColumnDef,
+  type Grid,
+  type GridOptions,
+  type LocaleText,
+  type RowData,
+} from 'gridnova';
+import * as de from 'gridnova/locales/de';
+import * as es from 'gridnova/locales/es';
+import * as fr from 'gridnova/locales/fr';
+import * as ja from 'gridnova/locales/ja';
+import * as ko from 'gridnova/locales/ko';
+import * as vi from 'gridnova/locales/vi';
+import * as zh from 'gridnova/locales/zh';
 
 /** The parts of Storybook's story context the helpers read. Tests pass a plain object. */
 export interface StoryCtx {
+  /** The story id, for the docs source of its grids. */
+  id?: string;
   canvasElement?: HTMLElement;
   globals?: Record<string, unknown>;
   /** 'docs' on a docs page, which shows the description itself. */
@@ -23,6 +39,8 @@ export interface Scope {
   ): Grid<T>;
   /** A row of buttons and inputs above the grid. */
   toolbar(): HTMLElement;
+  /** A line of explanation for the mode the controls picked, under the story's description. */
+  note(text: string): void;
   /** A button in `bar`. */
   button(bar: HTMLElement, label: string, onClick: () => void): HTMLButtonElement;
   /** Two or more boxes side by side. */
@@ -62,6 +80,94 @@ export function globalTheme(ctx?: StoryCtx): string {
   return typeof t === 'string' ? t : '';
 }
 
+/** The built-in translations, by the code picked in the toolbar ("Language"). */
+export const LOCALES: Record<string, { text?: LocaleText; locale: string; name: string }> = {
+  en: { locale: 'en-US', name: 'English' },
+  vi: { text: vi.vi, locale: vi.locale, name: 'Tiếng Việt' },
+  ja: { text: ja.ja, locale: ja.locale, name: '日本語' },
+  zh: { text: zh.zh, locale: zh.locale, name: '中文' },
+  ko: { text: ko.ko, locale: ko.locale, name: '한국어' },
+  fr: { text: fr.fr, locale: fr.locale, name: 'Français' },
+  de: { text: de.de, locale: de.locale, name: 'Deutsch' },
+  es: { text: es.es, locale: es.locale, name: 'Español' },
+};
+
+/**
+ * The options the toolbar adds to every grid: the language and the direction. A story's own
+ * options win, so a story about a fixed locale keeps it.
+ */
+export function globalOptions(ctx?: StoryCtx): Partial<GridOptions<any>> {
+  const out: Partial<GridOptions<any>> = {};
+  const lang = LOCALES[String(ctx?.globals?.gridLocale ?? 'en')];
+  if (lang && lang.text) {
+    out.localeText = lang.text;
+    out.locale = lang.locale;
+  }
+  if (ctx?.globals?.gridDir === 'rtl') out.rtl = true;
+  return out;
+}
+
+// ------------------------------------------------------------------ docs source
+
+/** The options of the grids each story created last, by story id. */
+const sources = new Map<string, Array<GridOptions<any>>>();
+
+/**
+ * The code that creates the story's grids with the options they got, for the docs "Show code"
+ * panel: it follows the controls, unlike the story file, which branches on every control.
+ */
+export function gridSource(id: string | undefined): string | undefined {
+  const list = id ? sources.get(id) : undefined;
+  if (!list?.length) return undefined;
+  return list
+    .map(
+      (o, i) =>
+        `const ${list.length > 1 ? `grid${i + 1}` : 'grid'} = createGrid(container, ${toSource(o, '', 'options')});`,
+    )
+    .join('\n\n');
+}
+
+const IDENT = /^[A-Za-z_$][\w$]*$/;
+
+/** `value` as readable TypeScript: big data summarised, functions as written. */
+export function toSource(value: unknown, indent = '', key = '', depth = 0): string {
+  const next = `${indent}  `;
+  if (value === undefined) return 'undefined';
+  if (value === null || typeof value === 'number' || typeof value === 'boolean')
+    return String(value);
+  if (typeof value === 'string') return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  if (typeof value === 'function') {
+    const text = value.toString();
+    return text.startsWith('function') || text.includes('=>') ? text : `function ${text}`;
+  }
+  if (value instanceof RegExp) return value.toString();
+  if (value instanceof Date) return `new Date('${value.toISOString()}')`;
+  if (key === 'rowData' && Array.isArray(value)) return `rows /* ${value.length} rows */`;
+  if (key === 'localeText') return 'localeText /* from gridnova/locales/<code> */';
+  if (typeof value !== 'object') return String(value);
+  if (depth > 6) return '/* … */';
+  if (Array.isArray(value)) {
+    if (!value.length) return '[]';
+    if (value.length > 24) return `[/* ${value.length} items */]`;
+    const items = value.map((v) => toSource(v, next, '', depth + 1));
+    const flat = `[${items.join(', ')}]`;
+    if (flat.length < 70 && !flat.includes('\n')) return flat;
+    return `[\n${items.map((i) => `${next}${i},`).join('\n')}\n${indent}]`;
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null)
+    return `/* ${(proto?.constructor?.name as string | undefined) ?? 'object'} */`;
+  const entries = Object.entries(value).filter(([, v]) => v !== undefined);
+  if (!entries.length) return '{}';
+  if (entries.length > 30) return `{ /* ${entries.length} keys */ }`;
+  const parts = entries.map(
+    ([k, v]) => `${IDENT.test(k) ? k : `'${k}'`}: ${toSource(v, next, k, depth + 1)}`,
+  );
+  const flat = `{ ${parts.join(', ')} }`;
+  if (flat.length < 70 && !flat.includes('\n')) return flat;
+  return `{\n${parts.map((p) => `${next}${p},`).join('\n')}\n${indent}}`;
+}
+
 /**
  * Builds a story. The root goes into the canvas at once, so grids are created attached and can
  * measure themselves; a re-render (new args) tears down the previous one first.
@@ -74,6 +180,11 @@ export function mount(ctx: StoryCtx | undefined, build: (s: Scope) => void): HTM
   root.className = 'sb-story';
   const theme = globalTheme(ctx);
   if (/\bgn-theme-dark\b/.test(theme)) root.classList.add('sb-dark');
+  const extra = globalOptions(ctx);
+  // a right-to-left page, as an Arabic or Hebrew one would be
+  if (extra.rtl) root.dir = 'rtl';
+  const created: Array<GridOptions<any>> = [];
+  if (ctx?.id) sources.set(ctx.id, created);
   const hint = ctx?.viewMode === 'docs' ? undefined : ctx?.parameters?.docs?.description?.story;
   if (hint) {
     const p = document.createElement('p');
@@ -98,9 +209,23 @@ export function mount(ctx: StoryCtx | undefined, build: (s: Scope) => void): HTM
       host.style.height = `${box.height ?? 420}px`;
       (box.parent ?? root).appendChild(host);
       const themes = [theme, options.theme].filter(Boolean).join(' ');
-      const grid = createGrid<T>(host, { ...options, theme: themes || undefined });
+      // stories write `option: flag || undefined` for "the default": leave those keys out, as
+      // createGrid lays the options over its defaults and an undefined would replace one
+      const full = Object.fromEntries(
+        Object.entries({ ...extra, ...options, theme: themes || undefined }).filter(
+          ([, v]) => v !== undefined,
+        ),
+      ) as unknown as GridOptions<T>;
+      created.push(full);
+      const grid = createGrid<T>(host, full);
       fns.push(() => grid.destroy());
       return grid;
+    },
+    note(text) {
+      const p = document.createElement('p');
+      p.className = 'sb-hint sb-mode';
+      p.textContent = text;
+      root.appendChild(p);
     },
     toolbar() {
       const bar = document.createElement('div');
@@ -283,6 +408,50 @@ export const money: Intl.NumberFormatOptions = {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 };
+
+/** The columns of the orders from makeOrders. */
+export const orderColumns: ColumnDef<Row>[] = [
+  { field: 'code', header: 'Order', width: 120 },
+  { field: 'customer', header: 'Customer', width: 160 },
+  { field: 'region', header: 'Region', width: 100, type: 'select', options: REGIONS },
+  { field: 'product', header: 'Product', width: 120, type: 'select', options: PRODUCTS },
+  { field: 'qty', header: 'Qty', width: 80, type: 'number', aggregate: 'sum' },
+  { field: 'price', header: 'Price', width: 110, type: 'number', numberFormat: money },
+  { field: 'date', header: 'Date', width: 120, type: 'date' },
+  { field: 'status', header: 'Status', width: 110, type: 'select', options: STATUSES },
+  { field: 'vip', header: 'VIP', width: 70, type: 'boolean' },
+];
+
+/** `columns` without the ones whose field is in `drop`. */
+export function withoutFields(columns: ColumnDef<Row>[], ...drop: string[]): ColumnDef<Row>[] {
+  return columns.filter((c) => !('field' in c) || !drop.includes(String(c.field)));
+}
+
+/**
+ * Story `parameters`: a description and, for the smoke test, other args to render the story
+ * with (the modes its default args do not show).
+ */
+export function params(
+  text: string,
+  variants: Array<Record<string, unknown>> = [],
+): { docs: { description: { story: string } }; variants: Array<Record<string, unknown>> } {
+  return { ...describe(text), variants };
+}
+
+/** A select box in `bar` that calls `onChange` with the value picked. */
+export function select(
+  bar: HTMLElement,
+  label: string,
+  options: string[],
+  onChange: (value: string) => void,
+): HTMLSelectElement {
+  const el = document.createElement('select');
+  el.setAttribute('aria-label', label);
+  for (const o of options) el.add(new Option(o, o));
+  el.addEventListener('change', () => onChange(el.value));
+  bar.appendChild(el);
+  return el;
+}
 
 /** Resolves after `ms`, or rejects when `signal` aborts. */
 export function delay(ms: number, signal?: AbortSignal): Promise<void> {

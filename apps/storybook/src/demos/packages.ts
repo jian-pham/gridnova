@@ -1,10 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/html-vite';
-import { describe, mount, type Row } from '../support';
+import type { Row } from '../support';
 
-const meta: Meta = { title: 'Frameworks' };
-export default meta;
-
-const PACKAGES: Row[] = [
+/** The packages of the library, for the Frameworks story. */
+export const PACKAGES: Row[] = [
   {
     id: 'core',
     pkg: 'gridnova',
@@ -42,26 +39,3 @@ const PACKAGES: Row[] = [
     usage: 'el.options = { columns, rowData }',
   },
 ];
-
-export const Wrappers: StoryObj = {
-  name: 'Framework wrappers',
-  parameters: describe(
-    "The stories use the framework-free core (@storybook/html-vite), so they show what every wrapper renders. The wrappers pass options and events through and add components in cells; see each package's README for its API. They have no stories of their own: their behaviour is covered by their unit tests.",
-  ),
-  render: (_args, ctx) =>
-    mount(ctx, (s) => {
-      s.grid<Row>(
-        {
-          columns: [
-            { field: 'pkg', header: 'Package', width: 160, pinned: 'left' },
-            { field: 'what', header: 'What', width: 420, wrapText: true, autoHeight: true },
-            { field: 'usage', header: 'Usage', flex: 1, minWidth: 280, tooltip: 'overflow' },
-          ],
-          rowData: PACKAGES,
-          getRowId: (r) => r.id,
-          ariaLabel: 'Framework packages',
-        },
-        { height: 300 },
-      );
-    }),
-};

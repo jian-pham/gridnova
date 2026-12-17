@@ -10,7 +10,7 @@ packages/angular  gridnova-angular (built with ng-packagr)
 packages/svelte   gridnova-svelte (built with svelte-package)
 packages/element  gridnova-element (custom element)
 apps/playground   Vite demo that runs the core from source
-apps/storybook    Storybook with a story for every documented feature
+apps/storybook    Storybook: a few stories with controls that cover every documented feature
 apps/e2e          Playwright browser tests run against the Storybook build
 docs/             API reference
 ```
@@ -45,24 +45,33 @@ pnpm build-storybook   # static site in apps/storybook/storybook-static
 pnpm --filter gridnova-storybook test   # smoke test: every story renders a grid in jsdom
 ```
 
-The smoke test is part of `pnpm test`, and CI builds the static site. The **Grid theme** menu in
-Storybook's toolbar puts every story in the dark, striped or borderless theme.
+The smoke test is part of `pnpm test`, and CI builds the static site.
 
-To add a story, open the file of its sidebar group in `apps/storybook/src/stories` (or add
-`<area>.stories.ts` with a `title`) and export a story whose `render` builds the grid through
-`mount` from `src/support.ts`:
+The stories are few and broad: five sidebar groups (Grid, Editing, Data, Spreadsheet, More), about
+fourteen stories, each a grid whose features are switched on and off in Controls rather than a
+story per feature. `Grid › Playground` holds most options, by Controls section; stories whose
+modes need other data or several grids (Layouts, Group, tree & pivot, Server data…) have a mode
+control, and `argTypes.*.if` hides the controls that do not apply to the mode picked. The
+Storybook toolbar has **Grid theme**, **Language** and **Direction**: they apply to every grid of
+every story. The docs "Show code" panel prints the `createGrid` call with the options the grids
+got from the current controls (`gridSource` in `src/support.ts`).
+
+To add a feature, give it a control in the story of its area (a new story only when it needs its
+own data or layout), and build the grid through `mount` from `src/support.ts`:
 
 ```ts
-export const MyFeature: StoryObj<{ pageSize: number }> = {
-  args: { pageSize: 50 }, // shown in Controls
-  parameters: describe('What it shows and what to try.'),
+export const MyArea: StoryObj<{ pagination: boolean; pageSize: number }> = {
+  args: { pagination: true, pageSize: 50 }, // shown in Controls
+  argTypes: { pageSize: { if: { arg: 'pagination' } } }, // only when pagination is on
+  // what it shows and what to try, then other args the smoke test also renders the story with
+  parameters: params('What it shows and what to try.', [{ pagination: false }]),
   render: (args, ctx) =>
     mount(ctx, (s) => {
       const bar = s.toolbar();
       const grid = s.grid({
-        columns,
+        columns: orderColumns,
         rowData: makeOrders(500),
-        pagination: true,
+        pagination: args.pagination || undefined, // undefined: the grid's default
         pageSize: args.pageSize,
       });
       s.button(bar, 'Next page', () => grid.setPage(grid.getPage() + 1));
@@ -71,9 +80,12 @@ export const MyFeature: StoryObj<{ pageSize: number }> = {
 ```
 
 `s.grid` creates the grid in a box and destroys it when the story unmounts or its args change;
-register other cleanups (timers, channels, listeners) with `s.onCleanup` or `s.every`. Keep
-stories self-contained: data from `src/support.ts`, no imports from the playground. A new
-feature in `docs/API.md` should get a story.
+options left `undefined` are dropped, so the grid's defaults apply. Register other cleanups
+(timers, channels, listeners) with `s.onCleanup` or `s.every`, and explain a mode with `s.note`.
+The smoke test renders every story with its default args, with each of its `variants`, and in
+Vietnamese, right to left and dark. Keep stories self-contained: data from `src/support.ts` and
+helpers from `src/demos`, no imports from the playground. A new feature in `docs/API.md` should
+get a control.
 
 ## Browser tests
 
@@ -107,7 +119,8 @@ show-trace <file>`. When a story changes, rebuild before rerunning (`pnpm e2e` d
 
 A new story is covered by the render test at once; add an interaction test in
 `tests/interaction.spec.ts` when the story is about mouse or keyboard behaviour. Pass story args
-as `openStory(page, id, { arg: value })`.
+as `openStory(page, id, { arg: value })` and toolbar globals as a fourth argument
+(`{ gridDir: 'rtl' }`).
 
 ## Pull requests
 

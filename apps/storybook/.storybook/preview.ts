@@ -1,7 +1,7 @@
 import type { Preview } from '@storybook/html-vite';
 import 'gridnova/style.css';
 import '../src/stories.css';
-import { cleanupStory } from '../src/support';
+import { cleanupStory, gridSource, LOCALES } from '../src/support';
 
 const preview: Preview = {
   tags: ['autodocs'],
@@ -10,25 +10,17 @@ const preview: Preview = {
     controls: { expanded: true, sort: 'requiredFirst' },
     docs: {
       story: { inline: true },
-      // the story source, not the default dump of the rendered grid DOM, which is huge and
-      // re-highlighted on every render (the code panel lagged)
-      source: { type: 'code', language: 'ts' },
+      // the createGrid call with the options the grids got from the current controls, not the
+      // rendered DOM (huge, the code panel lagged) nor the story file (it branches on every control)
+      source: {
+        type: 'dynamic',
+        language: 'ts',
+        transform: (code: string, ctx: { id: string }) => gridSource(ctx.id) ?? code,
+      },
     },
     options: {
       storySort: {
-        order: [
-          'Basics',
-          'Layout',
-          'Editing & validation',
-          'Data',
-          'Filtering',
-          'Grouping & pivot',
-          'Spreadsheet',
-          'Export & print',
-          'Collaboration',
-          'Theming',
-          'Frameworks',
-        ],
+        order: ['Grid', 'Editing', 'Data', 'Spreadsheet', 'More'],
       },
     },
   },
@@ -48,8 +40,29 @@ const preview: Preview = {
         ],
       },
     },
+    gridLocale: {
+      description: 'Built-in translation (localeText and locale) of every grid',
+      toolbar: {
+        title: 'Language',
+        icon: 'globe',
+        dynamicTitle: true,
+        items: Object.entries(LOCALES).map(([value, l]) => ({ value, title: l.name })),
+      },
+    },
+    gridDir: {
+      description: 'Text direction of every story (rtl: true on the grids)',
+      toolbar: {
+        title: 'Direction',
+        icon: 'transfer',
+        dynamicTitle: true,
+        items: [
+          { value: 'ltr', title: 'Left to right' },
+          { value: 'rtl', title: 'Right to left' },
+        ],
+      },
+    },
   },
-  initialGlobals: { gridTheme: '' },
+  initialGlobals: { gridTheme: '', gridLocale: 'en', gridDir: 'ltr' },
   // grids, timers and channels of a story are torn down when it unmounts
   beforeEach:
     ({ canvasElement }) =>
