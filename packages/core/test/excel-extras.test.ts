@@ -370,3 +370,98 @@ describe('Excel import of sheets, notes and formats', () => {
     expect(target.getNote(2, 'name')).toBe('Called twice');
   });
 });
+
+describe('Excel export of merged headers and cells', () => {
+  /** The `<mergeCell>` refs of the sheet. */
+  const mergesOf = (files: Map<string, string>) =>
+    [...files.get(SHEET)!.matchAll(/<mergeCell ref="([^"]+)"\/>/g)].map((m) => m[1]);
+
+  it('merges a column header down over the header group rows, as the grid draws it', () => {
+    const grid = make({
+      columns: [
+        { field: 'id', header: 'Order' },
+        { header: 'Customer', children: [{ field: 'name' }, { field: 'status' }] },
+        { field: 'qty', type: 'number' },
+      ],
+    });
+    const files = parts(grid.getExcelBytes());
+    const sheet = files.get(SHEET)!;
+    expect(mergesOf(files)).toEqual(['A1:A2', 'B1:C1', 'D1:D2']);
+    // the text sits in the top cell of the merge, the cell under it is blank
+    expect(sheet).toContain('<c r="A1" s="1" t="inlineStr"><is><t>Order</t></is></c>');
+    expect(sheet).toMatch(/<c r="A2" s="1" t="inlineStr"><is><t><\/t><\/is><\/c>/);
+    expect(sheet).toContain('<c r="B2" s="1" t="inlineStr"><is><t>name</t>');
+  });
+
+  it('keeps print and PDF headers in the last row', () => {
+    const grid = make({
+      columns: [{ field: 'id' }, { header: 'Customer', children: [{ field: 'name' }] }],
+    });
+    const head = /<thead>(.*)<\/thead>/.exec(grid.getPrintHtml())![1].split('</tr>');
+    expect(head[0]).toMatch(/<th[^>]*><\/th><th[^>]*>Customer<\/th>/);
+    expect(head[1]).toMatch(/>id<\/th><th[^>]*>name<\/th>/);
+  });
+
+  it('leaves cells under a merged area blank, without their notes, formats or pictures', () => {
+    const grid = make({
+      columns: [{ field: 'name' }, { field: 'qty', type: 'number' }],
+      mergeCells: [{ rowId: 1, colId: 'name', rowSpan: 2, colSpan: 2 }],
+      cellNotes: [{ rowId: 2, colId: 'qty', text: 'hidden by the merge' }],
+      cellFormats: [{ rowId: 2, colId: 'name', format: { bold: true } }],
+    });
+    const files = parts(grid.getExcelBytes());
+    const sheet = files.get(SHEET)!;
+    expect(mergesOf(files)).toContain('A2:B3');
+    expect(sheet).toContain('Ann');
+    expect(sheet).not.toContain('Bob');
+    expect(sheet).not.toMatch(/<c r="B2"[^>]*><v>/);
+    expect(files.has('xl/comments1.xml')).toBe(false);
+  });
+
+  it('drops a merge over cells already merged instead of writing a broken file', () => {
+    const grid = make({
+      columns: [{ field: 'name' }, { field: 'qty', type: 'number' }],
+      mergeCells: [
+        { rowId: 1, colId: 'name', rowSpan: 2, colSpan: 2 },
+        { rowId: 2, colId: 'qty', rowSpan: 1, colSpan: 1 },
+        { rowId: 2, colId: 'name', rowSpan: 1, colSpan: 2 },
+      ],
+    });
+    expect(mergesOf(parts(grid.getExcelBytes()))).toEqual(['A2:B3']);
+    // the builder guards sheets built by hand too
+    const bytes = buildWorkbook([
+      {
+        name: 'S',
+        columns: [{ header: 'a' }, { header: 'b' }],
+        rows: [
+          ['x', 'y'],
+          ['z', 'w'],
+        ],
+        merges: [
+          { row: 0, col: 0, rows: 2 },
+          { row: 1, col: 0, rows: 1, cols: 2 },
+        ],
+      },
+    ]);
+    expect(mergesOf(parts(bytes))).toEqual(['A2:A3']);
+  });
+
+  it('stops a merge at group rows and where the exported columns leave the grid order', () => {
+    const grid = make({
+      columns: [{ field: 'status' }, { field: 'name' }, { field: 'qty', type: 'number' }],
+      rowData: [
+        { id: 1, name: 'Ann', qty: 3, status: 'open' },
+        { id: 2, name: 'Bob', qty: 10, status: 'open' },
+        { id: 3, name: 'Cy', qty: 1, status: 'done' },
+      ],
+      groupBy: ['status'],
+      groupDefaultExpanded: true,
+      mergeCells: [{ rowId: 3, colId: 'name', rowSpan: 3, colSpan: 2 }],
+    });
+    // rows 2-6: group "done", Cy, group "open", Ann, Bob: the merge keeps to Cy's row
+    expect(mergesOf(parts(grid.getExcelBytes()))).toEqual(['B3:C3']);
+    // qty exported before name: name is last, so the area has one cell and no merge
+    const reordered = parts(grid.getExcelBytes({ columns: ['status', 'qty', 'name'] }));
+    expect(mergesOf(reordered)).toEqual([]);
+  });
+});

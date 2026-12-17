@@ -1613,6 +1613,8 @@ exportWorkbook(
 
 - Sheet names lose the characters Excel does not allow (`[]*?/\:`), are cut to 31 characters and made unique (`Orders`, `Orders (2)`). Without `sheetName` a sheet is `Sheet1`, `Sheet2`, ...
 - The sheets share one style part, so the same format is written once.
+- Header groups are merged across their columns; a column header outside a group (or under fewer groups) is merged down over the header rows, as the grid draws it.
+- Row spans (`rowSpan`) and [merged cells](#merge-cells) are written as Excel merges, as the grid shows them: an area stops at a group row, at its pinned side's edge and where the exported `columns` leave the grid's order. The cells it covers are written blank, without notes, formats or pictures. An area over cells already merged is left out, as Excel refuses overlapping merges.
 - Colors go into the file when they are `#rgb`, `#rrggbb` or `rgb()`; other CSS colors (names, `hsl()`, variables) are left out of the file. The menu's colors are all hex.
 - With `includeCellStyles`, only what Excel cells hold goes in: text and fill colors Excel can read (above), bold, italic, underline and alignment. Other classes in `cellClass`, borders, fonts and sizes are left out. Rules are worked out once, at export: the file holds their result, not Excel conditional formatting, so a value changed in Excel keeps its old color.
 - A dropdown list is written in its rule when it is short (255 characters, no comma or quote in an item); longer lists go to a hidden sheet `Lists` (`Lists (2)` if that name is taken). The dropdown covers the column from the first data row down, so new rows typed in Excel get it too. Lists that depend on the row (`options` functions, `lookup`) and multi-select columns get none.

@@ -14,8 +14,12 @@ export interface XlsxColumn {
 export interface XlsxSheet {
   name: string;
   columns: XlsxColumn[];
-  /** Header rows above the data. The last one gets the column headers by default. */
-  headerRows?: Array<Array<{ text: string; span?: number }>>;
+  /**
+   * Header rows above the data. The last one gets the column headers by default. `span`
+   * merges a header over columns to the right, `rows` over the header rows below it (whose
+   * own entries for those columns should be empty).
+   */
+  headerRows?: Array<Array<{ text: string; span?: number; rows?: number }>>;
   rows: XlsxCell[][];
   /** Rows (0-based in `rows`) drawn bold, e.g. group rows and totals. */
   boldRows?: number[];
@@ -211,9 +215,8 @@ function sheetXml(
   const formats = new Map<string, CellFormat>();
   for (const f of sheet.cellFormats ?? []) formats.set(`${f.row}:${f.col}`, f.format);
 
-  const headerRows: Array<Array<{ text: string; span?: number }>> = sheet.headerRows ?? [
-    sheet.columns.map((c) => ({ text: c.header })),
-  ];
+  const headerRows: Array<Array<{ text: string; span?: number; rows?: number }>> =
+    sheet.headerRows ?? [sheet.columns.map((c) => ({ text: c.header }))];
   const rowsXml: string[] = [];
   const merges: string[] = [];
   let r = 1;
@@ -224,7 +227,9 @@ function sheetXml(
       const span = h.span ?? 1;
       cells.push(`<c r="${colName(c)}${r}" s="1" t="inlineStr"><is><t>${esc(h.text)}</t></is></c>`);
       for (let k = 1; k < span; k++) cells.push(`<c r="${colName(c + k)}${r}" s="1"/>`);
-      if (span > 1) merges.push(`${colName(c)}${r}:${colName(c + span - 1)}${r}`);
+      const down = Math.max(1, Math.min(h.rows ?? 1, headerRows.length - (r - 1)));
+      if (span > 1 || down > 1)
+        merges.push(`${colName(c)}${r}:${colName(c + span - 1)}${r + down - 1}`);
       c += span;
     }
     rowsXml.push(`<row r="${r}">${cells.join('')}</row>`);
@@ -285,10 +290,16 @@ function sheetXml(
     r++;
   });
 
-  for (const m of sheet.merges ?? []) {
+  // Excel calls a file with overlapping merges broken: a merge over merged cells is left out
+  const taken = new Set<string>();
+  merging: for (const m of sheet.merges ?? []) {
     const rows = Math.max(1, m.rows);
     const span = Math.max(1, m.cols ?? 1);
     if (rows * span < 2 || m.row < 0 || m.col < 0) continue;
+    for (let y = m.row; y < m.row + rows; y++)
+      for (let x = m.col; x < m.col + span; x++) if (taken.has(`${y}:${x}`)) continue merging;
+    for (let y = m.row; y < m.row + rows; y++)
+      for (let x = m.col; x < m.col + span; x++) taken.add(`${y}:${x}`);
     const top = first + m.row;
     merges.push(`${colName(m.col)}${top}:${colName(m.col + span - 1)}${top + rows - 1}`);
   }

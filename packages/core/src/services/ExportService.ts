@@ -159,29 +159,17 @@ export class ExportService<T> {
     const pictured = o.includeImages ? cols.map((c) => c.def.renderer === 'image') : null;
     const list = this.rows(o);
     const spans = this.rowSpans(cols, list);
-    const merges: NonNullable<XlsxSheet['merges']> = [];
-    cols.forEach((c, col) => {
-      const runs = spans.get(c);
-      if (runs)
-        runs.start.forEach((s, i) => {
-          if (s === i && runs.end[i] > i) merges.push({ row: i, col, rows: runs.end[i] - i + 1 });
-        });
-    });
-    // merged areas (`mergeCells`) over the exported rows and columns
-    if (g.sheetSvc.hasMerges) {
-      const rowAt = new Map(list.map((n, i) => [String(n.id), i]));
-      for (const m of g.sheetSvc.getMerges()) {
-        const row = rowAt.get(String(m.rowId));
-        const col = cols.findIndex((c) => c.colId === m.colId);
-        if (row === undefined || col < 0) continue;
-        const rows = Math.min(m.rowSpan, list.length - row);
-        const span = Math.min(m.colSpan, cols.length - col);
-        if (rows > 1 || span > 1) merges.push({ row, col, rows, cols: span });
-      }
-    }
+    const merges = this.mergeAreas(cols, list, spans);
+    // the cells a merged area covers, other than its first: blank, without notes or formats
+    const covered = new Set<string>();
+    for (const m of merges)
+      for (let r = m.row; r < m.row + m.rows; r++)
+        for (let c = m.col; c < m.col + (m.cols ?? 1); c++)
+          if (r !== m.row || c !== m.col) covered.add(`${r}:${c}`);
     for (const [i, node] of list.entries()) {
       if (!node.group && (withNotes || withFormats || looks || pictured))
         cols.forEach((c, col) => {
+          if (covered.has(`${i}:${col}`)) return;
           const note = withNotes && g.notes.of(node, c.colId);
           if (note) notes.push({ row: rows.length, col, text: note });
           const own = (withFormats && g.formats.of(node, c.colId)) || undefined;
@@ -189,7 +177,7 @@ export class ExportService<T> {
           const look = looks?.get(c)?.(node, i);
           const format = look ? merged(look.before, own, look.after) : own;
           if (format) formats.push({ row: rows.length, col, format });
-          if (pictured?.[col] && !(spans.get(c) && spans.get(c)!.start[i] !== i)) {
+          if (pictured?.[col]) {
             const src = srcOf(c.valueOf(node));
             const size = c.def.image ?? {};
             if (src)
@@ -211,8 +199,8 @@ export class ExportService<T> {
         );
       } else {
         rows.push(
-          cols.map((c) =>
-            spans.get(c) && spans.get(c)!.start[i] !== i ? null : value(c, c.valueOf(node), node),
+          cols.map((c, col) =>
+            covered.has(`${i}:${col}`) ? null : value(c, c.valueOf(node), node),
           ),
         );
       }
@@ -254,7 +242,7 @@ export class ExportService<T> {
         width: c.width,
         numFmt: c.type === 'number' ? excelNumFmt(c) : c.type === 'date' ? 'yyyy-mm-dd' : undefined,
       })),
-      headerRows: headerRows(cols),
+      headerRows: headerRows(cols, true),
       rows,
       boldRows: bold,
       outline,
@@ -265,6 +253,64 @@ export class ExportService<T> {
       ...(validations.length ? { validations } : {}),
       ...(images.length ? { images } : {}),
     };
+  }
+
+  /**
+   * The merged areas of an Excel sheet over the exported rows and columns, as the grid draws
+   * them: row spans (`column.rowSpan`) first, then the areas of `mergeCells` in their order.
+   * An area stops at a group or loading row, at the edge of its pinned side and where the
+   * exported columns leave the grid's order; an area over cells already merged is left out,
+   * as the grid shows only the first (Excel refuses a file with overlapping merges).
+   */
+  private mergeAreas(
+    cols: Column<T>[],
+    list: RowNode<T>[],
+    spans: Map<Column<T>, SpanRuns>,
+  ): NonNullable<XlsxSheet['merges']> {
+    const { g } = this;
+    const out: NonNullable<XlsxSheet['merges']> = [];
+    const taken = new Set<string>();
+    const add = (row: number, col: number, rows: number, span: number) => {
+      if (rows * span < 2) return;
+      for (let r = row; r < row + rows; r++)
+        for (let c = col; c < col + span; c++) if (taken.has(`${r}:${c}`)) return;
+      for (let r = row; r < row + rows; r++)
+        for (let c = col; c < col + span; c++) taken.add(`${r}:${c}`);
+      out.push(span > 1 ? { row, col, rows, cols: span } : { row, col, rows });
+    };
+    cols.forEach((c, col) => {
+      const runs = spans.get(c);
+      if (runs)
+        runs.start.forEach((s, i) => {
+          if (s === i && runs.end[i] > i) add(i, col, runs.end[i] - i + 1, 1);
+        });
+    });
+    if (!g.sheetSvc.hasMerges) return out;
+    const rowAt = new Map(list.map((n, i) => [String(n.id), i]));
+    const shown = g.columns.displayed;
+    for (const m of g.sheetSvc.getMerges()) {
+      const row = rowAt.get(String(m.rowId));
+      const col = cols.findIndex((c) => c.colId === m.colId);
+      if (row === undefined || col < 0 || list[row].group || list[row].loading) continue;
+      // the grid's columns of the area: from the first, on its pinned side
+      const d0 = shown.findIndex((c) => c.colId === m.colId);
+      const pane = d0 >= 0 ? g.columns.paneOf(shown[d0]) : undefined;
+      const inArea = new Set(
+        d0 < 0
+          ? [m.colId]
+          : shown
+              .slice(d0, d0 + Math.max(1, m.colSpan))
+              .filter((c) => g.columns.paneOf(c) === pane)
+              .map((c) => c.colId),
+      );
+      let last = col;
+      while (last + 1 < cols.length && inArea.has(cols[last + 1].colId)) last++;
+      let end = row;
+      const stop = Math.min(list.length, row + Math.max(1, m.rowSpan));
+      while (end + 1 < stop && !list[end + 1].group && !list[end + 1].loading) end++;
+      add(row, col, end - row + 1, last - col + 1);
+    }
+    return out;
   }
 
   /**
@@ -530,22 +576,30 @@ const html = (s: unknown) =>
     .replace(/"/g, '&quot;');
 
 /** Header rows for Excel, with group headers spanning their columns. */
-function headerRows<T>(cols: Column<T>[]): Array<Array<{ text: string; span?: number }>> {
+/**
+ * Header rows, with group headers spanning their columns. A column's own header is in the
+ * last row; with `stacked` (Excel) it is in the first row under its groups and spans down to
+ * the last (`rows`), as the grid draws it, the cells under it left blank.
+ */
+function headerRows<T>(
+  cols: Column<T>[],
+  stacked = false,
+): Array<Array<{ text: string; span?: number; rows?: number }>> {
   const depth = Math.max(1, ...cols.map((c) => c.groups.length + 1));
-  const out: Array<Array<{ text: string; span?: number }>> = [];
+  const out: Array<Array<{ text: string; span?: number; rows?: number }>> = [];
   for (let level = 0; level < depth; level++) {
-    const row: Array<{ text: string; span?: number; group?: ColumnDef<T> }> = [];
+    const row: Array<{ text: string; span?: number; rows?: number; group?: ColumnDef<T> }> = [];
     for (const c of cols) {
       const grp = level < c.groups.length ? c.groups[level] : undefined;
       const prev = row[row.length - 1];
       if (grp && prev?.group === grp) prev.span = (prev.span ?? 1) + 1;
-      else
-        row.push({
-          text: grp ? (grp.header ?? '') : level === depth - 1 ? c.header : '',
-          group: grp,
-        });
+      else if (grp) row.push({ text: grp.header ?? '', group: grp });
+      else if (!stacked) row.push({ text: level === depth - 1 ? c.header : '' });
+      else if (level === c.groups.length)
+        row.push(depth - level > 1 ? { text: c.header, rows: depth - level } : { text: c.header });
+      else row.push({ text: '' }); // under the header above
     }
-    out.push(row.map(({ text, span }) => ({ text, span })));
+    out.push(row.map(({ group: _, ...cell }) => cell));
   }
   return out;
 }
