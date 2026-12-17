@@ -216,6 +216,21 @@ describe('value events', () => {
     expect(pasted.mock.calls[0][0].changes).toHaveLength(2);
   });
 
+  it('pastes nothing when the clipboard has no text (an image): the range is not cleared', () => {
+    grid = make();
+    grid.setSelectedRange({ startRow: 0, endRow: 1, startCol: 0, endCol: 0 });
+    grid.root.focus();
+    const before = values('name');
+    const pasted = vi.fn();
+    grid.on('paste', pasted);
+    const paste = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(paste, 'clipboardData', { value: { getData: () => '' } });
+    document.dispatchEvent(paste);
+    expect(values('name')).toEqual(before);
+    expect(pasted).not.toHaveBeenCalled();
+    expect(paste.defaultPrevented).toBe(false);
+  });
+
   it('reports copies', () => {
     grid = make();
     grid.setSelectedRange({ startRow: 0, endRow: 1, startCol: 0, endCol: 1 });

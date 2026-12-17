@@ -12,7 +12,9 @@ export class ClipboardHandler<T> {
     g.listeners.on<ClipboardEvent>(document, 'paste', (e) => {
       if (!g.clipboard.isActive() || this.off('paste')) return;
       const text = e.clipboardData?.getData('text/plain');
-      if (text === undefined) return;
+      // no text on the clipboard (an image, files): nothing to paste. Pasting '' would clear
+      // the whole range; a copied empty cell is '\r\n' or '\n', not ''
+      if (!text) return;
       e.preventDefault();
       g.clipboard.paste(text);
     });
