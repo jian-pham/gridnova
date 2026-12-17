@@ -1139,7 +1139,7 @@ Ctrl is Cmd on a Mac (either works everywhere).
 
 ### Header keyboard
 
-Up on the first row moves the keyboard into the header, onto the column's header. The grid keeps the focus on its root, as for cells: `aria-activedescendant` points at the header cell, which gets the class `gn-header-focused`.
+Up on the first row moves the keyboard into the header, onto the column's header. The grid keeps the focus on its grid element (the scroller), as for cells: `aria-activedescendant` points at the header cell, which gets the class `gn-header-focused`.
 
 | Keys (in the header)  | Action                                                                     |
 | --------------------- | -------------------------------------------------------------------------- |
@@ -2414,11 +2414,14 @@ The mouse keeps its own behaviour; pens work like fingers.
 
 The grid follows the ARIA grid pattern:
 
-- The root is a `grid` (a `treegrid` with tree data or grouping). Give it a name with `ariaLabel`.
+- The scroller inside the root (`.gn-scroller`, `api.elements.scroller`) is the `grid` (a `treegrid` with tree data or grouping) and the Tab stop; it holds only the header, the rows and the footer. Toolbars, the group panel, the pager, the status bar and pop-ups sit beside it in the root. `root.focus()` passes the focus to it. Give it a name with `ariaLabel`.
 - Only rows in view exist in the page, so the grid states its full size (`aria-rowcount`, `aria-colcount`) and each row and cell its place (`aria-rowindex`, `aria-colindex`). Row 1 is the header row; the totals row is the last row.
 - The keyboard focus stays on the grid; `aria-activedescendant` points at the focused cell, so screen readers read each cell as the arrows move.
 - Selected cells and rows carry `aria-selected`. Sorted columns carry `aria-sort`. Tree and group rows carry `aria-level` and `aria-expanded`.
 - Pinned columns split a row over three elements, each a `row` with the same `aria-rowindex`; the `aria-colindex` of each cell keeps the column order.
+- Check boxes, progress bars and cell editors are named after their column (the selection column's boxes "Select row" and "Select all rows"). Expand arrows are hidden; the row or cell carries `aria-expanded`.
+- The default themes keep text at 4.5:1 or more. Escape hides a tooltip.
+- A browser test runs axe-core (WCAG 2.2 A and AA rules) over every story and the pop-ups. The conformance report, a self-assessment in the VPAT layout, is [ACCESSIBILITY.md](ACCESSIBILITY.md); it has not been tested with screen readers.
 
 ## Content Security Policy
 

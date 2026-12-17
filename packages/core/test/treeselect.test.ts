@@ -181,7 +181,7 @@ describe('tree select editor', () => {
   it('starts the search with the typed key', () => {
     make({}, null);
     grid.setFocusedCell(0, 'place');
-    grid.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
+    grid.elements.scroller.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true }));
     expect(grid.isEditing).toBe(true);
     expect((box() as HTMLInputElement).value).toBe('h');
     expect(labels()).toContain('Hanoi');

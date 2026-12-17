@@ -211,6 +211,6 @@ export class HeaderKeyboard<T> {
     if (!cell) return;
     cell.classList.add('gn-header-focused');
     cell.id = this.id;
-    g.root.setAttribute('aria-activedescendant', this.id);
+    g.grid.setAttribute('aria-activedescendant', this.id);
   }
 }

@@ -48,7 +48,9 @@ afterEach(() => {
 const cell = (row: number, col: number) =>
   host.querySelector<HTMLElement>(`.gn-row[data-r="${row}"] .gn-cell[data-c="${col}"]`);
 const key = (k: string, init: KeyboardEventInit = {}) =>
-  grid.root.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...init }));
+  grid.elements.scroller.dispatchEvent(
+    new KeyboardEvent('keydown', { key: k, bubbles: true, ...init }),
+  );
 
 describe('rowSpanRuns', () => {
   it('cuts spans at rows that cannot join and at the end', () => {

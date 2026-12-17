@@ -390,7 +390,9 @@ export class FilterMenu<T> {
     allBox.type = 'checkbox';
     el('span', 'gn-fm-label', all).textContent = t('filterSelectAll');
     const list = el('div', 'gn-fm-list', box);
-    list.setAttribute('role', 'listbox');
+    // native check boxes, so a group of them, not a listbox (which owns only options)
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', t('filterPartValues'));
     const note = el('div', 'gn-fm-note', box);
     // a data source has no full list of values unless the column gives one
     const hidden = g.server.active && !col.def.filterValues;

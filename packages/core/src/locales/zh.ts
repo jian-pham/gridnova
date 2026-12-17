@@ -107,6 +107,8 @@ export const zh: LocaleText = {
   statusRows: '{count}行',
   statusRowsFiltered: '{shown}/{total}行',
   statusSelected: '已选{count}行',
+  selectRow: '选择行',
+  selectAllRows: '选择所有行',
   statusCount: '计数',
   statusSum: '求和',
   statusAvg: '平均值',

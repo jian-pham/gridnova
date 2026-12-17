@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGrid, type Grid, type GridOptions } from '../src';
+import { createGrid, type Grid, type GridOptions, progressRenderer } from '../src';
 
 interface Row {
   id: number;
@@ -34,7 +34,8 @@ afterEach(() => {
   host?.remove();
 });
 
-const root = () => host.querySelector<HTMLElement>('.gn-root')!;
+/** The element with role grid: the scroller, which has the keyboard focus. */
+const gridEl = () => host.querySelector<HTMLElement>('.gn-scroller')!;
 const attr = (sel: string, name: string) =>
   [...host.querySelectorAll(sel)].map((e) => e.getAttribute(name));
 
@@ -42,7 +43,7 @@ describe('accessibility', () => {
   it('tells the full size of the grid and where each row and cell is', () => {
     grid = make({ pagination: true, pageSize: 2 });
     grid.setPage(1);
-    const r = root();
+    const r = gridEl();
     expect(r.getAttribute('role')).toBe('grid');
     expect(r.getAttribute('aria-label')).toBe('Orders');
     // header + 5 rows + totals row
@@ -63,7 +64,7 @@ describe('accessibility', () => {
   it('points at the focused cell and marks the selected range', () => {
     grid = make();
     grid.setFocusedCell(2, 1);
-    const id = root().getAttribute('aria-activedescendant')!;
+    const id = gridEl().getAttribute('aria-activedescendant')!;
     const cell = document.getElementById(id)!;
     expect(cell.textContent).toBe('2');
     expect(cell.getAttribute('aria-colindex')).toBe('2');
@@ -78,7 +79,7 @@ describe('accessibility', () => {
     grid = make({ rowSelection: 'multiple' });
     grid.selectRows([2]);
     expect(attr('.gn-row[aria-selected="true"]', 'aria-rowindex')).toEqual(['3', '3']);
-    expect(root().getAttribute('aria-multiselectable')).toBe('true');
+    expect(gridEl().getAttribute('aria-multiselectable')).toBe('true');
   });
 
   it('is a tree grid with levels for tree data', () => {
@@ -87,8 +88,46 @@ describe('accessibility', () => {
       rowData: [{ id: 1, name: 'A', qty: 0, children: [{ id: 2, name: 'A1', qty: 0 }] }],
       treeData: { defaultExpanded: true },
     });
-    expect(root().getAttribute('role')).toBe('treegrid');
+    expect(gridEl().getAttribute('role')).toBe('treegrid');
     expect(attr('.gn-body .gn-row', 'aria-level')).toEqual(['1', '2']);
     expect(attr('.gn-body .gn-row', 'aria-expanded')).toEqual(['true', null]);
+    // the row says it is open; the drawn arrow is hidden
+    expect(attr('.gn-body .gn-toggle:not(.gn-toggle-leaf)', 'aria-hidden')).toEqual(['true']);
+    expect(attr('.gn-body .gn-toggle', 'aria-expanded')).toEqual([null, null]);
+  });
+
+  it('keeps the grid role on the focused scroller, with the chrome outside it', () => {
+    grid = make({ groupPanel: true, pagination: true, pageSize: 2 });
+    const root = host.querySelector<HTMLElement>('.gn-root')!;
+    expect(root.hasAttribute('role')).toBe(false);
+    expect(gridEl().tabIndex).toBe(0);
+    expect(gridEl().querySelector('.gn-group-panel, .gn-pager, .gn-status-chip')).toBeNull();
+    // root.focus() still lands on the grid
+    root.focus();
+    expect(document.activeElement).toBe(gridEl());
+  });
+
+  it('names check boxes, progress bars and editors', () => {
+    grid = make({
+      columns: [
+        { field: 'name', editable: true },
+        { field: 'qty', header: 'Done', renderer: progressRenderer() },
+        { field: 'paid' as never, header: 'Paid', type: 'boolean' },
+      ],
+      rowSelection: 'multiple',
+      checkboxColumn: true,
+      filterRow: true,
+    });
+    expect(attr('.gn-header-check .gn-checkbox', 'aria-label')).toEqual(['Select all rows']);
+    expect(attr('.gn-body .gn-row[data-r="0"] .gn-cell-check .gn-checkbox', 'aria-label')).toEqual([
+      'Select row',
+    ]);
+    expect(attr('.gn-body .gn-row[data-r="0"] .gn-bool', 'aria-label')).toEqual(['Paid']);
+    expect(attr('.gn-body .gn-row[data-r="0"] .gn-progress', 'aria-label')).toEqual(['Done']);
+    expect(new Set(attr('.gn-filter-cell', 'role'))).toEqual(new Set(['gridcell']));
+    grid.startEditing(0, 1);
+    expect(
+      host.querySelector('.gn-editor input, input.gn-editor')!.getAttribute('aria-label'),
+    ).toBe('name');
   });
 });

@@ -399,7 +399,7 @@ describe('filter builder dialog', () => {
     key(document.activeElement!, 'Tab', true);
     expect(document.activeElement).toBe(apply);
     grid.closeFilterBuilder();
-    expect(document.activeElement).toBe(grid.root);
+    expect(document.activeElement).toBe(grid.elements.scroller);
   });
 
   it('offers the entry in the header menu and side panel only with the option', () => {

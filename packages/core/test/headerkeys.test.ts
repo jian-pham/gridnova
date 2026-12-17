@@ -31,13 +31,13 @@ function make(columns: ColumnDef<Row>[], options: Partial<GridOptions<Row>> = {}
 
 function press(key: string, init: KeyboardEventInit = {}): boolean {
   const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
-  grid!.root.dispatchEvent(e);
+  grid!.elements.scroller.dispatchEvent(e);
   return e.defaultPrevented;
 }
 
 const focused = () => host.querySelector<HTMLElement>('.gn-header-focused');
 const pointed = () => {
-  const id = grid!.root.getAttribute('aria-activedescendant');
+  const id = grid!.elements.scroller.getAttribute('aria-activedescendant');
   return id ? document.getElementById(id) : null;
 };
 

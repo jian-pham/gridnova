@@ -130,17 +130,17 @@ describe('rating renderer', () => {
   it('sets the value from a digit typed on the focused cell', () => {
     make();
     grid.setFocusedCell(0, 'stars');
-    key(grid.root, '4');
+    key(grid.elements.scroller, '4');
     expect(grid.getValue(1, 'stars')).toBe(4);
     expect(grid.isEditing).toBe(false);
-    key(grid.root, '9'); // above max: nothing, and no editor either
+    key(grid.elements.scroller, '9'); // above max: nothing, and no editor either
     expect(grid.getValue(1, 'stars')).toBe(4);
     expect(grid.isEditing).toBe(false);
-    key(grid.root, '0');
+    key(grid.elements.scroller, '0');
     expect(grid.getValue(1, 'stars')).toBeNull();
     // other columns still start the editor with the key
     grid.setFocusedCell(0, 'name');
-    key(grid.root, '3');
+    key(grid.elements.scroller, '3');
     expect(grid.isEditing).toBe(true);
   });
 

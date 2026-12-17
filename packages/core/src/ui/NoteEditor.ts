@@ -91,7 +91,7 @@ export class NoteEditor<T> {
     this.offs = [];
     box.remove();
     if (save) this.g.notes.set([{ ...target, text }], 'edit');
-    if (!this.g.destroyed) this.g.root.focus({ preventScroll: true });
+    if (!this.g.destroyed) this.g.grid.focus({ preventScroll: true });
   }
 
   /** On the right of the cell (left when there is no room), inside the window. */

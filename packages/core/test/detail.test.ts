@@ -158,7 +158,7 @@ describe('master–detail', () => {
     grid.setSelectedRange({ startRow: 0, endRow: 0, startCol: 0, endCol: 0 });
     const key = (k: string) =>
       host
-        .querySelector('.gn-root')!
+        .querySelector('.gn-scroller')!
         .dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
     key('ArrowRight');
     expect(grid.isDetailOpen(1)).toBe(true);

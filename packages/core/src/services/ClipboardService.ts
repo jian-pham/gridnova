@@ -36,7 +36,7 @@ export class ClipboardService<T> {
         // no clipboard at all: the grid's own copy is still kept for pasting
       }
       area.remove();
-      this.g.root.focus({ preventScroll: true });
+      this.g.grid.focus({ preventScroll: true });
     }
   }
 
@@ -79,7 +79,7 @@ export class ClipboardService<T> {
     return (
       g.opts.enableClipboard &&
       !g.editing.current &&
-      document.activeElement === g.root &&
+      document.activeElement === g.grid &&
       !!g.selection.range
     );
   }

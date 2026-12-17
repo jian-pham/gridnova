@@ -150,7 +150,7 @@ describe('Grid', () => {
 
   it('edits a cell with the keyboard', () => {
     grid.setFocusedCell(1, 'name');
-    grid.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Z', bubbles: true }));
+    grid.elements.scroller.dispatchEvent(new KeyboardEvent('keydown', { key: 'Z', bubbles: true }));
     const input = host.querySelector<HTMLInputElement>('.gn-editor')!;
     expect(input.value).toBe('Z');
     input.value = 'Zed';

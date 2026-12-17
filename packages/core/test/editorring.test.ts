@@ -75,7 +75,9 @@ describe('editor ring layer', () => {
         new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }),
       );
     g.setFocusedCell(0, 'name');
-    g.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    g.elements.scroller.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
     expect(g.isRowEditing).toBe(true);
     expect(ring(g)).not.toBeNull();
     // onto the check box: no ring

@@ -65,7 +65,7 @@ describe('registerShortcut inEditors', () => {
     expect(grid.isEditing).toBe(false);
     expect(grid.getValue(1, 'name')).toBe('Anna');
     // and it still fires on the grid itself
-    expect(press(grid.root, 's', { ctrlKey: true })).toBe(true);
+    expect(press(grid.elements.scroller, 's', { ctrlKey: true })).toBe(true);
     expect(seen).toEqual([true, false]);
   });
 
@@ -95,7 +95,7 @@ describe('registerShortcut inEditors', () => {
     make({ findBar: true });
     const fn = vi.fn();
     const off = grid.registerShortcut('Mod+G', fn, { inEditors: true });
-    press(grid.root, 'f', { ctrlKey: true });
+    press(grid.elements.scroller, 'f', { ctrlKey: true });
     const input = host.querySelector<HTMLInputElement>('.gn-find-input')!;
     expect(input).toBeTruthy();
     expect(press(input, 'g', { ctrlKey: true })).toBe(true);

@@ -31,7 +31,9 @@ afterEach(() => {
 
 const root = () => host.querySelector<HTMLElement>('.gn-root')!;
 const key = (k: string) =>
-  root().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+  host
+    .querySelector('.gn-scroller')!
+    .dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
 
 describe('right to left', () => {
   it('marks the root, and is off by default', () => {

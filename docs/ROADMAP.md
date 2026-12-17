@@ -518,7 +518,7 @@ still apply: every new behaviour is opt-in.
 | 43  | Server rendering of the adapters, tested                  | done    |
 | 44  | Firefox, WebKit and touch in the browser tests            | done    |
 | 45  | Frame time measured in a real browser                     | done    |
-| 46  | Accessibility: axe in the browser tests, conformance docs | planned |
+| 46  | Accessibility: axe in the browser tests, conformance docs | done    |
 | 47  | More chart kinds                                          | planned |
 | 48  | Chart export (SVG, PNG) and charts in Excel and PDF       | planned |
 | 49  | Chart cross-filter                                        | planned |
@@ -616,6 +616,29 @@ Firefox and WebKit, a GPU, a 120 Hz display.
 axe-core over every story in the browser tests; fix what it finds. A conformance report against
 WCAG 2.2 AA (self-assessed, marked as such) in the VPAT layout, so a buyer has a starting
 document; it says plainly that screen readers were not tested.
+
+Done: `apps/e2e/tests/a11y.spec.ts` runs axe (WCAG 2.0–2.2, A and AA) over the grid in all 16
+stories and in its pop-ups; the first run failed 16 of 18. What it found, and the fixes:
+
+- **The grid role held the whole widget:** toolbar, group panel, pager, status bar, pop-ups and
+  dialogs were children of the `grid`, which may own only rows. The role, the Tab stop and
+  `aria-activedescendant` moved from `.gn-root` to the scroller inside it (`.gn-scroller`, also
+  `api.elements.scroller`), which holds only the header, rows and footer. `root.focus()` passes
+  the focus on, so code that focused the root keeps working; keyboard events dispatched on the
+  root itself (only tests do that) no longer reach the grid. Rejected: hiding the chrome from
+  assistive technology (`aria-hidden`), which would hide working buttons; moving the chrome
+  out of the root, which would change every application's layout.
+- Toggles carried `aria-expanded` on a role-less span: the row or cell now says it is open and
+  the arrow is hidden. Check boxes, progress bars and editors had no name: they take the column
+  header, "Select row" or "Select all rows" (two new texts, in all eight languages). The filter
+  row's cells became `gridcell`s; the filter popup's value list a `group`, not a `listbox`.
+- Contrast: `--gn-fg-muted` and `--gn-fg-subtle` darkened to 4.5:1 or more on every light
+  background, tag and conditional-format text mixed with the text colour.
+- Not found by axe but fixed for the report: Escape now hides a tooltip (WCAG 1.4.13).
+
+The report is [ACCESSIBILITY.md](ACCESSIBILITY.md): self-assessed, not audited, screen readers
+not tested. Its gap list (announcing sort and filter, column-group headers for assistive
+technology, keyboard column resize, forced colours) is the next work here.
 
 ## 47–50. Charts against AG Grid's Integrated Charts
 

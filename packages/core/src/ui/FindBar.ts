@@ -115,7 +115,7 @@ export class FindBar<T> {
     this.byNode.clear();
     this.current = -1;
     this.g.renderer.paint();
-    if (!this.g.destroyed) this.g.root.focus({ preventScroll: true });
+    if (!this.g.destroyed) this.g.grid.focus({ preventScroll: true });
   }
 
   private canReplace(): boolean {

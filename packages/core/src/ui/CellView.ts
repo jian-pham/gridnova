@@ -104,7 +104,9 @@ export function fillCell<T>(
   if (g.details.enabled && col === g.details.toggleColumn && g.details.isMaster(node)) {
     const open = g.details.isOpen(node);
     const toggle = el('span', `gn-toggle gn-detail-toggle ${open ? 'gn-open' : 'gn-closed'}`, cell);
-    toggle.setAttribute('aria-expanded', String(open));
+    // the cell tells whether its detail is open; the arrow is only drawn
+    toggle.setAttribute('aria-hidden', 'true');
+    cell.setAttribute('aria-expanded', String(open));
     addIcon(g, toggle, 'toggle');
   }
   const target = isTreeCol ? addTreeParts(g, cell, node, classes) : cell;
@@ -209,7 +211,7 @@ export function cellContent<T>(
       : (col.def.renderer as Exclude<typeof col.def.renderer, string>);
   if (renderer) return appendContent(g, target, renderer(params), owner);
   if (col.type === 'boolean' && !col.def.formatter) {
-    target.appendChild(checkbox(g, !!params.value, 'gn-bool'));
+    target.appendChild(checkbox(g, !!params.value, 'gn-bool', col.header));
     return false;
   }
   target.appendChild(document.createTextNode(col.format(params.value, params, g.opts.locale)));
@@ -263,7 +265,7 @@ function fillSpecial<T>(
   if (col.special === 'check') {
     if (g.opts.rowSelection === 'none' || node.total) return;
     const on = node.group ? node.group.leaves.every((n) => n.selected) : node.selected;
-    cell.appendChild(checkbox(g, on));
+    cell.appendChild(checkbox(g, on, '', g.text('selectRow')));
   } else if (col.special === 'rownum') {
     // spreadsheet mode numbers rows as formulas address them (data order)
     const sheet = g.sheetBar.options?.rowNumbers ? g.sheetBar.rowIndex(node) : -1;
@@ -282,6 +284,7 @@ function fillSpecial<T>(
       `gn-detail-toggle gn-expand-toggle ${open ? 'gn-open' : 'gn-closed'}`,
       cell,
     );
+    toggle.setAttribute('role', 'button');
     toggle.setAttribute('aria-expanded', String(open));
     toggle.setAttribute('aria-label', g.text(open ? 'responsiveCollapse' : 'responsiveExpand'));
     toggle.title = g.text(open ? 'responsiveCollapse' : 'responsiveExpand');
@@ -337,7 +340,8 @@ function addTreeParts<T>(
   const toggle = el('span', `gn-toggle${hasKids ? '' : ' gn-toggle-leaf'}`, cell);
   if (hasKids) {
     toggle.classList.add(node.expanded ? 'gn-open' : 'gn-closed');
-    toggle.setAttribute('aria-expanded', String(node.expanded));
+    // the row has aria-expanded; the arrow is only drawn
+    toggle.setAttribute('aria-hidden', 'true');
     addIcon(g, toggle, 'toggle');
   }
   return el('span', 'gn-cell-content', cell);
@@ -379,13 +383,20 @@ export function applyStyle(target: HTMLElement, style: CellStyle): void {
   }
 }
 
-export function checkbox<T>(g: GridCore<T>, checked: boolean, extra = ''): HTMLElement {
+/** A drawn check box with role checkbox; `label` names it for screen readers. */
+export function checkbox<T>(
+  g: GridCore<T>,
+  checked: boolean,
+  extra = '',
+  label?: string,
+): HTMLElement {
   const box = document.createElement('span');
   box.className = `gn-checkbox${extra ? ` ${extra}` : ''}${checked ? ' gn-checked' : ''}`;
   addIcon(g, box, 'check');
   addIcon(g, box, 'indeterminate');
   box.setAttribute('role', 'checkbox');
   box.setAttribute('aria-checked', String(checked));
+  if (label) box.setAttribute('aria-label', label);
   return box;
 }
 

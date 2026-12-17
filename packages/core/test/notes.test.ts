@@ -181,7 +181,7 @@ describe('cell notes', () => {
   it('opens the editor with Shift+F2 and saves on a press outside', () => {
     grid = make({ notes: true });
     grid.setFocusedCell(1, 'qty');
-    key(grid.root, 'F2', { shiftKey: true });
+    key(grid.elements.scroller, 'F2', { shiftKey: true });
     const area = editor()!.querySelector('textarea')!;
     area.value = 'outside';
     document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
@@ -192,7 +192,7 @@ describe('cell notes', () => {
   it('ignores Shift+F2 without notes, but openNoteEditor still works', () => {
     grid = make();
     grid.setFocusedCell(0, 'name');
-    key(grid.root, 'F2', { shiftKey: true });
+    key(grid.elements.scroller, 'F2', { shiftKey: true });
     expect(editor()).toBeNull();
     expect(grid.openNoteEditor()).toBe(true);
     expect(editor()).not.toBeNull();

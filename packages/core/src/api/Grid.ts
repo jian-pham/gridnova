@@ -1526,7 +1526,7 @@ export class Grid<T = RowData> {
   }
 
   focus(): void {
-    this.core.root.focus({ preventScroll: true });
+    this.core.grid.focus({ preventScroll: true });
   }
 
   destroy(): void {

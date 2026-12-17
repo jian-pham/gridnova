@@ -166,7 +166,7 @@ describe('spreadsheet mode', () => {
   it('focuses the name box with Ctrl+G', () => {
     grid = make();
     grid.setFocusedCell(0, 'item');
-    key(host.querySelector('.gn-root')!, 'g', { ctrlKey: true });
+    key(host.querySelector('.gn-scroller')!, 'g', { ctrlKey: true });
     expect(document.activeElement).toBe(nameBox());
   });
 

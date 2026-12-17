@@ -350,7 +350,7 @@ export class Toolbar<T> {
         // on to the rows
         e.preventDefault();
         this.applySearch();
-        this.g.root.focus({ preventScroll: true });
+        this.g.grid.focus({ preventScroll: true });
       }
       // the arrows move the caret in the text, not between items
       return;

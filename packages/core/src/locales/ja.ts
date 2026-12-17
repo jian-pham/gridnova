@@ -107,6 +107,8 @@ export const ja: LocaleText = {
   statusRows: '{count}行',
   statusRowsFiltered: '{total}行中{shown}行',
   statusSelected: '{count}行を選択',
+  selectRow: '行を選択',
+  selectAllRows: 'すべての行を選択',
   statusCount: 'データの個数',
   statusSum: '合計',
   statusAvg: '平均',

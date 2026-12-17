@@ -36,11 +36,15 @@ export class Tooltip<T> {
     g.listeners.on(g.root, 'wheel', hide, { passive: true });
     g.listeners.on(g.frame.scroller, 'scroll', hide, { passive: true });
     g.listeners.on(window, 'blur', hide);
+    // Escape dismisses it without moving the pointer (WCAG 1.4.13)
+    g.listeners.on<KeyboardEvent>(g.root.ownerDocument, 'keydown', (e) => {
+      if (e.key === 'Escape' && this.anchor) hide();
+    });
     g.events.on('editStart', hide);
     // an invalid cell tells its message when the keyboard reaches it
     g.events.on('focusChanged', () => {
       const f = g.selection.focus;
-      if (!f || g.root.ownerDocument.activeElement !== g.root) return;
+      if (!f || g.root.ownerDocument.activeElement !== g.grid) return;
       const cell = g.body.visibleCell(f.rowIndex, f.colIndex);
       const content = cell && this.contentOf(cell);
       if (cell && content?.error) this.show(cell, content);

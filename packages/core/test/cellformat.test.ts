@@ -37,7 +37,7 @@ const cellOf = (r: number, colId: string) => {
   )!;
 };
 const key = (k: string, init: KeyboardEventInit = {}) =>
-  grid.root.dispatchEvent(
+  grid.elements.scroller.dispatchEvent(
     new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }),
   );
 const rightClick = (target: HTMLElement) =>

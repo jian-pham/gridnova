@@ -107,6 +107,8 @@ export const es: LocaleText = {
   statusRows: '{count} filas',
   statusRowsFiltered: '{shown} de {total} filas',
   statusSelected: '{count} seleccionada(s)',
+  selectRow: 'Seleccionar fila',
+  selectAllRows: 'Seleccionar todas las filas',
   statusCount: 'Recuento',
   statusSum: 'Suma',
   statusAvg: 'Promedio',

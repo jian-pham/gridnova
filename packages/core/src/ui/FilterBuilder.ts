@@ -146,7 +146,7 @@ export class FilterBuilder<T> {
     this.returnFocus = null;
     if (this.g.destroyed) return;
     if (back?.isConnected) back.focus({ preventScroll: true });
-    else this.g.root.focus({ preventScroll: true });
+    else this.g.grid.focus({ preventScroll: true });
   }
 
   /** Keeps Tab inside the dialog where `showModal` is missing (older browsers, jsdom). */

@@ -8,6 +8,7 @@
     "bench": "playwright test -c bench.config.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.0",
     "@types/node": "^20.19.43"
   }

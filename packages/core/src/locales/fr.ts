@@ -107,6 +107,8 @@ export const fr: LocaleText = {
   statusRows: '{count} lignes',
   statusRowsFiltered: '{shown} lignes sur {total}',
   statusSelected: '{count} sélectionnée(s)',
+  selectRow: 'Sélectionner la ligne',
+  selectAllRows: 'Sélectionner toutes les lignes',
   statusCount: 'Nombre',
   statusSum: 'Somme',
   statusAvg: 'Moyenne',

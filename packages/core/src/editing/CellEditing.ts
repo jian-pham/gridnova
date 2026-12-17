@@ -112,6 +112,7 @@ export class CellEditing<T> {
     );
     session.editor = editor;
     this.session = session;
+    nameControls(editor.el, col.header);
     cell.classList.add('gn-cell-editing');
     cell.appendChild(editor.el);
     editor.el.addEventListener('keydown', (e: KeyboardEvent) => this.onKey(e, session));
@@ -188,7 +189,7 @@ export class CellEditing<T> {
       this.close(s);
       g.renderer.invalidateRows([node]);
     }
-    g.root.focus({ preventScroll: true });
+    g.grid.focus({ preventScroll: true });
     g.events.emit('editStop', { node, colId: col.colId, cancelled: cancel });
     return true;
   }
@@ -248,6 +249,7 @@ export class CellEditing<T> {
         g.registry.editors,
       );
       const el = s.editor.el;
+      nameControls(el, s.col.header);
       el.addEventListener('keydown', (e: KeyboardEvent) => this.onRowKey(e, row, s));
       el.addEventListener('focusin', () => {
         if (this.row !== row || row.closing || row.active === s) return;
@@ -456,7 +458,23 @@ export class CellEditing<T> {
   }
 
   private afterRow(row: RowEditSession<T>, cancelled: boolean): void {
-    this.g.root.focus({ preventScroll: true });
+    this.g.grid.focus({ preventScroll: true });
     this.g.events.emit('rowEditStop', { node: row.node, cancelled });
+  }
+}
+
+/**
+ * Names an editor's form controls after the column, unless the editor named them: the editor
+ * sits in the cell, away from the header, so a screen reader would otherwise read "edit text".
+ */
+function nameControls(root: HTMLElement, name: string): void {
+  const controls = root.matches('input, select, textarea')
+    ? [root]
+    : [...root.querySelectorAll<HTMLElement>('input, select, textarea')];
+  for (const c of controls) {
+    if (c.hasAttribute('aria-label') || c.hasAttribute('aria-labelledby')) continue;
+    if ((c as HTMLInputElement).labels?.length) continue;
+    if ((c as HTMLInputElement).type === 'hidden') continue;
+    c.setAttribute('aria-label', name);
   }
 }

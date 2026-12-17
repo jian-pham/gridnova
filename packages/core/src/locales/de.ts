@@ -107,6 +107,8 @@ export const de: LocaleText = {
   statusRows: '{count} Zeilen',
   statusRowsFiltered: '{shown} von {total} Zeilen',
   statusSelected: '{count} ausgewählt',
+  selectRow: 'Zeile auswählen',
+  selectAllRows: 'Alle Zeilen auswählen',
   statusCount: 'Anzahl',
   statusSum: 'Summe',
   statusAvg: 'Mittelwert',

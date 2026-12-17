@@ -324,6 +324,11 @@ export class GridCore<T = RowData> {
     return this.frame.root;
   }
 
+  /** The element with role grid inside the root; it has the keyboard focus. */
+  get grid(): HTMLElement {
+    return this.frame.grid;
+  }
+
   /** Sets up a plugin. Its cleanup runs on destroy. */
   use(plugin: GridPlugin<T>): void {
     const cleanup = plugin.init(this.api);

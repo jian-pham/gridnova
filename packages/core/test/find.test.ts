@@ -48,7 +48,7 @@ describe('find and replace', () => {
     vi.useFakeTimers();
     grid = make();
     grid.focus();
-    key(grid.root, 'f', { ctrlKey: true });
+    key(grid.elements.scroller, 'f', { ctrlKey: true });
     expect(bar()).not.toBeNull();
     const input = q<HTMLInputElement>('.gn-find-input');
     expect(document.activeElement).toBe(input);
@@ -72,7 +72,7 @@ describe('find and replace', () => {
     key(input, 'Escape');
     expect(bar()).toBeNull();
     expect(marked('gn-cell-match')).toEqual([]);
-    expect(document.activeElement).toBe(grid.root);
+    expect(document.activeElement).toBe(grid.elements.scroller);
   });
 
   it('matches numbers as shown, and case when asked', () => {
@@ -121,7 +121,7 @@ describe('find and replace', () => {
 
     grid = make({ findBar: false });
     grid.focus();
-    key(grid.root, 'f', { ctrlKey: true });
+    key(grid.elements.scroller, 'f', { ctrlKey: true });
     expect(bar()).toBeNull();
   });
 

@@ -126,7 +126,9 @@ describe('list view', () => {
   it('moves between cards with the arrow keys', () => {
     const g = make();
     g.setFocusedCell(0, 0);
-    root().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    host
+      .querySelector('.gn-scroller')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     expect(g.getFocusedCell()?.rowIndex).toBe(1);
   });
 

@@ -133,7 +133,9 @@ describe('merged cells', () => {
   it('moves over a whole merged cell with the arrow keys', () => {
     grid = make({ enableRangeSelection: true });
     const key = (k: string, shiftKey = false) =>
-      grid.root.dispatchEvent(new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true }));
+      grid.elements.scroller.dispatchEvent(
+        new KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true }),
+      );
     grid.setFocusedCell(0, 0);
     key('ArrowDown');
     expect(grid.getFocusedCell()).toMatchObject({ rowIndex: 3, colIndex: 0 });
@@ -147,7 +149,7 @@ describe('merged cells', () => {
     grid = make({ enableRangeSelection: true, editable: true });
     grid.setFocusedCell(3, 1);
     for (const k of ['ArrowDown', 'ArrowRight'])
-      grid.root.dispatchEvent(
+      grid.elements.scroller.dispatchEvent(
         new KeyboardEvent('keydown', { key: k, shiftKey: true, bubbles: true }),
       );
     const start = cell(3, 1);
@@ -166,7 +168,7 @@ describe('merged cells', () => {
   it('grows a range to take whole merged cells', () => {
     grid = make({ enableRangeSelection: true });
     grid.setFocusedCell(1, 1);
-    grid.root.dispatchEvent(
+    grid.elements.scroller.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true }),
     );
     expect(grid.getSelectedRange()).toEqual({ startRow: 0, endRow: 2, startCol: 0, endCol: 1 });

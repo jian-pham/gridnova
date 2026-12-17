@@ -90,7 +90,7 @@ export class RowForm<T> {
     return new Promise<T | null>((resolve) => {
       const done = (row: T | null) => {
         this.close();
-        g.root.focus({ preventScroll: true });
+        g.grid.focus({ preventScroll: true });
         g.events.emit('rowFormClose', { node, row });
         resolve(row);
       };

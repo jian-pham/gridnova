@@ -158,7 +158,7 @@ export class HeaderView<T> {
         e.preventDefault();
         e.stopPropagation();
         g.sheetBar.selectColumn(offset + i, e.shiftKey);
-        g.root.focus({ preventScroll: true });
+        g.grid.focus({ preventScroll: true });
       });
     });
   }
@@ -250,7 +250,8 @@ export class HeaderView<T> {
 
     if (col.special === 'check') {
       cell.classList.add('gn-header-check');
-      if (g.opts.rowSelection === 'multiple') cell.appendChild(checkbox(g, false));
+      if (g.opts.rowSelection === 'multiple')
+        cell.appendChild(checkbox(g, false, '', g.text('selectAllRows')));
     } else {
       const label = el('span', 'gn-header-label', cell);
       const custom = col.def.headerRenderer?.(col);
@@ -288,6 +289,8 @@ export class HeaderView<T> {
 
   private filterCell(col: Column<T>, levels: number[]): HTMLElement {
     const fc = el('div', 'gn-filter-cell');
+    // the filter row shares the header row: its cells are grid cells there
+    fc.setAttribute('role', 'gridcell');
     fc.style.left = `${col.left}px`;
     fc.style.width = `${col.width}px`;
     fc.style.top = `${this.g.frame.lettersHeight + sum(levels, 0, levels.length)}px`;

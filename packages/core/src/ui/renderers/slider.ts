@@ -196,6 +196,7 @@ export function progressRenderer<T = any>(
     box.setAttribute('aria-valuemax', String(max));
     box.setAttribute('aria-valuenow', String(Math.max(min, Math.min(max, n))));
     box.setAttribute('aria-valuetext', text);
+    box.setAttribute('aria-label', p.column.header);
     if (o.color) box.style.setProperty('--gn-progress-color', o.color);
     if (pct >= 100) box.classList.add('gn-progress-full');
     const track = document.createElement('span');

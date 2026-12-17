@@ -260,10 +260,10 @@ describe('numberEditor', () => {
   it('a typed digit starts the edit; a typed letter starts it empty', () => {
     const g = make();
     g.setFocusedCell(0, 'qty');
-    keydown(g.root, '7');
+    keydown(g.elements.scroller, '7');
     expect(editor().value).toBe('7');
     keydown(editor(), 'Escape');
-    keydown(g.root, 'q');
+    keydown(g.elements.scroller, 'q');
     expect(g.isEditing).toBe(true);
     expect(editor().value).toBe('');
     keydown(editor(), 'Enter');
@@ -273,7 +273,7 @@ describe('numberEditor', () => {
   it('a typed comma or point starts the fraction in the locale', () => {
     const g = make({ locale: 'vi-VN' });
     g.setFocusedCell(0, 'qty');
-    keydown(g.root, '.');
+    keydown(g.elements.scroller, '.');
     expect(editor().value).toBe(',');
     type(editor(), '25');
     keydown(editor(), 'Tab');

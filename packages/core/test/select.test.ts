@@ -86,7 +86,7 @@ describe('select editor', () => {
   it('starts on the choice the typed key begins, and jumps as letters are typed', () => {
     make();
     grid.setFocusedCell(0, 'region');
-    key(grid.root, 'w');
+    key(grid.elements.scroller, 'w');
     expect(grid.isEditing).toBe(true);
     expect(labelOf(editor())).toBe('West');
     key(editor(), 's');

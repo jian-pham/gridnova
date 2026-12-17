@@ -128,6 +128,6 @@ export class PivotDrill<T> {
     this.returnFocus = null;
     if (this.g.destroyed) return;
     if (back?.isConnected) back.focus({ preventScroll: true });
-    else this.g.root.focus({ preventScroll: true });
+    else this.g.grid.focus({ preventScroll: true });
   }
 }

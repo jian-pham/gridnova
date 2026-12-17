@@ -61,10 +61,16 @@ export class Frame<T> {
   private resizeObserver?: ResizeObserver;
 
   constructor(private readonly g: GridCore<T>) {
+    // The root holds the grid and its chrome (toolbars, pager, status bar, pop-ups); the
+    // scroller is the grid itself: it takes the keyboard focus and has role grid, so the
+    // grid owns only rows and the chrome sits beside it, not inside it.
     this.root = el('div', 'gn-root');
-    this.root.tabIndex = 0;
-    this.root.setAttribute('role', 'grid');
     this.scroller = el('div', 'gn-scroller', this.root);
+    this.scroller.tabIndex = 0;
+    this.scroller.setAttribute('role', 'grid');
+    // root.focus() (as before, when the root had the focus) passes it on to the grid
+    this.root.tabIndex = -1;
+    this.root.addEventListener('focus', () => this.scroller.focus({ preventScroll: true }));
     this.content = el('div', 'gn-content', this.scroller);
     this.header = this.paneSet('gn-header');
     this.pinnedTop = this.paneSet('gn-pinned-rows gn-pinned-top');
@@ -91,6 +97,11 @@ export class Frame<T> {
     this.loading = el('div', 'gn-loading', this.root);
     this.loading.setAttribute('role', 'status');
     this.loading.hidden = true;
+  }
+
+  /** The element with role grid, which has the keyboard focus: the scroller. */
+  get grid(): HTMLElement {
+    return this.scroller;
   }
 
   private paneSet(cls: string): PaneSet {
@@ -248,7 +259,7 @@ export class Frame<T> {
    */
   updateAria(): void {
     const { g } = this;
-    const r = this.root;
+    const r = this.grid;
     const rows = g.pipeline.rows.length;
     r.setAttribute('role', g.hierarchical ? 'treegrid' : 'grid');
     const pinned = g.pinned.count('top') + g.pinned.count('bottom');
@@ -334,7 +345,7 @@ export class Frame<T> {
   /** `aria-busy` on the grid while it saves or loads. */
   updateBusy(): void {
     const busy = this.loadingOn || this.g.saver.isSaving;
-    this.root.setAttribute('aria-busy', String(busy));
+    this.grid.setAttribute('aria-busy', String(busy));
   }
 
   setStatus(text: string | null): void {

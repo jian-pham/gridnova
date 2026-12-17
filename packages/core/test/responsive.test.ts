@@ -151,7 +151,7 @@ describe('responsive columns', () => {
     viewport = 560;
     const g = make();
     g.setFocusedCell(0, '__expand');
-    const root = host.querySelector<HTMLElement>('.gn-root')!;
+    const root = host.querySelector<HTMLElement>('.gn-scroller')!;
     const key = (k: string) =>
       root.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
     key('Enter');

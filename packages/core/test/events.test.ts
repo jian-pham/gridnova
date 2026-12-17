@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 const key = (k: string, init: KeyboardEventInit = {}) =>
-  grid.root.dispatchEvent(
+  grid.elements.scroller.dispatchEvent(
     new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }),
   );
 const values = (field: keyof Row) => grid.getDisplayedRows().map((r) => r[field]);

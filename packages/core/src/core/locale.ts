@@ -109,6 +109,8 @@ export const DEFAULT_LOCALE_TEXT = {
   statusRows: '{count} rows',
   statusRowsFiltered: '{shown} of {total} rows',
   statusSelected: '{count} selected',
+  selectRow: 'Select row',
+  selectAllRows: 'Select all rows',
   statusCount: 'Count',
   statusSum: 'Sum',
   statusAvg: 'Average',

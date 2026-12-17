@@ -108,7 +108,9 @@ describe('validationMode', () => {
   it('blocking a required column keeps Delete from clearing it', () => {
     const pressDelete = () => {
       grid.setSelectedRange({ startRow: 0, startCol: 0, endRow: 1, endCol: 0 });
-      grid.root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+      grid.elements.scroller.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }),
+      );
     };
     make([{ ...qty, required: true }], { validationMode: 'blocking' });
     pressDelete();

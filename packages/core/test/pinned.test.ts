@@ -50,7 +50,7 @@ describe('pinned rows', () => {
     expect(grid.getDisplayedRowCount()).toBe(2);
     expect(grid.getRowData().map((r) => r.name)).toEqual(['Ann', 'Bob']);
     // header, top, 2 rows, bottom
-    const root = host.querySelector('.gn-root')!;
+    const root = host.querySelector('.gn-scroller')!;
     expect(root.getAttribute('aria-rowcount')).toBe('5');
     expect(host.querySelector('.gn-body .gn-row')!.getAttribute('aria-rowindex')).toBe('3');
     expect(host.querySelector('.gn-pinned-bottom .gn-row')!.getAttribute('aria-rowindex')).toBe(

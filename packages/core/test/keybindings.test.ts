@@ -34,7 +34,7 @@ afterEach(() => {
 /** Presses a key on the grid; returns whether its default was prevented. */
 function press(key: string, init: KeyboardEventInit = {}): boolean {
   const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
-  grid.root.dispatchEvent(e);
+  grid.elements.scroller.dispatchEvent(e);
   return e.defaultPrevented;
 }
 

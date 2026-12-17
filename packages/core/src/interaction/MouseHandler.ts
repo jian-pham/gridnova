@@ -59,7 +59,7 @@ export class MouseHandler<T> {
     if (target.closest('.gn-range-handle') && g.selection.range) {
       e.preventDefault();
       if (g.editing.current && !g.editing.stop()) return;
-      g.root.focus({ preventScroll: true });
+      g.grid.focus({ preventScroll: true });
       this.fillSource = { ...g.selection.range };
       this.dragging = true;
       return;
@@ -87,7 +87,7 @@ export class MouseHandler<T> {
     const node = g.display.rows[hit.rowIndex];
     const col = g.columns.displayed[hit.colIndex];
     e.preventDefault();
-    g.root.focus({ preventScroll: true });
+    g.grid.focus({ preventScroll: true });
 
     if (target.closest('.gn-detail-toggle')) {
       g.select.setFocus({ rowIndex: hit.rowIndex, colIndex: hit.colIndex }, false);

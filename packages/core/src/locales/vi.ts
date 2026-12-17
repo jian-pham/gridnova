@@ -110,6 +110,8 @@ export const vi: LocaleText = {
   statusRows: '{count} dòng',
   statusRowsFiltered: '{shown}/{total} dòng',
   statusSelected: 'đã chọn {count}',
+  selectRow: 'Chọn dòng',
+  selectAllRows: 'Chọn tất cả các dòng',
   statusCount: 'Số lượng',
   statusSum: 'Tổng',
   statusAvg: 'Trung bình',

@@ -43,7 +43,7 @@ const cells = (r: number) =>
   ]);
 const key = (k: string) =>
   host
-    .querySelector('.gn-root')!
+    .querySelector('.gn-scroller')!
     .dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
 
 describe('column spans', () => {

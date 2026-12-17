@@ -72,6 +72,16 @@ describe('tooltips', () => {
     expect(cell(1, 'name').hasAttribute('aria-describedby')).toBe(false);
   });
 
+  it('hides on Escape, with the pointer still over the cell', () => {
+    grid = make();
+    hover(cell(0, 'name'));
+    vi.advanceTimersByTime(500);
+    expect(tip()).not.toBeNull();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(tip()).toBeNull();
+    expect(cell(0, 'name').hasAttribute('aria-describedby')).toBe(false);
+  });
+
   it("'overflow' shows only cut-off text; a function picks the text", () => {
     grid = make({ tooltipDelay: 0 });
     hover(cell(1, 'note'));

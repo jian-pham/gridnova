@@ -22,6 +22,8 @@ function make(extra: Partial<GridOptions<Row>> = {}) {
 
 const overlay = () => host.querySelector<HTMLElement>('.gn-loading')!;
 const root = () => host.querySelector<HTMLElement>('.gn-root')!;
+/** The element with role grid: the scroller, which has the keyboard focus. */
+const gridEl = () => host.querySelector<HTMLElement>('.gn-scroller')!;
 
 afterEach(() => {
   grid?.destroy();
@@ -33,7 +35,7 @@ describe('loading overlay', () => {
     make();
     expect(overlay().hidden).toBe(true);
     expect(grid.isLoading).toBe(false);
-    expect(root().hasAttribute('aria-busy')).toBe(false);
+    expect(gridEl().hasAttribute('aria-busy')).toBe(false);
   });
 
   it('shows with the loading option, with the default text', () => {
@@ -41,7 +43,7 @@ describe('loading overlay', () => {
     expect(overlay().hidden).toBe(false);
     expect(overlay().textContent).toBe('Loading…');
     expect(overlay().getAttribute('role')).toBe('status');
-    expect(root().getAttribute('aria-busy')).toBe('true');
+    expect(gridEl().getAttribute('aria-busy')).toBe('true');
     expect(grid.isLoading).toBe(true);
   });
 
@@ -53,7 +55,7 @@ describe('loading overlay', () => {
     expect(grid.getOptions().loading).toBe('Fetching orders…');
     grid.setLoading(false);
     expect(overlay().hidden).toBe(true);
-    expect(root().getAttribute('aria-busy')).toBe('false');
+    expect(gridEl().getAttribute('aria-busy')).toBe('false');
   });
 
   it('follows setOptions', () => {
@@ -86,10 +88,10 @@ describe('loading overlay', () => {
     const saving = grid.save(handler);
     await new Promise((r) => setTimeout(r, 0));
     grid.setLoading(false);
-    expect(root().getAttribute('aria-busy')).toBe('true'); // still saving
+    expect(gridEl().getAttribute('aria-busy')).toBe('true'); // still saving
     finish();
     await saving;
-    expect(root().getAttribute('aria-busy')).toBe('false');
+    expect(gridEl().getAttribute('aria-busy')).toBe('false');
   });
 
   it('does not cover the header', () => {

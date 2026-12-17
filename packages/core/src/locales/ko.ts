@@ -107,6 +107,8 @@ export const ko: LocaleText = {
   statusRows: '{count}개 행',
   statusRowsFiltered: '{total}개 중 {shown}개 행',
   statusSelected: '{count}개 선택됨',
+  selectRow: '행 선택',
+  selectAllRows: '모든 행 선택',
   statusCount: '개수',
   statusSum: '합계',
   statusAvg: '평균',

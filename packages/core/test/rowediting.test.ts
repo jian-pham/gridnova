@@ -72,7 +72,7 @@ describe('full-row editing', () => {
   it('Enter opens an editor in every editable cell, focused on the current one', () => {
     make();
     grid.setFocusedCell(1, 'qty');
-    key(grid.root, 'Enter');
+    key(grid.elements.scroller, 'Enter');
     expect(grid.isRowEditing).toBe(true);
     expect(grid.isEditing).toBe(true);
     // name, qty, max, done; not the read-only id
@@ -218,7 +218,7 @@ describe('full-row editing', () => {
   it('typing a character opens the row with that character', () => {
     make();
     grid.setFocusedCell(0, 'name');
-    key(grid.root, 'Z');
+    key(grid.elements.scroller, 'Z');
     expect(grid.isRowEditing).toBe(true);
     expect(editorOf('name').value).toBe('Z');
     expect(editorOf('qty').value).toBe('1');
@@ -253,7 +253,7 @@ describe('full-row editing', () => {
   it('cell mode is unchanged: Enter opens one editor', () => {
     make({ editType: undefined });
     grid.setFocusedCell(0, 'name');
-    key(grid.root, 'Enter');
+    key(grid.elements.scroller, 'Enter');
     expect(grid.isRowEditing).toBe(false);
     expect(editors()).toHaveLength(1);
     expect(log).toEqual(['cell start']);

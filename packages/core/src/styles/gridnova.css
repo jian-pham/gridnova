@@ -27,8 +27,9 @@
 
   /* text */
   --gn-fg: #0f172a;
-  --gn-fg-muted: #64748b;
-  --gn-fg-subtle: #94a3b8;
+  /* both at least 4.5:1 on every background of the theme (WCAG 2.2 AA, 1.4.3) */
+  --gn-fg-muted: #526173;
+  --gn-fg-subtle: #64748b;
   --gn-header-fg: #475569;
 
   /* lines */
@@ -90,8 +91,13 @@
   box-sizing: border-box;
 }
 
-.gn-root:focus-visible {
+/* the focus sits on the scroller (role grid); the ring goes round the whole grid */
+.gn-root:has(> .gn-scroller:focus-visible) {
   box-shadow: 0 0 0 3px var(--gn-accent-ring);
+}
+
+.gn-scroller:focus {
+  outline: none;
 }
 
 .gn-theme-dark {
@@ -104,7 +110,7 @@
   --gn-hover: rgba(255, 255, 255, 0.035);
   --gn-fg: #e2e8f0;
   --gn-fg-muted: #94a3b8;
-  --gn-fg-subtle: #64748b;
+  --gn-fg-subtle: #8291a6;
   --gn-header-fg: #cbd5e1;
   --gn-border: #232c38;
   --gn-border-strong: #334155;
@@ -3617,18 +3623,19 @@ gn-grid {
   background-color: var(--gn-cf-color);
 }
 
+/* the text is mixed with the text colour so it keeps 4.5:1 on its tint */
 .gn-cf-good {
-  color: var(--gn-added);
+  color: color-mix(in srgb, var(--gn-added) 60%, var(--gn-fg));
   background-color: color-mix(in srgb, var(--gn-added) 10%, transparent);
 }
 
 .gn-cf-bad {
-  color: var(--gn-deleted);
+  color: color-mix(in srgb, var(--gn-deleted) 60%, var(--gn-fg));
   background-color: color-mix(in srgb, var(--gn-deleted) 10%, transparent);
 }
 
 .gn-cf-warn {
-  color: var(--gn-changed);
+  color: color-mix(in srgb, var(--gn-changed) 60%, var(--gn-fg));
   background-color: color-mix(in srgb, var(--gn-changed) 12%, transparent);
 }
 
@@ -4908,7 +4915,8 @@ gn-grid {
   border: 1px solid color-mix(in srgb, var(--gn-tag-color) 35%, var(--gn-bg));
   border-radius: var(--gn-radius-sm);
   background: color-mix(in srgb, var(--gn-tag-color) 14%, var(--gn-bg));
-  color: color-mix(in srgb, var(--gn-tag-color) 65%, var(--gn-fg));
+  /* mixed with the text colour so every hue keeps 4.5:1 on its tint */
+  color: color-mix(in srgb, var(--gn-tag-color) 55%, var(--gn-fg));
   font-family: var(--gn-font);
   font-size: calc(var(--gn-font-size) - 1px);
   font-weight: 500;

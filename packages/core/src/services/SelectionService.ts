@@ -138,7 +138,7 @@ export class SelectionService<T> {
       typeof col === 'number' ? col : g.columns.displayed.findIndex((c) => c.colId === col);
     if (ci < 0 || rowIndex < 0 || rowIndex >= g.display.rows.length) return;
     this.setFocus({ rowIndex, colIndex: ci }, false);
-    g.root.focus({ preventScroll: true });
+    g.grid.focus({ preventScroll: true });
   }
 
   getRange(): CellRange | null {

@@ -196,7 +196,7 @@ export class SheetBar<T> {
     g.selection.setRange(range, { rowIndex: r0, colIndex: c0 });
     g.selection.anchor = { rowIndex: r0, colIndex: c0 };
     g.select.afterChange();
-    g.root.focus({ preventScroll: true });
+    g.grid.focus({ preventScroll: true });
     return true;
   }
 
@@ -278,7 +278,7 @@ export class SheetBar<T> {
     } else if (e.key === 'Escape') {
       e.preventDefault();
       this.markInvalid(false);
-      this.g.root.focus({ preventScroll: true });
+      this.g.grid.focus({ preventScroll: true });
       this.sync();
     }
   }
@@ -288,12 +288,12 @@ export class SheetBar<T> {
     if (e.key === 'Enter' || e.key === 'Tab') {
       e.preventDefault();
       this.commit();
-      this.g.root.focus({ preventScroll: true });
+      this.g.grid.focus({ preventScroll: true });
       if (e.key === 'Tab') this.g.select.moveTab(e.shiftKey);
     } else if (e.key === 'Escape') {
       e.preventDefault();
       this.dirty = false;
-      this.g.root.focus({ preventScroll: true });
+      this.g.grid.focus({ preventScroll: true });
       this.sync();
     }
   }

@@ -76,7 +76,7 @@ export class RowDragHandler<T> {
     const row = (e.target as Element).closest<HTMLElement>('.gn-row');
     const node = row?.dataset.r ? g.display.rows[Number(row.dataset.r)] : undefined;
     if (!node || node.group || node.loading) return;
-    g.root.focus({ preventScroll: true });
+    g.grid.focus({ preventScroll: true });
     // a selected row takes the other selected rows along
     this.nodes = node.selected ? g.select.selectedNodes().filter((n) => !n.group) : [node];
     this.marker = el('div', 'gn-row-drop', g.frame.body.el);
@@ -175,7 +175,7 @@ export class RowDragHandler<T> {
         { index: place.index, parentId: place.parentId },
       );
       if (!added.length) return; // beforeRowsAdd said no
-      t.grid.root.focus({ preventScroll: true });
+      t.grid.grid.focus({ preventScroll: true });
       if (!t.options.copy) this.g.data.deleteRows(nodes);
     }
     t.options.onDrop?.({ rows, nodes, event });

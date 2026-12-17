@@ -973,7 +973,7 @@ export class BodyView<T> {
     if (cell) cell.id = this.focusId;
     // the header has the keyboard: the root points at its cell
     if (this.g.headerKeys.active) return;
-    setAria(this.g.root, 'aria-activedescendant', cell ? this.focusId : null);
+    setAria(this.g.grid, 'aria-activedescendant', cell ? this.focusId : null);
   }
 
   /** One box per pane, laid over the range, so the outline is continuous across cells. */

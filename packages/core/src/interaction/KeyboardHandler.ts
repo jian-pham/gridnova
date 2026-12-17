@@ -24,7 +24,7 @@ export class KeyboardHandler<T> {
 
   private onKeyDown(e: KeyboardEvent): void {
     const { g } = this;
-    if (g.editing.current || e.target !== g.root) return;
+    if (g.editing.current || e.target !== g.grid) return;
     const rows = g.display.rows.length;
     const cols = g.columns.displayed.length;
     if (!rows || !cols) {
