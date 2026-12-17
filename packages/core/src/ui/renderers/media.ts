@@ -52,7 +52,7 @@ function fallbackBox(p: CellParams<any>, label: string): HTMLElement {
 }
 
 /** The address in a cell value: text, or an object's `src` / `url`. */
-function srcOf(value: unknown): string {
+export function srcOf(value: unknown): string {
   if (typeof value === 'string') return value.trim();
   if (value && typeof value === 'object') {
     const v = value as { src?: unknown; url?: unknown };

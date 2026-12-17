@@ -1,0 +1,5 @@
+---
+'gridnova': minor
+---
+
+Excel export and import carry more than values. New export options, all off by default: `includeCellStyles` writes what `conditionalFormats` (styles, color scales, the built-in `gn-cf-*` classes), `cellStyle` and `cellClass` give each cell as cell styles; `includeDropdowns` puts a dropdown of the option labels on select and combo columns with a fixed `options` list (long lists go to a hidden `Lists` sheet); `freezePinnedColumns` freezes the columns pinned left; `includeImages` places the pictures of `renderer: 'image'` columns in their cells (PNG, JPEG, GIF), loaded with `fetch` or your own `loadImage`. Pictures need loading, so they come with the new `getExcelBytesAsync`, `getExcelSheetAsync` and `getWorkbookBytesAsync`, and with `exportExcel` and `exportWorkbook`, which now return a promise (the download still starts at once without `includeImages`). Import takes `sheet` (a name or a place) and, opt-in, `includeNotes` and `includeCellFormats` to put the file's notes and RGB formats on the rows added or updated; `readXlsxSheet` and `readXlsxSheetNames` expose the same reading.

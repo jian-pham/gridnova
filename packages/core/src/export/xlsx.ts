@@ -32,6 +32,31 @@ export interface XlsxSheet {
    * at least 2 in all). The value is the one of the top-left cell; the others should be empty.
    */
   merges?: Array<{ row: number; col: number; rows: number; cols?: number }>;
+  /** Columns frozen at the left, beside the frozen header rows. Default 0. */
+  frozenColumns?: number;
+  /**
+   * Dropdowns (data validation lists) on whole columns, from the first data row down. Short
+   * lists are written in the rule; longer ones, or items with a comma or quote, go to a hidden
+   * sheet. `strict: false` offers the list but accepts other text (a combo box).
+   */
+  validations?: Array<{ col: number; list: string[]; strict?: boolean }>;
+  /**
+   * Pictures placed in cells (`row` 0-based in `rows`). Only PNG, JPEG and GIF bytes are
+   * written; entries without `data` are left out. Rows with a picture grow to fit it.
+   */
+  images?: XlsxImage[];
+}
+
+/** A picture in a cell of an `XlsxSheet`. */
+export interface XlsxImage {
+  row: number;
+  col: number;
+  /** Where the picture comes from: `loadImages` fetches it into `data`. */
+  src?: string;
+  data?: Uint8Array;
+  /** Size in pixels. Default: the picture's own, scaled to `height` when only that is given. */
+  width?: number;
+  height?: number;
 }
 
 const esc = (s: string) =>
@@ -185,7 +210,14 @@ class Styles {
 function sheetXml(
   sheet: XlsxSheet,
   styles: Styles,
-): { xml: string; notes: Array<{ ref: string; row: number; col: number; text: string }> } {
+  lists: Lists,
+  pictures: PlacedImage[],
+): {
+  xml: string;
+  notes: Array<{ ref: string; row: number; col: number; text: string }>;
+  /** The sheet row (1-based) of the first data row. */
+  first: number;
+} {
   // number format id per column, for its numbers and dates
   const colFmt = sheet.columns.map((c) => (c.numFmt ? styles.numFmt(c.numFmt) : 0));
   const formats = new Map<string, CellFormat>();
@@ -216,6 +248,9 @@ function sheetXml(
   const names = sheet.columns.map((_, c) => colName(c));
   const numStyle: number[] = [];
   const dateStyle: number[] = [];
+  // the tallest picture of each row, in pixels, for the row's height
+  const tall = new Map<number, number>();
+  for (const p of pictures) tall.set(p.row, Math.max(tall.get(p.row) ?? 0, p.height));
   sheet.rows.forEach((row, i) => {
     const cells: string[] = [];
     const b = bold.has(i);
@@ -253,8 +288,11 @@ function sheetXml(
       }
     }
     const lvl = sheet.outline?.[i];
+    const px = tall.get(i);
+    // in points, with 2 px of margin above and below the picture
+    const ht = px ? ` ht="${Math.max(15, Math.ceil((px + 4) * 0.75))}" customHeight="1"` : '';
     rowsXml.push(
-      `<row r="${r}"${lvl ? ` outlineLevel="${Math.min(lvl, 7)}"` : ''}>${cells.join('')}</row>`,
+      `<row r="${r}"${ht}${lvl ? ` outlineLevel="${Math.min(lvl, 7)}"` : ''}>${cells.join('')}</row>`,
     );
     r++;
   });
@@ -276,19 +314,38 @@ function sheetXml(
     .filter((n) => n.text && n.row >= 0 && n.col >= 0)
     .map((n) => ({ ...n, row: first - 1 + n.row, ref: `${colName(n.col)}${first + n.row}` }));
   const frozen = headerRows.length;
+  const frozenCols = Math.max(0, Math.min(sheet.frozenColumns ?? 0, sheet.columns.length - 1));
+  const pane = frozenCols
+    ? `<pane xSplit="${frozenCols}" ySplit="${frozen}" topLeftCell="${colName(frozenCols)}${frozen + 1}" activePane="bottomRight" state="frozen"/>` +
+      `<selection pane="topRight"/><selection pane="bottomLeft"/><selection pane="bottomRight"/>`
+    : `<pane ySplit="${frozen}" topLeftCell="A${frozen + 1}" activePane="bottomLeft" state="frozen"/>`;
+  const validations = (sheet.validations ?? [])
+    .filter((v) => v.col >= 0 && v.list.length)
+    .map((v) => {
+      const col = colName(v.col);
+      const errors = v.strict === false ? '0' : '1';
+      return (
+        `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="${errors}" sqref="${col}${first}:${col}1048576">` +
+        `<formula1>${esc(lists.formula(v.list))}</formula1></dataValidation>`
+      );
+    });
   const xml =
     `${XML}<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_REL}">` +
     `<sheetPr><outlinePr summaryBelow="0"/></sheetPr>` +
-    `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${frozen}" topLeftCell="A${frozen + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
+    `<sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>` +
     `<cols>${cols}</cols>` +
     `<sheetData>${rowsXml.join('')}</sheetData>` +
     (merges.length
       ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
       : '') +
+    (validations.length
+      ? `<dataValidations count="${validations.length}">${validations.join('')}</dataValidations>`
+      : '') +
+    (pictures.length ? `<drawing r:id="rId3"/>` : '') +
     // Excel draws notes from a legacy VML part; without it the comments are not shown
     (notes.length ? `<legacyDrawing r:id="rId2"/>` : '') +
     `</worksheet>`;
-  return { xml, notes };
+  return { xml, notes, first };
 }
 
 /** The comments part of a sheet's notes. */
@@ -327,6 +384,124 @@ function vmlXml(notes: Array<{ row: number; col: number }>, sheetNo: number): st
   );
 }
 
+/**
+ * The lists of dropdowns: in the rule itself when short enough (Excel allows 255 characters
+ * and splits on commas), else as a column of a hidden sheet the workbook shares.
+ */
+class Lists {
+  readonly columns: string[][] = [];
+  private readonly refs = new Map<string, string>();
+
+  constructor(readonly sheet: string) {}
+
+  formula(list: string[]): string {
+    const inline = list.join(',');
+    if (inline.length <= 255 && !list.some((s) => /[,"]/.test(s))) return `"${inline}"`;
+    const key = JSON.stringify(list);
+    let ref = this.refs.get(key);
+    if (!ref) {
+      const col = colName(this.columns.push(list) - 1);
+      ref = `'${this.sheet.replace(/'/g, "''")}'!$${col}$1:$${col}$${list.length}`;
+      this.refs.set(key, ref);
+    }
+    return ref;
+  }
+
+  /** The hidden sheet: one list per column. */
+  xml(): string {
+    const height = Math.max(...this.columns.map((l) => l.length));
+    const rows: string[] = [];
+    for (let r = 0; r < height; r++) {
+      const cells = this.columns
+        .map((l, c) =>
+          r < l.length
+            ? `<c r="${colName(c)}${r + 1}" t="inlineStr"><is><t xml:space="preserve">${esc(l[r])}</t></is></c>`
+            : '',
+        )
+        .join('');
+      rows.push(`<row r="${r + 1}">${cells}</row>`);
+    }
+    return `${XML}<worksheet xmlns="${NS_MAIN}"><sheetData>${rows.join('')}</sheetData></worksheet>`;
+  }
+}
+
+/** A picture of a sheet, with its size in pixels and its file in the workbook. */
+interface PlacedImage {
+  row: number;
+  col: number;
+  width: number;
+  height: number;
+  media: string;
+}
+
+const PICTURE_TYPES = { png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif' } as const;
+type PictureType = keyof typeof PICTURE_TYPES;
+
+/** The picture type of image bytes, from their signature: PNG, JPEG, GIF or null. */
+export function pictureType(b: Uint8Array): PictureType | null {
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47)
+    return 'png';
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpeg';
+  if (b.length > 6 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'gif';
+  return null;
+}
+
+/** The size in pixels a PNG, GIF or JPEG header gives, or null. */
+export function pictureSize(b: Uint8Array): { width: number; height: number } | null {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const type = pictureType(b);
+  if (type === 'png' && b.length >= 24) return { width: v.getUint32(16), height: v.getUint32(20) };
+  if (type === 'gif' && b.length >= 10)
+    return { width: v.getUint16(6, true), height: v.getUint16(8, true) };
+  if (type === 'jpeg') {
+    for (let p = 2; p + 9 < b.length;) {
+      if (b[p] !== 0xff) return null;
+      const marker = b[p + 1];
+      // the start-of-frame markers hold the size (C4, C8 and CC are other segments)
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc)
+        return { width: v.getUint16(p + 7), height: v.getUint16(p + 5) };
+      p += 2 + v.getUint16(p + 2);
+    }
+  }
+  return null;
+}
+
+/** The size to draw a picture at: as given, else its own, keeping its shape. */
+function pictureBox(img: XlsxImage, data: Uint8Array): { width: number; height: number } {
+  const own = pictureSize(data) ?? { width: 64, height: 64 };
+  const ratio = own.height ? own.width / own.height : 1;
+  if (img.width && img.height) return { width: img.width, height: img.height };
+  if (img.height) return { width: Math.round(img.height * ratio), height: img.height };
+  if (img.width) return { width: img.width, height: Math.round(img.width / ratio) };
+  return own;
+}
+
+/** The drawing part that places a sheet's pictures, each in its cell. */
+function drawingXml(pictures: PlacedImage[], first: number): string {
+  const EMU = 9525; // per pixel
+  const NS_XDR = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
+  const NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+  return (
+    `${XML}<xdr:wsDr xmlns:xdr="${NS_XDR}" xmlns:a="${NS_A}" xmlns:r="${NS_REL}">` +
+    pictures
+      .map((p, i) => {
+        const cx = Math.round(p.width * EMU);
+        const cy = Math.round(p.height * EMU);
+        return (
+          `<xdr:oneCellAnchor><xdr:from><xdr:col>${p.col}</xdr:col><xdr:colOff>${2 * EMU}</xdr:colOff>` +
+          `<xdr:row>${first - 1 + p.row}</xdr:row><xdr:rowOff>${2 * EMU}</xdr:rowOff></xdr:from>` +
+          `<xdr:ext cx="${cx}" cy="${cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${i + 2}" name="Picture ${i + 1}"/>` +
+          `<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>` +
+          `<xdr:blipFill><a:blip r:embed="rId${i + 1}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>` +
+          `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
+          `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`
+        );
+      })
+      .join('') +
+    `</xdr:wsDr>`
+  );
+}
+
 /** Sheet names as Excel allows them: no `[]*?/\:`, at most 31 characters, unique. */
 function sheetNames(sheets: XlsxSheet[]): string[] {
   const used = new Set<string>();
@@ -350,33 +525,86 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
   if (!sheets.length) throw new Error('A workbook needs at least one sheet');
   const styles = new Styles();
   const names = sheetNames(sheets);
+  // the hidden sheet of long dropdown lists, named apart from the others
+  const used = new Set(names.map((n) => n.toLowerCase()));
+  let listName = 'Lists';
+  for (let k = 2; used.has(listName.toLowerCase()); k++) listName = `Lists (${k})`;
+  const lists = new Lists(listName);
   const parts: ZipEntry[] = [];
   const types: string[] = [];
+  const WORKSHEET = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
+  // picture files, once each however many cells show them
+  const media = new Map<Uint8Array, string>();
+  const pictureTypes = new Set<PictureType>();
   sheets.forEach((sheet, i) => {
     const no = i + 1;
-    const { xml, notes } = sheetXml(sheet, styles);
+    const pictures: PlacedImage[] = [];
+    for (const img of sheet.images ?? []) {
+      const type = img.data && pictureType(img.data);
+      if (!img.data || !type || img.row < 0 || img.col < 0) continue;
+      let file = media.get(img.data);
+      if (!file) {
+        file = `image${media.size + 1}.${type === 'jpeg' ? 'jpeg' : type}`;
+        media.set(img.data, file);
+        parts.push({ name: `xl/media/${file}`, data: img.data });
+        pictureTypes.add(type);
+      }
+      pictures.push({ row: img.row, col: img.col, media: file, ...pictureBox(img, img.data) });
+    }
+    const { xml, notes, first } = sheetXml(sheet, styles, lists, pictures);
     parts.push({ name: `xl/worksheets/sheet${no}.xml`, data: xml });
-    types.push(
-      `<Override PartName="/xl/worksheets/sheet${no}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
-    );
-    if (!notes.length) return;
-    parts.push(
-      { name: `xl/comments${no}.xml`, data: commentsXml(notes) },
-      { name: `xl/drawings/vmlDrawing${no}.vml`, data: vmlXml(notes, no) },
-      {
+    types.push(`<Override PartName="/xl/worksheets/sheet${no}.xml" ContentType="${WORKSHEET}"/>`);
+    const rels: string[] = [];
+    if (notes.length) {
+      parts.push(
+        { name: `xl/comments${no}.xml`, data: commentsXml(notes) },
+        { name: `xl/drawings/vmlDrawing${no}.vml`, data: vmlXml(notes, no) },
+      );
+      rels.push(
+        `<Relationship Id="rId1" Type="${NS_REL}/comments" Target="../comments${no}.xml"/>`,
+        `<Relationship Id="rId2" Type="${NS_REL}/vmlDrawing" Target="../drawings/vmlDrawing${no}.vml"/>`,
+      );
+      types.push(
+        `<Override PartName="/xl/comments${no}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>`,
+      );
+    }
+    if (pictures.length) {
+      parts.push(
+        { name: `xl/drawings/drawing${no}.xml`, data: drawingXml(pictures, first) },
+        {
+          name: `xl/drawings/_rels/drawing${no}.xml.rels`,
+          data:
+            `${XML}<Relationships xmlns="${NS_PKG_REL}">` +
+            pictures
+              .map(
+                (p, k) =>
+                  `<Relationship Id="rId${k + 1}" Type="${NS_REL}/image" Target="../media/${p.media}"/>`,
+              )
+              .join('') +
+            `</Relationships>`,
+        },
+      );
+      rels.push(
+        `<Relationship Id="rId3" Type="${NS_REL}/drawing" Target="../drawings/drawing${no}.xml"/>`,
+      );
+      types.push(
+        `<Override PartName="/xl/drawings/drawing${no}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`,
+      );
+    }
+    if (rels.length)
+      parts.push({
         name: `xl/worksheets/_rels/sheet${no}.xml.rels`,
-        data:
-          `${XML}<Relationships xmlns="${NS_PKG_REL}">` +
-          `<Relationship Id="rId1" Type="${NS_REL}/comments" Target="../comments${no}.xml"/>` +
-          `<Relationship Id="rId2" Type="${NS_REL}/vmlDrawing" Target="../drawings/vmlDrawing${no}.vml"/>` +
-          `</Relationships>`,
-      },
-    );
-    types.push(
-      `<Override PartName="/xl/comments${no}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>`,
-    );
+        data: `${XML}<Relationships xmlns="${NS_PKG_REL}">${rels.join('')}</Relationships>`,
+      });
   });
-  const styleRel = sheets.length + 1;
+  const hidden = lists.columns.length > 0;
+  if (hidden) {
+    const no = sheets.length + 1;
+    parts.push({ name: `xl/worksheets/sheet${no}.xml`, data: lists.xml() });
+    types.push(`<Override PartName="/xl/worksheets/sheet${no}.xml" ContentType="${WORKSHEET}"/>`);
+  }
+  const allNames = hidden ? [...names, listName] : names;
+  const styleRel = allNames.length + 1;
   return zip([
     {
       name: '[Content_Types].xml',
@@ -385,6 +613,9 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
         `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
         `<Default Extension="xml" ContentType="application/xml"/>` +
         `<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>` +
+        [...pictureTypes]
+          .map((t) => `<Default Extension="${t}" ContentType="${PICTURE_TYPES[t]}"/>`)
+          .join('') +
         `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
         types.join('') +
         `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
@@ -401,8 +632,11 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
       name: 'xl/workbook.xml',
       data:
         `${XML}<workbook xmlns="${NS_MAIN}" xmlns:r="${NS_REL}"><sheets>` +
-        names
-          .map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
+        allNames
+          .map(
+            (n, i) =>
+              `<sheet name="${esc(n)}" sheetId="${i + 1}"${i >= names.length ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`,
+          )
           .join('') +
         `</sheets></workbook>`,
     },
@@ -410,7 +644,7 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
       name: 'xl/_rels/workbook.xml.rels',
       data:
         `${XML}<Relationships xmlns="${NS_PKG_REL}">` +
-        names
+        allNames
           .map(
             (_, i) =>
               `<Relationship Id="rId${i + 1}" Type="${NS_REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`,

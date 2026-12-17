@@ -1,4 +1,5 @@
-/** Reads the first sheet of an .xlsx file into rows of cell values. */
+/** Reads a sheet of an .xlsx file: rows of cell values, and its notes and cell formats. */
+import type { CellFormat } from '../types/cells';
 
 export type ImportCell = string | number | boolean | Date | null;
 
@@ -89,24 +90,155 @@ function fromSerial(n: number): Date {
   );
 }
 
-/** The cells of the first sheet, row by row. Empty rows at the end are dropped. */
-export async function readXlsx(data: Uint8Array | ArrayBuffer): Promise<ImportCell[][]> {
-  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-  const files = await unzip(bytes);
+/** Which sheet to read. */
+export interface XlsxReadOptions {
+  /** The sheet's name (case ignored) or its place among the workbook's sheets, from 0. Default 0. */
+  sheet?: string | number;
+}
 
-  // the first sheet, as the workbook lists it
-  let sheetPath = 'xl/worksheets/sheet1.xml';
-  const book = xml(files.get('xl/workbook.xml'));
-  const rels = xml(files.get('xl/_rels/workbook.xml.rels'));
-  const sheet = book && all(book, 'sheet')[0];
-  if (sheet && rels) {
-    const rid =
-      sheet.getAttribute('r:id') ?? [...sheet.attributes].find((a) => a.localName === 'id')?.value;
-    const target = all(rels, 'Relationship')
-      .find((r) => r.getAttribute('Id') === rid)
-      ?.getAttribute('Target');
-    if (target) sheetPath = target.startsWith('/') ? target.slice(1) : `xl/${target}`;
+/** A sheet as `readXlsxSheet` reads it. `row` and `col` are 0-based places in `cells`. */
+export interface XlsxReadSheet {
+  name: string;
+  /** The cells row by row, as `readXlsx` returns them. */
+  cells: ImportCell[][];
+  /** Notes (Excel comments) on cells. */
+  notes: Array<{ row: number; col: number; text: string }>;
+  /**
+   * Cell formats: bold, italic, underline, text and fill colors given as RGB (not theme colors),
+   * and left / center / right alignment. Only cells whose style has one of them.
+   */
+  formats: Array<{ row: number; col: number; format: CellFormat }>;
+}
+
+const bytesOf = (data: Uint8Array | ArrayBuffer) =>
+  data instanceof Uint8Array ? data : new Uint8Array(data);
+
+/** The id attribute of a relationship reference (`r:id`), whatever its prefix. */
+const relId = (e: Element) =>
+  e.getAttribute('r:id') ?? [...e.attributes].find((a) => a.localName === 'id')?.value;
+
+/** A relationship's target as a path in the archive, from the folder of the part. */
+function resolve(folder: string, target: string): string {
+  if (target.startsWith('/')) return target.slice(1);
+  const parts = folder ? folder.split('/') : [];
+  for (const seg of target.split('/')) {
+    if (seg === '..') parts.pop();
+    else if (seg !== '.') parts.push(seg);
   }
+  return parts.join('/');
+}
+
+/** The targets of a part's relationships by id, and by type (the type's last word). */
+function relsOf(files: Map<string, Uint8Array>, part: string) {
+  const slash = part.lastIndexOf('/');
+  const folder = part.slice(0, slash);
+  const doc = xml(files.get(`${folder}/_rels/${part.slice(slash + 1)}.rels`));
+  const byId = new Map<string, string>();
+  const byType = new Map<string, string>();
+  for (const r of doc ? all(doc, 'Relationship') : []) {
+    const target = r.getAttribute('Target');
+    if (!target || r.getAttribute('TargetMode') === 'External') continue;
+    const path = resolve(folder, target);
+    byId.set(r.getAttribute('Id') ?? '', path);
+    byType.set((r.getAttribute('Type') ?? '').split('/').pop() ?? '', path);
+  }
+  return { byId, byType };
+}
+
+/** The sheets the workbook lists, in order, with their parts. */
+function sheetsOf(files: Map<string, Uint8Array>): Array<{ name: string; path: string }> {
+  const book = xml(files.get('xl/workbook.xml'));
+  if (!book)
+    return files.has('xl/worksheets/sheet1.xml')
+      ? [{ name: 'Sheet1', path: 'xl/worksheets/sheet1.xml' }]
+      : [];
+  const rels = relsOf(files, 'xl/workbook.xml').byId;
+  return all(book, 'sheet').map((s, i) => ({
+    name: s.getAttribute('name') ?? `Sheet${i + 1}`,
+    path: rels.get(relId(s) ?? '') ?? `xl/worksheets/sheet${i + 1}.xml`,
+  }));
+}
+
+/** The names of the workbook's sheets, in order (hidden ones too). */
+export async function readXlsxSheetNames(data: Uint8Array | ArrayBuffer): Promise<string[]> {
+  return sheetsOf(await unzip(bytesOf(data))).map((s) => s.name);
+}
+
+/**
+ * The cells of a sheet (the first one unless `sheet` says), row by row. Empty rows at the
+ * end are dropped. See `readXlsxSheet` for notes and formats too.
+ */
+export async function readXlsx(
+  data: Uint8Array | ArrayBuffer,
+  options: XlsxReadOptions = {},
+): Promise<ImportCell[][]> {
+  return (await readXlsxSheet(data, options)).cells;
+}
+
+/** `#rrggbb` from Excel's `AARRGGBB` (or `RRGGBB`), or undefined. */
+function rgbOf(e: Element | null | undefined): string | undefined {
+  const v = e?.getAttribute('rgb');
+  if (!v || !/^([0-9a-f]{2})?[0-9a-f]{6}$/i.test(v)) return undefined;
+  return `#${v.slice(-6).toLowerCase()}`;
+}
+
+/** The cell format of each cell style (index in `cellXfs`) that has one. */
+function formatsOf(styles: Document | null): Map<number, CellFormat> {
+  const out = new Map<number, CellFormat>();
+  if (!styles) return out;
+  const list = (name: string, item: string) => {
+    const box = all(styles, name)[0];
+    return box ? [...box.children].filter((e) => e.localName === item) : [];
+  };
+  const fonts = list('fonts', 'font');
+  const fills = list('fills', 'fill');
+  const on = (font: Element, name: string) => {
+    const e = first(font, name);
+    const v = e?.getAttribute('val');
+    return !!e && v !== '0' && v !== 'false' && v !== 'none';
+  };
+  // the workbook's normal text color is not a format of its own
+  const plainColor = fonts[0] && rgbOf(first(fonts[0], 'color'));
+  list('cellXfs', 'xf').forEach((xf, i) => {
+    const f: CellFormat = {};
+    const font = fonts[Number(xf.getAttribute('fontId') ?? 0)];
+    if (font) {
+      if (on(font, 'b')) f.bold = true;
+      if (on(font, 'i')) f.italic = true;
+      if (on(font, 'u')) f.underline = true;
+      const color = rgbOf(first(font, 'color'));
+      if (color && color !== plainColor) f.color = color;
+    }
+    const pattern = fills[Number(xf.getAttribute('fillId') ?? 0)];
+    const pf = pattern && first(pattern, 'patternFill');
+    if (pf?.getAttribute('patternType') === 'solid') {
+      const fill = rgbOf(first(pf, 'fgColor'));
+      if (fill) f.background = fill;
+    }
+    const align = first(xf, 'alignment')?.getAttribute('horizontal');
+    if (align === 'left' || align === 'center' || align === 'right') f.align = align;
+    if (Object.keys(f).length) out.set(i, f);
+  });
+  return out;
+}
+
+/** A sheet's cells, notes and cell formats (the first sheet unless `sheet` says). */
+export async function readXlsxSheet(
+  data: Uint8Array | ArrayBuffer,
+  options: XlsxReadOptions = {},
+): Promise<XlsxReadSheet> {
+  const files = await unzip(bytesOf(data));
+  const sheets = sheetsOf(files);
+  const want = options.sheet ?? 0;
+  const picked =
+    typeof want === 'number'
+      ? sheets[want]
+      : sheets.find((s) => s.name.toLowerCase() === want.trim().toLowerCase());
+  if (!picked) {
+    if (!sheets.length) throw new Error('The workbook has no sheet');
+    throw new Error(`The workbook has no sheet ${typeof want === 'number' ? want : `"${want}"`}`);
+  }
+  const sheetPath = picked.path;
   const doc = xml(files.get(sheetPath));
   if (!doc) throw new Error('The workbook has no sheet');
 
@@ -121,8 +253,9 @@ export async function readXlsx(data: Uint8Array | ArrayBuffer): Promise<ImportCe
     );
   })();
 
+  const styles = xml(files.get('xl/styles.xml'));
+  const cellFormats = formatsOf(styles);
   const dateStyles = (() => {
-    const styles = xml(files.get('xl/styles.xml'));
     if (!styles) return new Set<number>();
     const custom = new Map<number, string>();
     for (const f of all(styles, 'numFmt'))
@@ -139,6 +272,7 @@ export async function readXlsx(data: Uint8Array | ArrayBuffer): Promise<ImportCe
   })();
 
   const rows: ImportCell[][] = [];
+  const formats: XlsxReadSheet['formats'] = [];
   let width = 0;
   for (const row of all(doc, 'row')) {
     let r = Number(row.getAttribute('r') ?? rows.length + 1) - 1;
@@ -170,6 +304,8 @@ export async function readXlsx(data: Uint8Array | ArrayBuffer): Promise<ImportCe
       }
       line[ci] = value;
       width = Math.max(width, ci + 1);
+      const format = cellFormats.get(Number(c.getAttribute('s') ?? 0));
+      if (format && ci >= 0) formats.push({ row: r, col: ci, format: { ...format } });
     }
   }
   // fill holes, drop trailing empty rows
@@ -177,5 +313,18 @@ export async function readXlsx(data: Uint8Array | ArrayBuffer): Promise<ImportCe
     Array.from({ length: width }, (_, j) => rows[i]?.[j] ?? null),
   );
   while (out.length && out[out.length - 1].every((v) => v === null || v === '')) out.pop();
-  return out;
+
+  const notes: XlsxReadSheet['notes'] = [];
+  const comments = xml(files.get(relsOf(files, sheetPath).byType.get('comments') ?? ''));
+  for (const c of comments ? all(comments, 'comment') : []) {
+    const [row, col] = cellRef(c.getAttribute('ref') ?? '');
+    const text = first(c, 'text');
+    if (row < 0 || col < 0 || !text) continue;
+    const value = all(text, 't')
+      .filter((t) => t.parentElement?.localName !== 'rPh')
+      .map((t) => t.textContent ?? '')
+      .join('');
+    if (value.trim()) notes.push({ row, col, text: value });
+  }
+  return { name: picked.name, cells: out, notes, formats };
 }

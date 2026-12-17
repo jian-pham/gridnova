@@ -13,6 +13,19 @@ export interface ImportOptions {
   key?: string;
   /** Separator of delimited text. Default: guessed from the first line (tab, `;` or `,`). */
   separator?: string;
+  /** .xlsx: the sheet to read, by name (case ignored) or place from 0. Default the first. */
+  sheet?: string | number;
+  /**
+   * .xlsx: the file's notes (Excel comments) become cell notes of the rows added or updated.
+   * Default false.
+   */
+  includeNotes?: boolean;
+  /**
+   * .xlsx: the file's cell styles become cell formats of the rows added or updated: bold,
+   * italic, underline, RGB text and fill colors, alignment. Number formats and theme colors
+   * are not read. Default false.
+   */
+  includeCellFormats?: boolean;
 }
 
 /** What an import did. Rows are tracked as changes (I / U / D), so `save()` sends them. */

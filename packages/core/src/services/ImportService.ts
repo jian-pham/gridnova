@@ -1,9 +1,9 @@
-import type { ImportOptions, ImportResult } from '../types';
+import type { CellFormat, ImportOptions, ImportResult, RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { CellUpdate } from './EditService';
 import { parseDelimited } from '../export/delimited';
-import { readXlsx, type ImportCell } from '../import/readXlsx';
+import { readXlsxSheet, type ImportCell, type XlsxReadSheet } from '../import/readXlsx';
 import { isSame, toDateInputValue } from '../utils/value';
 
 const norm = (s: unknown) =>
@@ -15,15 +15,29 @@ const norm = (s: unknown) =>
 export class ImportService<T> {
   constructor(private readonly g: GridCore<T>) {}
 
-  /** The cells of a file: .xlsx (first sheet), or delimited text (separator guessed). */
-  async readFile(file: Blob & { name?: string }, separator?: string): Promise<ImportCell[][]> {
+  /** The cells of a file: .xlsx (the first sheet, or `sheet`), or delimited text. */
+  async readFile(
+    file: Blob & { name?: string },
+    separator?: string,
+    sheet?: string | number,
+  ): Promise<ImportCell[][]> {
+    return (await this.readSheet(file, separator, sheet)).cells;
+  }
+
+  /** `readFile`, with the notes and formats of an .xlsx sheet (none for text). */
+  private async readSheet(
+    file: Blob & { name?: string },
+    separator?: string,
+    sheet?: string | number,
+  ): Promise<Pick<XlsxReadSheet, 'cells' | 'notes' | 'formats'>> {
     const bytes = await readBytes(file);
     const name = (file.name ?? '').toLowerCase();
     const zipped = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK"
-    if (zipped || name.endsWith('.xlsx')) return readXlsx(bytes);
+    if (zipped || name.endsWith('.xlsx')) return readXlsxSheet(bytes, { sheet });
     let text = new TextDecoder('utf-8').decode(bytes);
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-    return parseText(text, separator ?? (name.endsWith('.tsv') ? '\t' : undefined));
+    const cells = parseText(text, separator ?? (name.endsWith('.tsv') ? '\t' : undefined));
+    return { cells, notes: [], formats: [] };
   }
 
   /** Opens the browser's file picker, then imports the file. Null when nothing was picked. */
@@ -50,11 +64,22 @@ export class ImportService<T> {
   }
 
   async file(file: Blob & { name?: string }, options: ImportOptions = {}): Promise<ImportResult> {
-    return this.table(await this.readFile(file, options.separator), options);
+    const sheet = await this.readSheet(file, options.separator, options.sheet);
+    return this.table(sheet.cells, options, {
+      notes: options.includeNotes ? sheet.notes : [],
+      formats: options.includeCellFormats ? sheet.formats : [],
+    });
   }
 
-  /** Imports rows of cells, the first one being the headers unless `header: false`. */
-  table(table: ImportCell[][], options: ImportOptions = {}): ImportResult {
+  /**
+   * Imports rows of cells, the first one being the headers unless `header: false`. `meta`
+   * holds notes and formats by place in `table`, put on the rows added or updated.
+   */
+  table(
+    table: ImportCell[][],
+    options: ImportOptions = {},
+    meta: Pick<XlsxReadSheet, 'notes' | 'formats'> = { notes: [], formats: [] },
+  ): ImportResult {
     const { g } = this;
     const mode = options.mode ?? 'append';
     const result: ImportResult = {
@@ -70,12 +95,15 @@ export class ImportService<T> {
     const body = header ? table.slice(1) : table;
 
     const rows: T[] = [];
-    for (const line of body) {
+    // the place in `table` each row came from, for its notes and formats
+    const lineOf = new Map<T, number>();
+    for (const [k, line] of body.entries()) {
       if (line.every((v) => v === null || v === '')) {
         result.skipped++;
         continue;
       }
       const row = {} as T;
+      lineOf.set(row, header ? k + 1 : k);
       cols.forEach((col, i) => {
         if (col) col.setValue(row, this.convert(col, line[i] ?? null));
       });
@@ -85,6 +113,8 @@ export class ImportService<T> {
     const ask = { rows, mode };
     if (!g.events.ask('beforeImport', ask)) return result;
     let toAdd = ask.rows;
+    // the node each line of the file ended in
+    const landed = new Map<number, RowNode<T>>();
 
     if (mode === 'update') {
       const key = this.keyColumn(options, cols);
@@ -99,6 +129,8 @@ export class ImportService<T> {
           fresh.push(row);
           continue;
         }
+        const at = lineOf.get(row);
+        if (at !== undefined) landed.set(at, node);
         let changed = false;
         for (const col of cols) {
           if (!col || col === key) continue;
@@ -116,11 +148,55 @@ export class ImportService<T> {
       if (current.length) result.deleted = g.data.deleteRows(current).length;
     }
 
-    if (toAdd.length) result.added = g.data.addRows(toAdd, { index: -1, focus: false }).length;
+    if (toAdd.length) {
+      const added = g.data.addRows(toAdd, { index: -1, focus: false });
+      result.added = added.length;
+      // rows come back in order unless a `beforeRowsAdd` handler changed the list
+      if (added.length === toAdd.length)
+        added.forEach((node, k) => {
+          const at = lineOf.get(toAdd[k]);
+          if (at !== undefined) landed.set(at, node);
+        });
+    }
+    if (landed.size && (meta.notes.length || meta.formats.length))
+      this.applyMeta(meta, landed, cols);
     if (result.added || result.updated)
       result.errors = g.edits.validateAll({ onlyChanged: true, focus: false }).length;
     g.events.emit('imported', { ...result, unmatched: [...result.unmatched] });
     return result;
+  }
+
+  /** Puts the file's notes and formats on the cells they were on, as one undo step each. */
+  private applyMeta(
+    meta: Pick<XlsxReadSheet, 'notes' | 'formats'>,
+    landed: Map<number, RowNode<T>>,
+    cols: Array<Column<T> | undefined>,
+  ): void {
+    const { g } = this;
+    const cell = (row: number, col: number) => {
+      const node = landed.get(row);
+      const column = cols[col];
+      return node && column ? { rowId: String(node.id), colId: column.colId } : null;
+    };
+    const notes = meta.notes.flatMap((n) => {
+      const at = cell(n.row, n.col);
+      return at ? [{ ...at, text: n.text }] : [];
+    });
+    if (notes.length) g.notes.set(notes, 'api');
+    // one call per distinct format, as `set` lays one patch over its cells
+    const byFormat = new Map<
+      string,
+      { format: CellFormat; cells: Array<{ rowId: string; colId: string }> }
+    >();
+    for (const f of meta.formats) {
+      const at = cell(f.row, f.col);
+      if (!at) continue;
+      const key = JSON.stringify(f.format);
+      let group = byFormat.get(key);
+      if (!group) byFormat.set(key, (group = { format: f.format, cells: [] }));
+      group.cells.push(at);
+    }
+    for (const { format, cells } of byFormat.values()) g.formats.set(cells, format, 'api');
   }
 
   /** Which column each file column goes to (undefined: not imported). */

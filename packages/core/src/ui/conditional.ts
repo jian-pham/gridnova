@@ -26,14 +26,22 @@ function applies<T>(
   return true;
 }
 
+/** Mixes color `b` into `a` by `f` (0 to 1). */
+export type ColorMix = (a: string, b: string, f: number) => string;
+
+/** Mixing in the browser, with `color-mix`: any CSS colors. */
+const cssMix: ColorMix = (a, b, f) => `color-mix(in srgb, ${b} ${Math.round(f * 100)}%, ${a})`;
+
 /**
  * Runs a column's `conditionalFormats` for one cell: adds classes to `classes` and returns
- * the styles to set (or null).
+ * the styles to set (or null). A color scale's color is in `--gn-cf-color`, made by `mix`;
+ * when `mix` gives an empty string the scale rule does not apply.
  */
 export function conditionalFormat<T>(
   g: GridCore<T>,
   params: CellParams<T>,
   classes: string[],
+  mix: ColorMix = cssMix,
 ): Record<string, string> | null {
   const rules = params.column.def.conditionalFormats;
   if (!rules?.length) return null;
@@ -45,7 +53,7 @@ export function conditionalFormat<T>(
   for (const rule of rules) {
     if (!applies(g, rule, params, text)) continue;
     if (rule.colorScale) {
-      const color = scaleColor(g, params, rule.colorScale);
+      const color = scaleColor(g, params, rule.colorScale, mix);
       if (color) {
         classes.push('gn-cf-scale');
         (style ??= {})['--gn-cf-color'] = color;
@@ -58,11 +66,12 @@ export function conditionalFormat<T>(
   return style;
 }
 
-/** A CSS color for the value on the scale, mixed in the browser with `color-mix`. */
+/** The color of the value on the scale, or null when the value is not a number. */
 function scaleColor<T>(
   g: GridCore<T>,
   params: CellParams<T>,
   scale: NonNullable<ConditionalFormat<T>['colorScale']>,
+  mix: ColorMix,
 ): string | null {
   const n = toNumber(params.value);
   if (n === null) return null;
@@ -71,8 +80,6 @@ function scaleColor<T>(
   const min = scale.min ?? range!.min;
   const max = scale.max ?? range!.max;
   const t = max > min ? Math.max(0, Math.min(1, (n - min) / (max - min))) : 0.5;
-  const mix = (a: string, b: string, f: number) =>
-    `color-mix(in srgb, ${b} ${Math.round(f * 100)}%, ${a})`;
   const [c0, c1, c2] = scale.colors;
   if (c2 === undefined) return mix(c0, c1, t);
   return t <= 0.5 ? mix(c0, c1, t * 2) : mix(c1, c2, (t - 0.5) * 2);

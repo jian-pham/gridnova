@@ -12,6 +12,7 @@ import type { KeyBindings } from './keys';
 import type { GridComponents } from './controls';
 import type { GridApi } from '../api/Grid';
 import type { QueryAssistant } from './query';
+import type { ImageLoader } from '../export/images';
 
 export interface TreeDataOptions<T = RowData> {
   /** Field that holds child rows (nested data). Default `children`. */
@@ -707,6 +708,35 @@ export interface ExportOptions {
   includeNotes?: boolean;
   /** Excel: cell formats (`setCellFormat`, `userFormatting`) as cell styles. Default true. */
   includeCellFormats?: boolean;
+  /**
+   * Excel: the look code gives cells, as cell styles: `conditionalFormats` (styles, color
+   * scales and the built-in `gn-cf-*` classes), `cellStyle` and the built-in classes in
+   * `cellClass`. Only what Excel can hold goes in: text and fill colors (`#rgb`, `#rrggbb`,
+   * `rgb()`), bold, italic, underline and alignment; other classes are left out. The order is
+   * the grid's: rules, then the user's cell formats, then `cellStyle`. Default false.
+   */
+  includeCellStyles?: boolean;
+  /**
+   * Excel: a dropdown (data validation list) of the option labels on columns with a fixed
+   * `options` list (`type: 'select'`, `editor: 'select'` or `'combo'`), from the first data row
+   * down. A combo column also takes other text. Default false.
+   */
+  includeDropdowns?: boolean;
+  /** Excel: freezes the columns pinned left, beside the frozen header rows. Default false. */
+  freezePinnedColumns?: boolean;
+  /**
+   * Excel: pictures of `renderer: 'image'` columns in their cells, instead of their address.
+   * Pictures must be loaded, so only `getExcelBytesAsync`, `exportExcel` and
+   * `getWorkbookBytesAsync` / `exportWorkbook` place them; `getExcelBytes` writes the
+   * addresses. PNG, JPEG and GIF only; a picture that does not load keeps its address. The
+   * size is the column's `image.width` / `image.height`, else the row height. Default false.
+   */
+  includeImages?: boolean;
+  /**
+   * Excel, with `includeImages`: gets a picture's bytes from its address. Default `fetch`, so
+   * other sites' pictures need CORS; give your own to add headers or read a cache.
+   */
+  loadImage?: ImageLoader;
   /**
    * Rows hidden by `hideRows` are exported too, in their place. The footer totals stay those
    * of the rows shown. Default false.

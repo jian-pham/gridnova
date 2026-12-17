@@ -1178,9 +1178,17 @@ export class Grid<T = RowData> {
     this.core.exporter.downloadCsv(options);
   }
 
-  /** .xlsx bytes of the displayed data, with cell notes and formats. */
+  /**
+   * .xlsx bytes of the displayed data, with cell notes and formats. `includeImages` needs
+   * pictures loaded: see `getExcelBytesAsync`; here image cells keep their address.
+   */
   getExcelBytes(options: ExportOptions = {}): Uint8Array {
     return this.core.exporter.excel(options);
+  }
+
+  /** `getExcelBytes`, with the pictures of `includeImages` loaded and placed in their cells. */
+  getExcelBytesAsync(options: ExportOptions = {}): Promise<Uint8Array> {
+    return this.core.exporter.excelAsync(options);
   }
 
   /**
@@ -1189,6 +1197,11 @@ export class Grid<T = RowData> {
    */
   getExcelSheet(options: ExportOptions = {}): XlsxSheet {
     return this.core.exporter.sheet(options);
+  }
+
+  /** `getExcelSheet`, with the pictures of `includeImages` loaded. */
+  getExcelSheetAsync(options: ExportOptions = {}): Promise<XlsxSheet> {
+    return this.core.exporter.sheetAsync(options);
   }
 
   /**
@@ -1204,8 +1217,12 @@ export class Grid<T = RowData> {
     return this.core.exporter.printHtml(options);
   }
 
-  exportExcel(options: ExportOptions = {}): void {
-    this.core.exporter.downloadExcel(options);
+  /**
+   * Downloads the .xlsx. Without `includeImages` the download starts before this returns;
+   * with it, once the pictures are loaded. The promise settles when the download started.
+   */
+  exportExcel(options: ExportOptions = {}): Promise<void> {
+    return this.core.exporter.downloadExcel(options);
   }
 
   /**

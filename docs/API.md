@@ -225,7 +225,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Selection:** `getRangeSummary(range?)` → `{ cells, count, numbers, sum, avg, min, max }`, `getSelectedRows()`, `getSelectedNodes()`, `selectRows(ids, selected?)`, `selectAll()`, `deselectAll()`, `getFocusedCell()`, `setFocusedCell(row, col)`, `getSelectedRange()`, `setSelectedRange(range)`.
 
-**Export:** `getCsv(opts)`, `exportCsv(opts)`, `getExcelBytes(opts)`, `exportExcel(opts)`, `getExcelSheet(opts)`. The options are `fileName`, `sheetName`, `onlySelected`, `formatted`, `includeGroupRows`, `includeHiddenRows`, `columns`, `separator`, and for Excel `includeNotes` and `includeCellFormats`. Several grids in one file: `exportWorkbook` (see [Excel export](#excel-export)).
+**Export:** `getCsv(opts)`, `exportCsv(opts)`, `getExcelBytes(opts)`, `getExcelBytesAsync(opts)`, `exportExcel(opts)`, `getExcelSheet(opts)`, `getExcelSheetAsync(opts)`. The options are `fileName`, `sheetName`, `onlySelected`, `formatted`, `includeGroupRows`, `includeHiddenRows`, `columns`, `separator`, and for Excel `includeNotes`, `includeCellFormats`, `includeCellStyles`, `includeDropdowns`, `freezePinnedColumns`, `includeImages` and `loadImage`. Several grids in one file: `exportWorkbook` (see [Excel export](#excel-export)).
 
 **Print:** `print({ title, orientation, fontSize, onlySelected, columns, includeGroupRows })` prints every page of rows with the header repeated on each printed page; `getPrintHtml(opts)` returns that page. See [Printing](#printing).
 
@@ -1578,23 +1578,33 @@ exportWorkbook(
 );
 ```
 
-| Function or method                      | Returns      |                                                                                                   |
-| --------------------------------------- | ------------ | ------------------------------------------------------------------------------------------------- |
-| `exportWorkbook(sheets, { fileName? })` |              | Downloads one `.xlsx` with each `{ grid, sheetName?, options? }` as a sheet, in order.            |
-| `getWorkbookBytes(sheets)`              | `Uint8Array` | The same file as bytes, e.g. to upload it.                                                        |
-| `grid.getExcelSheet(opts)`              | `XlsxSheet`  | The sheet `exportExcel` would write, as data.                                                     |
-| `buildWorkbook(sheets: XlsxSheet[])`    | `Uint8Array` | Any sheets, yours or from `getExcelSheet`, in one file. `buildXlsx(sheet)` is the one-sheet form. |
+| Function or method                      | Returns               |                                                                                                   |
+| --------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------- |
+| `exportWorkbook(sheets, { fileName? })` | `Promise<void>`       | Downloads one `.xlsx` with each `{ grid, sheetName?, options? }` as a sheet, in order.            |
+| `getWorkbookBytes(sheets)`              | `Uint8Array`          | The same file as bytes, e.g. to upload it. Image cells keep their address.                        |
+| `getWorkbookBytesAsync(sheets)`         | `Promise<Uint8Array>` | The same, with the pictures of `includeImages` loaded.                                            |
+| `grid.getExcelBytesAsync(opts)`         | `Promise<Uint8Array>` | `getExcelBytes` with the pictures of `includeImages` loaded.                                      |
+| `grid.getExcelSheet(opts)`              | `XlsxSheet`           | The sheet `exportExcel` would write, as data. `getExcelSheetAsync` loads its pictures.            |
+| `buildWorkbook(sheets: XlsxSheet[])`    | `Uint8Array`          | Any sheets, yours or from `getExcelSheet`, in one file. `buildXlsx(sheet)` is the one-sheet form. |
 
-| Export option        | Default |                                                                                                                              |
-| -------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `includeNotes`       | `true`  | Cell notes as Excel notes (shown on hover in Excel).                                                                         |
-| `includeCellFormats` | `true`  | Cell formats as cell styles: bold, italic, underline, text color, fill, alignment. The column's number or date format stays. |
+`exportExcel` and `exportWorkbook` return a promise: without `includeImages` the download has started before they return, as before; with it, once the pictures are loaded.
+
+| Export option         | Default |                                                                                                                                                                                                                                                |
+| --------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `includeNotes`        | `true`  | Cell notes as Excel notes (shown on hover in Excel).                                                                                                                                                                                           |
+| `includeCellFormats`  | `true`  | Cell formats as cell styles: bold, italic, underline, text color, fill, alignment. The column's number or date format stays.                                                                                                                   |
+| `includeCellStyles`   | `false` | What code gives cells: `conditionalFormats` (styles, color scales, the built-in `gn-cf-*` classes), `cellStyle` and the built-in classes in `cellClass`, as cell styles. In the grid's order: rules, then the user's format, then `cellStyle`. |
+| `includeDropdowns`    | `false` | A dropdown of the option labels on columns with a fixed `options` list (`type: 'select'`, `editor: 'select'` or `'combo'`). A combo column also takes other text.                                                                              |
+| `freezePinnedColumns` | `false` | Freezes the columns pinned left, beside the frozen header rows.                                                                                                                                                                                |
+| `includeImages`       | `false` | Pictures of `renderer: 'image'` columns in their cells, sized by the column's `image.width` / `image.height` or the row height. Only the async functions and the downloads place them.                                                         |
+| `loadImage`           | `fetch` | `(src) => Promise<Uint8Array \| ArrayBuffer \| Blob \| null>`: gets a picture's bytes, e.g. with headers, from a cache, or for other sites without CORS.                                                                                       |
 
 - Sheet names lose the characters Excel does not allow (`[]*?/\:`), are cut to 31 characters and made unique (`Orders`, `Orders (2)`). Without `sheetName` a sheet is `Sheet1`, `Sheet2`, ...
 - The sheets share one style part, so the same format is written once.
 - Colors go into the file when they are `#rgb`, `#rrggbb` or `rgb()`; other CSS colors (names, `hsl()`, variables) are left out of the file. The menu's colors are all hex.
-- Conditional formats and `cellStyle` are not exported: they are code, worked out in the browser.
-- `readXlsx` and `importFile` still read the first sheet's values; notes and formats are not read back.
+- With `includeCellStyles`, only what Excel cells hold goes in: text and fill colors Excel can read (above), bold, italic, underline and alignment. Other classes in `cellClass`, borders, fonts and sizes are left out. Rules are worked out once, at export: the file holds their result, not Excel conditional formatting, so a value changed in Excel keeps its old color.
+- A dropdown list is written in its rule when it is short (255 characters, no comma or quote in an item); longer lists go to a hidden sheet `Lists` (`Lists (2)` if that name is taken). The dropdown covers the column from the first data row down, so new rows typed in Excel get it too. Lists that depend on the row (`options` functions, `lookup`) and multi-select columns get none.
+- Pictures are PNG, JPEG or GIF; others (SVG, WebP), and pictures that do not load, keep their address as text. One address is loaded once, and one picture file is shared by every cell and sheet that shows it. Rows with a picture grow to fit it.
 
 ## Importing files
 
@@ -1611,7 +1621,16 @@ const result = await grid.importFile(file, {
 
 - Imported rows are tracked as changes (I / U / D) and validated, so `save()` sends them and `revertChanges()` drops them.
 - `beforeImport` (cancelable) can change `rows` before they go in; `imported` reports the result.
-- `importRows(table)` takes rows of cells you parsed yourself. The `.xlsx` reader (first sheet) has no dependencies and is exported as `readXlsx(bytes)`.
+- `importRows(table)` takes rows of cells you parsed yourself. The `.xlsx` reader has no dependencies and is exported as `readXlsx(bytes, { sheet? })`.
+
+| Import option (`.xlsx`) | Default |                                                                                                                                                 |
+| ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sheet`                 | `0`     | The sheet to read: its name (case ignored) or its place from 0. A sheet that is not there rejects the promise.                                  |
+| `includeNotes`          | `false` | The file's notes (Excel comments) become [cell notes](#cell-notes) of the rows added or updated.                                                |
+| `includeCellFormats`    | `false` | The file's cell styles become [cell formats](#cell-formats): bold, italic, underline, text and fill colors given as RGB, left / center / right. |
+
+- Notes and formats go on with the source `api`, as one undo step each after the import's own. Theme colors, number formats, borders and fonts are not read. With a `beforeRowsAdd` handler that changes the list of rows, the added rows get none.
+- `readXlsxSheetNames(bytes)` lists the sheets (hidden ones too); `readXlsxSheet(bytes, { sheet? })` returns `{ name, cells, notes, formats }`, with notes and formats by place in `cells`.
 
 ## Printing
 

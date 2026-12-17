@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
+  CellFormat,
+  CellStyle,
   ColumnDef,
   ExportOptions,
   PdfOptions,
@@ -13,7 +15,10 @@ import { toDelimited } from '../export/delimited';
 import { buildDocx, DOCX_MIME, type DocxLayout } from '../export/docx';
 import { buildPdf, loadFonts } from '../export/pdf/pdf';
 import type { PrintAlign, PrintRow, PrintTable } from '../export/pdf/table';
-import { buildXlsx, XLSX_MIME, type XlsxCell, type XlsxSheet } from '../export/xlsx';
+import { buildXlsx, toArgb, XLSX_MIME, type XlsxCell, type XlsxSheet } from '../export/xlsx';
+import { loadImages } from '../export/images';
+import { conditionalFormat, type ColorMix } from '../ui/conditional';
+import { srcOf } from '../ui/renderers/media';
 import { downloadBlob } from '../ui/elements';
 import { toDate, toDateInputValue } from '../utils/value';
 import { rowSpanRuns, type SpanRuns } from '../model/rowspan';
@@ -113,6 +118,17 @@ export class ExportService<T> {
     return buildXlsx(this.sheet(o));
   }
 
+  /** `excel`, with the pictures of `includeImages` loaded and placed. */
+  async excelAsync(o: ExportOptions = {}): Promise<Uint8Array> {
+    return buildXlsx(await this.sheetAsync(o));
+  }
+
+  /** `sheet`, with the pictures of `includeImages` loaded. */
+  sheetAsync(o: ExportOptions = {}): Promise<XlsxSheet> {
+    const sheet = this.sheet(o);
+    return o.includeImages ? loadImages(sheet, o.loadImage) : Promise.resolve(sheet);
+  }
+
   /** The sheet `excel` writes, also for workbooks of several grids. */
   sheet(o: ExportOptions = {}): XlsxSheet {
     const { g } = this;
@@ -138,6 +154,9 @@ export class ExportService<T> {
     const formats: NonNullable<XlsxSheet['cellFormats']> = [];
     const withNotes = o.includeNotes !== false;
     const withFormats = o.includeCellFormats !== false;
+    const looks = o.includeCellStyles ? this.looks(cols) : null;
+    const images: NonNullable<XlsxSheet['images']> = [];
+    const pictured = o.includeImages ? cols.map((c) => c.def.renderer === 'image') : null;
     const list = this.rows(o);
     const spans = this.rowSpans(cols, list);
     const merges: NonNullable<XlsxSheet['merges']> = [];
@@ -149,12 +168,27 @@ export class ExportService<T> {
         });
     });
     for (const [i, node] of list.entries()) {
-      if (!node.group && (withNotes || withFormats))
+      if (!node.group && (withNotes || withFormats || looks || pictured))
         cols.forEach((c, col) => {
           const note = withNotes && g.notes.of(node, c.colId);
           if (note) notes.push({ row: rows.length, col, text: note });
-          const format = withFormats && g.formats.of(node, c.colId);
+          const own = (withFormats && g.formats.of(node, c.colId)) || undefined;
+          // the grid's order: classes and rules, the user's format, then cellStyle
+          const look = looks?.get(c)?.(node, i);
+          const format = look ? merged(look.before, own, look.after) : own;
           if (format) formats.push({ row: rows.length, col, format });
+          if (pictured?.[col] && !(spans.get(c) && spans.get(c)!.start[i] !== i)) {
+            const src = srcOf(c.valueOf(node));
+            const size = c.def.image ?? {};
+            if (src)
+              images.push({
+                row: rows.length,
+                col,
+                src,
+                ...(size.width ? { width: size.width } : {}),
+                height: size.height ?? Math.max(8, g.rowHeight - 4),
+              });
+          }
         });
       outline.push(g.hierarchical ? node.level : 0);
       if (node.group) {
@@ -185,6 +219,22 @@ export class ExportService<T> {
         ),
       );
     }
+    // the columns pinned left, while they come first
+    let frozenColumns = 0;
+    if (o.freezePinnedColumns) while (cols[frozenColumns]?.pinned === 'left') frozenColumns++;
+    const validations = o.includeDropdowns
+      ? cols.flatMap((c, col) => {
+          const editor = c.def.editor;
+          const listed =
+            Array.isArray(c.def.options) &&
+            (c.type === 'select' || editor === 'select' || editor === 'combo');
+          if (!listed || editor === 'multiselect') return [];
+          const list = c.options.map((x) => x.label).filter((x) => x !== '');
+          return list.length
+            ? [{ col, list, ...(editor === 'combo' ? { strict: false } : {}) }]
+            : [];
+        })
+      : [];
     return {
       name: o.sheetName ?? 'Sheet1',
       columns: cols.map((c) => ({
@@ -199,7 +249,42 @@ export class ExportService<T> {
       notes,
       cellFormats: formats,
       ...(merges.length ? { merges } : {}),
+      ...(frozenColumns ? { frozenColumns } : {}),
+      ...(validations.length ? { validations } : {}),
+      ...(images.length ? { images } : {}),
     };
+  }
+
+  /**
+   * For each column with `cellClass`, `conditionalFormats` or `cellStyle`: the cell's look as
+   * formats, split where the user's own format goes between them.
+   */
+  private looks(
+    cols: Column<T>[],
+  ): Map<Column<T>, (node: RowNode<T>, i: number) => { before?: CellFormat; after?: CellFormat }> {
+    const { g } = this;
+    const out = new Map<
+      Column<T>,
+      (node: RowNode<T>, i: number) => { before?: CellFormat; after?: CellFormat }
+    >();
+    for (const c of cols) {
+      const d = c.def;
+      if (!d.cellClass && !d.conditionalFormats?.length && !d.cellStyle) continue;
+      out.set(c, (node, i) => {
+        const params = g.cellParams(node, c, i);
+        const classes: string[] = [];
+        const extra = typeof d.cellClass === 'function' ? d.cellClass(params) : d.cellClass;
+        if (extra) classes.push(...extra.split(/\s+/));
+        const ruled = conditionalFormat(g, params, classes, hexMix);
+        let before: CellFormat | undefined;
+        for (const cls of classes)
+          if (CLASS_FORMATS[cls]) before = merged(before, CLASS_FORMATS[cls]);
+        if (ruled) before = merged(before, cssFormat(ruled));
+        const style = typeof d.cellStyle === 'function' ? d.cellStyle(params) : d.cellStyle;
+        return { before, after: style ? cssFormat(style) : undefined };
+      });
+    }
+    return out;
   }
 
   /**
@@ -416,8 +501,10 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
     downloadBlob(blob, withExt(o.fileName ?? 'export', 'pdf'));
   }
 
-  downloadExcel(o: ExportOptions = {}): void {
-    const blob = new Blob([this.excel(o) as BlobPart], { type: XLSX_MIME });
+  /** Downloads the .xlsx; at once, unless `includeImages` has pictures to load first. */
+  async downloadExcel(o: ExportOptions = {}): Promise<void> {
+    const bytes = o.includeImages ? await this.excelAsync(o) : this.excel(o);
+    const blob = new Blob([bytes as BlobPart], { type: XLSX_MIME });
     downloadBlob(blob, withExt(o.fileName ?? 'export', 'xlsx'));
   }
 }
@@ -465,6 +552,59 @@ function excelNumFmt(col: Column<any>): string | undefined {
   const base = f.useGrouping === false ? '0' : '#,##0';
   const frac = decimals ? `.${'0'.repeat(decimals)}` : '';
   return f.style === 'percent' ? `0${frac}%` : `${base}${frac}`;
+}
+
+/** Formats laid over each other: a later one's parts win. Undefined when all are empty. */
+function merged(...list: Array<CellFormat | undefined>): CellFormat | undefined {
+  let out: CellFormat | undefined;
+  for (const f of list)
+    if (f)
+      for (const [k, v] of Object.entries(f))
+        if (v !== undefined) (out ??= {})[k as keyof CellFormat] = v as never;
+  return out;
+}
+
+/** Mixes two colors Excel can hold into `#rrggbb`; empty when either is another kind. */
+const hexMix: ColorMix = (a, b, f) => {
+  const x = toArgb(a);
+  const y = toArgb(b);
+  if (!x || !y) return '';
+  let hex = '#';
+  for (let k = 2; k < 8; k += 2) {
+    const p = parseInt(x.slice(k, k + 2), 16);
+    const q = parseInt(y.slice(k, k + 2), 16);
+    hex += Math.round(p + (q - p) * f)
+      .toString(16)
+      .padStart(2, '0');
+  }
+  return hex;
+};
+
+/** The built-in rule classes, with the light theme's colors (10–12% fills over white). */
+const CLASS_FORMATS: Record<string, CellFormat> = {
+  'gn-cf-good': { color: '#16a34a', background: hexMix('#ffffff', '#16a34a', 0.1) },
+  'gn-cf-bad': { color: '#dc2626', background: hexMix('#ffffff', '#dc2626', 0.1) },
+  'gn-cf-warn': { color: '#d97706', background: hexMix('#ffffff', '#d97706', 0.12) },
+  'gn-cf-strong': { bold: true },
+};
+
+/** The parts of inline styles a cell format holds. */
+function cssFormat(style: CellStyle | Record<string, string>): CellFormat | undefined {
+  const s = style as Record<string, string | undefined>;
+  const f: CellFormat = {};
+  if (s.color) f.color = s.color;
+  const fill = s['--gn-cf-color'] || s.backgroundColor || s.background;
+  if (fill) f.background = fill;
+  const weight = s.fontWeight;
+  if (weight) f.bold = weight === 'bold' || weight === 'bolder' || Number(weight) >= 600;
+  if (s.fontStyle) f.italic = s.fontStyle === 'italic' || s.fontStyle.startsWith('oblique');
+  const deco = s.textDecorationLine ?? s.textDecoration;
+  if (deco !== undefined) f.underline = deco.includes('underline');
+  const align = s.textAlign;
+  if (align === 'left' || align === 'start') f.align = 'left';
+  else if (align === 'right' || align === 'end') f.align = 'right';
+  else if (align === 'center') f.align = 'center';
+  return Object.keys(f).length ? f : undefined;
 }
 
 /** The label of a group row with its row count; a total row's label alone. */

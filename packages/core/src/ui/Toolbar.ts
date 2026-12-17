@@ -194,7 +194,7 @@ export class Toolbar<T> {
     const word = (api as unknown as { exportWord?: (options?: unknown) => void }).exportWord;
     const run: Record<ToolbarExportFormat, (() => void) | null> = {
       csv: () => api.exportCsv(opts.csv),
-      excel: () => api.exportExcel(opts.excel),
+      excel: () => void api.exportExcel(opts.excel),
       pdf: () => api.exportPdf(opts.pdf),
       word: typeof word === 'function' ? () => word.call(api, opts.word) : null,
       print: () => void api.print(opts.print),

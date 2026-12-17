@@ -267,6 +267,10 @@ opt-in) except where an item says otherwise.
 - Group total rows are not drawn with a `dataSource` (the grand total row is).
 - Sticky group rows and the column-group chevron have no keyboard path.
 - Excel export writes formula results, not formulas.
+- Excel export (`includeCellStyles`) writes what rules and `cellStyle` gave each cell, not Excel
+  conditional formatting, so a value changed in Excel keeps its old color; of `cellClass` only
+  the built-in `gn-cf-*` classes go in. Row-dependent option lists get no dropdown.
+- Excel import does not read theme colors, number formats, borders or fonts.
 - `expandAll()` does not trigger lazy tree loads.
 - Only Chromium is in the browser tests; touch is not tested.
 - The CI, Pages and release workflows have not run on GitHub yet.

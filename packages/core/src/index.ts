@@ -82,10 +82,12 @@ export type { FormulaFunction, FormulaErrorCode } from './formula/formula';
 export { parseFilterText } from './model/filter';
 export { parseDelimited, toDelimited } from './export/delimited';
 export { buildXlsx, buildWorkbook } from './export/xlsx';
-export { exportWorkbook, getWorkbookBytes } from './api/workbook';
+export { exportWorkbook, getWorkbookBytes, getWorkbookBytesAsync } from './api/workbook';
 export type { WorkbookSheet } from './api/workbook';
-export { readXlsx } from './import/readXlsx';
-export type { ImportCell } from './import/readXlsx';
-export type { XlsxSheet, XlsxColumn, XlsxCell } from './export/xlsx';
+export { readXlsx, readXlsxSheet, readXlsxSheetNames } from './import/readXlsx';
+export type { ImportCell, XlsxReadOptions, XlsxReadSheet } from './import/readXlsx';
+export { loadImages, fetchImage } from './export/images';
+export type { ImageLoader } from './export/images';
+export type { XlsxSheet, XlsxColumn, XlsxCell, XlsxImage } from './export/xlsx';
 
 export * from './types';
