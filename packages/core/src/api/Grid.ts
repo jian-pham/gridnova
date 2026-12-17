@@ -1311,9 +1311,17 @@ export class Grid<T = RowData> {
     return this.core.exporter.pdf(options);
   }
 
-  /** Downloads `getPdfBytes(options)` as `options.fileName` (default `export.pdf`). */
-  exportPdf(options: PdfOptions = {}): void {
-    this.core.exporter.downloadPdf(options);
+  /** `getPdfBytes`, with `options.charts` drawn on pages after the table. */
+  getPdfBytesAsync(options: PdfOptions = {}): Promise<Uint8Array> {
+    return this.core.exporter.pdfAsync(options);
+  }
+
+  /**
+   * Downloads `getPdfBytes(options)` as `options.fileName` (default `export.pdf`); with
+   * `charts`, once they are drawn.
+   */
+  exportPdf(options: PdfOptions = {}): Promise<void> {
+    return this.core.exporter.downloadPdf(options);
   }
 
   /**

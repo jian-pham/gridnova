@@ -13,7 +13,8 @@ import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { toDelimited } from '../export/delimited';
 import { buildDocx, DOCX_MIME, type DocxLayout } from '../export/docx';
-import { buildPdf, loadFonts } from '../export/pdf/pdf';
+import { buildPdf, loadFonts, type PdfImage } from '../export/pdf/pdf';
+
 import type { PrintAlign, PrintRow, PrintTable } from '../export/pdf/table';
 import { buildXlsx, toArgb, XLSX_MIME, type XlsxCell, type XlsxSheet } from '../export/xlsx';
 import { loadImages } from '../export/images';
@@ -123,10 +124,27 @@ export class ExportService<T> {
     return buildXlsx(await this.sheetAsync(o));
   }
 
-  /** `sheet`, with the pictures of `includeImages` loaded. */
-  sheetAsync(o: ExportOptions = {}): Promise<XlsxSheet> {
-    const sheet = this.sheet(o);
-    return o.includeImages ? loadImages(sheet, o.loadImage) : Promise.resolve(sheet);
+  /** `sheet`, with the pictures of `includeImages` loaded and `charts` placed under the rows. */
+  async sheetAsync(o: ExportOptions = {}): Promise<XlsxSheet> {
+    const plain = this.sheet(o);
+    const sheet = o.includeImages ? await loadImages(plain, o.loadImage) : plain;
+    if (!o.charts?.length) return sheet;
+    // each chart in a row of its own, after an empty row
+    const rows = [...sheet.rows];
+    const images = [...(sheet.images ?? [])];
+    for (const chart of o.charts) {
+      const canvas = await chart.toCanvas(2);
+      rows.push([]);
+      images.push({
+        row: rows.length,
+        col: 0,
+        data: pngBytes(canvas),
+        width: Math.round(canvas.width / 2),
+        height: Math.round(canvas.height / 2),
+      });
+      rows.push([]);
+    }
+    return { ...sheet, rows, images };
   }
 
   /** The sheet `excel` writes, also for workbooks of several grids. */
@@ -512,8 +530,29 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
     });
   }
 
+  /** `pdf`, with `charts` drawn on pages after the table. */
+  async pdfAsync(o: PdfOptions = {}): Promise<Uint8Array> {
+    const images: PdfImage[] = [];
+    for (const chart of o.charts ?? []) {
+      const canvas = await chart.toCanvas(2);
+      const c = canvas.getContext('2d');
+      if (!c) continue;
+      const { data, width, height } = c.getImageData(0, 0, canvas.width, canvas.height);
+      // RGB over white: the chart draws its own background, so alpha is only at the edges
+      const rgb = new Uint8Array(width * height * 3);
+      for (let p = 0, q = 0; p < data.length; p += 4, q += 3) {
+        const a = data[p + 3] / 255;
+        rgb[q] = Math.round(data[p] * a + 255 * (1 - a));
+        rgb[q + 1] = Math.round(data[p + 1] * a + 255 * (1 - a));
+        rgb[q + 2] = Math.round(data[p + 2] * a + 255 * (1 - a));
+      }
+      images.push({ width, height, rgb, displayWidth: width / 2, displayHeight: height / 2 });
+    }
+    return this.pdf(o, images);
+  }
+
   /** PDF bytes of the same table `print()` prints. */
-  pdf(o: PdfOptions = {}): Uint8Array {
+  pdf(o: PdfOptions = {}, images?: PdfImage[]): Uint8Array {
     const fonts = o.fonts ? loadFonts(o.fonts, o.subsetFonts !== false) : undefined;
     // a check mark only when the font has one; Helvetica (WinAnsi) does not
     const check = fonts?.regular.hasChar('\u2713') ? '\u2713' : this.g.text('yes');
@@ -526,6 +565,7 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
       fonts,
       compress: o.compress !== false,
       pageLabel: (page, pages) => this.g.text('pdfPageNumber', { page, pages }),
+      images,
     });
   }
 
@@ -554,14 +594,16 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
     downloadBlob(blob, withExt(o.fileName ?? 'export', 'docx'));
   }
 
-  downloadPdf(o: PdfOptions = {}): void {
-    const blob = new Blob([this.pdf(o) as BlobPart], { type: 'application/pdf' });
+  /** Downloads the PDF; at once, unless there are `charts` to draw first. */
+  async downloadPdf(o: PdfOptions = {}): Promise<void> {
+    const bytes = o.charts?.length ? await this.pdfAsync(o) : this.pdf(o);
+    const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' });
     downloadBlob(blob, withExt(o.fileName ?? 'export', 'pdf'));
   }
 
   /** Downloads the .xlsx; at once, unless `includeImages` has pictures to load first. */
   async downloadExcel(o: ExportOptions = {}): Promise<void> {
-    const bytes = o.includeImages ? await this.excelAsync(o) : this.excel(o);
+    const bytes = o.includeImages || o.charts?.length ? await this.excelAsync(o) : this.excel(o);
     const blob = new Blob([bytes as BlobPart], { type: XLSX_MIME });
     downloadBlob(blob, withExt(o.fileName ?? 'export', 'xlsx'));
   }
@@ -677,4 +719,13 @@ function cssFormat(style: CellStyle | Record<string, string>): CellFormat | unde
 function groupText<T>(node: RowNode<T>): string {
   const grp = node.group!;
   return node.total || grp.leafCount < 0 ? grp.label : `${grp.label} (${grp.leafCount})`;
+}
+
+/** A canvas as PNG bytes. */
+function pngBytes(canvas: HTMLCanvasElement): Uint8Array {
+  const url = canvas.toDataURL('image/png');
+  const bin = atob(url.slice(url.indexOf(',') + 1));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
 }

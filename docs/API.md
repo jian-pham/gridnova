@@ -219,7 +219,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Pivot:** `setPivot(config | null)`, `getPivot()`, `computePivot(config)`. See [Pivot](#pivot).
 
-**Charts:** `openChart({ type, range, container, title, series, types })` → handle, `getChartData(range?)`, `openPivotChart({ pivot?, type, … })` → handle. See [Range charts](#range-charts).
+**Charts:** `openChart({ type, range, container, title, series, types, format, crossFilter, tools })` → handle (`setType`, `setRange`, `setSeries`, `setFormat`, `getFormat`, `getData`, `toSvg`, `toPng`, `toCanvas`, `close`), `getChartData(range?)`, `openPivotChart({ pivot?, type, … })` → handle. Charts go into Excel and PDF exports with `charts`. See [Range charts](#range-charts).
 
 **Cell addresses:** `getCellAddress(rowId, colId)` → `B12`, `getCellAt(address)` → `{ rowId, colId }`, `goToCell(address)`. See [Spreadsheet mode](#spreadsheet-mode).
 
@@ -2032,26 +2032,67 @@ grid.openChart({ type: 'pie', container: document.querySelector('#chart') }); //
 grid.getChartData(); // { categories, series } of the selection, for your own chart library
 ```
 
-| `type`        | Draws                                                                                      |
-| ------------- | ------------------------------------------------------------------------------------------ |
-| `bar`         | Bars side by side, one per series (default)                                                |
-| `line`        | One line per series; a missing value leaves a gap                                          |
-| `area`        | Lines filled down to zero                                                                  |
-| `stackedBar`  | One bar per category, the series stacked (negatives below zero)                            |
-| `percentBar`  | Stacked bars scaled to 100% per category; tooltips show the value and its share            |
-| `stackedArea` | Areas stacked on each other                                                                |
-| `combo`       | The first series as bars, the others as lines (change it per series with `series`)         |
-| `scatter`     | The first series as x against the others as y (with one series, the row number against it) |
-| `pie`         | The first series; more than eight slices put the rest in "Other"                           |
+| `type`        | Draws                                                                                                            |
+| ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `bar`         | Bars side by side, one per series (default)                                                                      |
+| `line`        | One line per series; a missing value leaves a gap                                                                |
+| `area`        | Lines filled down to zero                                                                                        |
+| `stackedBar`  | One bar per category, the series stacked (negatives below zero)                                                  |
+| `percentBar`  | Stacked bars scaled to 100% per category; tooltips show the value and its share                                  |
+| `stackedArea` | Areas stacked on each other                                                                                      |
+| `combo`       | The first series as bars, the others as lines (change it per series with `series`)                               |
+| `scatter`     | The first series as x against the others as y (with one series, the row number against it)                       |
+| `pie`         | The first series; more than eight slices put the rest in "Other"                                                 |
+| `doughnut`    | A pie with a hole, the total in it                                                                               |
+| `histogram`   | Counts of the first series' values in bins on round edges (Sturges' rule for their number)                       |
+| `waterfall`   | The first series as steps from one total to the next, ending with the total; rises and falls in their own colors |
+| `treemap`     | A box per category, its area the first series' value (negatives and blanks left out)                             |
+| `heatmap`     | Every value as a colored cell: categories down, series across; the value written in it where it fits             |
+| `radar`       | Each series as a shape round the categories (one spoke per category)                                             |
+| `boxPlot`     | One box per series: quartiles, the median, whiskers at 1.5 × the interquartile range, outliers as dots           |
 
-| Option      | Default                  |                                                                                                              |
-| ----------- | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
-| `type`      | `'bar'`                  | See above.                                                                                                   |
-| `range`     | the selection            | Cells to chart.                                                                                              |
-| `container` |                          | Draw into this element instead of a panel.                                                                   |
-| `title`     | the series names         |                                                                                                              |
-| `series`    |                          | Per column id: `{ type: 'bar' \| 'line' \| 'area', axis: 'primary' \| 'secondary' }`. Not for stacked types. |
-| `types`     | `['bar', 'line', 'pie']` | The type buttons in the chart's head.                                                                        |
+| Option        | Default                  |                                                                                                              |
+| ------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `type`        | `'bar'`                  | See above.                                                                                                   |
+| `range`       | the selection            | Cells to chart.                                                                                              |
+| `container`   |                          | Draw into this element instead of a panel.                                                                   |
+| `title`       | the series names         |                                                                                                              |
+| `series`      |                          | Per column id: `{ type: 'bar' \| 'line' \| 'area', axis: 'primary' \| 'secondary' }`. Not for stacked types. |
+| `types`       | `['bar', 'line', 'pie']` | The type buttons in the chart's head.                                                                        |
+| `format`      |                          | How it looks (below); the format panel edits it.                                                             |
+| `crossFilter` | `false`                  | A click on a category's mark filters the grid to it (below).                                                 |
+| `tools`       | `true`                   | The Format and download (⤓) buttons in the head.                                                             |
+
+**Format.** The Format button opens a panel beside the plot: which series are shown, their colors, the legend's place, data labels, axis titles and the value axis range. The same as code:
+
+```ts
+chart.setFormat({
+  hidden: ['cost'], // series by column id
+  colors: { sales: '#0f766e' }, // by series; in a pie or treemap by category; waterfall: increase, decrease, total; heatmap: heat
+  legend: 'bottom', // 'top' (default; 'right' for pies), 'right', 'bottom', 'none'
+  dataLabels: true,
+  xTitle: 'Month',
+  yTitle: 'EUR',
+  yMin: 0,
+  yMax: 1000, // fixes the value axis; values past it are cut at the plot's edge
+});
+chart.getFormat(); // the format now, to store and pass back as `format`
+chart.setFormat({ yTitle: undefined }); // undefined removes a setting
+```
+
+A hidden series keeps its color slot, so the others do not change color.
+
+**Export.** `chart.toSvg()` returns a standalone SVG document (the theme's colors and fonts written on each element, so it looks the same outside the page); `chart.toPng(scale = 2)` a PNG `Blob`; `chart.toCanvas(scale)` the canvas. The ⤓ button downloads either. To put charts into a file with the rows:
+
+```ts
+await grid.exportExcel({ charts: [chart] }); // pictures under the rows, at their size on screen
+await grid.exportPdf({ title: 'Sales', charts: [chart] }); // on pages after the table
+const bytes = await grid.getPdfBytesAsync({ charts: [chart] });
+```
+
+In Excel the charts are pictures, not Excel charts: they do not follow edits made in Excel. The sync calls (`getExcelBytes`, `getPdfBytes`) cannot draw them and leave them out. PNG and PDF need a canvas, so they work in a browser, not in Node.
+
+**Cross-filter.** With `crossFilter: true`, a click on a bar, slice, point, box or heatmap cell filters the grid to that category's value (an `in` filter on the range's first, text column); a click on the same category clears it, on another one moves it. The other categories' marks are dimmed. The chart keeps the rows it was opened on, so it still shows every category while the grid is filtered; clearing the filter elsewhere ends the highlight. Pivot charts and ranges without a text column do not cross-filter, and the marks are not keyboard targets yet.
 
 **Second value axis.** A series with `axis: 'secondary'` is drawn against its own scale at the right, for a measure of another size next to the first (revenue and margin):
 
@@ -2081,7 +2122,7 @@ pivotChartData(grid.computePivot(config)); // the same numbers, for your own cha
 
 It takes the options of `openChart` except `range`; its type buttons default to bar, stacked, line, area and pie.
 
-Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme, assigned in order. Texts are `chartTitle`, `chartBar`, `chartLine`, `chartPie`, `chartArea`, `chartScatter`, `chartStackedBar`, `chartPercentBar`, `chartStackedArea`, `chartCombo`, `chartTypes` (the button group's label) and `chartClose` in `localeText`. Each mark has a tooltip with its value; the SVG's `aria-label` lists every series.
+Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme, assigned in order. Texts are the `chart…` keys of `localeText` (type names, `chartTypes` for the button group's label, `chartClose`, the format panel's labels, `chartOther`, `chartTotal`, `chartIncrease`, `chartDecrease`, and the tooltip templates `chartBin` and `chartBox`). Each mark has a tooltip with its value; the SVG's `aria-label` lists every series.
 
 ## Pinned rows
 

@@ -38,6 +38,19 @@ export interface PdfLayout {
   pageLabel?: (page: number, pages: number) => string;
   /** Flate-compress the page contents and the font streams. Default false here. */
   compress?: boolean;
+  /** Pictures (charts) on pages after the table, one under the other, each as wide as fits. */
+  images?: PdfImage[];
+}
+
+/** A picture for `buildPdf`: its pixels as RGB, 8 bits each, row by row from the top. */
+export interface PdfImage {
+  /** Pixels. */
+  width: number;
+  height: number;
+  rgb: Uint8Array;
+  /** Size on the page in CSS pixels (the pixels may be more, for sharpness). */
+  displayWidth: number;
+  displayHeight: number;
 }
 
 const PAGE_SIZES = { a4: [595.28, 841.89], letter: [612, 792] } as const;
@@ -355,6 +368,32 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
     return text(font, bold ? 'F2' : 'F1', bold, fs, fitted, tx, yBottom + rowH / 2 - fs * 0.35);
   };
 
+  // ---- pictures: on pages of their own after the table, as wide as their size allows
+  const gap = fs * 2;
+  const placed: Array<Array<{ i: number; x: number; y: number; w: number; h: number }>> = [];
+  if (layout.images?.length) {
+    let page: (typeof placed)[number] = [];
+    let y = top;
+    layout.images.forEach((img, i) => {
+      let w = Math.min(contentW, img.displayWidth * PX_TO_PT);
+      let h = (w / img.displayWidth) * img.displayHeight;
+      const room = top - bottom;
+      if (h > room) {
+        w *= room / h;
+        h = room;
+      }
+      if (y - h < bottom && page.length) {
+        placed.push(page);
+        page = [];
+        y = top;
+      }
+      page.push({ i, x: margin, y: y - h, w, h });
+      y -= h + gap;
+    });
+    placed.push(page);
+  }
+  const pageCount = pages.length + placed.length;
+
   const contents = pages.map((rows, pageIndex) => {
     let s = '0.6 G 0.5 w\n';
     let y = top;
@@ -411,7 +450,7 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
         s += `q 0 G 1 w ${num(margin)} ${num(y + rowH)} m ${num(margin + contentW)} ${num(y + rowH)} l S Q\n`;
     });
     if (layout.pageLabel) {
-      const label = layout.pageLabel(pageIndex + 1, pages.length);
+      const label = layout.pageLabel(pageIndex + 1, pageCount);
       const lw = regular.width(label, fs);
       s += text(regular, 'F1', false, fs, label, (pageW - lw) / 2, margin);
     }
@@ -426,12 +465,31 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
     `<< /Producer (gridnova)${layout.title ? ` /Title ${textString(layout.title)}` : ''} >>`,
   );
   const fontIds = writeFonts(doc, regular, boldFont);
-  const kids = contents.map((c) => {
-    const content = doc.stream('', c);
-    return doc.add(
+  const page = (content: string, xobjects = '') =>
+    doc.add(
       `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${num(pageW)} ${num(pageH)}] ` +
-        `/Resources << /Font << /F1 ${fontIds[0]} 0 R /F2 ${fontIds[1]} 0 R >> >> /Contents ${content} 0 R >>`,
+        `/Resources << /Font << /F1 ${fontIds[0]} 0 R /F2 ${fontIds[1]} 0 R >>${xobjects} >> ` +
+        `/Contents ${doc.stream('', content)} 0 R >>`,
     );
+  const kids = contents.map((c) => page(c));
+  // image XObjects, then their pages
+  const imageIds = (layout.images ?? []).map((img) =>
+    doc.stream(
+      `/Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} ` +
+        `/ColorSpace /DeviceRGB /BitsPerComponent 8`,
+      img.rgb,
+    ),
+  );
+  placed.forEach((list, k) => {
+    let s = '';
+    for (const p of list)
+      s += `q ${num(p.w)} 0 0 ${num(p.h)} ${num(p.x)} ${num(p.y)} cm /Im${p.i + 1} Do Q\n`;
+    if (layout.pageLabel) {
+      const label = layout.pageLabel(pages.length + k + 1, pageCount);
+      s += text(regular, 'F1', false, fs, label, (pageW - regular.width(label, fs)) / 2, margin);
+    }
+    const names = list.map((p) => `/Im${p.i + 1} ${imageIds[p.i]} 0 R`).join(' ');
+    kids.push(page(s, ` /XObject << ${names} >>`));
   });
   doc.set(catalog, `<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
   doc.set(

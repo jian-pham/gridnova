@@ -695,6 +695,19 @@ export interface PdfOptions extends Omit<PrintOptions, 'fontSize' | 'orientation
   subsetFonts?: boolean;
   /** Flate-compress the page contents and the embedded fonts. Default true. */
   compress?: boolean;
+  /**
+   * Charts (from `openChart` / `openPivotChart`) on pages after the table, as pictures. Only
+   * `getPdfBytesAsync` and `exportPdf` draw them; `getPdfBytes` leaves them out.
+   */
+  charts?: ExportChart[];
+}
+
+/**
+ * A chart to put in an export: an open chart handle (`openChart`, `openPivotChart`), or
+ * anything that draws itself on a canvas.
+ */
+export interface ExportChart {
+  toCanvas(scale?: number): Promise<HTMLCanvasElement>;
 }
 
 /** `getWordBytes()` / `exportWord()`: the print options, plus paper and font. */
@@ -720,6 +733,11 @@ export interface WordOptions extends Omit<PrintOptions, 'fontSize' | 'orientatio
 
 export interface ExportOptions {
   fileName?: string;
+  /**
+   * Excel: charts (from `openChart` / `openPivotChart`) as pictures under the rows, one under
+   * the other. Only the async exports (`getExcelBytesAsync`, `exportExcel`) place them.
+   */
+  charts?: ExportChart[];
   /** Only the selected range. */
   onlySelected?: boolean;
   /** Use formatted text instead of raw values. Default false for Excel, true for CSV. */

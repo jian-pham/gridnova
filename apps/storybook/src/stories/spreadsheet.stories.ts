@@ -395,16 +395,30 @@ const CHART_TYPES = [
   'combo',
   'scatter',
   'pie',
+  'doughnut',
+  'histogram',
+  'waterfall',
+  'treemap',
+  'heatmap',
+  'radar',
+  'boxPlot',
 ] as const;
 
-export const Charts: StoryObj<{ type: (typeof CHART_TYPES)[number]; secondAxis: boolean }> = {
-  args: { type: 'combo', secondAxis: true },
+export const Charts: StoryObj<{
+  type: (typeof CHART_TYPES)[number];
+  secondAxis: boolean;
+  crossFilter: boolean;
+  dataLabels: boolean;
+}> = {
+  args: { type: 'combo', secondAxis: true, crossFilter: true, dataLabels: false },
   argTypes: { type: { control: 'select', options: [...CHART_TYPES] } },
   parameters: params(
-    'Range charts: the story charts the whole table; select Month and some number columns, then "Chart selection" for a chart of your own. Every type is in the panel: bar, line, area, stacked, 100%, stacked area, combo, scatter, pie. With secondAxis, Margin goes on a second value axis at the right. Edit a number: the chart follows until closed. (The pivot chart is in Data › Group, tree & pivot.)',
+    'Range charts: the story charts the whole table; select Month and some number columns, then "Chart selection" for a chart of your own. Every type is in the panel: bar, line, area, stacked, 100%, stacked area, combo, scatter, pie, doughnut, histogram, waterfall, treemap, heatmap, radar, box plot. With secondAxis, Margin goes on a second value axis at the right. "Format" opens the format panel (series shown, colors, legend, data labels, axis titles and range); ⤓ downloads a PNG or SVG. With crossFilter, a click on a month\'s bar filters the grid to that month; a second click clears it. The export buttons put the chart into an Excel file or a PDF. Edit a number: the chart follows until closed. (The pivot chart is in Data › Group, tree & pivot.)',
     [
-      { type: 'pie', secondAxis: false },
-      { type: 'scatter', secondAxis: false },
+      { type: 'pie', secondAxis: false, crossFilter: true, dataLabels: true },
+      { type: 'waterfall', secondAxis: false, crossFilter: false, dataLabels: true },
+      { type: 'heatmap', secondAxis: false, crossFilter: true, dataLabels: false },
+      { type: 'boxPlot', secondAxis: false, crossFilter: false, dataLabels: false },
     ],
   ),
   render: (args, ctx) =>
@@ -441,8 +455,16 @@ export const Charts: StoryObj<{ type: (typeof CHART_TYPES)[number]; secondAxis: 
         container: box,
         range: { startRow: 0, endRow: 11, startCol: 0, endCol: 4 },
         series: args.secondAxis ? { margin: { type: 'line', axis: 'secondary' } } : {},
+        crossFilter: args.crossFilter,
+        format: args.dataLabels ? { dataLabels: true } : {},
       });
       s.onCleanup(() => chart?.close());
+      s.button(bar, 'Excel with the chart', () =>
+        grid.exportExcel({ fileName: 'sales', charts: chart ? [chart] : [] }),
+      );
+      s.button(bar, 'PDF with the chart', () =>
+        grid.exportPdf({ fileName: 'sales', title: 'Sales', charts: chart ? [chart] : [] }),
+      );
       s.button(bar, 'Chart selection', () => {
         const c = grid.openChart({ type: args.type === 'combo' ? 'bar' : args.type });
         if (c) s.onCleanup(() => c.close());
