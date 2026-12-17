@@ -86,6 +86,8 @@ export class ServerRows<T> {
   private stores = new Map<string, Store<T>>();
   /** Group rows by id, so a group keeps its open state when it loads again. */
   private groups = new Map<string, RowNode<T>>();
+  /** Total rows under open groups (`groupTotalRow: 'bottom'`), by group id. */
+  private totalRows = new Map<string, RowNode<T>>();
   /** Groups to open when they load (a restored state), instead of `groupDefaultExpanded`. */
   private openIds: Set<string> | null = null;
   private segments: Segment<T>[] = [];
@@ -171,7 +173,10 @@ export class ServerRows<T> {
     if (key !== this.key) {
       this.key = key;
       // another grouping has other groups: forget which were open
-      if (groupBy !== this.groupKey) this.groups.clear();
+      if (groupBy !== this.groupKey) {
+        this.groups.clear();
+        this.totalRows.clear();
+      }
       this.groupKey = groupBy;
       this.reset();
     }
@@ -299,6 +304,11 @@ export class ServerRows<T> {
           if (!node.expanded) continue;
           segments.push({ start: runStart, store, from: runFrom, to: i + 1 });
           walk(this.storeOf(node));
+          if (node.group && g.opts.groupTotalRow === 'bottom' && !g.pivot.active) {
+            // the server's totals of the group (sent on its row) in a row under its rows
+            rows.push(this.totalRow(node));
+            numbers.push(0);
+          }
           runStart = rows.length;
           runFrom = i + 1;
         }
@@ -317,6 +327,27 @@ export class ServerRows<T> {
     this.rowNumbers = numbers;
     this.leaves = leaves;
     this.segments = segments;
+  }
+
+  /** The total row under an open group: the same node each pass, the group's totals. */
+  private totalRow(group: RowNode<T>): RowNode<T> {
+    let node = this.totalRows.get(group.id);
+    if (!node) {
+      node = {
+        id: `${group.id}/__total`,
+        data: {} as T,
+        state: 'normal',
+        level: group.level,
+        expanded: false,
+        selected: false,
+      };
+      this.totalRows.set(group.id, node);
+    }
+    node.total = 'group';
+    node.parent = group;
+    node.level = group.level;
+    node.group = { ...group.group!, label: this.g.view.totalLabel(group.group!.label) };
+    return node;
   }
 
   /** The child store of an open group, made on first use. */
@@ -775,6 +806,7 @@ export class ServerRows<T> {
   forget(): void {
     this.key = null;
     this.groups.clear();
+    this.totalRows.clear();
     this.totals = {};
     if (!this.active) this.dispose();
   }

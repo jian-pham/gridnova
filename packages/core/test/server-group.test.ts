@@ -169,3 +169,50 @@ describe('data source with groupBy', () => {
     expect(grid.hasChanges()).toBe(true); // the edit stays until saved
   });
 });
+
+describe('data source with groupTotalRow: bottom', () => {
+  const total = (region: string) =>
+    ALL.filter((r) => r.region === region).reduce((t, r) => t + r.qty, 0);
+  const cells = (r: number) =>
+    [...host.querySelectorAll<HTMLElement>(`.gn-body .gn-row[data-r="${r}"] .gn-cell`)].map(
+      (c) => c.textContent,
+    );
+
+  it('draws a total row under each open group with the server’s totals', async () => {
+    const { source } = server();
+    grid = make(source, { groupBy: ['region', 'product'], groupTotalRow: 'bottom' });
+    await loadAll();
+    expect(shown()).toEqual(['[East 20]', '[North 20]', '[South 20]']);
+    grid.toggleNode(grid.getNodeAt(0)!, true);
+    await loadAll();
+    expect(shown()).toEqual([
+      '[East 20]',
+      '[Ink 10]',
+      '[Pens 10]',
+      '[Total East 20]',
+      '[North 20]',
+      '[South 20]',
+    ]);
+    const row = grid.getNodeAt(3)!;
+    expect(row.total).toBe('group');
+    expect(row.parent).toBe(grid.getNodeAt(0));
+    expect(row.group!.aggregates.qty).toBe(total('East'));
+    // the open group leaves its totals to that row; the closed ones keep theirs
+    expect(cells(0).at(-1)).toBe('');
+    expect(cells(3).at(-1)).toBe(total('East').toLocaleString());
+    expect(cells(4).at(-1)).toBe(total('North').toLocaleString());
+    expect(host.querySelector('.gn-body .gn-row[data-r="3"]')!.classList).toContain(
+      'gn-row-group-total',
+    );
+    // a nested open group gets its own, before its parent's
+    grid.toggleNode(grid.getNodeAt(1)!, true);
+    await loadAll();
+    expect(shown().slice(0, 2)).toEqual(['[East 20]', '[Ink 10]']);
+    expect(shown().slice(12, 15)).toEqual(['[Total Ink 10]', '[Pens 10]', '[Total East 20]']);
+    // the row is the same node each pass, and goes away when the group closes
+    expect(grid.getNodeAt(14)).toBe(row);
+    grid.toggleNode(grid.getNodeAt(0)!, false);
+    expect(shown()).toEqual(['[East 20]', '[North 20]', '[South 20]']);
+    expect(cells(0).at(-1)).toBe(total('East').toLocaleString());
+  });
+});

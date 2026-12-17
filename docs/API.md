@@ -1272,7 +1272,7 @@ createGrid(el, {
 - `grandTotalRow: 'top' | 'bottom'`: one row with the totals of every row that passes the filters, first or last in the list, scrolling with the rows, labelled `localeText.grandTotal`. `'pinnedBottom'` is the footer. Unless `footer` is set as well, the footer shows only for `'pinnedBottom'`.
 - Total rows are not data rows: `node.total` is `'group'` or `'grand'`, `node.group` holds the label and the totals (`node.parent` is the group of a group total), and they cannot be edited, selected, opened or dragged. They are left out of `getDisplayedRows()`, but are rows on screen (`getNodeAt`, keyboard, pages).
 - They follow edits, filters and transactions like the footer. Export (CSV, Excel, print, PDF) writes them with their labels and totals; copy gives their label, as for group rows.
-- With a `dataSource`, `grandTotalRow` shows the server's `totals`; group total rows are not drawn (the server's group rows carry the totals).
+- With a `dataSource`, `grandTotalRow` shows the server's `totals`, and each open group's total row shows the totals the server sent on that group's row (its `aggregate` columns). The total row sits after the group's rows even before they load. Not with a server pivot.
 - Classes: `gn-row-total` with `gn-row-group-total` or `gn-row-grand-total`, and `gn-cell-total` on their cells.
 
 ## Lazy tree children

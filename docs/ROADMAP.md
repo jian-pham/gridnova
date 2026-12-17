@@ -265,14 +265,14 @@ opt-in) except where an item says otherwise.
 ## Known gaps after round 2
 
 - Translations other than Vietnamese have no native-speaker review.
-- Group total rows are not drawn with a `dataSource` (the grand total row is).
+- Group total rows are not drawn with a `dataSource` (the grand total row is). Done in round 3.
 - Sticky group rows and the column-group chevron have no keyboard path.
 - Excel export writes formula results, not formulas.
 - Excel export (`includeCellStyles`) writes what rules and `cellStyle` gave each cell, not Excel
   conditional formatting, so a value changed in Excel keeps its old color; of `cellClass` only
   the built-in `gn-cf-*` classes go in. Row-dependent option lists get no dropdown.
 - Excel import does not read theme colors, number formats, borders or fonts.
-- `expandAll()` does not trigger lazy tree loads.
+- `expandAll()` does not trigger lazy tree loads. Done in round 3.
 - Only Chromium is in the browser tests; touch is not tested.
 - The CI, Pages and release workflows have not run on GitHub yet.
 - Spreadsheet mode, after the Handsontable / Excel comparison (insert and delete columns, merge
@@ -512,7 +512,7 @@ still apply: every new behaviour is opt-in.
 | #   | Item                                                      | Status  |
 | --- | --------------------------------------------------------- | ------- |
 | 39  | `expandAll()` loads lazy tree children                    | done    |
-| 40  | Group total rows with a `dataSource`                      | planned |
+| 40  | Group total rows with a `dataSource`                      | done    |
 | 41  | Keyboard path to sticky group rows and group chevrons     | planned |
 | 42  | Strict CSP: no inline styles the policy blocks, and tests | planned |
 | 43  | Server rendering of the adapters, tested                  | planned |
