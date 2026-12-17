@@ -515,7 +515,7 @@ still apply: every new behaviour is opt-in.
 | 40  | Group total rows with a `dataSource`                      | done    |
 | 41  | Keyboard path to sticky group rows and group chevrons     | done    |
 | 42  | Strict CSP: no inline styles the policy blocks, and tests | done    |
-| 43  | Server rendering of the adapters, tested                  | planned |
+| 43  | Server rendering of the adapters, tested                  | done    |
 | 44  | Firefox, WebKit and touch in the browser tests            | planned |
 | 45  | Frame time measured in a real browser                     | planned |
 | 46  | Accessibility: axe in the browser tests, conformance docs | planned |
@@ -574,6 +574,12 @@ was left alone.
 
 React, Vue, Svelte, Angular and the custom element are imported and rendered on Node without a
 DOM; the grid starts on the client. A test per adapter.
+
+Done: every adapter already deferred the grid to the browser; nothing broke. The tests pin the
+markup (`<div class="gn-host">`, no `style`), and React and Vue also hydrate server markup in
+jsdom without a mismatch warning. Svelte's tests run as two Vitest projects (client with the
+`browser` condition, server without). `@angular/platform-server` is a new dev dependency of
+`gridnova-angular`. Not tested: meta-frameworks (Next.js, Nuxt, SvelteKit, Angular SSR builds).
 
 ## 44. Firefox, WebKit and touch
 

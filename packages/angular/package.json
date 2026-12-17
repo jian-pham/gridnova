@@ -41,6 +41,7 @@
     "@angular/compiler-cli": "^22.3.3",
     "@angular/core": "^22.3.3",
     "@angular/platform-browser": "^22.3.3",
+    "@angular/platform-server": "22.3.3",
     "gridnova": "workspace:^",
     "ng-packagr": "^22.3.0",
     "rxjs": "^7.8.2",

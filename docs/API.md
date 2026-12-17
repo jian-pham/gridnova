@@ -14,6 +14,8 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | [`gridnova-svelte`](../packages/svelte/README.md)   | `<GridNova>` component for Svelte 5; `cell(Component, props)` in cells                                                               |
 | [`gridnova-element`](../packages/element/README.md) | `<gridnova-grid>` custom element, for any page or framework; a one-file script-tag build with the CSS (`gridnova-element.global.js`) |
 
+**Server rendering.** Every package imports on Node without a DOM, and each component renders on the server to an empty element of class `gn-host` (no `style` attribute, see [Content Security Policy](#content-security-policy)); the grid is created in the browser after hydration (`useEffect`, `onMounted`, `onMount`, `afterNextRender`, `connectedCallback`). The tests render each one on Node (`react-dom/server`, `vue/server-renderer`, `svelte/server`, `@angular/platform-server`) and hydrate React and Vue in jsdom without a mismatch. Size the element with CSS so the page does not jump when the grid appears; tested with the frameworks' own renderers, not inside Next.js, Nuxt, SvelteKit or Angular SSR builds.
+
 ## Grid options
 
 | Option                                                      | Type                                                                                           | Default                            |                                                                                                                                                                                                                                                                                                                               |
