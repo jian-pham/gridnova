@@ -576,7 +576,7 @@ describe('lookup functions', () => {
     const s = sheetScope([['a'], ['b'], ['A'], ['c'], ['b']]);
     expect(run('COUNTA(UNIQUE(A1:A5))', s)).toBe(3);
     expect(run('INDEX(SORT(C1:C4, 1, -1), 1)')).toBe(40);
-    expect(run('SUM(FILTER(C1:C4, C1:C4 > 15))')).toBe('#VALUE!'); // no array arithmetic
+    expect(run('SUM(FILTER(C1:C4, C1:C4 > 15))')).toBe(90); // comparison cell by cell
     expect(run('SUM(SEQUENCE(4))')).toBe(10);
     expect(run('INDEX(TRANSPOSE(A1:B2), 2, 1)')).toBe('Kim');
   });

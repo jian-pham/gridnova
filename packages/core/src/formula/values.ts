@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { isBlank, toDate, toNumber } from '../utils/value';
+import { fromSerial, isBlank, toDate, toNumber, toSerial } from '../utils/value';
 
 /** A formula that cannot give a value. Shows as its code (`#DIV/0!`, …). */
 export class FormulaError extends Error {
@@ -39,12 +39,35 @@ export function check(v: any): any {
 
 export const DAY = 86_400_000;
 
+/**
+ * Whether formulas read dates as Excel serial numbers (`dateSerials`): set by the engine for
+ * the length of one evaluation, so the helpers below need no extra argument.
+ */
+let serialDates = false;
+
+/** Runs `fn` with serial dates on or off, and puts the previous setting back. */
+export function withSerialDates<R>(on: boolean, fn: () => R): R {
+  const prev = serialDates;
+  serialDates = on;
+  try {
+    return fn();
+  } finally {
+    serialDates = prev;
+  }
+}
+
+/** Whether the evaluation running now reads dates as serial numbers. */
+export const usesSerialDates = (): boolean => serialDates;
+
+/** The number a date stands for: its Excel serial (`dateSerials`), else its time in ms. */
+export const dateNumber = (d: Date): number => (serialDates ? toSerial(d) : d.getTime());
+
 /** A number for arithmetic: blanks are 0, text must read as a number. */
 export function num(v: any): number {
   if (v instanceof FormulaError) throw v;
   if (isBlank(v)) return 0;
   if (typeof v === 'boolean') return v ? 1 : 0;
-  if (v instanceof Date) return v.getTime();
+  if (v instanceof Date) return dateNumber(v);
   if (Array.isArray(v)) return num(first(v));
   const n = typeof v === 'number' ? v : toNumber(v);
   if (n === null || Number.isNaN(n)) {
@@ -133,7 +156,7 @@ export function numbers(args: any[]): number[] {
       for (const v of a.flat(Infinity)) {
         if (v instanceof FormulaError) throw v;
         if (typeof v === 'number') out.push(v);
-        else if (v instanceof Date) out.push(v.getTime());
+        else if (v instanceof Date) out.push(dateNumber(v));
         else if (typeof v === 'string' && v.trim() !== '') {
           const n = toNumber(v);
           if (n !== null) out.push(n);
@@ -153,7 +176,7 @@ export function numbersA(args: any[]): number[] {
       if (isBlank(v)) continue;
       if (typeof v === 'number') out.push(v);
       else if (typeof v === 'boolean') out.push(v ? 1 : 0);
-      else if (v instanceof Date) out.push(v.getTime());
+      else if (v instanceof Date) out.push(dateNumber(v));
       else out.push(Array.isArray(a) ? 0 : num(v));
     }
   }
@@ -163,8 +186,9 @@ export function numbersA(args: any[]): number[] {
 export function date(v: any): Date {
   check(v);
   if (Array.isArray(v)) v = first(v);
-  const d = toDate(v);
-  if (!d) throw new FormulaError('#VALUE!');
+  // with `dateSerials` a plain number is a day count, as in Excel (45292 is 2024-01-01)
+  const d = serialDates && typeof v === 'number' ? fromSerial(v) : toDate(v);
+  if (!d || Number.isNaN(d.getTime())) throw new FormulaError('#VALUE!');
   return d;
 }
 

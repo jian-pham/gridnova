@@ -14,6 +14,7 @@ import {
   check,
   compare,
   date,
+  dateNumber,
   dayOf,
   daysBetween,
   fail,
@@ -28,6 +29,7 @@ import {
   numbersA,
   text,
   truthy,
+  usesSerialDates,
   vector,
   type FormulaErrorCode,
   type Matrix,
@@ -133,7 +135,7 @@ export function criterion(c: any): (v: any) => boolean {
     typeof v === 'number'
       ? v
       : v instanceof Date
-        ? v.getTime()
+        ? dateNumber(v)
         : typeof v === 'string'
           ? toNumber(v)
           : null;
@@ -153,7 +155,8 @@ export function criterion(c: any): (v: any) => boolean {
     op === '<' ? d < 0 : op === '>' ? d > 0 : op === '<=' ? d <= 0 : d >= 0;
   if (n !== null) {
     return (v) => {
-      const x = typeof v === 'number' ? v : null;
+      const x =
+        typeof v === 'number' ? v : v instanceof Date && usesSerialDates() ? dateNumber(v) : null;
       return x !== null && cmp(x - n);
     };
   }
@@ -196,7 +199,7 @@ function picked(values: any, keep: boolean[]): number[] {
     if (!keep[i]) return;
     check(v);
     if (typeof v === 'number') out.push(v);
-    else if (v instanceof Date) out.push(v.getTime());
+    else if (v instanceof Date) out.push(dateNumber(v));
   });
   return out;
 }
@@ -942,7 +945,7 @@ const TEXT: Record<string, Fn> = {
   VALUE: (v) => {
     check(v);
     if (typeof v === 'number') return v;
-    if (v instanceof Date) return v.getTime();
+    if (v instanceof Date) return dateNumber(v);
     const s = text(v).trim();
     if (/%$/.test(s)) return num(s.slice(0, -1)) / 100;
     const n = toNumber(s.replace(/^\$/, ''));
@@ -1007,7 +1010,7 @@ const TEXT: Record<string, Fn> = {
       : typeof x === 'boolean'
         ? +x
         : x instanceof Date
-          ? x.getTime()
+          ? dateNumber(x)
           : 0;
   },
   TEXTBEFORE: (v, sep, nth = 1) => {

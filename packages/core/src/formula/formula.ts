@@ -10,9 +10,10 @@ import {
   num,
   text,
   truthy,
+  withSerialDates,
 } from './values';
 import { FUNCTIONS, LAZY_FUNCTIONS, type LazyContext } from './functions';
-import { parseAddress, type CellAddress } from './a1';
+import { columnLetter, parseAddress, type CellAddress } from './a1';
 
 export { FormulaError, isErrorCode } from './values';
 export type { FormulaErrorCode } from './values';
@@ -31,7 +32,12 @@ export type { FormulaErrorCode } from './values';
  * - numbers (`1.5`, `2e3`), text in double quotes (`"a ""quoted"" word"`), `TRUE`, `FALSE`
  * - field names and dotted paths (`qty`, `customer.name`), `[Any column name]`
  * - cell addresses `B3`, `$B$3`, ranges `B1:C10`, whole columns `B:B`
+ * - cells of another sheet of a workbook: `Sheet2!B3`, `'Q1 sales'!A1:C4`
+ * - named ranges and constants (`defineName`): `SUM(Prices)`, `total * TaxRate`
  * - function calls, names in any case: `ROUND(total, 2)`
+ *
+ * Arithmetic and comparisons on ranges work cell by cell (`B1:B3 * C1:C3`), as in Excel's
+ * dynamic arrays; a result with more than one cell spills into the cells below and to the right.
  */
 
 export type FormulaFunction = (...args: any[]) => any;
@@ -39,8 +45,8 @@ export type FormulaFunction = (...args: any[]) => any;
 export type Node =
   | { t: 'lit'; v: any }
   | { t: 'ref'; name: string; bracket: boolean }
-  | { t: 'cell'; name: string; at: CellAddress }
-  | { t: 'range'; from: CellAddress; to: CellAddress }
+  | { t: 'cell'; name: string; at: CellAddress; sheet?: string }
+  | { t: 'range'; from: CellAddress; to: CellAddress; sheet?: string }
   | { t: 'call'; name: string; args: Node[] }
   | { t: 'un'; op: string; a: Node }
   | { t: 'pct'; a: Node }
@@ -48,8 +54,12 @@ export type Node =
   | { t: 'logic'; op: 'AND' | 'OR'; a: Node; b: Node };
 
 interface Token {
-  k: 'num' | 'str' | 'id' | 'br' | 'op' | 'end';
+  /** `sheet` is a sheet name with its `!` (`Sheet2!`, `'Q1 sales'!`), before an address. */
+  k: 'num' | 'str' | 'id' | 'br' | 'op' | 'sheet' | 'end';
   v: string;
+  /** Where the token starts and ends in the source, for `rewriteReferences`. */
+  s: number;
+  e: number;
 }
 
 const OPS = [
@@ -92,12 +102,13 @@ function tokenize(src: string): Token[] {
     const num = /[\d.]/.test(c) ? NUMBER.exec(src) : null;
     if (num) {
       // `1:3` style row ranges are not supported; a number never runs into letters
-      out.push({ k: 'num', v: num[0] });
+      out.push({ k: 'num', v: num[0], s: i, e: i + num[0].length });
       i += num[0].length;
       continue;
     }
     if (c === '"') {
       let s = '';
+      const from = i;
       i++;
       for (;;) {
         if (i >= src.length) fail();
@@ -112,29 +123,58 @@ function tokenize(src: string): Token[] {
         }
         s += src[i++];
       }
-      out.push({ k: 'str', v: s });
+      out.push({ k: 'str', v: s, s: from, e: i });
+      continue;
+    }
+    if (c === "'") {
+      // a quoted sheet name: 'Q1 sales'!A1, with '' for a quote inside
+      let name = '';
+      const from = i;
+      i++;
+      for (;;) {
+        if (i >= src.length) fail();
+        if (src[i] === "'") {
+          if (src[i + 1] === "'") {
+            name += "'";
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        name += src[i++];
+      }
+      if (src[i] !== '!' || !name) fail();
+      i++;
+      out.push({ k: 'sheet', v: name, s: from, e: i });
       continue;
     }
     if (c === '[') {
       const end = src.indexOf(']', i);
       if (end < 0) fail();
-      out.push({ k: 'br', v: src.slice(i + 1, end).trim() });
+      out.push({ k: 'br', v: src.slice(i + 1, end).trim(), s: i, e: end + 1 });
       i = end + 1;
       continue;
     }
     IDENT.lastIndex = i;
     const id = IDENT.exec(src);
     if (id) {
-      out.push({ k: 'id', v: id[0] });
-      i += id[0].length;
+      const end = i + id[0].length;
+      if (src[end] === '!' && src[end + 1] !== '=') {
+        out.push({ k: 'sheet', v: id[0], s: i, e: end + 1 });
+        i = end + 1;
+        continue;
+      }
+      out.push({ k: 'id', v: id[0], s: i, e: end });
+      i = end;
       continue;
     }
     const op = OPS.find((o) => src.startsWith(o, i));
     if (!op) fail();
-    out.push({ k: 'op', v: op! });
+    out.push({ k: 'op', v: op!, s: i, e: i + op!.length });
     i += op!.length;
   }
-  out.push({ k: 'end', v: '' });
+  out.push({ k: 'end', v: '', s: src.length, e: src.length });
   return out;
 }
 
@@ -229,12 +269,17 @@ export function parseFormula(src: string): Node {
     return a;
   };
   /** The end of a range after `:`: an address, or a column alone for `B:B`. */
-  const rangeEnd = (from: CellAddress): Node => {
+  const rangeEnd = (from: CellAddress, sheet?: string): Node => {
     p++; // ':'
+    // `Sheet2!A1:Sheet2!B4` names the sheet twice; it must be the same one
+    if (peek().k === 'sheet') {
+      if (sheet === undefined || tokens[p].v.toLowerCase() !== sheet.toLowerCase()) fail();
+      p++;
+    }
     const tok = tokens[p++];
     const to = tok?.k === 'id' ? parseAddress(tok.v, from.row < 0) : null;
     if (!to || from.row < 0 !== to.row < 0) return fail();
-    return { t: 'range', from, to };
+    return sheet === undefined ? { t: 'range', from, to } : { t: 'range', from, to, sheet };
   };
   const primary = (): Node => {
     const tok = tokens[p++];
@@ -245,6 +290,16 @@ export function parseFormula(src: string): Node {
         return { t: 'lit', v: tok.v };
       case 'br':
         return { t: 'ref', name: tok.v, bracket: true };
+      case 'sheet': {
+        const at = tokens[p++];
+        if (at?.k !== 'id') return fail();
+        const range = isOp(':');
+        const from = parseAddress(at.v, range);
+        if (!from) return fail();
+        if (range) return rangeEnd(from, tok.v);
+        if (from.row < 0) return fail();
+        return { t: 'cell', name: at.v, at: from, sheet: tok.v };
+      }
       case 'id': {
         const upper = tok.v.toUpperCase();
         if (isOp('(')) {
@@ -306,6 +361,26 @@ function readsCells(n: Node): boolean {
   }
 }
 
+/** Functions whose result is a range of values: their result spills over the cells around. */
+const ARRAY_FUNCTIONS = new Set(['TRANSPOSE', 'UNIQUE', 'SORT', 'FILTER', 'SEQUENCE']);
+
+/** True when a tree may give more than one value (a range, an array function): it may spill. */
+function mayGiveArray(n: Node): boolean {
+  switch (n.t) {
+    case 'range':
+      return true;
+    case 'call':
+      return ARRAY_FUNCTIONS.has(n.name);
+    case 'un':
+    case 'pct':
+      return mayGiveArray(n.a);
+    case 'bin':
+      return mayGiveArray(n.a) || mayGiveArray(n.b);
+    default:
+      return false;
+  }
+}
+
 /** Functions every grid knows. Names are upper case; formulas may use any case. */
 export const BUILTIN_FUNCTIONS: Record<string, FormulaFunction> = FUNCTIONS;
 
@@ -319,29 +394,59 @@ export interface FormulaScope {
    * it is read as one. Without it such names are always fields.
    */
   has?(name: string): boolean;
-  /** Value of the cell at a 0-based sheet column and row. Without it addresses give `#REF!`. */
-  cell?(col: number, row: number): any;
+  /**
+   * Whether a name is a column or a field of the row: then it wins over a named range of the
+   * same spelling. Without it named ranges always win.
+   */
+  defines?(name: string): boolean;
+  /**
+   * Value of the cell at a 0-based sheet column and row; `sheet` names another sheet of the
+   * workbook. Without it addresses give `#REF!`.
+   */
+  cell?(col: number, row: number, sheet?: string): any;
   /** Values of a range, rows of cells; `row: -1` means the whole column. */
-  range?(from: CellAddress, to: CellAddress): any[][];
+  range?(from: CellAddress, to: CellAddress, sheet?: string): any[][];
   /** The sheet cell the formula belongs to, 0-based, for `ROW()` / `COLUMN()`. */
   here?(): { row: number; col: number } | null;
 }
 
 const MAX_CACHED = 5000;
 
+/** A name `defineName` accepts: letters, digits, `_` and `.`, not a cell address or TRUE / FALSE. */
+export function isValidName(name: string): boolean {
+  if (!/^[\p{L}_][\p{L}\p{N}_.]*$/u.test(name)) return false;
+  const upper = name.toUpperCase();
+  if (upper === 'TRUE' || upper === 'FALSE' || upper === 'AND' || upper === 'OR') return false;
+  // `A1`, `XFD3` and plain column letters followed by digits are cells, not names
+  return !parseAddress(name, false);
+}
+
+const isMatrix = (v: any): v is any[][] => Array.isArray(v) && Array.isArray(v[0]);
+
 /** Parses (with a cache) and evaluates formulas. One per grid, for its functions. */
 export class FormulaEngine {
   readonly functions = new Map<string, FormulaFunction>(Object.entries(BUILTIN_FUNCTIONS));
   private cache = new Map<string, Node | FormulaError>();
-  /** Set once any formula read cells by address: views then redraw every row after a change. */
+  /**
+   * Set once any formula read cells by address, or may give a range that spills: views then
+   * redraw every row after a change, and results are kept per data version.
+   */
   usesCells = false;
+  /** Formulas read dates as Excel serial numbers (`dateSerials`). */
+  serialDates = false;
+  /** Named ranges and constants of this grid: upper-case name → formula without `=`. */
+  readonly names = new Map<string, string>();
+  /** Names shared by every sheet of a workbook; the grid's own names win. */
+  sharedNames?: () => ReadonlyMap<string, string> | undefined;
+  /** Names being worked out right now, to catch a name that uses itself. */
+  private activeNames = new Set<string>();
 
   compile(src: string): Node {
     let tree = this.cache.get(src);
     if (!tree) {
       try {
         tree = parseFormula(src);
-        if (!this.usesCells && readsCells(tree)) this.usesCells = true;
+        if (!this.usesCells && (readsCells(tree) || mayGiveArray(tree))) this.usesCells = true;
       } catch (e) {
         tree = e instanceof FormulaError ? e : new FormulaError('#ERROR!');
       }
@@ -362,19 +467,31 @@ export class FormulaEngine {
     }
   }
 
-  /** The value of a formula, or its error code (`#VALUE!`, …) as text. */
-  evaluate(src: string, scope: FormulaScope): any {
-    try {
-      let v = this.run(this.compile(src), scope);
-      // a range in a cell shows its first value (no spilling into other cells)
-      if (Array.isArray(v) && Array.isArray(v[0])) v = v[0][0] ?? null;
-      if (v instanceof FormulaError) throw v;
-      if (typeof v === 'number' && !Number.isFinite(v)) throw new FormulaError('#NUM!');
-      return v;
-    } catch (e) {
-      if (e instanceof FormulaError) return e.code;
-      return '#VALUE!'; // a custom function threw, or a chain of cells too deep
-    }
+  /** The formula a name stands for (without `=`), the grid's own before the workbook's. */
+  nameFormula(name: string): string | undefined {
+    const upper = name.toUpperCase();
+    return this.names.get(upper) ?? this.sharedNames?.()?.get(upper);
+  }
+
+  /**
+   * The value of a formula, or its error code (`#VALUE!`, …) as text. With `keepArray` a
+   * result of more than one cell comes back as rows of values (errors as their codes), for
+   * spilling; otherwise such a result gives its first value.
+   */
+  evaluate(src: string, scope: FormulaScope, keepArray = false): any {
+    return withSerialDates(this.serialDates, () => {
+      try {
+        let v = this.run(this.compile(src), scope);
+        if (isMatrix(v)) {
+          if (keepArray && (v.length > 1 || v[0].length > 1)) return v.map((r) => r.map(settle));
+          v = v[0][0] ?? null;
+        }
+        return settle(v);
+      } catch (e) {
+        if (e instanceof FormulaError) return e.code;
+        return '#VALUE!'; // a custom function threw, or a chain of cells too deep
+      }
+    });
   }
 
   private run(n: Node, scope: FormulaScope): any {
@@ -382,28 +499,50 @@ export class FormulaEngine {
       case 'lit':
         return n.v;
       case 'ref':
+        if (!n.bracket && !scope.defines?.(n.name)) {
+          const formula = this.nameFormula(n.name);
+          if (formula !== undefined) return this.runName(n.name.toUpperCase(), formula, scope);
+        }
         return scope.get(n.name, n.bracket);
       case 'cell':
-        if (!scope.cell || scope.has?.(n.name)) return scope.get(n.name, false);
-        return scope.cell(n.at.col, n.at.row);
+        if (n.sheet === undefined && (!scope.cell || scope.has?.(n.name)))
+          return scope.get(n.name, false);
+        if (!scope.cell) throw new FormulaError('#REF!');
+        return n.sheet === undefined
+          ? scope.cell(n.at.col, n.at.row)
+          : scope.cell(n.at.col, n.at.row, n.sheet);
       case 'range':
         if (!scope.range) throw new FormulaError('#REF!');
-        return scope.range(n.from, n.to);
-      case 'un': {
-        const v = num(this.run(n.a, scope));
-        return n.op === '-' ? -v : v;
-      }
+        return n.sheet === undefined
+          ? scope.range(n.from, n.to)
+          : scope.range(n.from, n.to, n.sheet);
+      case 'un':
+        return lift1(this.run(n.a, scope), (x) => {
+          const v = num(x);
+          return n.op === '-' ? -v : v;
+        });
       case 'pct':
-        return num(this.run(n.a, scope)) / 100;
+        return lift1(this.run(n.a, scope), (x) => num(x) / 100);
       case 'logic': {
         const a = truthy(this.run(n.a, scope));
         if (n.op === 'AND' ? !a : a) return a;
         return truthy(this.run(n.b, scope));
       }
       case 'bin':
-        return this.binary(n.op, this.run(n.a, scope), this.run(n.b, scope));
+        return lift2(this.run(n.a, scope), this.run(n.b, scope), (a, b) => this.binary(n.op, a, b));
       case 'call':
         return this.call(n, scope);
+    }
+  }
+
+  /** Works out a named range or constant where it is used. */
+  private runName(key: string, formula: string, scope: FormulaScope): any {
+    if (this.activeNames.has(key)) throw new FormulaError('#CYCLE!');
+    this.activeNames.add(key);
+    try {
+      return this.run(this.compile(formula), scope);
+    } finally {
+      this.activeNames.delete(key);
     }
   }
 
@@ -483,4 +622,145 @@ function addFraction(d: Date, days: number): Date {
   const whole = Math.trunc(days);
   const moved = addDays(d, whole);
   return days === whole ? moved : new Date(moved.getTime() + (days - whole) * DAY);
+}
+
+/** A result as a cell shows it: errors as their code, a number too large as `#NUM!`. */
+function settle(v: any): any {
+  if (v instanceof FormulaError) return v.code;
+  if (typeof v === 'number' && !Number.isFinite(v)) return '#NUM!';
+  return v;
+}
+
+/** `f` on a value, or on each value of a range (an error stays in its cell). */
+function lift1(a: any, f: (x: any) => any): any {
+  if (!isMatrix(a)) return f(a);
+  return a.map((row) => row.map((x) => attempt(() => f(x))));
+}
+
+/**
+ * `f` on two values, or cell by cell on ranges, as Excel's arrays do: a single value, row or
+ * column is repeated to the other's size; cells past the smaller range give `#N/A`.
+ */
+function lift2(a: any, b: any, f: (x: any, y: any) => any): any {
+  const ma = isMatrix(a);
+  const mb = isMatrix(b);
+  if (!ma && !mb) return f(a, b);
+  const A: any[][] = ma ? a : [[a]];
+  const B: any[][] = mb ? b : [[b]];
+  const rows = Math.max(A.length, B.length);
+  const cols = Math.max(A[0].length, B[0].length);
+  const at = (m: any[][], r: number, c: number): any => {
+    const rr = m.length === 1 ? 0 : r;
+    const cc = m[0].length === 1 ? 0 : c;
+    return rr < m.length && cc < m[0].length ? m[rr][cc] : NOT_AVAILABLE;
+  };
+  const out: any[][] = [];
+  for (let r = 0; r < rows; r++) {
+    const line: any[] = [];
+    for (let c = 0; c < cols; c++) {
+      const x = at(A, r, c);
+      const y = at(B, r, c);
+      line.push(
+        x === NOT_AVAILABLE || y === NOT_AVAILABLE
+          ? new FormulaError('#N/A')
+          : attempt(() => f(x, y)),
+      );
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+const NOT_AVAILABLE = Symbol('n/a');
+
+/** The value `f` gives, or the error it throws as a value (for one cell of a range). */
+function attempt(f: () => any): any {
+  try {
+    return f();
+  } catch (e) {
+    if (e instanceof FormulaError) return e;
+    throw e;
+  }
+}
+
+// ------------------------------------------------------------ rewriting references
+
+/** A reference found in a formula by `rewriteReferences`. */
+export interface FormulaReference {
+  /** The sheet named before `!`, if any. */
+  sheet?: string;
+  from: CellAddress;
+  /** The end of a range; absent for a single cell. */
+  to?: CellAddress;
+}
+
+/**
+ * Rewrites the cell references of a formula (without its `=`): `fn` gets each reference and
+ * returns it changed, `null` to leave it alone, or `'#REF!'` when it no longer exists. Text in
+ * quotes, names and functions are kept as written. A formula that does not parse comes back
+ * unchanged. `isName` tells names that look like addresses (a column `ab1`) apart.
+ */
+export function rewriteReferences(
+  src: string,
+  fn: (ref: FormulaReference) => FormulaReference | '#REF!' | null,
+  isName?: (name: string) => boolean,
+): string {
+  let tokens: Token[];
+  try {
+    tokens = tokenize(src);
+  } catch {
+    return src;
+  }
+  let out = '';
+  let last = 0;
+  for (let i = 0; i < tokens.length; i++) {
+    const start = tokens[i];
+    let sheet: string | undefined;
+    let j = i;
+    if (start.k === 'sheet') {
+      sheet = start.v;
+      j++;
+    }
+    const first = tokens[j];
+    if (first?.k !== 'id') continue;
+    const next = tokens[j + 1];
+    if (next?.k === 'op' && next.v === '(') continue; // a function
+    const isRange = next?.k === 'op' && next.v === ':';
+    if (sheet === undefined && !isRange && isName?.(first.v)) continue;
+    const from = parseAddress(first.v, isRange);
+    if (!from) continue;
+    let to: CellAddress | undefined;
+    let end = j;
+    if (isRange) {
+      let k = j + 2;
+      if (tokens[k]?.k === 'sheet') k++;
+      const tok = tokens[k];
+      const parsed = tok?.k === 'id' ? parseAddress(tok.v, from.row < 0) : null;
+      if (!parsed || parsed.row < 0 !== from.row < 0) continue;
+      to = parsed;
+      end = k;
+    } else if (from.row < 0) continue;
+    const changed = fn(to ? { sheet, from, to } : { sheet, from });
+    if (changed !== null) {
+      out += src.slice(last, start.s) + (changed === '#REF!' ? '#REF!' : formatReference(changed));
+      last = tokens[end].e;
+    }
+    i = end;
+  }
+  return last ? out + src.slice(last) : src;
+}
+
+/** The text of a reference: `Sheet2!$B$3:C4`, sheet names quoted when they need it. */
+export function formatReference(ref: FormulaReference): string {
+  const part = (a: CellAddress) =>
+    `${a.absCol ? '$' : ''}${columnLetter(a.col)}${a.row < 0 ? '' : `${a.absRow ? '$' : ''}${a.row + 1}`}`;
+  const sheet = ref.sheet === undefined ? '' : `${quoteSheet(ref.sheet)}!`;
+  return `${sheet}${part(ref.from)}${ref.to ? `:${part(ref.to)}` : ''}`;
+}
+
+/** A sheet name as a formula writes it: quoted unless it is a plain word. */
+export function quoteSheet(name: string): string {
+  return /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(name) && !parseAddress(name, true)
+    ? name
+    : `'${name.replace(/'/g, "''")}'`;
 }
