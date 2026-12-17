@@ -1,5 +1,6 @@
 /** Reads a sheet of an .xlsx file: rows of cell values, and its notes and cell formats. */
 import type { CellFormat } from '../types/cells';
+import { fromSerial } from '../utils/value';
 
 export type ImportCell = string | number | boolean | Date | null;
 
@@ -74,20 +75,6 @@ function isDateFormat(code: string): boolean {
   // drop quoted text, escapes and colors, then look for date / time parts
   const bare = code.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '');
   return /[dmyhs]/i.test(bare) && !/^[#0.,% ]*$/.test(bare);
-}
-
-/** Excel serial date (1900 system) → local Date. */
-function fromSerial(n: number): Date {
-  const ms = Math.round((n - 25569) * 86400000);
-  const utc = new Date(ms);
-  return new Date(
-    utc.getUTCFullYear(),
-    utc.getUTCMonth(),
-    utc.getUTCDate(),
-    utc.getUTCHours(),
-    utc.getUTCMinutes(),
-    utc.getUTCSeconds(),
-  );
 }
 
 /** Which sheet to read. */

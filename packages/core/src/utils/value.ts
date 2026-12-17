@@ -60,6 +60,35 @@ export function toDate(v: any): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** Days between 1899-12-30 and 1970-01-01: day 0 of Excel's 1900 date system. */
+const SERIAL_EPOCH = 25569;
+
+/** Excel serial date (1900 date system) of a date, read in local time. */
+export function toSerial(d: Date): number {
+  const utc = Date.UTC(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate(),
+    d.getHours(),
+    d.getMinutes(),
+    d.getSeconds(),
+  );
+  return utc / 86_400_000 + SERIAL_EPOCH;
+}
+
+/** The local date of an Excel serial date (1900 date system). */
+export function fromSerial(n: number): Date {
+  const utc = new Date(Math.round((n - SERIAL_EPOCH) * 86_400_000));
+  return new Date(
+    utc.getUTCFullYear(),
+    utc.getUTCMonth(),
+    utc.getUTCDate(),
+    utc.getUTCHours(),
+    utc.getUTCMinutes(),
+    utc.getUTCSeconds(),
+  );
+}
+
 export function toNumber(v: any): number | null {
   if (v == null || v === '') return null;
   if (typeof v === 'number') return Number.isNaN(v) ? null : v;

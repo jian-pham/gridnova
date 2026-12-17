@@ -1,5 +1,6 @@
 import type { CellFormat } from '../types/cells';
 import { zip, type ZipEntry } from './zip';
+import { toSerial } from '../utils/value';
 
 export type XlsxCell = string | number | boolean | Date | null | undefined;
 
@@ -78,19 +79,6 @@ export function colName(i: number): string {
   let s = '';
   for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
   return s;
-}
-
-/** Excel serial date (1900 date system), in local time. */
-function excelDate(d: Date): number {
-  const utc = Date.UTC(
-    d.getFullYear(),
-    d.getMonth(),
-    d.getDate(),
-    d.getHours(),
-    d.getMinutes(),
-    d.getSeconds(),
-  );
-  return utc / 86400000 + 25569;
 }
 
 /** A CSS color as Excel's ARGB (`FFRRGGBB`), or null when it is not hex or `rgb()`. */
@@ -279,7 +267,7 @@ function sheetXml(
       } else if (v instanceof Date && !Number.isNaN(v.getTime())) {
         const fmt = colFmt[c] || 14;
         cells.push(
-          `<c r="${ref}"${s(style(c, fmt, (dateStyle[c] ??= styles.cell(fmt, false))))}><v>${excelDate(v)}</v></c>`,
+          `<c r="${ref}"${s(style(c, fmt, (dateStyle[c] ??= styles.cell(fmt, false))))}><v>${toSerial(v)}</v></c>`,
         );
       } else {
         cells.push(
