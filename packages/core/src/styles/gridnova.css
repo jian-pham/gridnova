@@ -5739,3 +5739,39 @@ a.gn-file-name:hover {
     -webkit-print-color-adjust: exact;
   }
 }
+
+/* ------------------------------------------------------------------ freeze panes */
+
+/* the body's first rows while frozen (`freeze.rows`): sticky under the header */
+.gn-frozen-rows {
+  display: flex;
+  position: sticky;
+  z-index: 2;
+  background: var(--gn-bg);
+  box-shadow:
+    0 1px 0 var(--gn-border-strong, var(--gn-border)),
+    0 4px 8px -6px var(--gn-pinned-shadow);
+}
+
+.gn-frozen-rows .gn-pane {
+  background: var(--gn-bg);
+}
+
+.gn-frozen-rows .gn-pane-left,
+.gn-frozen-rows .gn-pane-right {
+  background: var(--gn-pinned-bg);
+}
+
+/* a range outline that runs on across the frozen rows' edge has no line there */
+.gn-range-open-top {
+  border-top-width: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.gn-range-open-bottom {
+  border-bottom-width: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+

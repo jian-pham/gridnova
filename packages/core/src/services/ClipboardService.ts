@@ -107,8 +107,8 @@ export class ClipboardService<T> {
         const col = g.columns.displayed[c];
         if (!col?.isData) continue;
         if (node.group) line.push(col === g.treeColumn ? node.group.label : '');
-        // the rows under a row span copy blank, as merged cells do in a spreadsheet
-        else if (col.def.rowSpan && g.body.rowSpanCovered(i, c)) line.push('');
+        // cells under a row span or a merged area copy blank, as merged cells do in a spreadsheet
+        else if (g.isCovered(i, c)) line.push('');
         else line.push(this.copyText(col, node));
       }
       out.push(line);

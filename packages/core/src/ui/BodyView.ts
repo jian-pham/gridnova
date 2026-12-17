@@ -1,6 +1,6 @@
 import type { RowNode, CellRange } from '../types';
 import type { GridCore } from '../core/GridCore';
-import { PANES, type Pane } from './Frame';
+import { PANES, type Pane, type PaneSet } from './Frame';
 import { appendContent, applyStyle, cellContent, createCell } from './CellView';
 import { closest, el } from './elements';
 import { isBlank, isSame } from '../utils/value';
@@ -73,6 +73,7 @@ export class BodyView<T> {
     display: unknown;
     columns: unknown;
     version: number;
+    user: number;
     runs: Map<number, MergeRuns>;
   } | null = null;
   /** Row under the mouse. Each pane has its own row element, so CSS :hover alone can't span them. */
@@ -115,7 +116,8 @@ export class BodyView<T> {
     if (
       this.merges?.display === g.display &&
       this.merges.columns === g.columns.displayed &&
-      this.merges.version === version
+      this.merges.version === version &&
+      this.merges.user === g.sheetSvc.mergeVersion
     ) {
       return this.merges.runs;
     }
@@ -165,7 +167,30 @@ export class BodyView<T> {
         end[i] = i < n - 1 && start[i + 1] === start[i] ? end[i + 1] : i;
       runs.set(ci, { start, end });
     });
-    this.merges = { display: g.display, columns: g.columns.displayed, version, runs };
+    // merged areas (`mergeCells`) over more than one row: one real cell, like a row span, in
+    // their first column (`colSpans` widens it over the other columns)
+    for (const b of g.sheetSvc.boxes()) {
+      if (b.r1 === b.r0) continue;
+      let run = runs.get(b.c0);
+      if (!run) {
+        const n = rows.length;
+        run = { start: new Int32Array(n), end: new Int32Array(n) };
+        for (let i = 0; i < n; i++) run.start[i] = run.end[i] = i;
+        runs.set(b.c0, run);
+      }
+      run.span = true;
+      for (let i = b.r0; i <= b.r1; i++) {
+        run.start[i] = b.r0;
+        run.end[i] = b.r1;
+      }
+    }
+    this.merges = {
+      display: g.display,
+      columns: g.columns.displayed,
+      version,
+      user: g.sheetSvc.mergeVersion,
+      runs,
+    };
     return runs;
   }
 
@@ -175,6 +200,9 @@ export class BodyView<T> {
     const rows = g.display.rows;
     // a merged cell lives in the first row of its run: keep that row while the run is in view
     const anchors = new Set<number>();
+    // frozen rows are always drawn
+    const frozen = g.sheetSvc.frozenRows;
+    for (let i = 0; i < frozen; i++) anchors.add(i);
     for (const { start } of this.mergeRuns().values()) {
       if (r0 < start.length && start[r0] < r0) anchors.add(start[r0]);
     }
@@ -553,7 +581,7 @@ export class BodyView<T> {
 
   private spanCache = new WeakMap<
     RowNode<T>,
-    { displayed: unknown; version: number; spans: ColSpans | null }
+    { displayed: unknown; display: unknown; version: number; user: number; spans: ColSpans | null }
   >();
 
   /** Column spans of a display row, or null when none of its cells spans. */
@@ -561,10 +589,20 @@ export class BodyView<T> {
     const { g } = this;
     const node = g.display.rows[rowIndex];
     const cols = g.columns.displayed;
-    if (!node || node.group || node.loading || !cols.some((c) => c.def.colSpan)) return null;
+    const merged = g.sheetSvc.hasMerges;
+    if (!node || node.group || node.loading || (!merged && !cols.some((c) => c.def.colSpan)))
+      return null;
     const version = g.rows.dataVersion;
+    const user = g.sheetSvc.mergeVersion;
     const cached = this.spanCache.get(node);
-    if (cached && cached.displayed === cols && cached.version === version) return cached.spans;
+    if (
+      cached &&
+      cached.displayed === cols &&
+      cached.version === version &&
+      cached.user === user &&
+      (!merged || cached.display === g.display)
+    )
+      return cached.spans;
     const n = cols.length;
     const start = new Int32Array(n);
     const end = new Int32Array(n);
@@ -589,8 +627,18 @@ export class BodyView<T> {
         i += s;
       }
     }
+    // merged areas cover their columns in every row they span
+    if (merged)
+      for (const b of g.sheetSvc.boxes()) {
+        if (rowIndex < b.r0 || rowIndex > b.r1 || b.c1 === b.c0) continue;
+        for (let j = b.c0; j <= b.c1; j++) {
+          start[j] = b.c0;
+          end[j] = b.c1;
+        }
+        any = true;
+      }
     const spans = any ? { start, end } : null;
-    this.spanCache.set(node, { displayed: cols, version, spans });
+    this.spanCache.set(node, { displayed: cols, display: g.display, version, user, spans });
     return spans;
   }
 
@@ -660,7 +708,10 @@ export class BodyView<T> {
       rows: { left: null, center: null, right: null },
       cells: new Map(),
     };
+    const frozen = g.sheetSvc.frozenRows;
     let cls = `gn-row ${index % 2 ? 'gn-row-odd' : 'gn-row-even'}`;
+    if (index < frozen) cls += ' gn-row-frozen';
+    if (index === frozen - 1) cls += ' gn-row-frozen-last';
     if (node.group) cls += ` gn-row-group gn-level-${node.level}`;
     if (node.total) cls += ` gn-row-total gn-row-${node.total}-total`;
     if (node.state !== 'normal') cls += ` gn-row-${node.state}`;
@@ -679,7 +730,8 @@ export class BodyView<T> {
     for (const p of PANES) {
       const cols = g.columns.panes[p];
       if (!cols.length) continue;
-      const row = el('div', cls, g.frame.body[p]);
+      // the frozen rows go to their own band, which stays under the header
+      const row = el('div', cls, index < frozen ? g.frame.frozen[p] : g.frame.body[p]);
       row.style.transform = `translateY(${top}px)`;
       row.style.height = `${rh}px`;
       // cells center their text with this line height
@@ -742,7 +794,9 @@ export class BodyView<T> {
    */
   cellAt(target: EventTarget | null, clientY?: number): CellHit | null {
     if (!this.g.owns(target)) return null; // a detail panel's content, maybe another grid
-    const cell = closest(target, '.gn-cell', this.g.frame.body.el);
+    const cell =
+      closest(target, '.gn-cell', this.g.frame.body.el) ??
+      closest(target, '.gn-cell', this.g.frame.frozen.el);
     if (!cell) return null;
     const row = cell.parentElement as HTMLElement | null;
     if (!row?.dataset.r) return null;
@@ -782,7 +836,7 @@ export class BodyView<T> {
 
   /** Grows a range until every merged cell it touches lies wholly inside it, as Excel does. */
   expandToMerges(range: CellRange): CellRange {
-    range = this.expandToSpans(range);
+    range = this.g.sheetSvc.expand(this.expandToSpans(range));
     const runs = this.mergeRuns();
     if (!runs.size) return range;
     let { startRow, endRow } = range;
@@ -806,7 +860,8 @@ export class BodyView<T> {
 
   /** Widens a range to whole spanning cells (`column.colSpan`). */
   private expandToSpans(range: CellRange): CellRange {
-    if (!this.g.columns.displayed.some((c) => c.def.colSpan)) return range;
+    if (!this.g.sheetSvc.hasMerges && !this.g.columns.displayed.some((c) => c.def.colSpan))
+      return range;
     let { startCol, endCol } = range;
     for (let r = range.startRow; r <= range.endRow; r++) {
       const spans = this.colSpans(r);
@@ -959,11 +1014,40 @@ export class BodyView<T> {
     this.drawBoxes(this.fillPreview, this.fillBoxes, 'gn-fill-box', false);
   }
 
+  /** Outlines of the same kind drawn in the frozen rows' band, by the body's outlines. */
+  private frozenBoxes = new WeakMap<object, Partial<Record<Pane, HTMLElement>>>();
+
+  /** Draws a range outline: in the body, and for the part over frozen rows, in their band. */
   private drawBoxes(
     r: CellRange | null,
     boxes: Partial<Record<Pane, HTMLElement>>,
     cls: string,
     handle: boolean,
+  ): void {
+    const { g } = this;
+    const frozen = g.sheetSvc.frozenRows;
+    let top = this.frozenBoxes.get(boxes);
+    if (!top) this.frozenBoxes.set(boxes, (top = {}));
+    if (!frozen || !r) {
+      this.drawBoxesIn(r, boxes, cls, handle, g.frame.body);
+      this.drawBoxesIn(null, top, cls, false, g.frame.frozen);
+      return;
+    }
+    const upper = r.startRow < frozen ? { ...r, endRow: Math.min(r.endRow, frozen - 1) } : null;
+    const lower = r.endRow >= frozen ? { ...r, startRow: Math.max(r.startRow, frozen) } : null;
+    this.drawBoxesIn(lower, boxes, cls, handle, g.frame.body);
+    this.drawBoxesIn(upper, top, cls, handle && !lower, g.frame.frozen);
+    // the outline runs on across the band's edge: no line there
+    for (const b of Object.values(boxes)) b?.classList.toggle('gn-range-open-top', !!upper);
+    for (const b of Object.values(top)) b?.classList.toggle('gn-range-open-bottom', !!lower);
+  }
+
+  private drawBoxesIn(
+    r: CellRange | null,
+    boxes: Partial<Record<Pane, HTMLElement>>,
+    cls: string,
+    handle: boolean,
+    set: PaneSet,
   ): void {
     const { g } = this;
     const { heights } = g;
@@ -980,8 +1064,9 @@ export class BodyView<T> {
         if (box) box.hidden = true;
         continue;
       }
-      if (!box || box.parentElement !== g.frame.body[p]) {
-        box = boxes[p] = el('div', cls, g.frame.body[p]);
+      if (!box || box.parentElement !== set[p]) {
+        box?.remove();
+        box = boxes[p] = el('div', cls, set[p]);
       }
       const a = cols[from - first];
       const b = cols[to - first];

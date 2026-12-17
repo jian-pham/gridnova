@@ -1,7 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { CellParams, ColumnDef, ColumnType, PinSide, RowData, SelectOption } from '../types';
-import { getPath, setPath, toDate, toNumber } from '../utils/value';
-import { FormulaEngine, FormulaError, isErrorCode, type FormulaScope } from '../formula/formula';
+import { fromSerial, getPath, isBlank, setPath, toDate, toNumber, toSerial } from '../utils/value';
+import {
+  FormulaEngine,
+  FormulaError,
+  isErrorCode,
+  type FormulaReference,
+  type FormulaScope,
+} from '../formula/formula';
 import type { CellAddress } from '../formula/a1';
 import { treeFormatter } from '../editing/treeSelect';
 import { fileText } from '../editing/fileInput';
@@ -23,6 +29,23 @@ export type SpecialColumn = 'rownum' | 'status' | 'check' | 'actions' | 'expand'
 export interface SheetSource<T> {
   rows(): T[];
   version(): number;
+}
+
+/**
+ * The other sheets of a workbook, for references such as `Sheet2!B3`: set on each grid's
+ * column model by the workbook that links them.
+ */
+export interface SheetLinks {
+  /** The column model of a sheet by name (any case), or undefined. */
+  resolve(name: string): ColumnModel<any> | undefined;
+  /** A number that changes whenever the data of any linked sheet changes. */
+  version(): number;
+  /** The name of a linked sheet's model, for rewriting references to it. */
+  nameOf?(model: ColumnModel<any>): string | undefined;
+  /** Every linked sheet's model. */
+  models?(): ColumnModel<any>[];
+  /** Rewrites the references of the workbook's shared names. */
+  rewriteNames?(fn: (ref: FormulaReference) => FormulaReference | '#REF!' | null): void;
 }
 
 /** A leaf column, resolved from a ColumnDef. */
@@ -95,9 +118,27 @@ export class Column<T = RowData> {
   }
 
   getValue(row: T): any {
-    if (this.def.formula !== undefined) return this.evaluate(this.def.formula, row);
+    if (this.def.formula !== undefined)
+      return this.fromFormula(this.evaluate(this.def.formula, row));
     const raw = this.getRaw(row);
-    return this.isFormulaText(raw) ? this.evaluate(raw.slice(1), row) : raw;
+    if (this.isFormulaText(raw)) return this.fromFormula(this.evaluate(raw.slice(1), row));
+    // an empty cell may show a value spilled from a formula above or to the left
+    if (isBlank(raw) && this.model?.mayHaveSpills) {
+      const spilled = this.model.spilledValue(this, row);
+      if (spilled !== undefined) return this.fromFormula(spilled);
+    }
+    return raw;
+  }
+
+  /**
+   * A formula result as the column shows it. With `dateSerials` a number in a date column is
+   * a serial date (45292 is 2024-01-01) and a date in a number column its serial number.
+   */
+  private fromFormula(v: any): any {
+    if (!this.model?.formulas.serialDates) return v;
+    if (this.type === 'date' && typeof v === 'number' && Number.isFinite(v)) return fromSerial(v);
+    if (this.type === 'number' && v instanceof Date) return toSerial(v);
+    return v;
   }
 
   private formatCache?: {
@@ -158,9 +199,15 @@ export class Column<T = RowData> {
       !def.valueGetter &&
       field &&
       !field.includes('.')
-    )
-      fn = (row) => (row == null ? undefined : (row as any)[field]);
-    else if (def.formula === undefined && !def.formulas && def.valueGetter) fn = def.valueGetter;
+    ) {
+      const model = this.model;
+      fn = (row) => {
+        if (row == null) return undefined;
+        const v = (row as any)[field];
+        // an empty cell may hold a spilled value (only once some formula spilled)
+        return model?.mayHaveSpills && isBlank(v) ? this.getValue(row) : v;
+      };
+    } else if (def.formula === undefined && !def.formulas && def.valueGetter) fn = def.valueGetter;
     else fn = (row) => this.getValue(row);
     this.reader = { def, fn };
     return fn;
@@ -440,6 +487,87 @@ export class ColumnModel<T = RowData> {
   /** Results of formulas while the data is unchanged, once formulas read cells by address. */
   private results = new Map<Column<T>, WeakMap<object, { f: string; v: any }>>();
   private resultsVersion = -1;
+  /** The workbook this sheet belongs to, for `Sheet2!A1` references. Set by the workbook. */
+  links?: SheetLinks;
+  /**
+   * Cells that show part of a formula's range result (spilling), by column and row, kept
+   * while the data is unchanged. `spilling` says whether any exists.
+   */
+  private spills = new Map<Column<T>, Map<unknown, { value: any; anchor: string }>>();
+  spilling = false;
+
+  /**
+   * Whether an empty cell may show a spilled value: some formula spilled, or formulas read
+   * the sheet and have not been worked out since the data changed.
+   */
+  get mayHaveSpills(): boolean {
+    if (!this.formulas.usesCells || !this.sheet) return false;
+    return this.spilling || this.resultsVersion !== this.dataVersion();
+  }
+  /** Set while the spills are being worked out again because a pass found new ones. */
+  private spillsChanged = false;
+
+  /** A number that changes with this sheet's data and that of every linked sheet. */
+  private dataVersion(): number {
+    return (this.sheet?.version() ?? 0) + (this.links?.version() ?? 0);
+  }
+
+  /** Forgets results and spills when the data changed, and works the sheet out again. */
+  private sync(): void {
+    const version = this.dataVersion();
+    if (version === this.resultsVersion) return;
+    this.results = new Map();
+    this.spills = new Map();
+    this.spilling = false;
+    this.resultsVersion = version;
+    this.warm();
+  }
+
+  /** The value a formula spilled into an empty cell, or undefined. */
+  spilledValue(col: Column<T>, row: T): any {
+    if (this.formulas.usesCells && this.sheet) this.sync();
+    return this.spills.get(col)?.get(row)?.value;
+  }
+
+  /** Where the spilled value of a cell comes from (`colId:rowIndex` of its formula), if any. */
+  spillSource(col: Column<T>, row: T): string | undefined {
+    return this.spills.get(col)?.get(row)?.anchor;
+  }
+
+  /**
+   * A formula gave a range at a cell: claims the cells below and to the right for its values,
+   * as Excel's dynamic arrays do. Returns the value the formula's own cell shows: the first
+   * one, or `#SPILL!` when a cell in the way holds a value, lies past the data or is claimed.
+   */
+  private spill(col: Column<T>, row: T, values: any[][]): any {
+    const { rows, index } = this.sheetRows();
+    const r0 = index.get(row);
+    const c0 = this.sheetColumns.indexOf(col);
+    if (r0 === undefined || c0 < 0) return values[0][0];
+    const anchor = `${col.colId}:${r0}`;
+    const targets: Array<[Column<T>, T, any]> = [];
+    for (let dr = 0; dr < values.length; dr++) {
+      for (let dc = 0; dc < values[dr].length; dc++) {
+        if (!dr && !dc) continue;
+        const c = this.sheetColumns[c0 + dc];
+        const r = rows[r0 + dr];
+        if (!c || r === undefined || c.computed) return '#SPILL!';
+        if (!isBlank(c.getRaw(r))) return '#SPILL!';
+        const claimed = this.spills.get(c)?.get(r);
+        if (claimed && claimed.anchor !== anchor) return '#SPILL!';
+        targets.push([c, r, values[dr][dc]]);
+      }
+    }
+    for (const [c, r, value] of targets) {
+      let map = this.spills.get(c);
+      if (!map) this.spills.set(c, (map = new Map()));
+      const had = map.get(r);
+      if (!had || had.value !== value) this.spillsChanged = true;
+      map.set(r, { value, anchor });
+    }
+    if (targets.length) this.spilling = true;
+    return values[0][0];
+  }
 
   /** Rows of the sheet in source order (row 1 is the first), cached per data version. */
   sheetRows(): { rows: T[]; index: Map<T, number> } {
@@ -457,6 +585,8 @@ export class ColumnModel<T = RowData> {
   clearFormulaResults(): void {
     this.results = new Map();
     this.sheetCache = null;
+    // spills are worked out again on the next read
+    this.resultsVersion = -1;
   }
 
   /** Works out `formula` for `col` on `row`. Errors come back as their code (`#DIV/0!`). */
@@ -467,12 +597,7 @@ export class ColumnModel<T = RowData> {
     const cached =
       this.formulas.usesCells && this.sheet && col.model === this && typeof row === 'object' && row;
     if (cached) {
-      const version = this.sheet!.version();
-      if (version !== this.resultsVersion) {
-        this.results = new Map();
-        this.resultsVersion = version;
-        this.warm();
-      }
+      this.sync();
       const hit = this.results.get(col)?.get(row as object);
       if (hit && hit.f === formula) return hit.v;
     }
@@ -485,7 +610,8 @@ export class ColumnModel<T = RowData> {
     this.scopeCol = col;
     this.scopeRow = row;
     try {
-      const v = this.formulas.evaluate(formula, this.scope);
+      let v = this.formulas.evaluate(formula, this.scope, !!cached);
+      if (Array.isArray(v)) v = this.spill(col, row, v);
       if (cached) {
         let map = this.results.get(col);
         if (!map) this.results.set(col, (map = new WeakMap()));
@@ -513,14 +639,21 @@ export class ColumnModel<T = RowData> {
     if (!cols.length) return;
     this.warming = true;
     try {
-      for (const row of this.sheetRows().rows) {
-        for (const c of cols) {
-          try {
-            c.getValue(row);
-          } catch {
-            // a cell being worked out right now: its own evaluation gives the answer
+      // a formula that read a cell before a range result spilled into it read it empty: once
+      // a pass finds new spills, the results are worked out again (a few times at most)
+      for (let pass = 0; pass < 4; pass++) {
+        this.spillsChanged = false;
+        for (const row of this.sheetRows().rows) {
+          for (const c of cols) {
+            try {
+              c.getValue(row);
+            } catch {
+              // a cell being worked out right now: its own evaluation gives the answer
+            }
           }
         }
+        if (!this.spillsChanged) break;
+        this.results = new Map();
       }
     } finally {
       this.warming = false;
@@ -555,12 +688,37 @@ export class ColumnModel<T = RowData> {
     // a column or a field of the row wins over a cell address of the same spelling (`ab1`)
     has: (name: string): boolean =>
       !this.sheet || this.names.has(name) || getPath(this.scopeRow, name) !== undefined,
-    cell: (c: number, r: number): any => {
-      const v = this.cellValue(this.sheetColumns[c], this.sheetRows().rows[r]);
-      if (isErrorCode(v)) throw new FormulaError(v);
-      return v;
+    defines: (name: string): boolean =>
+      this.names.has(name) || getPath(this.scopeRow, name) !== undefined,
+    cell: (c: number, r: number, sheet?: string): any =>
+      sheet === undefined ? this.sheetCell(c, r) : this.linked(sheet).sheetCell(c, r),
+    range: (from: CellAddress, to: CellAddress, sheet?: string): any[][] =>
+      sheet === undefined ? this.sheetRange(from, to) : this.linked(sheet).sheetRange(from, to),
+    here: () => {
+      const col = this.scopeCol;
+      const r = this.scopeRow === null ? -1 : (this.sheetRows().index.get(this.scopeRow) ?? -1);
+      const c = col ? this.sheetColumns.indexOf(col) : -1;
+      return r < 0 || c < 0 ? null : { row: r, col: c };
     },
-    range: (from: CellAddress, to: CellAddress): any[][] => {
+  };
+
+  /** Another sheet of the workbook by name; `#REF!` when there is none. */
+  private linked(name: string): ColumnModel<any> {
+    const other = this.links?.resolve(name);
+    if (!other || !other.sheet) throw new FormulaError('#REF!');
+    return other;
+  }
+
+  /** The value of the sheet cell at a 0-based column and row, an error code thrown. */
+  sheetCell(c: number, r: number): any {
+    const v = this.cellValue(this.sheetColumns[c], this.sheetRows().rows[r]);
+    if (isErrorCode(v)) throw new FormulaError(v);
+    return v;
+  }
+
+  /** Values of a range of this sheet, rows of cells; `row: -1` means whole columns. */
+  sheetRange(from: CellAddress, to: CellAddress): any[][] {
+    {
       const { rows } = this.sheetRows();
       const c0 = Math.min(from.col, to.col);
       const c1 = Math.max(from.col, to.col);
@@ -586,14 +744,8 @@ export class ColumnModel<T = RowData> {
       }
       if (!out.length) out.push(new Array(c1 - c0 + 1).fill(null));
       return out;
-    },
-    here: () => {
-      const col = this.scopeCol;
-      const r = this.scopeRow === null ? -1 : (this.sheetRows().index.get(this.scopeRow) ?? -1);
-      const c = col ? this.sheetColumns.indexOf(col) : -1;
-      return r < 0 || c < 0 ? null : { row: r, col: c };
-    },
-  };
+    }
+  }
 
   setColumns(
     defs: ColumnDef<T>[],

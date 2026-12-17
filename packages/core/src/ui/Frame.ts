@@ -26,6 +26,7 @@ export interface PaneSet {
  *       .gn-header          sticky top     → left | center | right panes
  *       .gn-pinned-top      sticky rows under the header (pinnedTopRowData)
  *       .gn-sticky-groups   copies of open group rows (stickyGroupRows), no room in the flow
+ *       .gn-frozen-rows     the first rows of the body while frozen (freeze panes), sticky
  *       .gn-body            virtual rows   → left | center | right panes
  *       .gn-footer          sticky bottom  → left | center | right panes
  *   .gn-overlay             "no rows" message
@@ -44,6 +45,11 @@ export class Frame<T> {
   readonly pinnedBottom: PaneSet;
   /** Copies of the open group rows above the rows in view (`stickyGroupRows`). */
   readonly stickyGroups: PaneSet;
+  /**
+   * The frozen rows (`freeze.rows`): the body's first rows drawn here, sticky under the
+   * header. The body is pulled up under it by its height, so row positions stay the same.
+   */
+  readonly frozen: PaneSet;
   readonly footer: PaneSet;
   readonly overlay: HTMLElement;
   /** Small status chip (e.g. "Saving…") over the grid. */
@@ -65,6 +71,9 @@ export class Frame<T> {
     this.stickyGroups = this.paneSet('gn-sticky-groups');
     this.stickyGroups.el.setAttribute('aria-hidden', 'true');
     this.stickyGroups.el.style.display = 'none';
+    this.frozen = this.paneSet('gn-frozen-rows');
+    this.frozen.el.setAttribute('role', 'rowgroup');
+    this.frozen.el.style.display = 'none';
     this.body = this.paneSet('gn-body');
     this.pinnedBottom = this.paneSet('gn-pinned-rows gn-pinned-bottom');
     this.footer = this.paneSet('gn-footer');
@@ -194,7 +203,14 @@ export class Frame<T> {
     const { left, center, right } = columns.widths;
     const total = left + center + right;
     this.content.style.width = `${total}px`;
-    const sets = [this.header, this.pinnedTop, this.stickyGroups, this.body, this.pinnedBottom];
+    const sets = [
+      this.header,
+      this.pinnedTop,
+      this.stickyGroups,
+      this.frozen,
+      this.body,
+      this.pinnedBottom,
+    ];
     for (const set of [...sets, this.footer]) {
       set.el.style.width = `${total}px`;
       set.left.style.width = `${left}px`;
@@ -245,6 +261,22 @@ export class Frame<T> {
     this.footer.el.setAttribute('aria-rowindex', String(2 + pinned + rows));
   }
 
+  /** Height of the frozen rows at the top of the body (`freeze.rows`), else 0. */
+  get frozenHeight(): number {
+    const n = this.g.sheetSvc.frozenRows;
+    return n ? this.g.heights.top(n) : 0;
+  }
+
+  /** Sizes the frozen rows' band and pulls the body up under it. */
+  layoutFrozen(): void {
+    const h = this.frozenHeight;
+    const band = this.frozen.el;
+    band.style.display = h ? '' : 'none';
+    band.style.height = `${h}px`;
+    band.style.top = `${this.headerHeight + this.g.pinned.height('top')}px`;
+    this.body.el.style.marginTop = h ? `${-h}px` : '';
+  }
+
   /** Sets the body's height to the rows' total height (at least the viewport). */
   sizeBody(): void {
     const bodyH = Math.max(
@@ -252,6 +284,8 @@ export class Frame<T> {
       this.scroller.clientHeight - this.bodyTop - this.bodyBottom,
     );
     this.body.el.style.height = `${bodyH}px`;
+    // row heights or the rows shown changed: so may the frozen rows' band
+    this.layoutFrozen();
   }
 
   updateOverlay(): void {
@@ -314,10 +348,13 @@ export class Frame<T> {
     const rh = this.g.heights.heightOf(rowIndex);
     const vh = this.bodyViewportHeight;
     const s = this.scroller;
-    // sticky group rows cover the top of the body: keep the row below them
-    const cover = this.g.stickyRows.cover(rowIndex);
-    if (y - cover < s.scrollTop) s.scrollTop = Math.max(0, y - cover);
-    else if (y + rh > s.scrollTop + vh) s.scrollTop = y + rh - vh;
+    // sticky group rows and frozen rows cover the top of the body: keep the row below them;
+    // a frozen row is always in view
+    if (rowIndex >= this.g.sheetSvc.frozenRows) {
+      const cover = Math.max(this.g.stickyRows.cover(rowIndex), this.frozenHeight);
+      if (y - cover < s.scrollTop) s.scrollTop = Math.max(0, y - cover);
+      else if (y + rh > s.scrollTop + vh) s.scrollTop = y + rh - vh;
+    }
     if (colIndex === undefined) return;
     const col = this.g.columns.displayed[colIndex];
     if (!col || col.pinned) return;

@@ -5,10 +5,15 @@ import { columnLetter, formatAddress, parseReference } from '../formula/a1';
 import { toDateInputValue } from '../utils/value';
 import { el } from './elements';
 
+/** Spreadsheet options with every part filled in (`newColumn` stays optional). */
+export type ResolvedSheetOptions = Required<Omit<SpreadsheetOptions, 'newColumn'>> &
+  Pick<SpreadsheetOptions, 'newColumn'>;
+
 /** `spreadsheet` with every part filled in, or null when spreadsheet mode is off. */
 export function sheetOptions(
   value: boolean | SpreadsheetOptions | undefined,
-): Required<SpreadsheetOptions> | null {
+):
+  (Required<Omit<SpreadsheetOptions, 'newColumn'>> & Pick<SpreadsheetOptions, 'newColumn'>) | null {
   if (!value) return null;
   const o = value === true ? {} : value;
   return {
@@ -16,6 +21,8 @@ export function sheetOptions(
     rowNumbers: o.rowNumbers ?? true,
     nameBox: o.nameBox ?? true,
     formulaBar: o.formulaBar ?? true,
+    cellMenu: o.cellMenu ?? true,
+    newColumn: o.newColumn,
   };
 }
 
@@ -83,7 +90,7 @@ export class SheetBar<T> {
 
   private dirty = false;
 
-  get options(): Required<SpreadsheetOptions> | null {
+  get options(): ResolvedSheetOptions | null {
     return this.g.pivot.active ? null : sheetOptions(this.g.opts.spreadsheet);
   }
 
@@ -156,7 +163,11 @@ export class SheetBar<T> {
    */
   goTo(address: string): boolean {
     const { g } = this;
-    const ref = parseReference(address);
+    // a named range of this sheet (`names`) goes to its cells, as in Excel's name box
+    const named = /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(address.trim())
+      ? g.columns.formulas.nameFormula(address.trim())
+      : undefined;
+    const ref = parseReference(named ?? address);
     if (!ref) return false;
     const { rows } = g.columns.sheetRows();
     const rowAt = (r: number) => {

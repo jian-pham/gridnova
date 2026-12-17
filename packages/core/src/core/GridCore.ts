@@ -35,6 +35,7 @@ import { EditService } from '../services/EditService';
 import { DataService } from '../services/DataService';
 import { TransactionService } from '../services/TransactionService';
 import { PresenceService } from '../services/PresenceService';
+import { SheetService } from '../services/SheetService';
 import { ColumnService } from '../services/ColumnService';
 import { ClipboardService } from '../services/ClipboardService';
 import { ExportService } from '../services/ExportService';
@@ -201,6 +202,8 @@ export class GridCore<T = RowData> {
   /** Columns hidden for lack of room (`responsive`). */
   readonly adaptive: Adaptive<T>;
   readonly query: QueryService<T>;
+  /** Named ranges, serial dates, inserting columns, merged cells and freeze panes. */
+  readonly sheetSvc: SheetService<T>;
 
   private pluginCleanups: Array<() => void> = [];
 
@@ -233,6 +236,7 @@ export class GridCore<T = RowData> {
     this.transactions = new TransactionService(this);
     this.presence = new PresenceService(this);
     this.cols = new ColumnService(this);
+    this.sheetSvc = new SheetService(this);
     this.clipboard = new ClipboardService(this);
     this.exporter = new ExportService(this);
     this.saver = new SaveService(this);
@@ -282,6 +286,7 @@ export class GridCore<T = RowData> {
     // plugins first, so their presets, editors and hooks apply to the first render
     for (const plugin of this.opts.plugins ?? []) this.use(plugin);
     this.rows.configure(this.opts.getRowId, this.opts.treeData);
+    this.sheetSvc.setup();
     this.cols.setup();
     this.rows.setData(this.opts.dataSource ? [] : (this.opts.rowData ?? []));
     this.cols.inferTypes();
@@ -460,16 +465,26 @@ export class GridCore<T = RowData> {
     if (this.pivot.active) return false;
     if (node.aggregates && col.colId in node.aggregates) return false;
     if (col.computed || (!col.def.field && !col.def.valueSetter)) return false;
-    // a cell under a row span is not shown: the span's first row holds the value
+    // a cell under a row span or a merged area is not shown: the first cell holds the value
     if (
-      col.def.rowSpan &&
       rowIndex >= 0 &&
       this.display.rows[rowIndex] === node &&
-      this.body.rowSpanCovered(rowIndex, this.columns.displayed.indexOf(col))
+      this.isCovered(rowIndex, this.columns.displayed.indexOf(col))
     )
       return false;
     const e = col.def.editable ?? this.opts.editable;
     return typeof e === 'function' ? e(this.cellParams(node, col, rowIndex)) : !!e;
+  }
+
+  /**
+   * True for a cell that is not drawn because a row span (`column.rowSpan`) or a merged area
+   * (`mergeCells`) starting elsewhere covers it. Such cells are read-only and copy blank.
+   */
+  isCovered(rowIndex: number, colIndex: number): boolean {
+    const col = this.columns.displayed[colIndex];
+    if (col?.def.rowSpan && this.body.rowSpanCovered(rowIndex, colIndex)) return true;
+    const box = this.sheetSvc.boxAt(rowIndex, colIndex);
+    return !!box && (box.r0 !== rowIndex || box.c0 !== colIndex);
   }
 
   /**

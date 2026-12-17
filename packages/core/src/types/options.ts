@@ -368,6 +368,32 @@ export interface GridOptions<T = RowData> {
    */
   spreadsheet?: boolean | SpreadsheetOptions;
   /**
+   * Named ranges and constants for formulas, as in Excel's Name Manager: name → reference or
+   * formula, such as `{ Prices: 'C1:C20', TaxRate: '0.1', Rates: 'Sheet2!$A$1:$B$5' }`. A
+   * column or field of the same name wins. Change them with `defineName`.
+   */
+  names?: Record<string, string>;
+  /**
+   * Formulas read dates as Excel serial numbers (days since 1899-12-30, 45292 is 2024-01-01):
+   * `=A1*1` gives a day number, `YEAR(45292)` reads it as a date, a number a formula gives
+   * in a date column shows as a date and a date in a number column as its serial. Default
+   * false: dates stay dates and count in milliseconds where a number is needed.
+   */
+  dateSerials?: boolean;
+  /**
+   * Cells merged into one box, as Excel's Merge Cells: each area is anchored at a row id and a
+   * column id and covers `rowSpan` rows and `colSpan` columns in display order. The box
+   * shows, edits and validates the value of its first cell. Users merge and unmerge from the
+   * cell menu in spreadsheet mode; `mergeCells` / `unmergeCells` do it from code.
+   */
+  mergeCells?: MergeArea[];
+  /**
+   * Freeze panes, as in Excel: the first `rows` rows in view stay at the top while the
+   * others scroll, and the first `columns` data columns are pinned left. Change it with
+   * `freezePanes` (or the cell menu in spreadsheet mode).
+   */
+  freeze?: FreezePanes;
+  /**
    * Right-to-left layout for Arabic, Hebrew, …: the first column at the right, pinned
    * `left` columns at the right edge, text and arrow keys right to left. Default false.
    */
@@ -754,4 +780,34 @@ export interface SpreadsheetOptions {
   nameBox?: boolean;
   /** The formula bar: the raw value or formula of the active cell, editable. */
   formulaBar?: boolean;
+  /**
+   * Right-click items to insert columns to the left or right of a cell, delete its column,
+   * merge and unmerge cells and freeze panes (insert, delete and merge need `editable`).
+   */
+  cellMenu?: boolean;
+  /**
+   * The definition of a column the user inserts, from its generated field (`col1`, `col2`…).
+   * Default: an editable text column that takes formulas, headed by its field.
+   */
+  newColumn?: (field: string) => Partial<ColumnDef>;
+}
+
+/** One merged area (`mergeCells`). */
+export interface MergeArea {
+  /** Row id of the top-left cell. */
+  rowId: string | number;
+  /** Column id of the top-left cell. */
+  colId: string;
+  /** Rows covered, counting the first; at least 1. */
+  rowSpan: number;
+  /** Columns covered, counting the first; at least 1. */
+  colSpan: number;
+}
+
+/** Frozen rows and columns (`freeze`). */
+export interface FreezePanes {
+  /** Rows at the top that stay in view. Default 0. */
+  rows?: number;
+  /** Data columns at the left that stay in view (pinned left). Default 0. */
+  columns?: number;
 }

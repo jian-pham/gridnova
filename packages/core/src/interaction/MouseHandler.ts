@@ -14,17 +14,19 @@ export class MouseHandler<T> {
 
   attach(): void {
     const { g } = this;
-    const body = g.frame.body.el;
-    g.listeners.on<MouseEvent>(body, 'mousedown', (e) => this.onMouseDown(e));
-    g.listeners.on<MouseEvent>(body, 'click', (e) => this.onClick(e));
-    g.listeners.on<MouseEvent>(body, 'dblclick', (e) => this.onDblClick(e));
-    g.listeners.on<MouseEvent>(body, 'contextmenu', (e) => this.onContextMenu(e));
-    g.listeners.on<MouseEvent>(body, 'mouseover', (e) => {
-      if (!g.owns(e.target)) return g.body.setHover(-1);
-      const row = (e.target as Element).closest?.<HTMLElement>('.gn-row');
-      g.body.setHover(row?.dataset.r ? Number(row.dataset.r) : -1);
-    });
-    g.listeners.on(body, 'mouseleave', () => g.body.setHover(-1));
+    // the body, and the band of frozen rows (freeze panes), which holds the body's first rows
+    for (const body of [g.frame.body.el, g.frame.frozen.el]) {
+      g.listeners.on<MouseEvent>(body, 'mousedown', (e) => this.onMouseDown(e));
+      g.listeners.on<MouseEvent>(body, 'click', (e) => this.onClick(e));
+      g.listeners.on<MouseEvent>(body, 'dblclick', (e) => this.onDblClick(e));
+      g.listeners.on<MouseEvent>(body, 'contextmenu', (e) => this.onContextMenu(e));
+      g.listeners.on<MouseEvent>(body, 'mouseover', (e) => {
+        if (!g.owns(e.target)) return g.body.setHover(-1);
+        const row = (e.target as Element).closest?.<HTMLElement>('.gn-row');
+        g.body.setHover(row?.dataset.r ? Number(row.dataset.r) : -1);
+      });
+      g.listeners.on(body, 'mouseleave', () => g.body.setHover(-1));
+    }
     g.listeners.on<MouseEvent>(document, 'mousemove', (e) => this.onDragMove(e));
     g.listeners.on<MouseEvent>(document, 'mouseup', (e) => this.endDrag(e));
     g.listeners.on(

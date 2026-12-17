@@ -24,6 +24,9 @@ export class ColumnService<T> {
     // cards that fit their content are measured like autoHeight cells
     const list = this.g.columns.get('__list');
     if (list) list.def.autoHeight = opts.listView?.rowHeight === 'auto';
+    // frozen columns are pinned again after the columns are made anew
+    this.g.sheetSvc.applyFreeze();
+    this.g.columns.refresh();
     this.inferTypes();
   }
 

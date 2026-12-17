@@ -1,13 +1,19 @@
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { CellFormat, CellFormatPatch, MenuItem, RowNode } from '../types';
+import { sheetOptions } from './SheetBar';
 
 /**
  * The grid's own right-click menu of a cell, for the features that need one (`notes`,
  * `userFormatting`).
  * Empty when none is on, so the browser's menu shows as before.
  */
-export function cellMenuItems<T>(g: GridCore<T>, node: RowNode<T>, col: Column<T>): MenuItem[] {
+export function cellMenuItems<T>(
+  g: GridCore<T>,
+  node: RowNode<T>,
+  col: Column<T>,
+  rowIndex = -1,
+): MenuItem[] {
   if (!col.isData || node.group || node.pinned || node.loading || g.pivot.active) return [];
   const items: MenuItem[] = [];
   if (g.opts.notes) items.push(...noteItems(g, node, col));
@@ -15,6 +21,84 @@ export function cellMenuItems<T>(g: GridCore<T>, node: RowNode<T>, col: Column<T
     if (items.length) items.push('separator');
     items.push(...formatItems(g, node, col));
   }
+  if (sheetOptions(g.opts.spreadsheet)?.cellMenu) {
+    const sheet = sheetItems(g, col, rowIndex);
+    if (items.length && sheet.length) items.push('separator');
+    items.push(...sheet);
+  }
+  return items;
+}
+
+/**
+ * Spreadsheet mode: insert and delete columns, merge and unmerge the selected cells, freeze
+ * panes at the cell. Changing the sheet needs `editable`; freezing does not.
+ */
+function sheetItems<T>(g: GridCore<T>, col: Column<T>, rowIndex: number): MenuItem[] {
+  const items: MenuItem[] = [];
+  const svc = g.sheetSvc;
+  if (g.opts.editable) {
+    items.push(
+      {
+        id: 'insertColumnLeft',
+        label: g.text('menuInsertColumnLeft'),
+        action: () => svc.insertColumn(col.colId, 'left'),
+      },
+      {
+        id: 'insertColumnRight',
+        label: g.text('menuInsertColumnRight'),
+        action: () => svc.insertColumn(col.colId, 'right'),
+      },
+      {
+        id: 'deleteColumn',
+        label: g.text('menuDeleteColumn'),
+        action: () => svc.removeColumn(col.colId),
+      },
+      'separator',
+    );
+    const colIndex = g.columns.displayed.indexOf(col);
+    const range = g.selection.range ?? {
+      startRow: rowIndex,
+      endRow: rowIndex,
+      startCol: colIndex,
+      endCol: colIndex,
+    };
+    const merged = svc
+      .boxes()
+      .some(
+        (b) =>
+          b.r0 <= range.endRow &&
+          b.r1 >= range.startRow &&
+          b.c0 <= range.endCol &&
+          b.c1 >= range.startCol,
+      );
+    const many = range.startRow !== range.endRow || range.startCol !== range.endCol;
+    if (merged)
+      items.push({
+        id: 'unmergeCells',
+        label: g.text('menuUnmergeCells'),
+        action: () => svc.unmerge(range),
+      });
+    if (many && rowIndex >= 0)
+      items.push({
+        id: 'mergeCells',
+        label: g.text('menuMergeCells'),
+        action: () => svc.merge(range),
+      });
+  }
+  const frozen = svc.freeze;
+  if (frozen.rows || frozen.columns)
+    items.push({
+      id: 'unfreezePanes',
+      label: g.text('menuUnfreezePanes'),
+      action: () => svc.setFreeze(null),
+    });
+  else if (rowIndex >= 0)
+    items.push({
+      id: 'freezePanes',
+      label: g.text('menuFreezePanes'),
+      action: () => svc.freezeAt(rowIndex, g.columns.displayed.indexOf(col)),
+    });
+  if (items[items.length - 1] === 'separator') items.pop();
   return items;
 }
 
@@ -31,7 +115,7 @@ export function resolveCellMenu<T>(
 ): MenuItem[] {
   const option = g.opts.cellMenu;
   if (option === false) return [];
-  const items = cellMenuItems(g, node, col);
+  const items = cellMenuItems(g, node, col, rowIndex);
   if (typeof option !== 'function') return items;
   return option({ ...g.cellParams(node, col, rowIndex), event, items }) ?? [];
 }

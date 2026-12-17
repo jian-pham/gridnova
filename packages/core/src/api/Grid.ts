@@ -61,6 +61,8 @@ import type {
   ShortcutOptions,
   SortItem,
   ValidationError,
+  MergeArea,
+  FreezePanes,
 } from '../types';
 import { GridCore } from '../core/GridCore';
 import { assignOptions } from '../core/options';
@@ -926,6 +928,82 @@ export class Grid<T = RowData> {
     return this.core.columns.isGroupOpen(groupId);
   }
 
+  /**
+   * Inserts a column to the left or right of `colId`, as a sheet's Insert Column: later
+   * columns move one letter on and formulas pointing at them follow (in this grid and in
+   * linked workbook sheets). Without `def.field` the column gets a free field (`col1`…) and
+   * `spreadsheet.newColumn`'s definition. Returns the new column's id, or null.
+   */
+  insertColumn(
+    colId: string,
+    side: 'left' | 'right' = 'right',
+    def: Partial<ColumnDef<T>> = {},
+  ): string | null {
+    return this.core.sheetSvc.insertColumn(colId, side, def);
+  }
+
+  /**
+   * Deletes a column definition, as a sheet's Delete Column: formulas pointing at it give
+   * `#REF!`, later ones move one letter back. The values stay in the row objects.
+   */
+  removeColumn(colId: string): boolean {
+    return this.core.sheetSvc.removeColumn(colId);
+  }
+
+  // ================================================================ spreadsheet
+
+  /**
+   * Defines a named range or constant for formulas (`'C1:C20'`, `'Sheet2!$A$1:$B$5'`,
+   * `'0.1'`); null removes it. Throws for a name that is not valid.
+   */
+  defineName(name: string, formula: string | null): void {
+    this.core.sheetSvc.defineName(name, formula);
+  }
+
+  /** The named ranges and constants of this grid. */
+  getNames(): Record<string, string> {
+    return { ...this.core.opts.names };
+  }
+
+  /**
+   * Merges a range (default: the selected one) into one cell; merged areas it touches are
+   * taken in. Returns false for a single cell, a range across a pinned edge or over group rows.
+   */
+  mergeCells(range: CellRange | null = this.core.selection.range): boolean {
+    return range ? this.core.sheetSvc.merge(range) : false;
+  }
+
+  /** Unmerges the merged areas a range (default: the selected one) touches. */
+  unmergeCells(range: CellRange | null = this.core.selection.range): boolean {
+    return range ? this.core.sheetSvc.unmerge(range) : false;
+  }
+
+  /** The merged areas (`mergeCells` option, plus what users merged). */
+  getMergedCells(): MergeArea[] {
+    return this.core.sheetSvc.getMerges();
+  }
+
+  /** Replaces every merged area. */
+  setMergedCells(merges: MergeArea[]): void {
+    this.core.sheetSvc.setMerges(merges);
+  }
+
+  /**
+   * Freezes the first `rows` rows and `columns` data columns; null unfreezes. With a cell
+   * (`{ rowIndex, colIndex }` in display order), freezes the rows above and the columns to its
+   * left, as Excel's Freeze Panes.
+   */
+  freezePanes(freeze: FreezePanes | { rowIndex: number; colIndex: number } | null): void {
+    if (freeze && 'rowIndex' in freeze)
+      this.core.sheetSvc.freezeAt(freeze.rowIndex, freeze.colIndex);
+    else this.core.sheetSvc.setFreeze(freeze);
+  }
+
+  /** The frozen rows and columns. */
+  getFreeze(): Required<FreezePanes> {
+    return this.core.sheetSvc.freeze;
+  }
+
   // ================================================================ sort and filter
 
   setSortModel(sort: SortItem[]): void {
@@ -1313,6 +1391,12 @@ export class Grid<T = RowData> {
       core.server.forget();
     }
     if ('loading' in options) core.frame.setLoading(core.opts.loading);
+    if ('names' in options || 'dateSerials' in options) {
+      core.sheetSvc.applyFormulaOptions();
+      core.view.forgetText();
+    }
+    if ('mergeCells' in options) core.sheetSvc.setMerges(core.opts.mergeCells ?? []);
+    if ('freeze' in options) core.sheetSvc.setFreeze(core.opts.freeze);
     if ('viewportSource' in options) core.live.reset();
     core.renderer.refresh();
     if ('alignedGrids' in options) core.align.set(options.alignedGrids ?? []);

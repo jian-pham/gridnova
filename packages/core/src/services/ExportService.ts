@@ -167,6 +167,18 @@ export class ExportService<T> {
           if (s === i && runs.end[i] > i) merges.push({ row: i, col, rows: runs.end[i] - i + 1 });
         });
     });
+    // merged areas (`mergeCells`) over the exported rows and columns
+    if (g.sheetSvc.hasMerges) {
+      const rowAt = new Map(list.map((n, i) => [String(n.id), i]));
+      for (const m of g.sheetSvc.getMerges()) {
+        const row = rowAt.get(String(m.rowId));
+        const col = cols.findIndex((c) => c.colId === m.colId);
+        if (row === undefined || col < 0) continue;
+        const rows = Math.min(m.rowSpan, list.length - row);
+        const span = Math.min(m.colSpan, cols.length - col);
+        if (rows > 1 || span > 1) merges.push({ row, col, rows, cols: span });
+      }
+    }
     for (const [i, node] of list.entries()) {
       if (!node.group && (withNotes || withFormats || looks || pictured))
         cols.forEach((c, col) => {

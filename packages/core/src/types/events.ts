@@ -6,7 +6,7 @@ import type { AdvancedFilter, FilterModel, SortItem } from './filter';
 import type { MenuEntry } from './menu';
 import type { RowNode } from './row';
 import type { Column } from '../model/ColumnModel';
-import type { Density, SavePayload, SaveResult } from './options';
+import type { Density, FreezePanes, MergeArea, SavePayload, SaveResult } from './options';
 import type { GridState } from './state';
 import type { ImportResult } from './import';
 import type { AskResult } from './query';
@@ -178,6 +178,14 @@ export interface GridEventPayloads<T = RowData> {
   columnResized: { colId: string; width: number };
   columnMoved: { colId: string; toIndex: number };
   columnPinned: { colId: string; pinned: PinSide | undefined };
+  /** A column was inserted (`insertColumn` or the cell menu in spreadsheet mode). */
+  columnInserted: { colId: string; field: string; index: number };
+  /** A column was deleted (`removeColumn` or the cell menu in spreadsheet mode). */
+  columnRemoved: { colId: string; field: string | undefined };
+  /** Cells were merged or unmerged (`mergeCells`, `unmergeCells`, the cell menu). */
+  mergedCellsChanged: { merges: MergeArea[] };
+  /** Frozen rows or columns changed (`freezePanes`, the cell menu). */
+  freezeChanged: { freeze: Required<FreezePanes> };
   columnVisible: { colId: string; visible: boolean };
   /** A collapsible header group was opened or closed (`setColumnGroupOpened` or its button). */
   columnGroupOpened: { groupId: string; opened: boolean };
@@ -357,6 +365,10 @@ export const GRID_EVENTS = [
   'columnResized',
   'columnMoved',
   'columnPinned',
+  'columnInserted',
+  'columnRemoved',
+  'mergedCellsChanged',
+  'freezeChanged',
   'columnVisible',
   'columnGroupOpened',
   'rowsLoaded',

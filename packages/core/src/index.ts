@@ -72,11 +72,17 @@ export { imageRenderer, avatarRenderer } from './ui/renderers/media';
 export type { ImageOptions, AvatarOptions } from './ui/renderers/media';
 export { DEFAULT_KEY_BINDINGS } from './interaction/keys';
 export { aggregates } from './model/aggregate';
-export { BUILTIN_FUNCTIONS, isErrorCode } from './formula/formula';
+export {
+  BUILTIN_FUNCTIONS,
+  isErrorCode,
+  rewriteReferences,
+  formatReference,
+  isValidName,
+} from './formula/formula';
 export { functionNames as formulaFunctionNames } from './formula/functions';
 export { columnLetter, columnIndex } from './formula/a1';
 export { serverPivot, pivotCellId } from './model/pivot';
-export type { FormulaFunction, FormulaErrorCode } from './formula/formula';
+export type { FormulaFunction, FormulaErrorCode, FormulaReference } from './formula/formula';
 
 // utilities
 export { parseFilterText } from './model/filter';
