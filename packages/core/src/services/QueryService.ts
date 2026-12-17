@@ -13,6 +13,7 @@ import type {
 import type { GridCore } from '../core/GridCore';
 import type { Column } from '../model/ColumnModel';
 import { el } from '../ui/elements';
+import { parseIntervalName } from '../model/dateInterval';
 
 type ViewQuery = Required<Omit<GridQuery, 'message'>>;
 
@@ -34,6 +35,7 @@ const OPERATORS = new Set<FilterOperator>([
   'and',
   'or',
 ]);
+const SHOW_AS = new Set(['percentOfTotal', 'percentOfRow', 'percentOfColumn', 'runningTotal']);
 const PARTS = ['sort', 'filter', 'advancedFilter', 'quickFilter', 'groupBy', 'pivot', 'message'];
 
 /** Thrown inside validation; collected as one message each. */
@@ -223,6 +225,13 @@ export class QueryService<T> {
     return col;
   }
 
+  /** A group or pivot field: a column, or a column with a date interval (`date:month`). */
+  private groupField(name: unknown, what: string): string {
+    const parsed = typeof name === 'string' ? parseIntervalName(name) : null;
+    if (parsed) return `${this.column(parsed.base, what).colId}:${parsed.interval}`;
+    return this.column(name, what).colId;
+  }
+
   private condition(c: any, what: string): void {
     const { g } = this;
     if (!c || typeof c !== 'object') throw new QueryError(g.text('askBadPart', { part: what }));
@@ -301,19 +310,21 @@ export class QueryService<T> {
       check(() => {
         if (!Array.isArray(q.groupBy))
           throw new QueryError(g.text('askBadPart', { part: 'groupBy' }));
-        for (const id of q.groupBy) this.column(id, 'groupBy');
+        for (const id of q.groupBy) this.groupField(id, 'groupBy');
       });
     if (q.pivot != null)
       check(() => {
         const p = q.pivot;
         if (typeof p !== 'object' || !Array.isArray(p.rows) || !Array.isArray(p.values))
           throw new QueryError(g.text('askBadPart', { part: 'pivot' }));
-        for (const id of [...p.rows, ...(p.columns ?? [])]) this.column(id, 'pivot');
+        for (const id of [...p.rows, ...(p.columns ?? [])]) this.groupField(id, 'pivot');
         for (const v of p.values) {
           if (typeof v === 'string') this.column(v, 'pivot');
           else if (v && typeof v === 'object') {
             this.column(v.field, 'pivot');
             if (v.aggregate !== undefined && typeof v.aggregate !== 'string')
+              throw new QueryError(g.text('askBadPart', { part: 'pivot' }));
+            if (v.showAs !== undefined && !SHOW_AS.has(v.showAs))
               throw new QueryError(g.text('askBadPart', { part: 'pivot' }));
           } else throw new QueryError(g.text('askBadPart', { part: 'pivot' }));
         }
@@ -376,7 +387,7 @@ export class QueryService<T> {
       }
     };
     if (q.advancedFilter) fixAdvanced(q.advancedFilter);
-    if (q.groupBy) q.groupBy = q.groupBy.map(id);
+    if (q.groupBy) q.groupBy = q.groupBy.map((name) => this.groupField(name, ''));
     return q;
   }
 

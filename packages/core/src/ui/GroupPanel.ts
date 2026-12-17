@@ -23,8 +23,7 @@ export class GroupPanel<T> {
   }
 
   private columnOf(id: string): Column<T> | undefined {
-    const { columns } = this.g;
-    return columns.get(id) ?? columns.all.find((c) => c.field === id);
+    return this.g.columns.find(id);
   }
 
   /** Draws the bar; called on every redraw of the grid. */

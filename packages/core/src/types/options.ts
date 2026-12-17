@@ -4,7 +4,7 @@ import type { CellMenuParams, HeaderGroupMenuParams, HeaderMenuParams, MenuItem 
 import type { ChangeSet, GroupInfo, RowNode, SaveRow } from './row';
 import type { GridState, StatePersistOptions } from './state';
 import type { DataSource, ViewportSource } from './server';
-import type { PivotConfig } from './pivot';
+import type { PivotConfig, PivotDrillDownParams } from './pivot';
 import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
 import type { LocaleText } from '../core/locale';
@@ -389,6 +389,12 @@ export interface GridOptions<T = RowData> {
   flashDuration?: number;
   /** Starts in pivot mode with these settings. See `setPivot`. Not with `dataSource`. */
   pivot?: PivotConfig<T>;
+  /**
+   * In pivot mode, double-click (or Enter) on a value cell, a subtotal or a footer total
+   * opens the source rows behind its number. `true`: in a dialog with a read-only grid of
+   * them; a function gets them instead, to show them its own way. Default false.
+   */
+  pivotDrillDown?: boolean | ((params: PivotDrillDownParams<T>) => void);
   groupDefaultExpanded?: boolean | number;
   /**
    * While the rows of an open group (grouping or tree data) scroll under the header, its group

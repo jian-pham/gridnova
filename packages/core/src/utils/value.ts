@@ -80,6 +80,7 @@ export function compareValues(a: any, b: any, type: ColumnType | undefined): num
   if (type === 'date') return (toDate(a)?.getTime() ?? 0) - (toDate(b)?.getTime() ?? 0);
   if (type === 'boolean') return (a ? 1 : 0) - (b ? 1 : 0);
   if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (a instanceof Date && b instanceof Date) return a.getTime() - b.getTime();
   return textCollator.compare(String(a), String(b));
 }
 

@@ -57,7 +57,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `footer`                                                    | `boolean`                                                                                      | auto                               | Totals row. On when a column has `aggregate`.                                                                                                                                                                                                                                                                                 |
 | `groupTotalRow`                                             | `'top' \| 'bottom'`                                                                            | `'top'`                            | With group by: `'bottom'` puts each open group's totals in a row under its rows. See [Total rows](#total-rows).                                                                                                                                                                                                               |
 | `grandTotalRow`                                             | `'top' \| 'bottom' \| 'pinnedBottom'`                                                          |                                    | A row with the totals of every row: first or last in the list, or the footer. See [Total rows](#total-rows).                                                                                                                                                                                                                  |
-| `groupBy`                                                   | `string[]`                                                                                     | `[]`                               | Column ids or fields to group by.                                                                                                                                                                                                                                                                                             |
+| `groupBy`                                                   | `string[]`                                                                                     | `[]`                               | Column ids or fields to group by; `'date:month'` groups dates by an interval (see [Date intervals](#date-intervals)).                                                                                                                                                                                                         |
 | `groupPanel`                                                | `boolean`                                                                                      | `false`                            | A bar above the header to group rows by dragging headers onto it. See [Group panel](#group-panel).                                                                                                                                                                                                                            |
 | `spreadsheet`                                               | `boolean \| SpreadsheetOptions`                                                                | `false`                            | Column letters, row numbers, a name box and a formula bar. See [Spreadsheet mode](#spreadsheet-mode).                                                                                                                                                                                                                         |
 | `flashChanges` / `flashDuration`                            | `boolean` / `number`                                                                           | `false` / `1000`                   | Cells light up when their value changes. See [Cell flash](#cell-flash).                                                                                                                                                                                                                                                       |
@@ -1762,6 +1762,93 @@ grid.setPivot(null); // the rows again, with their sort, filters and grouping
 const p = grid.computePivot({ rows: ['region'], columns: ['month'], values: ['amount'] });
 createGrid(el, { columns: p.columns, rowData: p.rows, groupBy: p.groupBy });
 ```
+
+### Date intervals
+
+A field followed by `:` and an interval groups dates by that interval, in `rows`, `columns` and `groupBy` alike, so no helper column is needed:
+
+```ts
+grid.setPivot({
+  rows: ['orderDate:year', 'orderDate:quarter'],
+  columns: ['region'],
+  values: ['amount'],
+});
+grid.setGroupBy(['orderDate:year', 'orderDate:month']);
+```
+
+| Interval        | Key                              | Label               |
+| --------------- | -------------------------------- | ------------------- |
+| `year`          | 1 January of the year (a `Date`) | `2026`              |
+| `quarter`       | first day of the quarter         | `Q1 2026`           |
+| `month`         | first day of the month           | `Jan 2026` (locale) |
+| `week`          | Monday of the ISO week           | `W5 2026`           |
+| `day`           | the day, without time            | the locale's date   |
+| `quarterOfYear` | `1`–`4`                          | `Q1`                |
+| `monthOfYear`   | `1`–`12`                         | `January` (locale)  |
+| `dayOfWeek`     | `1` (Monday) – `7` (Sunday)      | `Monday` (locale)   |
+
+- The first five cut the timeline: March 2025 and March 2026 are two groups. The last three repeat: every March is one group, to compare years side by side.
+- The header is `Order date (month)` (`intervalHeader` and `interval…` in `localeText`); labels use `intervalQuarterLabel`, `intervalQuarterYearLabel`, `intervalWeekLabel` and the grid's `locale`. Keys sort in time order; filters on the pivot's row field test the key.
+- Values that are not dates fall in the blank group. ISO weeks belong to the year of their Thursday, so 1 January 2027 is in `W53 2026`.
+- With a `dataSource` the name is sent as it is (`groupBy: ['orderDate:month']`); `serverPivot` understands it.
+- The side panel's Pivot tab has a picker on the chips of date fields.
+
+### Showing values as shares and running totals
+
+`showAs` on a value shows it another way:
+
+| `showAs`          | Each cell shows                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| `percentOfTotal`  | its share of the value's grand total                                                                        |
+| `percentOfRow`    | its share of the row's total (over every `columns` value)                                                   |
+| `percentOfColumn` | its share of the column's total (over every pivot row)                                                      |
+| `runningTotal`    | the sum of this cell and the cells above it, in the pivot's own row order, starting again in each row group |
+
+```ts
+values: ['amount', { field: 'amount', showAs: 'percentOfTotal', header: 'Share' }],
+```
+
+- Shares are fractions (`0.25`) shown with a percent format unless the value sets `numberFormat`; a share of a blank or zero total is blank.
+- Subtotals and the footer are shares too, worked out from their rows (a region's share of the total, 100 % in the footer). A running total's subtotal is the group's total, where its running total ends.
+- Totals are those of every row pivoted (after `filter`), not only of the pivot rows a filter leaves on screen. A running total follows the order the pivot built its rows in; sorting the grid moves the rows, not the sums.
+- The side panel has a "show as" picker on each value.
+
+### Calculated values
+
+A value with `calculate` is worked out from the other values of the same cell, by their `id` (default: their `field`):
+
+```ts
+values: [
+  { field: 'revenue' },
+  { field: 'cost', hidden: true }, // used, not shown
+  { id: 'margin', header: 'Margin', calculate: (v) => (v.revenue ?? 0) - (v.cost ?? 0) },
+  { id: 'rate', calculate: (v) => (v.revenue ? v.margin! / v.revenue : null), numberFormat: { style: 'percent' } },
+],
+```
+
+- `v` holds every plain value and the calculated values listed before this one, as numbers or null.
+- Subtotals and totals calculate again from the totals of those values, as Excel's calculated fields do: the total margin rate is the total margin over the total revenue, not a sum of rates.
+- A `calculate` that throws, or gives `Infinity` or `NaN`, shows a blank. `showAs` works on calculated values too.
+- Functions cannot be saved: calculated values are left out of `getState`.
+
+### Drill-down
+
+`pivotDrillDown: true` lets a double-click (or Enter) on a pivot number open the source rows behind it, in a dialog with a read-only grid of the grid's own columns. It works on value cells, subtotals of row groups and the footer totals; Esc or × closes it. A function receives the rows instead, to show them its own way:
+
+```ts
+pivotDrillDown: (({ rows, rowKeys, columnKeys, value, cellValue }) => openMyDialog(rows),
+  grid.getPivotCellRows('…row id…', 'pivot:0:*')); // the rows, without opening anything (null for the grand total row)
+grid.openPivotDrillDown(null, 'pivot:0:Jan'); // the footer total of Jan
+grid.closePivotDrillDown();
+```
+
+- A subtotal gives the rows of its pivot rows that pass the filters; the footer those of every pivot row shown.
+- `rowKeys` are the values of the row fields (fewer for a subtotal, none for the footer), `columnKeys` those of the column fields (null for a Total column).
+- Texts: `pivotDrillTitle` (`{cell}: {count} rows`), `pivotDrillAll`, `pivotDrillClose`.
+
+### With a data source
+
+Calculated values, `showAs` and `hidden` values are worked out by the grid from the rows it holds, so with a `dataSource` they are left out of the request and of the pivot (with a console warning), and drill-down is not available.
 
 ## Pivot on the server
 

@@ -1597,6 +1597,42 @@
   background: var(--gn-border);
 }
 
+/* =============================================================== pivot drill-down */
+
+.gn-dialog.gn-pivot-drill {
+  width: min(960px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+}
+
+.gn-pivot-drill:not([open]) {
+  display: none;
+}
+
+.gn-pivot-drill-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 12px 20px;
+}
+
+.gn-pivot-drill-head .gn-form-title {
+  flex: 1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.gn-pivot-drill-close {
+  flex: none;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.gn-pivot-drill-grid {
+  height: min(480px, calc(100vh - 160px));
+  margin: 0 16px 16px;
+}
+
 /* =============================================================== row form dialog */
 
 .gn-dialog {

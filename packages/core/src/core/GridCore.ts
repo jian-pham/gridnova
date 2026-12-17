@@ -20,6 +20,7 @@ import { Emitter } from '../utils/emitter';
 import { Listeners } from '../utils/listeners';
 import { resolveOptions, type ResolvedOptions } from './options';
 import { Registry } from './Registry';
+import type { IntervalContext } from '../model/dateInterval';
 import { DEFAULT_LOCALE_TEXT, fillText, type LocaleText } from './locale';
 import type { GridPlugin } from './plugin';
 import { Frame } from '../ui/Frame';
@@ -42,6 +43,7 @@ import { RowForm } from '../ui/RowForm';
 import { Menu } from '../ui/Menu';
 import { FilterMenu } from '../ui/FilterMenu';
 import { FilterBuilder } from '../ui/FilterBuilder';
+import { PivotDrill } from '../ui/PivotDrill';
 import { Mounts } from '../ui/mounts';
 import { MouseHandler } from '../interaction/MouseHandler';
 import { RowHeights } from '../ui/RowHeights';
@@ -147,6 +149,7 @@ export class GridCore<T = RowData> {
   readonly menu: Menu<T>;
   readonly filterMenu: FilterMenu<T>;
   readonly filterBuilder: FilterBuilder<T>;
+  readonly pivotDrill: PivotDrill<T>;
   /** Cleanups of content that renderers mounted into cells and headers. */
   readonly mounts = new Mounts();
 
@@ -211,6 +214,8 @@ export class GridCore<T = RowData> {
       rows: () => this.rows.allNodes().map((n) => n.data),
       version: () => this.rows.dataVersion,
     };
+    // date interval fields of grouping and pivots (`'orderDate:month'`) speak the grid's language
+    this.columns.intervalContext = () => this.intervalContext();
     this.state.pageSize = Math.max(1, this.opts.pageSize ?? 100);
 
     this.frame = new Frame(this);
@@ -266,6 +271,7 @@ export class GridCore<T = RowData> {
     this.menu = new Menu(this);
     this.filterMenu = new FilterMenu(this);
     this.filterBuilder = new FilterBuilder(this);
+    this.pivotDrill = new PivotDrill(this);
   }
 
   /** Mounts, sets up plugins, loads data and renders. Called by `Grid` once it holds the core. */
@@ -318,6 +324,25 @@ export class GridCore<T = RowData> {
   // ------------------------------------------------------------ shared helpers
 
   /** A UI text, from `localeText` or the default, with `{placeholders}` filled. */
+  /** Texts and locale of date interval columns. */
+  intervalContext(): IntervalContext {
+    return {
+      locale: this.opts.locale,
+      header: (column, interval) =>
+        this.text('intervalHeader', {
+          column,
+          interval: this.text(
+            `interval${interval.charAt(0).toUpperCase()}${interval.slice(1)}` as keyof LocaleText,
+          ),
+        }),
+      quarter: (quarter, year) =>
+        year === undefined
+          ? this.text('intervalQuarterLabel', { quarter })
+          : this.text('intervalQuarterYearLabel', { quarter, year }),
+      week: (week, year) => this.text('intervalWeekLabel', { week, year }),
+    };
+  }
+
   text(key: keyof LocaleText, vars?: Record<string, string | number>): string {
     return fillText(this.opts.localeText?.[key] ?? DEFAULT_LOCALE_TEXT[key], vars);
   }
@@ -498,6 +523,7 @@ export class GridCore<T = RowData> {
     this.noteEditor.close(false);
     this.filterMenu.close();
     this.filterBuilder.close();
+    this.pivotDrill.close();
     this.tooltip.hide();
     this.server.dispose();
     this.treeLoader.dispose();

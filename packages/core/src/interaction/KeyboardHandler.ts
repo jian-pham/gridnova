@@ -127,6 +127,8 @@ export class KeyboardHandler<T> {
         return g.select.moveTab(e.shiftKey);
       case 'Enter':
         e.preventDefault();
+        if (g.pivot.active && g.opts.pivotDrillDown && !e.shiftKey && !ctrl)
+          if (g.pivot.drillDown(node, col.colId)) return;
         if (node.group) return g.view.toggleNode(node);
         // the + of `responsive` opens and closes like a button
         if (detail && col.special === 'expand') return void g.details.set(node);

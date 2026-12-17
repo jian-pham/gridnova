@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import { exportWorkbook, type ColumnDef, type Grid } from 'gridnova';
+import { exportWorkbook, type ColumnDef, type Grid, type PivotConfig } from 'gridnova';
 import { fakeServer, fakeTreeServer, folderChildren, type FolderRow } from '../fake-server';
 import {
   delay,
@@ -54,6 +54,9 @@ interface ShapeArgs {
   rowTotals: boolean;
   grandTotals: boolean;
   pivotChart: 'off' | 'bar' | 'stackedBar' | 'line' | 'area' | 'pie';
+  showAs: 'value' | 'percentOfTotal' | 'percentOfRow' | 'percentOfColumn' | 'runningTotal';
+  calculated: boolean;
+  pivotDrillDown: boolean;
 }
 
 const groupColumns: ColumnDef<Row>[] = [
@@ -62,6 +65,7 @@ const groupColumns: ColumnDef<Row>[] = [
   { field: 'region', header: 'Region', width: 100, type: 'select', options: REGIONS },
   { field: 'product', header: 'Product', width: 120, type: 'select', options: PRODUCTS },
   { field: 'month', header: 'Month', width: 80 },
+  { field: 'date', header: 'Date', width: 110, type: 'date' },
   { field: 'qty', header: 'Qty', width: 80, type: 'number', aggregate: 'sum', editable: true },
   {
     field: 'price',
@@ -163,13 +167,30 @@ function treeMode(s: Scope, args: ShapeArgs): void {
 
 function pivotMode(s: Scope, args: ShapeArgs): void {
   s.note(
-    "Pivot mode: one row per region, one column per product, the sum of Qty and the average Price in each cell. Edit the setup in the side panel's Pivot tab. pivotChart charts it: pivot rows are the categories, its columns the series.",
+    "Pivot mode: one row per region, one column per product, the sum of Qty and the average Price in each cell. Edit the setup in the side panel's Pivot tab. pivotChart charts it: pivot rows are the categories, its columns the series. Fields like date:quarter group the dates by an interval; showAs shows Qty as a share or a running total; calculated adds Revenue = Qty × Avg price; with pivotDrillDown a double-click on a number lists the orders behind it.",
   );
   const bar = s.toolbar();
-  const config = {
+  const values: PivotConfig<Row>['values'] = [
+    {
+      field: 'qty',
+      ...(args.showAs !== 'value' ? { showAs: args.showAs } : {}),
+    },
+    { field: 'price', id: 'price', aggregate: 'avg', header: 'Avg price' },
+  ];
+  if (args.calculated)
+    values.push(
+      { field: 'qty', id: 'units', hidden: true },
+      {
+        id: 'revenue',
+        header: 'Revenue',
+        calculate: (v) => (v.units ?? 0) * (v.price ?? 0),
+        numberFormat: { maximumFractionDigits: 0 },
+      },
+    );
+  const config: PivotConfig<Row> = {
     rows: args.pivotRows.length ? args.pivotRows : ['region'],
     columns: args.pivotColumns,
-    values: ['qty', { field: 'price', aggregate: 'avg' as const, header: 'Avg price' }],
+    values,
     rowTotals: args.rowTotals,
     grandTotals: args.grandTotals,
   };
@@ -179,6 +200,7 @@ function pivotMode(s: Scope, args: ShapeArgs): void {
       rowData: makeOrders(3000),
       getRowId: (r) => r.id,
       pivot: config,
+      pivotDrillDown: args.pivotDrillDown || undefined,
       sidePanel: { panels: ['columns', 'pivot'] },
     },
     { height: args.pivotChart === 'off' ? 420 : 300 },
@@ -221,12 +243,15 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
     rowTotals: true,
     grandTotals: true,
     pivotChart: 'off',
+    showAs: 'value',
+    calculated: false,
+    pivotDrillDown: true,
   },
   argTypes: {
     mode: { control: 'inline-radio', options: ['group', 'tree', 'pivot'] },
     groupBy: cat('Group', {
       control: 'inline-check',
-      options: ['region', 'product', 'status', 'month'],
+      options: ['region', 'product', 'status', 'month', 'date:year', 'date:month'],
       if: { arg: 'mode', eq: 'group' },
     }),
     groupDefaultExpanded: cat('Group', {
@@ -256,12 +281,12 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
     }),
     pivotRows: cat('Pivot', {
       control: 'inline-check',
-      options: ['region', 'status', 'month'],
+      options: ['region', 'status', 'month', 'date:year', 'date:quarter'],
       if: { arg: 'mode', eq: 'pivot' },
     }),
     pivotColumns: cat('Pivot', {
       control: 'inline-check',
-      options: ['product', 'status', 'month'],
+      options: ['product', 'status', 'month', 'date:quarterOfYear', 'date:year'],
       if: { arg: 'mode', eq: 'pivot' },
     }),
     rowTotals: cat('Pivot', { if: { arg: 'mode', eq: 'pivot' } }),
@@ -271,6 +296,13 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
       options: ['off', 'bar', 'stackedBar', 'line', 'area', 'pie'],
       if: { arg: 'mode', eq: 'pivot' },
     }),
+    showAs: cat('Pivot', {
+      control: 'select',
+      options: ['value', 'percentOfTotal', 'percentOfRow', 'percentOfColumn', 'runningTotal'],
+      if: { arg: 'mode', eq: 'pivot' },
+    }),
+    calculated: cat('Pivot', { if: { arg: 'mode', eq: 'pivot' } }),
+    pivotDrillDown: cat('Pivot', { if: { arg: 'mode', eq: 'pivot' } }),
   },
   parameters: params(
     'Pick a mode in Controls: grouped rows with totals, tree data (nested, lazy loaded, drag to move), or a pivot table with an optional chart. The other controls follow the mode.',
@@ -285,6 +317,14 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
       { mode: 'tree', lazyChildren: true, latency: 0, stickyGroupRows: true },
       { mode: 'pivot' },
       { mode: 'pivot', pivotChart: 'stackedBar', pivotColumns: [] },
+      {
+        mode: 'pivot',
+        pivotRows: ['date:year', 'date:quarter'],
+        pivotColumns: ['date:quarterOfYear'],
+        showAs: 'percentOfRow',
+        calculated: true,
+      },
+      { mode: 'group', groupBy: ['date:year', 'date:month'] },
     ],
   ),
   render: (args, ctx) =>

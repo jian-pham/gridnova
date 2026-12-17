@@ -5,7 +5,15 @@ import { clear, el } from './elements';
 
 /** Totals row: aggregates under their columns, the label under the first other column. */
 export class FooterView<T> {
-  constructor(private readonly g: GridCore<T>) {}
+  constructor(private readonly g: GridCore<T>) {
+    // pivot drill-down of a grand total
+    for (const p of PANES)
+      g.listeners.on<MouseEvent>(g.frame.footer[p], 'dblclick', (e) => {
+        const cell = (e.target as HTMLElement).closest<HTMLElement>('.gn-footer-cell');
+        const colId = cell?.dataset.colId;
+        if (colId && g.pivot.active && g.opts.pivotDrillDown) g.pivot.drillDown(null, colId);
+      });
+  }
 
   render(): void {
     const { g } = this;

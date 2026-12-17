@@ -1040,6 +1040,38 @@ export class Grid<T = RowData> {
     return this.core.pivot.compute(config);
   }
 
+  /**
+   * The source rows behind a cell of the pivot shown: of the pivot row or group row `rowId`
+   * (a group gives the rows of its pivot rows that pass the filters), or with `rowId` null
+   * of the grand total. Null when `colId` is not a value column, outside pivot mode and with
+   * a data source.
+   */
+  getPivotCellRows(rowId: string | null, colId: string): T[] | null {
+    const c = this.core;
+    if (!c.pivot.active) return null;
+    const node = rowId === null ? null : c.pipeline.rows.find((n) => n.id === rowId);
+    if (node === undefined) return null;
+    return c.pivot.drillParams(node, colId)?.rows ?? null;
+  }
+
+  /**
+   * Opens the drill-down of a pivot cell, as a double-click does: `pivotDrillDown` as a
+   * function gets the rows, otherwise the built-in dialog shows them (also when the option
+   * is off). False when the cell has no source rows to show.
+   */
+  openPivotDrillDown(rowId: string | null, colId: string): boolean {
+    const c = this.core;
+    if (!c.pivot.active) return false;
+    const node = rowId === null ? null : c.pipeline.rows.find((n) => n.id === rowId);
+    if (node === undefined) return false;
+    return c.pivot.drillDown(node, colId, true);
+  }
+
+  /** Closes the built-in pivot drill-down dialog. */
+  closePivotDrillDown(): void {
+    this.core.pivotDrill.close();
+  }
+
   // ================================================================ groups and tree
 
   /** Groups rows by column ids or fields. An empty list removes grouping. */

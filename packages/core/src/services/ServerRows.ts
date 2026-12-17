@@ -120,7 +120,7 @@ export class ServerRows<T> {
   get groupCols(): Column<T>[] {
     const { columns, opts } = this.g;
     return opts.groupBy
-      .map((id) => columns.get(id) ?? columns.all.find((c) => c.field === id))
+      .map((id) => columns.find(id))
       .filter((c): c is Column<T> => !!c);
   }
 

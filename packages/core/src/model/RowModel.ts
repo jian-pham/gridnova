@@ -567,7 +567,7 @@ export class RowModel<T = RowData> {
     const groupCols = this.tree
       ? []
       : input.groupBy
-          .map((g) => columns.get(g) ?? columns.all.find((c) => c.field === g))
+          .map((g) => columns.find(g))
           .filter((c): c is Column<T> => !!c);
     // with groupAggFiltering, filters on aggregated columns test groups (like SQL HAVING),
     // the others test rows (like WHERE)

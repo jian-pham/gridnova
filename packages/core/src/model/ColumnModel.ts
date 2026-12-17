@@ -5,6 +5,12 @@ import { FormulaEngine, FormulaError, isErrorCode, type FormulaScope } from '../
 import type { CellAddress } from '../formula/a1';
 import { treeFormatter } from '../editing/treeSelect';
 import { fileText } from '../editing/fileInput';
+import {
+  DEFAULT_INTERVAL_CONTEXT,
+  intervalColumn,
+  parseIntervalName,
+  type IntervalContext,
+} from './dateInterval';
 
 /** How `editor: 'datetime'` cells show without a `dateFormat`. */
 const DATETIME_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'short', timeStyle: 'short' };
@@ -867,6 +873,33 @@ export class ColumnModel<T = RowData> {
 
   get(colId: string): Column<T> | undefined {
     return this.all.find((c) => c.colId === colId);
+  }
+
+  /** Texts and locale of date interval columns (`find('orderDate:month')`). Set by the grid. */
+  intervalContext: () => IntervalContext = () => DEFAULT_INTERVAL_CONTEXT;
+  private intervals = new Map<string, { base: Column<T>; col: Column<T> }>();
+
+  /**
+   * A column named by a group or pivot field: a column id, a field, or either with a date
+   * interval (`'orderDate:month'`), which gives a column of its own made for the purpose.
+   */
+  find(name: string): Column<T> | undefined {
+    const col = this.get(name) ?? this.all.find((c) => c.isData && c.field === name);
+    if (col) return col;
+    const parsed = parseIntervalName(name);
+    if (!parsed) return undefined;
+    const base = this.get(parsed.base) ?? this.all.find((c) => c.isData && c.field === parsed.base);
+    if (!base) return undefined;
+    const known = this.intervals.get(name);
+    // the same column object while its base stays, so group caches keep their columns
+    if (
+      known?.base === base &&
+      known.col.header === this.intervalContext().header(base.header, parsed.interval)
+    )
+      return known.col;
+    const made = intervalColumn(base, name, parsed.interval, () => this.intervalContext());
+    this.intervals.set(name, { base, col: made });
+    return made;
   }
 
   paneOf(col: Column<T>): 'left' | 'center' | 'right' {

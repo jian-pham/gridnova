@@ -259,6 +259,8 @@ export class MouseHandler<T> {
     const node = g.display.rows[hit.rowIndex];
     const col = g.columns.displayed[hit.colIndex];
     if (!node || !col) return;
+    // pivot drill-down: a value cell, of a pivot row, a subtotal or the grand total row
+    if (g.pivot.active && g.opts.pivotDrillDown && g.pivot.drillDown(node, col.colId)) return;
     const treeToggle =
       g.hierarchical &&
       !node.group &&

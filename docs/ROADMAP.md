@@ -439,3 +439,47 @@ Without `type`, a column infers number, date, boolean or text from the first row
   model is fast; item 26 checks that.
 - **Bundling an AI provider**: keys and network belong to the app; core only defines the hook.
 - **Actually publishing to npm / deploying Pages**: outward-facing, needs the owner.
+
+---
+
+# Pivot analysis
+
+The pivot could only show plain aggregates of plain fields, compared with the pivots of AG
+Grid, DevExtreme PivotGrid and Syncfusion. Done on `feat/pivot-analysis`; documented in API.md
+under Pivot.
+
+| Gap                                              | Done as                                                         |
+| ------------------------------------------------ | --------------------------------------------------------------- |
+| No "% of total / row / column", "running total"  | `showAs` on a pivot value                                       |
+| No calculated fields (margin = revenue − cost)   | `calculate` on a pivot value, `id` to name inputs, `hidden`     |
+| No drill-down to the rows behind a number        | `pivotDrillDown`, `getPivotCellRows`, `openPivotDrillDown`      |
+| No date grouping (year, quarter, month, week)    | `'field:interval'` names in `groupBy`, pivot `rows` / `columns` |
+
+Decisions:
+
+- **Intervals are part of the name** (`'orderDate:month'`), not a column option. One date column
+  can then be grouped by year and by month at once, the names work in `groupBy`, the pivot, the
+  saved state, the query assistant and a data source request without new shapes. Rejected: a
+  `groupInterval` column option (one interval per column, so year → month needed two columns,
+  the very workaround this removes).
+- **`year`, `quarter`, `month`, `week` and `day` cut the timeline**; `quarterOfYear`,
+  `monthOfYear` and `dayOfWeek` repeat. Rejected: DevExtreme's "month = 1–12" only, which
+  silently merges March of every year when no year field is above it.
+- **Calculated values use the aggregated values**, not the source rows (Excel's calculated
+  fields), so totals recalculate from totals. A value sees the plain values and the calculated
+  ones listed before it (no cycles possible).
+- **Running totals add the cells' values** down the pivot's own row order, restarting per row
+  group; they do not follow a sort the user applies to the pivot.
+- **Shares divide by totals over every pivoted row**, not by what a filter on the pivot rows
+  leaves on screen.
+
+Known gaps:
+
+- With a `dataSource`, `showAs`, `calculate` and `hidden` values are dropped (with a warning)
+  and drill-down is off: the server would need to work them out.
+- No "% of parent row", "difference from" or "rank" for `showAs`.
+- Calculated values are functions, so they are not kept by `getState`, and a later value's
+  column id moves down one when the state is put back.
+- The drill-down dialog has no keyboard trap outside `showModal` (older browsers) and was
+  checked in jsdom only, not in a browser.
+- Bench not re-run: grouping only changed its column lookup.

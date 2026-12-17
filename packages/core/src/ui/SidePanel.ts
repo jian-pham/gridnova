@@ -1,13 +1,30 @@
-import type { PivotConfig, SidePanelName, SidePanelOptions } from '../types';
+import type {
+  DateInterval,
+  PivotConfig,
+  PivotShowAs,
+  PivotValue,
+  SidePanelName,
+  SidePanelOptions,
+} from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { Column } from '../model/ColumnModel';
 import { cssEscape } from '../utils/value';
+import { DATE_INTERVALS, parseIntervalName } from '../model/dateInterval';
 import { createSelect } from './Select';
 import { el } from './elements';
 
 const ALL_PANELS: SidePanelName[] = ['columns', 'filters', 'pivot'];
 const DEFAULT_PANELS: SidePanelName[] = ['columns', 'filters'];
 const PIVOT_AGGREGATES = ['sum', 'avg', 'min', 'max', 'count'] as const;
+/** Choices of the "show as" picker of a pivot value; '' shows the value itself. */
+const PIVOT_SHOW_AS: Array<PivotShowAs | ''> = [
+  '',
+  'percentOfTotal',
+  'percentOfRow',
+  'percentOfColumn',
+  'runningTotal',
+];
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const TAB_TEXT = { columns: 'sideColumns', filters: 'sideFilters', pivot: 'sidePivot' } as const;
 
 /**
@@ -200,7 +217,7 @@ export class SidePanel<T> {
     }
     const chips = el('div', 'gn-side-chips', box);
     for (const id of ids) {
-      const col = g.columns.get(id) ?? g.columns.all.find((c) => c.field === id);
+      const col = g.columns.find(id);
       const chip = el('span', 'gn-side-chip', chips);
       el('span', 'gn-side-chip-label', chip).textContent = col?.header ?? id;
       const x = el('button', 'gn-side-chip-remove', chip) as HTMLButtonElement;
@@ -280,8 +297,7 @@ export class SidePanel<T> {
     else if (this.draft.values.length) this.pivotWanted = false;
     const source = g.pivot.sourceColumns();
     const fields = source.all.filter((c) => c.isData && !c.special);
-    const nameOf = (id: string) =>
-      (source.get(id) ?? fields.find((c) => c.field === id))?.header ?? id;
+    const nameOf = (id: string) => source.find(id)?.header ?? id;
 
     const mode = el('label', 'gn-side-pivot-mode', body);
     const box = el('input', 'gn-side-check', mode) as HTMLInputElement;
@@ -303,11 +319,37 @@ export class SidePanel<T> {
       const list = this.draft[key] ?? [];
       if (!list.length) el('span', 'gn-side-hint', chips).textContent = '—';
       list.forEach((entry, i) => {
-        const id = typeof entry === 'string' ? entry : entry.field;
+        const spec: PivotValue<T> = typeof entry === 'string' ? { field: entry } : entry;
+        const id = spec.field ?? spec.id ?? '';
         const chip = el('span', 'gn-side-chip', chips);
-        el('span', 'gn-side-chip-label', chip).textContent = nameOf(id);
-        if (key === 'values') {
-          const spec = typeof entry === 'string' ? { field: entry } : entry;
+        el('span', 'gn-side-chip-label', chip).textContent = spec.calculate
+          ? (spec.header ?? id)
+          : nameOf(id);
+        // a date field of the rows or columns: by day, month, year, …
+        const base = key !== 'values' ? (parseIntervalName(id)?.base ?? id) : '';
+        if (key !== 'values' && source.find(base)?.type === 'date') {
+          const sel = createSelect(g.opts, {
+            options: [
+              { value: '', label: g.text('intervalNone') },
+              ...DATE_INTERVALS.map((v) => ({
+                value: v,
+                label: capital(g.text(`interval${capital(v)}` as 'intervalYear')),
+              })),
+            ],
+            value: parseIntervalName(id)?.interval ?? '',
+            className: 'gn-side-interval',
+            label: g.text('sidePivotInterval', { column: nameOf(base) }),
+            container: g.root,
+            onChange: (interval) => {
+              const names = [...(this.draft[key] ?? [])];
+              names[i] = interval ? `${base}:${interval as DateInterval}` : base;
+              this.draft = { ...this.draft, [key]: names };
+              this.applyPivot();
+            },
+          });
+          chip.appendChild(sel.el);
+        }
+        if (key === 'values' && !spec.calculate) {
           const current =
             typeof spec.aggregate === 'string'
               ? spec.aggregate
@@ -325,12 +367,34 @@ export class SidePanel<T> {
             container: g.root,
             onChange: (aggregate) => {
               const values = [...this.draft.values];
-              values[i] = { field: id, aggregate };
+              values[i] = { ...spec, aggregate };
               this.draft = { ...this.draft, values };
               this.applyPivot();
             },
           });
           chip.appendChild(sel.el);
+        }
+        if (key === 'values') {
+          const showAs = createSelect(g.opts, {
+            options: PIVOT_SHOW_AS.map((v) => ({
+              value: v,
+              label: g.text(`pivotShowAs${v ? capital(v) : 'Value'}` as 'pivotShowAsValue'),
+            })),
+            value: spec.showAs ?? '',
+            className: 'gn-side-show-as',
+            label: g.text('sidePivotShowAs', { column: chip.textContent ?? id }),
+            container: g.root,
+            onChange: (v) => {
+              const values = [...this.draft.values];
+              const next: PivotValue<T> = { ...spec };
+              if (v) next.showAs = v as PivotShowAs;
+              else delete next.showAs;
+              values[i] = next;
+              this.draft = { ...this.draft, values };
+              this.applyPivot();
+            },
+          });
+          chip.appendChild(showAs.el);
         }
         const x = el('button', 'gn-side-chip-remove', chip) as HTMLButtonElement;
         x.type = 'button';
