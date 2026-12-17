@@ -73,7 +73,9 @@ export class HeaderView<T> {
       const pane = g.frame.header[p];
       g.mounts.disposeWithin(pane);
       clear(pane);
-      pane.style.height = `${this.height}px`;
+      // the row of column letters (spreadsheet mode) is part of the pane: its background must
+      // cover the scrolled headers under the pinned panes all the way down
+      pane.style.height = `${g.frame.lettersHeight + this.height}px`;
       const cols = g.columns.panes[p];
       this.renderGroups(pane, cols, levels, offsets[p]);
       if (g.frame.lettersHeight) this.renderLetters(pane, cols, offsets[p]);
