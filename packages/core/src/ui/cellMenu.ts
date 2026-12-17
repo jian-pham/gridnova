@@ -21,6 +21,14 @@ export function cellMenuItems<T>(
     if (items.length) items.push('separator');
     items.push(...formatItems(g, node, col));
   }
+  if (g.smartPaste.enabled) {
+    if (items.length) items.push('separator');
+    items.push({
+      id: 'smartPaste',
+      label: g.text('menuSmartPaste'),
+      action: () => void g.smartPaste.run(),
+    });
+  }
   if (sheetOptions(g.opts.spreadsheet)?.cellMenu) {
     const sheet = sheetItems(g, col, rowIndex);
     if (items.length && sheet.length) items.push('separator');

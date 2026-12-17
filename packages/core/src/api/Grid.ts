@@ -10,6 +10,11 @@ import type {
   RangeSummary,
   WordOptions,
   AskResult,
+  AgentTool,
+  AgentToolOptions,
+  AgentToolResult,
+  SmartPasteOptions,
+  SmartPasteResult,
   GridQuery,
   RowDropPosition,
   RowDropTargetOptions,
@@ -1341,6 +1346,54 @@ export class Grid<T = RowData> {
    */
   ask(question: string): Promise<AskResult> {
     return this.core.query.ask(question, 'api');
+  }
+
+  // ------------------------------------------------------------ AI hooks
+
+  /**
+   * Asks an AI column's hook again: for the rows given (ids), else for every row. Values stay
+   * shown until the new ones come; rows in view are asked first.
+   */
+  refillAiColumn(colId: string, rowIds?: Array<string | number>): void {
+    this.core.ai.refill(colId, rowIds?.map(String), !!rowIds);
+  }
+
+  /** Fills every row of an AI column that has no value, in view or not (before an export). */
+  fillAiColumn(colId: string): Promise<void> {
+    return this.core.ai.fill(colId);
+  }
+
+  /** Changes an AI column's prompt and fills the column again. */
+  setAiPrompt(colId: string, prompt: string): void {
+    this.core.ai.setPrompt(colId, prompt);
+  }
+
+  /**
+   * Smart paste: sends free text (default the clipboard) to the `smartPaste` hook and adds the
+   * rows it returns (`into: 'rows'`: writes them from the focused row down), parsed and checked
+   * as a paste. Emits `smartPasted`.
+   */
+  smartPaste(options: SmartPasteOptions = {}): Promise<SmartPasteResult> {
+    return this.core.smartPaste.run(options);
+  }
+
+  /**
+   * The grid's actions as tool definitions for an agent (MCP `tools/list` shape; see
+   * `agentToolsAs` for the Anthropic and OpenAI shapes): describe the grid, read rows,
+   * summarize a column, set and reset the view, and with `edits` update cells, add and delete
+   * rows. Run a call with `runAgentTool`.
+   */
+  getAgentTools(options: AgentToolOptions = {}): AgentTool[] {
+    return this.core.agentTools.list(options);
+  }
+
+  /** Runs an agent's tool call against the grid; pass the same options as `getAgentTools`. */
+  runAgentTool(
+    name: string,
+    input: unknown,
+    options: AgentToolOptions = {},
+  ): Promise<AgentToolResult> {
+    return this.core.agentTools.run(name, input, options);
   }
 
   /**

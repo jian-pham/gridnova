@@ -15,3 +15,4 @@ export * from './cells';
 export * from './collab';
 export * from './keys';
 export * from './query';
+export * from './ai';

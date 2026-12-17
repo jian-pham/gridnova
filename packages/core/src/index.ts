@@ -22,6 +22,7 @@ export type {
   PivotChartHandle,
 } from './ui/RangeChart';
 export { pivotChartData } from './ui/RangeChart';
+export { agentToolsAs } from './services/AgentTools';
 export { Column } from './model/ColumnModel';
 export { builtinEditors } from './editing/editors';
 

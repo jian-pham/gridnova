@@ -12,6 +12,7 @@ import type { KeyBindings } from './keys';
 import type { GridComponents } from './controls';
 import type { GridApi } from '../api/Grid';
 import type { QueryAssistant } from './query';
+import type { SmartPasteHandler } from './ai';
 import type { ImageLoader } from '../export/images';
 
 export interface TreeDataOptions<T = RowData> {
@@ -289,6 +290,12 @@ export interface GridOptions<T = RowData> {
   queryAssistant?: QueryAssistant;
   /** With `queryAssistant`: show the question input in the status bar. Default true. */
   queryBar?: boolean;
+  /**
+   * Smart paste: turns free text (an e-mail, an address) into rows, typically with the app's
+   * language model. Ctrl+Shift+V, the cell menu's Smart paste and `grid.smartPaste()` use it;
+   * the values are checked as a paste's are. See `SmartPasteHandler`.
+   */
+  smartPaste?: SmartPasteHandler;
   /** Extra rows rendered above and below the viewport. */
   rowBuffer?: number;
   /** Grid-wide default for `editable`. */

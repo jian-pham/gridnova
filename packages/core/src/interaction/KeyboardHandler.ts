@@ -252,6 +252,19 @@ export class KeyboardHandler<T> {
         g.editing.start(f.rowIndex, f.colIndex);
         return;
       }
+      case 'smartPaste': {
+        if (!g.smartPaste.enabled) return;
+        // Ctrl+Shift+V is also the browser's paste: its paste event brings the text without
+        // asking for clipboard access (ClipboardHandler); other keys read the clipboard
+        const ctrl = e.ctrlKey || e.metaKey;
+        if (ctrl && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v') {
+          g.smartPaste.arm();
+          return;
+        }
+        e.preventDefault();
+        void g.smartPaste.run();
+        return;
+      }
       case 'copy':
       case 'cut':
       case 'paste': {

@@ -10,6 +10,13 @@ export class ClipboardHandler<T> {
     g.listeners.on<ClipboardEvent>(document, 'copy', (e) => this.onCopy(e, false));
     g.listeners.on<ClipboardEvent>(document, 'cut', (e) => this.onCopy(e, true));
     g.listeners.on<ClipboardEvent>(document, 'paste', (e) => {
+      if (g.smartPaste.takeArmed() && document.activeElement === g.grid) {
+        const text = e.clipboardData?.getData('text/plain');
+        if (!text) return;
+        e.preventDefault();
+        void g.smartPaste.run({ text });
+        return;
+      }
       if (!g.clipboard.isActive() || this.off('paste')) return;
       const text = e.clipboardData?.getData('text/plain');
       // no text on the clipboard (an image, files): nothing to paste. Pasting '' would clear

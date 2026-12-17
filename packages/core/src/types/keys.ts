@@ -4,7 +4,17 @@
  * actions: they stay where they are (take a key over with `registerShortcut`).
  */
 export type KeyAction =
-  'undo' | 'redo' | 'selectAll' | 'find' | 'replace' | 'copy' | 'cut' | 'paste' | 'clear' | 'edit';
+  | 'undo'
+  | 'redo'
+  | 'selectAll'
+  | 'find'
+  | 'replace'
+  | 'copy'
+  | 'cut'
+  | 'paste'
+  | 'clear'
+  | 'edit'
+  | 'smartPaste';
 
 /**
  * A key combination: modifiers and a key joined with `+`, e.g. `'Mod+Shift+F'`, `'Alt+Delete'`,

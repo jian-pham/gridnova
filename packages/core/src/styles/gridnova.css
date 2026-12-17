@@ -6121,3 +6121,17 @@ a.gn-file-name:hover {
   margin: 3px 0;
   font: inherit;
 }
+
+/* AI column: a value on its way, or a hook that failed for the row */
+.gn-cell-ai-loading {
+  color: var(--gn-fg-subtle);
+}
+
+.gn-ai-skeleton {
+  width: 70%;
+}
+
+.gn-ai-error {
+  color: color-mix(in srgb, var(--gn-invalid) 60%, var(--gn-fg));
+  font-style: italic;
+}

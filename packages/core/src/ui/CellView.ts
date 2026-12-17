@@ -177,6 +177,7 @@ export function fillCell<T>(
   const style =
     typeof col.def.cellStyle === 'function' ? col.def.cellStyle(params) : col.def.cellStyle;
   if (style) applyStyle(cell, style);
+  if (col.def.ai) g.ai.decorate(cell, node, col);
   for (const hook of g.registry.cellHooks) hook(cell, params);
 }
 

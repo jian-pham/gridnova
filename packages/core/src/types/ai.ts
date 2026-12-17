@@ -1,0 +1,129 @@
+/**
+ * Hooks for language models. The grid has no provider, key or network of its own: the app
+ * passes functions that call its own model, and the grid checks what comes back.
+ */
+import type { RowData } from './common';
+import type { QueryColumn } from './query';
+
+// ------------------------------------------------------------------ AI column
+
+/** One row an AI column asks a value for. */
+export interface AiFillRow<T = RowData> {
+  /** The row id (`getRowId`). */
+  id: string;
+  data: T;
+}
+
+/** What an AI column's `fill` gets: a batch of rows that need a value. */
+export interface AiFillRequest<T = RowData> {
+  colId: string;
+  /** The column's header text. */
+  header: string;
+  /** The column's prompt (`ai.prompt`, or the one `setAiPrompt` set). */
+  prompt?: string;
+  rows: AiFillRow<T>[];
+  /** The grid's columns, as the query assistant sees them: to describe a row to the model. */
+  columns: QueryColumn[];
+  /** Aborted when the column is filled again, the rows change or the grid is destroyed. */
+  signal: AbortSignal;
+}
+
+/**
+ * The values of a batch: in the order of `request.rows`, or by row id. An `Error` (or
+ * `{ error: 'message' }`) marks that row's cell as failed; `undefined` leaves the row for the
+ * next fill.
+ */
+export type AiFillResult = unknown[] | Record<string, unknown>;
+
+/** `ColumnDef.ai`: the column's values come from a hook, row by row. */
+export interface AiColumnOptions<T = RowData> {
+  /** Gets values for a batch of rows, typically from the app's language model. */
+  fill: (request: AiFillRequest<T>) => AiFillResult | Promise<AiFillResult>;
+  /** The instruction for the model, passed to `fill` (the grid does not read it). */
+  prompt?: string;
+  /** Rows per call. Default 20. */
+  batchSize?: number;
+  /** Calls running at once, per column. Default 2. */
+  concurrency?: number;
+  /**
+   * Column ids whose change makes a row's value stale, so it is filled again. Default: any
+   * other column of the row. `[]`: never.
+   */
+  dependsOn?: string[];
+}
+
+// ------------------------------------------------------------------ smart paste
+
+/** What the `smartPaste` hook gets. */
+export interface SmartPasteContext {
+  /** The columns that can take values (editable data columns). */
+  columns: QueryColumn[];
+  /** Where the values go: new rows, or the rows from the focused one down. */
+  into: 'new' | 'rows';
+  /** The grid's `locale` option, when set. */
+  locale?: string;
+  /** Today as `YYYY-MM-DD`. */
+  today: string;
+  signal: AbortSignal;
+}
+
+/**
+ * Turns free text (an e-mail, an address block, a chat message) into rows: an array of
+ * objects keyed by column id (or field). Typically calls the app's language model.
+ */
+export type SmartPasteHandler = (
+  text: string,
+  context: SmartPasteContext,
+) => Array<Record<string, unknown>> | Promise<Array<Record<string, unknown>>>;
+
+/** `grid.smartPaste()` options. */
+export interface SmartPasteOptions {
+  /** The text. Default the system clipboard (the browser may ask the user). */
+  text?: string;
+  /** `new` (default): add the rows; `rows`: write them from the focused row down. */
+  into?: 'new' | 'rows';
+}
+
+/** What `grid.smartPaste()` resolves with. */
+export interface SmartPasteResult {
+  /** The rows the hook returned. */
+  rows: Array<Record<string, unknown>>;
+  /** Ids of the rows added or changed. */
+  rowIds: string[];
+  /** Values that were left out: unknown columns, read-only cells, values that did not parse. */
+  skipped: string[];
+  errors: string[];
+}
+
+// ------------------------------------------------------------------ agent tools
+
+/** A JSON Schema object, as tool definitions carry it. */
+export type JsonSchema = { [key: string]: unknown };
+
+/**
+ * A tool an agent can call, in the shape MCP lists tools (`tools/list`). See `agentToolsAs`
+ * for the shapes other APIs take.
+ */
+export interface AgentTool {
+  name: string;
+  description: string;
+  inputSchema: JsonSchema;
+}
+
+/** What running a tool returns, in the shape of an MCP `tools/call` result. */
+export interface AgentToolResult {
+  content: Array<{ type: 'text'; text: string }>;
+  /** The same as data, for code. */
+  structuredContent?: unknown;
+  isError?: boolean;
+}
+
+/** `grid.getAgentTools()` options. */
+export interface AgentToolOptions {
+  /** Also offer tools that change rows (edit cells, add and delete rows). Default false. */
+  edits?: boolean;
+  /** Put before every tool name, for several grids in one agent: `orders_`. Default ''. */
+  prefix?: string;
+  /** Most rows `read_rows` returns in one call. Default 100. */
+  maxRows?: number;
+}

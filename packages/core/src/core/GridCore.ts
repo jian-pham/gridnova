@@ -81,6 +81,9 @@ import { Adaptive } from '../ui/Adaptive';
 /** How much `density` scales row and header heights. */
 const DENSITY_SCALE: Record<Density, number> = { compact: 0.75, standard: 1, comfortable: 1.3 };
 import { QueryService } from '../services/QueryService';
+import { AiColumnService } from '../services/AiColumnService';
+import { SmartPasteService } from '../services/SmartPasteService';
+import { AgentTools } from '../services/AgentTools';
 
 /** Sort, filter and quick filter currently applied. */
 export interface ViewState {
@@ -205,6 +208,9 @@ export class GridCore<T = RowData> {
   /** Columns hidden for lack of room (`responsive`). */
   readonly adaptive: Adaptive<T>;
   readonly query: QueryService<T>;
+  readonly ai: AiColumnService<T>;
+  readonly smartPaste: SmartPasteService<T>;
+  readonly agentTools: AgentTools<T>;
   /** Named ranges, serial dates, inserting columns, merged cells and freeze panes. */
   readonly sheetSvc: SheetService<T>;
 
@@ -268,6 +274,9 @@ export class GridCore<T = RowData> {
     this.toolbar = new Toolbar(this);
     this.adaptive = new Adaptive(this);
     this.query = new QueryService(this);
+    this.ai = new AiColumnService(this);
+    this.smartPaste = new SmartPasteService(this);
+    this.agentTools = new AgentTools(this);
     this.frame.root.prepend(this.groupPanel.el);
     this.sheetBar = new SheetBar(this);
     this.frame.root.prepend(this.sheetBar.el);
@@ -560,6 +569,8 @@ export class GridCore<T = RowData> {
     this.statusBar.dispose();
     this.toolbar.dispose();
     this.query.dispose();
+    this.ai.dispose();
+    this.smartPaste.dispose();
     this.flash.destroy();
     this.header.dispose();
     this.frame.dispose();

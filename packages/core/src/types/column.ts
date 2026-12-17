@@ -5,6 +5,7 @@ import type { ColumnType, PinSide, RowData, SelectOption } from './common';
 import type { RowNode } from './row';
 import type { BuiltinEditor, EditorFactory } from './editor';
 import type { FilterCondition, FilterPart } from './filter';
+import type { AiColumnOptions } from './ai';
 import type { NumberInputOptions } from '../editing/numberInput';
 import type { DateEditorOptions } from '../editing/dateEditors';
 import type { MultiSelectEditorOptions } from '../editing/multiSelect';
@@ -284,6 +285,13 @@ export interface ColumnDef<T = RowData> {
    * a function returns the text (or null for none). Set it in `defaultColumn` for every column.
    */
   tooltip?: boolean | 'overflow' | ((params: CellParams<T>) => string | null | undefined);
+  /**
+   * An AI column: `ai.fill` (the app's own language model) gives the values, a batch of rows
+   * at a time, for rows as they come into view. They are written to the row's `field`, so
+   * sorting, filters and exports see them; a row that has a value is not asked again until a
+   * column it depends on changes or `refillAiColumn` is called. See [AI column](#ai-column).
+   */
+  ai?: AiColumnOptions<T>;
   /**
    * Lets a cell span this many columns to the right (within its pinned side). The cells it
    * covers are not drawn; the keyboard steps over them. Example: a section title row.

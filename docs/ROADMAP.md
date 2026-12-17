@@ -509,23 +509,23 @@ still apply: every new behaviour is opt-in.
 
 ## Status (round 3)
 
-| #   | Item                                                      | Status  |
-| --- | --------------------------------------------------------- | ------- |
-| 39  | `expandAll()` loads lazy tree children                    | done    |
-| 40  | Group total rows with a `dataSource`                      | done    |
-| 41  | Keyboard path to sticky group rows and group chevrons     | done    |
-| 42  | Strict CSP: no inline styles the policy blocks, and tests | done    |
-| 43  | Server rendering of the adapters, tested                  | done    |
-| 44  | Firefox, WebKit and touch in the browser tests            | done    |
-| 45  | Frame time measured in a real browser                     | done    |
-| 46  | Accessibility: axe in the browser tests, conformance docs | done    |
-| 47  | More chart kinds                                          | done    |
-| 48  | Chart export (SVG, PNG) and charts in Excel and PDF       | done    |
-| 49  | Chart cross-filter                                        | done    |
-| 50  | Chart format panel                                        | done    |
-| 51  | AI column hook                                            | planned |
-| 52  | Smart paste hook                                          | planned |
-| 53  | Agent tools: the grid's actions as tool definitions       | planned |
+| #   | Item                                                      | Status |
+| --- | --------------------------------------------------------- | ------ |
+| 39  | `expandAll()` loads lazy tree children                    | done   |
+| 40  | Group total rows with a `dataSource`                      | done   |
+| 41  | Keyboard path to sticky group rows and group chevrons     | done   |
+| 42  | Strict CSP: no inline styles the policy blocks, and tests | done   |
+| 43  | Server rendering of the adapters, tested                  | done   |
+| 44  | Firefox, WebKit and touch in the browser tests            | done   |
+| 45  | Frame time measured in a real browser                     | done   |
+| 46  | Accessibility: axe in the browser tests, conformance docs | done   |
+| 47  | More chart kinds                                          | done   |
+| 48  | Chart export (SVG, PNG) and charts in Excel and PDF       | done   |
+| 49  | Chart cross-filter                                        | done   |
+| 50  | Chart format panel                                        | done   |
+| 51  | AI column hook                                            | done   |
+| 52  | Smart paste hook                                          | done   |
+| 53  | Agent tools: the grid's actions as tool definitions       | done   |
 
 Not doable here, and left for people: a native-speaker review of the translations other than
 Vietnamese; testing with NVDA, JAWS and VoiceOver; a VPAT signed by an auditor.
@@ -689,3 +689,32 @@ As with item 25, no provider in core: the app passes a function.
 - **53:** agent tools: the grid's actions (sort, filter, group, read rows, edit) as tool
   definitions with JSON schemas, in the shape MCP and the LLM APIs take, and one function that
   runs a tool call against the grid. The app wires them to its own agent or MCP server.
+
+Done, as three hooks with no provider; the request's "MCP" was read as agent / MCP tool
+definitions (53), not as shipping an MCP server.
+
+- **51:** `ColumnDef.ai = { fill, prompt, batchSize, concurrency, dependsOn }`. Rows are asked
+  when drawn blank, so a million-row grid does not call the model a million times;
+  `fillAiColumn` fills the rest on purpose. Values are written to the row as data, not as
+  edits (no undo step, row not marked changed): they are derived, like a computed column, and
+  an undo of the user's edit should not undo the model's answer. `dependsOn` defaults to every
+  other column, so a changed row is asked again. Rejected: a `valueGetter` returning a promise
+  (one call per cell, no batching, values gone on every redraw); a cache in localStorage
+  (stale across sessions and a place row data would leak to; the row itself is the cache).
+  Not done: a server-side data source's rows are filled only while they are loaded; the
+  workbook's formulas do not see an AI value until the next recalculation.
+- **52:** `smartPaste(text, context)` → rows keyed by column id or field. Ctrl+Shift+V uses the
+  browser's paste event, so no clipboard permission prompt; the menu item and the API read the
+  clipboard API. `into: 'rows'` goes through `edits.apply(…, 'paste')`, so it is checked and
+  undone like any paste. Rejected: the grid parsing free text itself (that is the model's
+  job, and every provider's structured output differs); a form-filling UI (the row form
+  already exists and can be opened on the added row).
+- **53:** eight tools (`describe_grid`, `read_rows`, `summarize_column`, `set_view`,
+  `reset_view`; with `edits: true` also `update_cells`, `add_rows`, `delete_rows`) in MCP's
+  `tools/list` shape, and `runAgentTool` returning MCP `tools/call` results;
+  `agentToolsAs` maps them to the Anthropic and OpenAI shapes. `set_view` reuses the
+  query assistant's checks, so a model gets the same error texts back. Rejected: an MCP server
+  in core (it needs a transport, a process and a dependency on the SDK; the app already has
+  one, and a browser grid cannot be a stdio server); one tool per grid method (60+ tools
+  overwhelm a model's choice; these cover reading and shaping the view); edits on by
+  default (an agent changing data should be the app's explicit choice).

@@ -13,6 +13,8 @@ export const DEFAULT_KEY_BINDINGS: Readonly<Record<KeyAction, readonly KeyCombo[
   paste: ['Mod+V'],
   clear: ['Delete', 'Backspace'],
   edit: ['F2'],
+  // with the `smartPaste` option only
+  smartPaste: ['Mod+Shift+V'],
 };
 
 /** Every action, in the order a key is tried against them. */

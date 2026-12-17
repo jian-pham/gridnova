@@ -10,6 +10,7 @@ import type { Density, FreezePanes, MergeArea, SavePayload, SaveResult } from '.
 import type { GridState } from './state';
 import type { ImportResult } from './import';
 import type { AskResult } from './query';
+import type { SmartPasteResult } from './ai';
 import type { PivotConfig } from './pivot';
 import type { CellFormat, CellMetaSource } from './cells';
 
@@ -247,6 +248,14 @@ export interface GridEventPayloads<T = RowData> {
   // ---- natural-language queries
   /** `grid.ask()` or the question input got an answer: applied, or rejected with errors. */
   queryAnswered: AskResult;
+  /** An AI column's hook answered for a batch of rows. */
+  aiColumnFilled: {
+    colId: string;
+    rowIds: string[];
+    errors: Array<{ rowId: string; error: string }>;
+  };
+  /** Smart paste added or changed rows. */
+  smartPasted: SmartPasteResult;
 }
 
 /** Fields every event payload has. */
@@ -380,4 +389,6 @@ export const GRID_EVENTS = [
   'noteChanged',
   'cellFormatChanged',
   'queryAnswered',
+  'aiColumnFilled',
+  'smartPasted',
 ] as const satisfies readonly GridEventName[];

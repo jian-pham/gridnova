@@ -17,7 +17,7 @@ import { parseIntervalName } from '../model/dateInterval';
 
 type ViewQuery = Required<Omit<GridQuery, 'message'>>;
 
-const OPERATORS = new Set<FilterOperator>([
+export const OPERATORS = new Set<FilterOperator>([
   'contains',
   'notContains',
   'equals',
@@ -126,7 +126,7 @@ export class QueryService<T> {
     const pad = (n: number) => String(n).padStart(2, '0');
     const d = new Date();
     return {
-      columns: this.dataColumns().map(describe),
+      columns: this.dataColumns().map(describeColumn),
       current: this.current(),
       locale: g.opts.locale,
       today: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
@@ -209,7 +209,7 @@ export class QueryService<T> {
 
   // ------------------------------------------------------------ checking
 
-  private dataColumns(): Column<T>[] {
+  dataColumns(): Column<T>[] {
     const { g } = this;
     const model = g.pivot.active ? g.pivot.sourceColumns() : g.columns;
     return model.all.filter((c) => c.isData);
@@ -456,7 +456,8 @@ export class QueryService<T> {
   }
 }
 
-function describe<T>(c: Column<T>): QueryColumn {
+/** A column as assistants (the query assistant, AI columns, smart paste, agent tools) see it. */
+export function describeColumn<T>(c: Column<T>): QueryColumn {
   const out: QueryColumn = {
     colId: c.colId,
     header: c.header,

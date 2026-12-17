@@ -38,6 +38,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `statusBar`                                                 | `boolean                                                                                       | { rows, aggregates }`              | `false`                                                                                                                                                                                                                                                                                                                       | A bar with the row count and the count / sum / average of the selected range. See [Status bar](#status-bar). |
 | `queryAssistant`                                            | `(question, context) => GridQuery \| Promise<GridQuery>`                                       |                                    | Natural-language queries: `grid.ask()` and an input in the status bar. See [Natural-language queries](#natural-language-queries).                                                                                                                                                                                             |
 | `queryBar`                                                  | `boolean`                                                                                      | `true`                             | With `queryAssistant`, the question input in the status bar.                                                                                                                                                                                                                                                                  |
+| `smartPaste`                                                | `(text, context) => rows \| Promise<rows>`                                                     |                                    | Smart paste: free text into rows. `grid.smartPaste()`, Ctrl+Shift+V and a cell menu item. See [AI hooks](#ai-hooks).                                                                                                                                                                                                          |
 | `sidePanel`                                                 | `boolean                                                                                       | { panels, open, width }`           | `false`                                                                                                                                                                                                                                                                                                                       | Tabs at the right edge for Columns, Filters and (when listed) Pivot panels. See [Side panel](#side-panel).   |
 | `toolbar`                                                   | `boolean \| ToolbarItem[] \| { items, exportFormats, exportOptions, searchDelay }`             | `false`                            | A bar above the grid: quick search, Columns, Filters, Density and Export menus, print, undo / redo and items of your own. See [Toolbar](#toolbar).                                                                                                                                                                            |
 | `density`                                                   | `'compact' \| 'standard' \| 'comfortable'`                                                     | `'standard'`                       | Row and header height: `compact` is 0.75 times `rowHeight` / `headerHeight`, `comfortable` 1.3 times. `setDensity(d)`, `getDensity()`, event `densityChanged`.                                                                                                                                                                |
@@ -135,6 +136,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `validator`                                  | `(value, row) => true \| string`                                                                                                                                                    | Return an error message to reject a value.                                                                                                                                                                                                                                                                                               |
 | `asyncValidator`                             | `(value, row, { signal }) => Promise<true \| string \| void>`                                                                                                                       | A check that needs an answer from elsewhere, such as the server. See [Asynchronous checks](#asynchronous-checks).                                                                                                                                                                                                                        |
 | `valueGetter` / `valueSetter`                | functions                                                                                                                                                                           | Computed or custom-stored values.                                                                                                                                                                                                                                                                                                        |
+| `ai`                                         | `{ fill, prompt?, batchSize?, concurrency?, dependsOn? }`                                                                                                                           | An AI column: `fill` (the app's model) gives the values of rows that have none. See [AI hooks](#ai-hooks).                                                                                                                                                                                                                               |
 | `formula` / `formulas`                       | string / boolean                                                                                                                                                                    | A computed column (`'qty * price'`), or cells that accept typed formulas (`=qty*price`). See [Formulas](#formulas).                                                                                                                                                                                                                      |
 | `sparkline` / `dataBar`                      | objects                                                                                                                                                                             | Options of the built-in `renderer: 'sparkline'` and `renderer: 'bar'`. See [Sparklines and data bars](#sparklines-and-data-bars).                                                                                                                                                                                                        |
 | `formatter`                                  | `(value, params) => string`                                                                                                                                                         | Display text.                                                                                                                                                                                                                                                                                                                            |
@@ -216,6 +218,8 @@ Filter operators: `contains`, `notContains`, `equals`, `notEquals`, `startsWith`
 Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20` (inclusive); text takes `abc` (contains), `=exact`, `!not`, `^start` and `end$`. Join terms with `&` (and) and `|` (or); `&` binds first, so `<0 | >10 & <50` means "below 0, or between 10 and 50". In text columns put a space on each side (`^a | ^b`), so `R&D` is still searched as typed. The filter applies to data rows; with group by, groups show the rows that pass and their aggregates are computed from those rows; to filter groups by their totals, see [Filtering groups](#filtering-groups).
 
 **Queries:** `ask(question)` → `Promise<AskResult>`, `applyQuery(query)` → errors, `getQuery()`. See [Natural-language queries](#natural-language-queries).
+
+**AI hooks:** `refillAiColumn(colId, rowIds?)`, `fillAiColumn(colId)` → `Promise<void>`, `setAiPrompt(colId, prompt)`, `smartPaste({ text?, into? })` → `Promise<SmartPasteResult>`, `getAgentTools({ edits?, prefix?, maxRows? })` → tool definitions, `runAgentTool(name, input, options?)` → `Promise<AgentToolResult>`; `agentToolsAs(tools, shape)` is exported. See [AI hooks](#ai-hooks).
 
 **Pivot:** `setPivot(config | null)`, `getPivot()`, `computePivot(config)`. See [Pivot](#pivot).
 
@@ -313,6 +317,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`)                                                                                                                                                                                                                                                                                                                         |
 | Layout                  | `densityChanged` (`density`), `responsiveColumnsChanged` (`hidden`), `listViewChanged` (`active`)                                                                                                                                                                                                                                                                                                                                                                       |
 | Queries                 | `queryAnswered` (`question`, `query`, `applied`, `errors`)                                                                                                                                                                                                                                                                                                                                                                                                              |
+| AI                      | `aiColumnFilled` (`colId`, `rowIds`, `errors: { rowId, error }[]`), `smartPasted` (`rows`, `rowIds`, `skipped`, `errors`)                                                                                                                                                                                                                                                                                                                                               |
 
 Notes:
 
@@ -453,6 +458,152 @@ const result = await grid.ask('group by region, largest amount first');
 - `grid.applyQuery(query)` checks and applies an answer obtained some other way, and
   `grid.getQuery()` returns the current view in the same shape.
 - With a `dataSource` the answer goes to the server like any sort or filter change.
+
+## AI hooks
+
+Three more hooks for the app's language model, like `queryAssistant`: the grid ships no
+provider, no key and makes no network call. It calls the app's function, checks what comes
+back, and shows it.
+
+### AI column
+
+A column with `ai` gets its values from the app's `fill` function. Rows that come into view
+without a value are sent in batches; the values are written to the row's `field`.
+
+```ts
+{
+  field: 'sentiment',
+  header: 'Sentiment',
+  ai: {
+    prompt: 'Is the customer happy, neutral or angry? One word.',
+    dependsOn: ['comment'],
+    async fill({ rows, prompt, columns, signal }) {
+      const res = await fetch('/api/fill', {
+        method: 'POST',
+        body: JSON.stringify({ prompt, columns, rows: rows.map((r) => r.data) }),
+        signal,
+      });
+      return res.json(); // ['happy', 'angry', …] in the order of rows, or { [rowId]: value }
+    },
+  },
+}
+```
+
+- **What is asked.** Rows drawn with a blank value (`null`, `undefined`, `''`), in the order
+  they came into view; `batchSize` rows per call (default 20), at most `concurrency` calls at
+  once per column (default 2). Rows out of view are not asked until they are drawn, or until
+  `grid.fillAiColumn(colId)` (fills every row; resolves when done, e.g. before an export).
+- **The answer.** An array in the order of `request.rows`, or an object by row id. An `Error`
+  or `{ error: 'message' }` for a row marks only that cell failed; a thrown error marks the
+  whole batch. `undefined` leaves the row for the next time it is drawn.
+- **Cache.** A filled row is not asked again. It is asked again when a column in `dependsOn`
+  changes (default: any other column; `[]`: never), with `grid.refillAiColumn(colId,
+rowIds?)` (every row when no ids are given), with `grid.setAiPrompt(colId, prompt)`, or with
+  the header menu's **Fill again**. The old value stays shown until the new one comes.
+- **States.** A cell on its way has `gn-cell-ai-loading` and `aria-busy`, and a skeleton bar
+  labelled `localeText.aiLoading` when it has no value yet; a failed cell has
+  `gn-cell-ai-error`, the text `localeText.aiError`, and the message as its tooltip and
+  `aria-description`.
+- **Abort.** `request.signal` aborts when the column is filled again, the rows are replaced
+  (`setRowData`) or the grid is destroyed; that answer is dropped.
+- The written values are data, not edits: they do not go into the undo history and do not
+  mark the row changed for `save()`. `aiColumnFilled` (`colId`, `rowIds`, `errors`) fires
+  after each batch; save from there if the values should be stored.
+- `request.columns` describes the grid's columns as `queryAssistant` gets them, so the app can
+  tell the model what a row's fields mean. Send no more to a model than the app allows.
+
+### Smart paste
+
+`smartPaste` turns free text (an e-mail, an address block, a chat message) into rows. The
+grid passes the text and its columns; the function returns objects keyed by column id or
+field; the grid parses text values as it parses a paste and writes them through the usual
+checks.
+
+```ts
+const grid = createGrid(el, {
+  columns,
+  rowData,
+  async smartPaste(text, { columns, into, today, signal }) {
+    const res = await fetch('/api/smart-paste', {
+      method: 'POST',
+      body: JSON.stringify({ text, columns, today }),
+      signal,
+    });
+    return res.json(); // [{ customer: 'Dung', city: 'DN', qty: '7' }, …]
+  },
+});
+
+await grid.smartPaste(); // the clipboard
+await grid.smartPaste({ text: mailBody, into: 'rows' }); // from the focused row down
+```
+
+- **Ways in.** `grid.smartPaste(options)`, Ctrl+Shift+V (key action `smartPaste`; it takes
+  the text of the browser's paste event, so no clipboard permission prompt) and **Smart
+  paste** in the cell menu.
+- **`into`.** `'new'` (default) adds the rows (`beforeRowsAdd` and `rowsAdded` apply);
+  `'rows'` writes them from the focused row down as one paste: `beforeCellValueChange`,
+  read-only cells, validation and one undo step apply.
+- **Result.** `{ rows, rowIds, skipped, errors }`: `skipped` lists what was left out
+  (`'2.colour'`: row 2's unknown key; `'3'`: no row to write into); `errors` says why nothing
+  happened (`smartPasteOff`, `smartPasteEmpty`, `smartPasteBadAnswer`, a thrown error). The
+  `smartPasted` event carries the same.
+- While the function runs the status bar says `localeText.smartPasteWorking`; a newer smart
+  paste aborts the older one (`context.signal`).
+- `context` holds `columns` (data columns with a field, not computed and not AI columns),
+  `into`, `locale` and `today`.
+
+### Agent tools
+
+The grid's actions as tools an agent can call: definitions with JSON Schemas, in the shape
+the [Model Context Protocol](https://modelcontextprotocol.io) lists tools (`name`,
+`description`, `inputSchema`), and one function that runs a call. The app wires them to its
+own agent loop or MCP server; the grid runs nothing by itself.
+
+| Tool               | Does                                                                                                                 |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `describe_grid`    | Columns (as `queryAssistant` gets them), rows shown and in all, the current view.                                    |
+| `read_rows`        | Rows as shown (after sort and filter): `offset`, `limit` (≤ `maxRows`), `columns`, `formatted`.                      |
+| `summarize_column` | Count, blanks, distinct, the 10 most common values; sum, average, min, max for numbers.                              |
+| `set_view`         | Sort, filters, quick filter, grouping, pivot: a `GridQuery`, checked as `ask()` checks it; one undo step.            |
+| `reset_view`       | Clears sort, filters, grouping and pivot.                                                                            |
+| `update_cells`     | With `edits: true`. `changes: { rowId, colId, value }[]`; parsed, validated, read-only cells skipped; one undo step. |
+| `add_rows`         | With `edits: true`. `rows`: objects keyed by column id. Returns the new ids.                                         |
+| `delete_rows`      | With `edits: true`. `rowIds`.                                                                                        |
+
+```ts
+import { agentToolsAs } from 'gridnova';
+
+const options = { edits: true, prefix: 'orders_' };
+// Anthropic Messages API
+const tools = agentToolsAs(grid.getAgentTools(options), 'anthropic');
+// … for each tool_use block in the model's answer:
+const result = await grid.runAgentTool(block.name, block.input, options);
+// { content: [{ type: 'text', text }], structuredContent, isError? }
+
+// An MCP server (tools/list and tools/call) returns them as they are
+server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: grid.getAgentTools(options) }));
+server.setRequestHandler(CallToolRequestSchema, (req) =>
+  grid.runAgentTool(req.params.name, req.params.arguments, options),
+);
+```
+
+- `agentToolsAs(tools, 'anthropic' | 'openai' | 'mcp')` maps the definitions to the
+  Messages API (`input_schema`), OpenAI function tools (`{ type: 'function', function: {
+parameters } }`) or MCP (as is).
+- The schemas carry this grid's column ids as `enum`s; call `getAgentTools` again after the
+  columns change.
+- `prefix` names one grid's tools apart from another's; pass the same options to
+  `runAgentTool`, which refuses another prefix.
+- Results are MCP `tools/call` results: the data as JSON text plus `structuredContent`; bad
+  input, an unknown column or a refused view comes back with `isError: true` and the reason,
+  so the model can correct itself. Nothing throws.
+- Edit tools are off unless `edits: true`, and then go through the same checks as the user's
+  edits (`beforeCellValueChange`, validation, `editable`). Events carry `origin: 'api'`.
+- Row data reaches the model only through `read_rows` and `summarize_column`; leave them out
+  of what you pass the model if it should not see rows.
+
+Texts: `localeText.aiLoading`, `aiError`, `menuAiRefill`, `menuSmartPaste`, `smartPasteOff`,
+`smartPasteEmpty`, `smartPasteWorking`, `smartPasteBadAnswer`.
 
 ## Filtering groups
 
@@ -1158,18 +1309,19 @@ Down lands on the first row in view (below sticky group rows), in the same colum
 
 The command keys are named actions. `keyBindings` moves them to other keys or turns them off; the ones left out keep their keys. Moving keys (arrows, Tab, Home / End, PageUp / PageDown), Enter, Escape and Space are not actions.
 
-| Action      | Default keys           | Does                                         |
-| ----------- | ---------------------- | -------------------------------------------- |
-| `undo`      | `Mod+Z`                | Undo                                         |
-| `redo`      | `Mod+Y`, `Mod+Shift+Z` | Redo                                         |
-| `selectAll` | `Mod+A`                | Select every cell (with range selection)     |
-| `find`      | `Mod+F`                | Open the find bar (with `findBar`)           |
-| `replace`   | `Mod+H`                | Open find and replace                        |
-| `copy`      | `Mod+C`                | Copy the range                               |
-| `cut`       | `Mod+X`                | Cut the range                                |
-| `paste`     | `Mod+V`                | Paste at the range                           |
-| `clear`     | `Delete`, `Backspace`  | Clear the range                              |
-| `edit`      | `F2`                   | Edit the focused cell (Enter and typing too) |
+| Action       | Default keys           | Does                                         |
+| ------------ | ---------------------- | -------------------------------------------- |
+| `undo`       | `Mod+Z`                | Undo                                         |
+| `redo`       | `Mod+Y`, `Mod+Shift+Z` | Redo                                         |
+| `selectAll`  | `Mod+A`                | Select every cell (with range selection)     |
+| `find`       | `Mod+F`                | Open the find bar (with `findBar`)           |
+| `replace`    | `Mod+H`                | Open find and replace                        |
+| `copy`       | `Mod+C`                | Copy the range                               |
+| `cut`        | `Mod+X`                | Cut the range                                |
+| `paste`      | `Mod+V`                | Paste at the range                           |
+| `smartPaste` | `Mod+Shift+V`          | Smart paste (with the `smartPaste` option)   |
+| `clear`      | `Delete`, `Backspace`  | Clear the range                              |
+| `edit`       | `F2`                   | Edit the focused cell (Enter and typing too) |
 
 ```ts
 const grid = createGrid(el, {

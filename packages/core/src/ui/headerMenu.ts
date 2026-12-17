@@ -121,6 +121,10 @@ export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
       { id: 'autosize', label: t('menuAutosize'), action: () => g.cols.autoSize([col.colId]) },
       { id: 'autosizeAll', label: t('menuAutosizeAll'), action: () => g.cols.autoSize() },
     ]);
+    if (col.def.ai)
+      menu.add([
+        { id: 'aiRefill', label: t('menuAiRefill'), action: () => g.ai.refill(col.colId) },
+      ]);
 
     if (!g.rows.isTree) {
       const groupBy = g.opts.groupBy;
