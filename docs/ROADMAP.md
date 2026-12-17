@@ -517,7 +517,7 @@ still apply: every new behaviour is opt-in.
 | 42  | Strict CSP: no inline styles the policy blocks, and tests | done    |
 | 43  | Server rendering of the adapters, tested                  | done    |
 | 44  | Firefox, WebKit and touch in the browser tests            | done    |
-| 45  | Frame time measured in a real browser                     | planned |
+| 45  | Frame time measured in a real browser                     | done    |
 | 46  | Accessibility: axe in the browser tests, conformance docs | planned |
 | 47  | More chart kinds                                          | planned |
 | 48  | Chart export (SVG, PNG) and charts in Excel and PDF       | planned |
@@ -605,6 +605,11 @@ clicks on cells that live updates keep replacing. Still open, marked in the test
 
 The 1,000,000-row bench ran in jsdom, which has no layout or paint. A Playwright script scrolls
 the grid in Chromium and records frame times (median, p95, longest).
+
+Done: `pnpm --filter gridnova-e2e bench` (`apps/e2e/bench`). At 1,000,000 rows every case holds
+60 fps (median 16.7 ms, 0–1 dropped frames of 300); a frame that redraws every row in view costs
+about 8 ms of script, style and layout. Numbers and limits in API.md, Performance. Not done:
+Firefox and WebKit, a GPU, a 120 Hz display.
 
 ## 46. Accessibility
 

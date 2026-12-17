@@ -2495,7 +2495,18 @@ What changed, none of it visible in the API:
 - Number and date formatting reuses one `Intl` formatter per column and remembers recent results; Excel export looks styles up once per column; the zip CRC reads four bytes at a time.
 - Editing under `treeData: { aggregateParents: true }` moves the totals of the edited row's parents instead of working the whole tree out again, unless a sort or filter is active (rows may then move).
 
-Not measured here: scroll frame time in a real browser. Rendering only draws the visible rows, so it does not grow with the row count.
+### Scroll frame times in a browser
+
+`pnpm --filter gridnova-e2e bench` (after `pnpm --filter gridnova build`) opens a page with 1,000,000 rows in headless Chromium and scrolls one step per frame for 300 frames, recording the time between frames and Chromium's own script, style and layout time. `ROWS`, `FRAMES` and `BENCH_OUT=file.json` change it. On one laptop (Ryzen 9 8940HX, Playwright 1.66 Chromium, 1280 × 800 grid, display at 60 Hz):
+
+| Case                                 | Median frame | p95 frame | Dropped frames | Script / frame | Style + layout / frame |
+| ------------------------------------ | -----------: | --------: | -------------: | -------------: | ---------------------: |
+| Smooth, 100 px a frame               |      16.7 ms |   16.7 ms |        1 / 300 |         1.0 ms |                 0.6 ms |
+| Fling, 3,000 px a frame              |      16.7 ms |   16.7 ms |        0 / 300 |         4.9 ms |                 2.8 ms |
+| Jump to a random place each frame    |      16.7 ms |   16.7 ms |        1 / 300 |         4.9 ms |                 2.8 ms |
+| Sideways, 40 columns, 120 px a frame |      16.7 ms |   16.8 ms |        0 / 300 |         1.7 ms |                 1.4 ms |
+
+Building the million rows took 0.7 s and `createGrid` 0.9 s. A frame that redraws every row in view (fling, jump) costs about 8 ms of the 16.7 ms budget; the row at the top of the view was missing in 1 frame of 300 in those two cases. Headless Chromium paints without a GPU, so paint and compositing are not in these numbers, and a slower machine or a 120 Hz display has less room. Firefox and Safari were not measured.
 
 ## Theming
 

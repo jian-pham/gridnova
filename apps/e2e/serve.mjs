@@ -16,6 +16,7 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 const mounts = {
   '/__core/': resolve(here, '../../packages/core/dist'),
   '/__csp/': resolve(here, 'csp'),
+  '/__bench/': resolve(here, 'bench/page'),
 };
 export const STRICT_CSP = [
   "default-src 'self'",
