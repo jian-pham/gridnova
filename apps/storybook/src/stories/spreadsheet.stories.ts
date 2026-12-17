@@ -451,3 +451,244 @@ export const Charts: StoryObj<{ type: (typeof CHART_TYPES)[number]; secondAxis: 
       s.button(bar, 'getChartData → log', () => s.log(JSON.stringify(grid.getChartData())));
     }),
 };
+
+// ------------------------------------------------------------------ freeze, merge, workbook
+
+/** A long sheet of numbers: enough rows and columns to scroll past frozen panes. */
+function ledger(count: number): Row[] {
+  return Array.from({ length: count }, (_, i) => {
+    const n = i + 1;
+    const row: Row = { id: n, account: `Account ${String(n).padStart(3, '0')}` };
+    MONTHS.forEach((m, j) => (row[m.toLowerCase()] = 100 + ((n * 37 + j * 53) % 900)));
+    row.total = `=SUM(B${n}:M${n})`;
+    return row;
+  });
+}
+
+const ledgerColumns = (): ColumnDef<Row>[] => [
+  { field: 'account', header: 'Account', width: 130 },
+  ...MONTHS.map((m): ColumnDef<Row> => ({
+    field: m.toLowerCase(),
+    header: m,
+    type: 'number',
+    width: 90,
+    formulas: true,
+  })),
+  { field: 'total', header: 'Total', type: 'number', width: 110, formulas: true },
+];
+
+export const FreezePanes: StoryObj<{ rows: number; columns: number }> = {
+  args: { rows: 2, columns: 1 },
+  argTypes: {
+    rows: { control: { type: 'range', min: 0, max: 10 } },
+    columns: { control: { type: 'range', min: 0, max: 6 } },
+  },
+  parameters: params(
+    'Freeze panes, as in Excel: the first rows stay under the header while the rest scroll, and the first data columns are pinned left. Scroll down and right. Right-click a cell and pick "Freeze panes" to freeze the rows above and the columns left of it, or "Unfreeze panes". Frozen rows are real rows: click, select, edit and drag a range across their edge.',
+    [
+      { rows: 0, columns: 0 },
+      { rows: 5, columns: 3 },
+    ],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const grid = s.grid<Row>({
+        columns: ledgerColumns(),
+        rowData: ledger(300),
+        getRowId: (r) => r.id,
+        editable: true,
+        enableRangeSelection: true,
+        spreadsheet: true,
+        freeze: { rows: args.rows, columns: args.columns },
+      });
+      s.button(bar, 'Freeze at the focused cell', () => {
+        const f = grid.getFocusedCell();
+        if (!f) return s.log('click a cell first');
+        grid.freezePanes({ rowIndex: f.rowIndex, colIndex: f.colIndex });
+      });
+      s.button(bar, 'Unfreeze', () => grid.freezePanes(null));
+      s.button(bar, 'Go to M250', () => grid.goToCell('M250'));
+      grid.on('freezeChanged', (e) => s.log(`freezeChanged ${JSON.stringify(e.freeze)}`));
+    }),
+};
+
+/** A report with titles and labels over several cells, as a sheet would merge them. */
+function report(): Row[] {
+  const rows: Row[] = [
+    { id: 'title', label: 'Sales report 2026' },
+    { id: 'head', label: 'Region', h1: 'First half', h3: 'Second half' },
+  ];
+  ['North', 'South', 'East', 'West'].forEach((region, i) => {
+    const n = rows.length + 1;
+    rows.push({
+      id: region,
+      label: region,
+      h1: 400 + ((i * 130) % 300),
+      h2: 300 + ((i * 170) % 250),
+      h3: 450 + ((i * 90) % 280),
+      h4: 380 + ((i * 210) % 260),
+      total: `=SUM(B${n}:E${n})`,
+    });
+  });
+  const first = 3;
+  const last = rows.length;
+  rows.push({
+    id: 'sum',
+    label: 'Total',
+    h1: `=SUM(B${first}:B${last})`,
+    h2: `=SUM(C${first}:C${last})`,
+    h3: `=SUM(D${first}:D${last})`,
+    h4: `=SUM(E${first}:E${last})`,
+    total: `=SUM(F${first}:F${last})`,
+  });
+  return rows;
+}
+
+export const MergeCells: StoryObj<{ merged: boolean }> = {
+  args: { merged: true },
+  parameters: params(
+    'Merged cells: the title runs over every column, each half-year heading over two. A merged box shows and edits the value of its top-left cell; the covered cells are read-only and copy blank. Select a range and right-click → "Merge cells", or a merged box → "Unmerge cells". Selections that touch a box grow to hold it. Excel export keeps the merges.',
+    [{ merged: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const num = (field: string, header: string): ColumnDef<Row> => ({
+        field,
+        header,
+        type: 'number',
+        width: 100,
+        formulas: true,
+      });
+      const grid = s.grid<Row>({
+        columns: [
+          { field: 'label', header: 'Label', width: 140 },
+          num('h1', 'Q1'),
+          num('h2', 'Q2'),
+          num('h3', 'Q3'),
+          num('h4', 'Q4'),
+          num('total', 'Total'),
+        ],
+        rowData: report(),
+        getRowId: (r) => r.id,
+        editable: true,
+        enableRangeSelection: true,
+        spreadsheet: true,
+        mergeCells: args.merged
+          ? [
+              { rowId: 'title', colId: 'label', rowSpan: 1, colSpan: 6 },
+              { rowId: 'head', colId: 'h1', rowSpan: 1, colSpan: 2 },
+              { rowId: 'head', colId: 'h3', rowSpan: 1, colSpan: 2 },
+              { rowId: 'North', colId: 'total', rowSpan: 2, colSpan: 1 },
+            ]
+          : undefined,
+        cellFormats: [
+          { rowId: 'title', colId: 'label', format: { bold: true, align: 'center' } },
+          { rowId: 'head', colId: 'h1', format: { bold: true, align: 'center' } },
+          { rowId: 'head', colId: 'h3', format: { bold: true, align: 'center' } },
+        ],
+      });
+      s.button(bar, 'Merge selection', () => s.log(`mergeCells → ${grid.mergeCells()}`));
+      s.button(bar, 'Unmerge selection', () => s.log(`unmergeCells → ${grid.unmergeCells()}`));
+      s.button(bar, 'Merged areas → log', () => s.log(JSON.stringify(grid.getMergedCells())));
+      s.button(bar, 'Export Excel', () => void grid.exportExcel({ fileName: 'merged' }));
+      grid.on('mergedCellsChanged', (e) => s.log(`mergedCellsChanged ${e.merges.length} areas`));
+    }),
+};
+
+export const Workbook: StoryObj<{ tabs: boolean; dateSerials: boolean }> = {
+  args: { tabs: true, dateSerials: false },
+  parameters: params(
+    'A workbook: a grid per sheet with tabs under them. Orders reads the other sheet: Net is =C1*D1, Gross adds VAT from Rates!B1, and Discounted uses the workbook name Discount (Rates!$B$2). Edit a rate and switch back: Orders follows. Double-click a tab (or F2) to rename it; formulas follow the new name. The + tab adds a sheet. In Orders, right-click to insert or delete columns, and try =SEQUENCE(3) in an empty Note cell to see a spill.',
+    [{ tabs: false, dateSerials: true }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const orders: Row[] = ['Laptop', 'Phone', 'Tablet', 'Monitor', 'Keyboard'].map(
+        (product, i) => {
+          const n = i + 1;
+          return {
+            id: n,
+            product,
+            date: new Date(2026, i, 10 + i),
+            qty: 1 + ((i * 3) % 7),
+            price: 120 + ((i * 260) % 900),
+            net: `=C${n}*D${n}`,
+            gross: `=E${n}*(1+Rates!B1)`,
+            discounted: `=F${n}*(1-Discount)`,
+            note: '',
+          };
+        },
+      );
+      const book = s.workbook({
+        tabs: args.tabs,
+        names: { Discount: 'Rates!$B$2' },
+        newSheet: () => ({
+          columns: [
+            { field: 'col1', header: 'A', formulas: true, width: 120 },
+            { field: 'col2', header: 'B', formulas: true, width: 120 },
+          ],
+          rowData: Array.from({ length: 20 }, () => ({})),
+          editable: true,
+          spreadsheet: true,
+        }),
+        sheets: [
+          {
+            name: 'Orders',
+            options: {
+              columns: [
+                { field: 'product', header: 'Product', width: 120 },
+                { field: 'date', header: 'Date', type: 'date', width: 110 },
+                { field: 'qty', header: 'Qty', type: 'number', width: 70, formulas: true },
+                { field: 'price', header: 'Price', type: 'number', width: 90, formulas: true },
+                { field: 'net', header: 'Net', type: 'number', width: 100, formulas: true },
+                { field: 'gross', header: 'Gross', type: 'number', width: 100, formulas: true },
+                {
+                  field: 'discounted',
+                  header: 'Discounted',
+                  type: 'number',
+                  width: 110,
+                  formulas: true,
+                },
+                { field: 'note', header: 'Note (type =…)', width: 160, formulas: true },
+              ],
+              rowData: orders,
+              getRowId: (r: Row) => r.id,
+              editable: true,
+              enableRangeSelection: true,
+              spreadsheet: true,
+              dateSerials: args.dateSerials,
+            },
+          },
+          {
+            name: 'Rates',
+            options: {
+              columns: [
+                { field: 'name', header: 'Name', width: 140 },
+                { field: 'value', header: 'Value', type: 'number', width: 100 },
+              ],
+              rowData: [
+                { id: 1, name: 'VAT', value: 0.1 },
+                { id: 2, name: 'Discount', value: 0.05 },
+              ],
+              getRowId: (r: Row) => r.id,
+              editable: true,
+              spreadsheet: true,
+            },
+          },
+        ],
+      });
+      for (const name of ['Orders', 'Rates'])
+        s.button(bar, `Show ${name}`, () => book.setActiveSheet(name));
+      s.button(bar, 'Set VAT to 20%', () => {
+        book.getSheet('Rates')!.setValue(1, 'value', 0.2);
+        s.log('Rates!B1 = 0.2; Orders works its Gross column out again');
+      });
+      s.button(bar, 'Export workbook', () => void book.exportExcel('workbook'));
+      book.on('sheetActivated', (e) => s.log(`sheetActivated ${e.name}`));
+      book.on('sheetRenamed', (e) => s.log(`sheetRenamed ${e.from} → ${e.to}`));
+      book.on('sheetAdded', (e) => s.log(`sheetAdded ${e.name}`));
+    }),
+};

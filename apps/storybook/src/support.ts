@@ -4,6 +4,9 @@
  */
 import {
   createGrid,
+  createWorkbook,
+  type Workbook,
+  type WorkbookOptions,
   type ColumnDef,
   type Grid,
   type GridOptions,
@@ -37,6 +40,11 @@ export interface Scope {
     options: GridOptions<T>,
     box?: { height?: number; parent?: HTMLElement },
   ): Grid<T>;
+  /**
+   * Creates a workbook (a grid per sheet, tabs under them) in a new box, with the toolbar's
+   * theme and language on every sheet, and destroys it on cleanup.
+   */
+  workbook(options: WorkbookOptions, box?: { height?: number }): Workbook;
   /** A row of buttons and inputs above the grid. */
   toolbar(): HTMLElement;
   /** A line of explanation for the mode the controls picked, under the story's description. */
@@ -220,6 +228,35 @@ export function mount(ctx: StoryCtx | undefined, build: (s: Scope) => void): HTM
       const grid = createGrid<T>(host, full);
       fns.push(() => grid.destroy());
       return grid;
+    },
+    workbook(options, box = {}) {
+      const host = document.createElement('div');
+      host.className = 'sb-grid';
+      host.style.height = `${box.height ?? 420}px`;
+      root.appendChild(host);
+      const withGlobals = (o: GridOptions<any>): GridOptions<any> => {
+        const themes = [theme, o.theme].filter(Boolean).join(' ');
+        const full = Object.fromEntries(
+          Object.entries({ ...extra, ...o, theme: themes || undefined }).filter(
+            ([, v]) => v !== undefined,
+          ),
+        ) as unknown as GridOptions<any>;
+        created.push(full);
+        return full;
+      };
+      const book = createWorkbook(host, {
+        localeText: extra.localeText,
+        ...options,
+        sheets: options.sheets.map((sheet) => ({ ...sheet, options: withGlobals(sheet.options) })),
+        newSheet:
+          options.newSheet &&
+          ((name) => {
+            const o = options.newSheet!(name);
+            return o ? withGlobals(o) : null;
+          }),
+      });
+      fns.push(() => book.destroy());
+      return book;
     },
     note(text) {
       const p = document.createElement('p');
