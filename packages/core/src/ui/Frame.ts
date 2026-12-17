@@ -369,29 +369,43 @@ export class Frame<T> {
 
   observeResize(): void {
     if (typeof ResizeObserver === 'undefined') return;
+    // the work runs in the next frame, not inside the observer's callback: laying the grid out
+    // again there resizes what is observed, and Safari then reports "ResizeObserver loop
+    // completed with undelivered notifications" as a page error
     this.resizeObserver = new ResizeObserver(() => {
-      if (this.g.destroyed) return;
-      const widthChanged = this.scroller.clientWidth !== this.lastWidth;
-      const { opts, columns } = this.g;
-      if (
-        widthChanged &&
-        (opts.fitColumns ||
-          opts.responsive ||
-          opts.listView ||
-          columns.displayed.some((c) => c.def.flex))
-      )
-        this.g.renderer.redraw();
-      else if (this.layout()) this.g.renderer.redraw();
-      else {
-        this.g.body.render();
-        this.g.renderer.paint();
-      }
+      if (this.g.destroyed || this.resizeFrame) return;
+      this.resizeFrame = requestAnimationFrame(() => {
+        this.resizeFrame = 0;
+        this.onResize();
+      });
     });
     this.resizeObserver.observe(this.root);
   }
 
+  private resizeFrame = 0;
+
+  private onResize(): void {
+    if (this.g.destroyed) return;
+    const widthChanged = this.scroller.clientWidth !== this.lastWidth;
+    const { opts, columns } = this.g;
+    if (
+      widthChanged &&
+      (opts.fitColumns ||
+        opts.responsive ||
+        opts.listView ||
+        columns.displayed.some((c) => c.def.flex))
+    )
+      this.g.renderer.redraw();
+    else if (this.layout()) this.g.renderer.redraw();
+    else {
+      this.g.body.render();
+      this.g.renderer.paint();
+    }
+  }
+
   dispose(): void {
     this.resizeObserver?.disconnect();
+    cancelAnimationFrame(this.resizeFrame);
     this.root.remove();
   }
 }
