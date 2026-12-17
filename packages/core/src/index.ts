@@ -90,6 +90,13 @@ export { parseDelimited, toDelimited } from './export/delimited';
 export { buildXlsx, buildWorkbook } from './export/xlsx';
 export { exportWorkbook, getWorkbookBytes, getWorkbookBytesAsync } from './api/workbook';
 export type { WorkbookSheet } from './api/workbook';
+export { createWorkbook, linkSheets, Workbook, SheetLinker } from './api/workbookView';
+export type {
+  WorkbookOptions,
+  WorkbookSheetSpec,
+  WorkbookSheetInfo,
+  WorkbookEvents,
+} from './api/workbookView';
 export { readXlsx, readXlsxSheet, readXlsxSheetNames } from './import/readXlsx';
 export type { ImportCell, XlsxReadOptions, XlsxReadSheet } from './import/readXlsx';
 export { loadImages, fetchImage } from './export/images';
