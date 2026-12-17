@@ -114,7 +114,10 @@ export function fillCell<T>(
     if (node.total) classes.push('gn-cell-total');
     // with total rows under the groups, an open group leaves its totals to that row
     const totalsBelow =
-      !node.total && node.expanded && g.opts.groupTotalRow === 'bottom' && !(g.server.active && g.pivot.active);
+      !node.total &&
+      node.expanded &&
+      g.opts.groupTotalRow === 'bottom' &&
+      !(g.server.active && g.pivot.active);
     if (isTreeCol || (node.total && !g.hierarchical && col === g.totalLabelColumn)) {
       el('span', 'gn-group-label', target).textContent = grp.label;
       // a data source may not say how many rows a group has
