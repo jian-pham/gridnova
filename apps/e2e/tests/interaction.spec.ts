@@ -389,6 +389,117 @@ test.describe('editor ring', () => {
   });
 });
 
+test.describe('drop-downs', () => {
+  test('the select editor opens with the cell; arrows, Enter and Escape work in it', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, 'editing--editing');
+    const c = cell(grid, 1, await colIndex(grid, 'Region'));
+    const before = (await c.textContent())!.trim();
+    await c.dblclick();
+    const editor = grid.locator('.gn-editor-select');
+    await expect(editor).toBeFocused();
+    const list = grid.locator('.gn-list');
+    await expect(list).toBeVisible();
+    await expect(list.locator('.gn-active')).toHaveText(before);
+    // its list is drawn over the rows below, on the grid root
+    expect(await list.evaluate((l) => l.parentElement?.classList.contains('gn-root'))).toBe(true);
+    // Escape cancels (a native select kept it from the grid)
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Escape');
+    await expect(grid.locator('.gn-editor')).toHaveCount(0);
+    await expect(list).toHaveCount(0);
+    await expect(c).toHaveText(before);
+    // typing a letter on the cell opens it on the first choice it begins; Enter saves
+    await c.click();
+    await page.keyboard.press('n');
+    await expect(editor).toHaveText('North');
+    await page.keyboard.press('Enter');
+    await expect(grid.locator('.gn-editor')).toHaveCount(0);
+    await expect(c).toHaveText('North');
+  });
+
+  test('the filter row drop-down filters, by mouse and by keys', async ({ page }) => {
+    const grid = await openStory(page, 'grid--playground');
+    const sel = grid.locator('.gn-filter-select').first();
+    await sel.click();
+    await grid.locator('.gn-list .gn-list-option', { hasText: 'South' }).click();
+    await expect(grid.locator('.gn-list')).toHaveCount(0);
+    await expect(sel).toHaveText('South');
+    const region = await colIndex(grid, 'Region');
+    await expect(cell(grid, 0, region)).toHaveText('South');
+    // closed, the arrows step through the choices
+    await sel.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(sel).toHaveText('East');
+    await expect(cell(grid, 0, region)).toHaveText('East');
+  });
+});
+
+test.describe('pop-ups inside a transformed page', () => {
+  test('the filter popup, menus and lists open where they belong', async ({ page }) => {
+    // tall enough for the popup under the header: no moving up to fit
+    await page.setViewportSize({ width: 1280, height: 1100 });
+    const grid = await openStory(page, 'grid--playground', { cellMenu: 'app items' });
+    // as on Storybook's docs page: the canvas is moved with a transform
+    await grid.evaluate((root) => {
+      const wrap = root.parentElement!;
+      wrap.style.transform = 'translate(40px, 120px)';
+    });
+    const head = header(grid, 'Customer');
+    await head.hover();
+    await head.locator('.gn-filter-btn').click({ force: true });
+    const popup = grid.locator('.gn-filter-menu');
+    await expect(popup).toBeVisible();
+    const hb = await box(head);
+    const pb = await box(popup);
+    expect(Math.abs(pb.y - (hb.y + hb.height))).toBeLessThan(3);
+    expect(Math.abs(pb.x - hb.x)).toBeLessThan(3);
+    // a drop-down list in it opens under its button
+    const op = popup.locator('.gn-fm-op').first();
+    await op.click();
+    const lb = await box(grid.locator('.gn-list'));
+    const ob = await box(op);
+    expect(Math.abs(lb.y - (ob.y + ob.height + 2))).toBeLessThan(3);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    // the cell menu opens at the pointer
+    const c = cell(grid, 2, await colIndex(grid, 'Customer'));
+    const cb = await box(c);
+    await expect(popup).toBeHidden();
+    await c.click({ button: 'right', position: { x: 10, y: 10 } });
+    const mb = await box(page.locator('.gn-menu').first());
+    expect(Math.abs(mb.x - (cb.x + 10))).toBeLessThan(3);
+    expect(Math.abs(mb.y - (cb.y + 10))).toBeLessThan(3);
+  });
+});
+
+test.describe('check boxes and radio buttons', () => {
+  test('are drawn in the grid’s style, filled with the accent when checked', async ({ page }) => {
+    const grid = await openStory(page, 'grid--playground');
+    const head = header(grid, 'Region');
+    await head.hover();
+    await head.locator('.gn-filter-btn').click({ force: true });
+    const box = grid.locator('.gn-filter-menu input[type="checkbox"]').first();
+    await expect(box).toBeChecked();
+    const style = await box.evaluate((e) => {
+      const s = getComputedStyle(e);
+      const accent = getComputedStyle(e.closest('.gn-root')!)
+        .getPropertyValue('--gn-accent')
+        .trim();
+      const probe = document.createElement('i');
+      probe.style.color = accent;
+      document.body.appendChild(probe);
+      const want = getComputedStyle(probe).color;
+      probe.remove();
+      return { appearance: s.appearance, bg: s.backgroundColor, want, width: s.width };
+    });
+    expect(style.appearance).toBe('none');
+    expect(style.bg).toBe(style.want);
+    expect(style.width).toBe('16px');
+  });
+});
+
 test.describe('live updates', () => {
   test('the editor stays open while the server pushes prices', async ({ page }) => {
     const grid = await openStory(page, 'data--live-updates', { tickMs: 100 });

@@ -7,6 +7,7 @@ import {
   type GridOptions,
   type GridState,
 } from '../src';
+import { choose, labelOf, valueOf } from './helpers/select';
 import { matchesAdvanced, pruneAdvanced } from '../src/model/filter';
 
 interface Row {
@@ -270,13 +271,14 @@ describe('data source', () => {
 
 const dialog = () => host.querySelector<HTMLDialogElement>('.gn-filter-builder');
 const conds = () => [...dialog()!.querySelectorAll<HTMLElement>('.gn-fb-cond')];
-const set = (control: HTMLSelectElement | HTMLInputElement, value: string) => {
-  control.value = value;
-  control.dispatchEvent(new Event(control.tagName === 'SELECT' ? 'change' : 'input'));
+const set = (control: Element, value: string) => {
+  if (control.classList.contains('gn-select')) return choose(control, value);
+  (control as HTMLInputElement).value = value;
+  control.dispatchEvent(new Event('input'));
 };
 const fill = (row: HTMLElement, colId: string, op: string, value = '', value2 = '') => {
-  set(row.querySelector<HTMLSelectElement>('.gn-fb-col')!, colId);
-  set(row.querySelector<HTMLSelectElement>('.gn-fb-op')!, op);
+  set(row.querySelector('.gn-fb-col')!, colId);
+  set(row.querySelector('.gn-fb-op')!, op);
   const [a, b] = row.querySelectorAll<HTMLInputElement>('.gn-fb-value');
   set(a, value);
   set(b, value2);
@@ -305,7 +307,7 @@ describe('filter builder dialog', () => {
     grid.openFilterBuilder();
     const d = dialog()!;
     fill(conds()[0], 'team', 'equals', 'A');
-    set(d.querySelector<HTMLSelectElement>('.gn-fb-join')!, 'or');
+    set(d.querySelector('.gn-fb-join')!, 'or');
     d.querySelector<HTMLButtonElement>('.gn-fb-root > .gn-fb-add .gn-fb-add-group')!.click();
     const inner = conds()[1];
     expect(inner.closest('.gn-fb-group:not(.gn-fb-root)')).not.toBeNull();
@@ -333,13 +335,11 @@ describe('filter builder dialog', () => {
     });
     grid.openFilterBuilder();
     const [first, second] = conds();
-    expect(first.querySelector<HTMLSelectElement>('.gn-fb-col')!.value).toBe('qty');
-    expect(first.querySelector<HTMLSelectElement>('.gn-fb-op')!.value).toBe('gte');
+    expect(valueOf(first.querySelector('.gn-fb-col')!)).toBe('qty');
+    expect(valueOf(first.querySelector('.gn-fb-op')!)).toBe('gte');
     expect(first.querySelector<HTMLInputElement>('.gn-fb-value')!.value).toBe('2');
     expect(first.querySelector<HTMLInputElement>('.gn-fb-value')!.type).toBe('number');
-    expect(second.querySelector<HTMLSelectElement>('.gn-fb-op')!.selectedOptions[0].text).toBe(
-      '(custom condition)',
-    );
+    expect(labelOf(second.querySelector('.gn-fb-op')!)).toBe('(custom condition)');
     // a new condition without a value is left out
     dialog()!.querySelector<HTMLButtonElement>('.gn-fb-add-condition')!.click();
     expect(conds()).toHaveLength(3);

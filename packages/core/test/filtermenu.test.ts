@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGrid, type Grid, type GridOptions } from '../src';
+import { choose, valueOf } from './helpers/select';
 import { buildFilter, splitFilter } from '../src/ui/FilterMenu';
 
 interface Row {
@@ -98,13 +99,11 @@ describe('filter popup', () => {
   it('applies conditions, alone or with the ticked values', () => {
     grid = make();
     openFor('qty');
-    const [op1, op2] = popup()!.querySelectorAll<HTMLSelectElement>('.gn-fm-op');
+    const [op1, op2] = popup()!.querySelectorAll('.gn-fm-op');
     const values = popup()!.querySelectorAll<HTMLInputElement>('.gn-fm-value');
-    op1.value = 'gte';
-    op1.dispatchEvent(new Event('change'));
+    choose(op1, 'gte');
     values[0].value = '2';
-    op2.value = 'lt';
-    op2.dispatchEvent(new Event('change'));
+    choose(op2, 'lt');
     values[2].value = '5';
     tick('3');
     values[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -124,7 +123,7 @@ describe('filter popup', () => {
     expect(grid.getDisplayedRows().map((r) => r.id)).toEqual([2, 4]);
 
     openFor('qty');
-    const ops = [...popup()!.querySelectorAll<HTMLSelectElement>('.gn-fm-op')].map((s) => s.value);
+    const ops = [...popup()!.querySelectorAll('.gn-fm-op')].map(valueOf);
     expect(ops).toEqual(['gte', 'lt']);
     button('gn-fm-clear').click();
     expect(grid.getFilterModel()).toEqual({});

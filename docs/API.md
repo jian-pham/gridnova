@@ -75,8 +75,11 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `hideDeletedRows`                                           | `boolean`                                                                                      | `false`                            | Hide deleted rows instead of striking them through.                                                                                                                                                                                                                                                                           |
 | `inferTypes`                                                | `boolean \| number`                                                                            | `false`                            | Columns without `type` take one from their values (number, date, boolean, else text) in the first 20 rows, or that many. See [Data types and hidden rows](#data-types-and-hidden-rows).                                                                                                                                       |
 | `undoLimit`                                                 | `number`                                                                                       | `100`                              |                                                                                                                                                                                                                                                                                                                               |
-| `theme`                                                     | `string`                                                                                       |                                    | Extra root class, e.g. `gn-theme-dark`.                                                                                                                                                                                                                                                                                       |
+| `theme`                                                     | `string`                                                                                       |                                    | Extra root classes, e.g. `gn-theme-dark` or your own.                                                                                                                                                                                                                                                                         |
+| `id`                                                        | `string`                                                                                       |                                    | The root's `id`, to style one grid of several: `#orders .gn-cell`. See [Styling the parts](#styling-the-parts).                                                                                                                                                                                                               |
 | `icons`                                                     | `Partial<Record<IconName, IconSpec>>`                                                          | built-in                           | Replace the grid's icons (`sort`, `sortDesc`, `toggle`, `check`, `indeterminate`, `empty`, `filter`) from any icon set. See [Custom content and icons](#custom-content-and-icons).                                                                                                                                            |
+| `components`                                                | `{ select?: SelectFactory }`                                                                   |                                    | Your own controls in place of the grid's: every drop-down (editors, filter row, filter menu and builder, pager, row form, side panel). See [Drop-downs](#drop-downs).                                                                                                                                                         |
+| `nativeControls`                                            | `boolean \| 'touch'`                                                                           | `false`                            | The browser's `<select>` instead of the grid's themed drop-down; `'touch'` on touch screens only. See [Drop-downs](#drop-downs).                                                                                                                                                                                              |
 | `headerMenu`                                                | `boolean                                                                                       | ({ column, items }) => MenuItem[]` | `true`                                                                                                                                                                                                                                                                                                                        | Right-click menu on headers. `false` turns it off; a function edits the built-in items.                      |
 | `headerGroupMenu`                                           | `boolean \| ({ group, columns, items }) => MenuItem[]`                                         | `true`                             | Right-click menu on group headers (columns with `children`). Off as well when `headerMenu` is `false`.                                                                                                                                                                                                                        |
 | `cellMenu`                                                  | `boolean \| ({ node, column, value, rowIndex, event, items }) => MenuItem[]`                   | `true`                             | Right-click menu of body cells: `false` turns the built-in one off, a function adds the app's items to the built-in ones. See [Menus](#menus).                                                                                                                                                                                |
@@ -135,7 +138,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `merge`                                      | `boolean`, `(a, b) => boolean`                                                      | Merges cells down the column while neighbouring rows have the same value (or the function says so). Blanks and group rows never merge. Visual only: each row keeps its own value. Clicks land on the row under the pointer, arrow keys step over a whole merged cell, and a range that touches one grows to take all of it, as in Excel. |
 | `preset`                                     | `string`                                                                            | Name of a registered preset (a partial column definition merged under this one).                                                                                                                                                                                                                                                         |
 | `form`                                       | `false \| { span?: 1 \| 2, placeholder? }`                                          | Row-form field settings. `false` leaves the column out of the form.                                                                                                                                                                                                                                                                      |
-| `editor`                                     | `'text' \| 'number' \| 'date' \| 'select' \| 'checkbox' \| string \| EditorFactory` | Built-in or registered name, or a factory.                                                                                                                                                                                                                                                                                               |
+| `editor`                                     | `'text' \| 'number' \| 'date' \| 'datetime' \| 'daterange' \| 'select' \| 'multiselect' \| 'treeselect' \| 'checkbox' \| 'file' \| 'rating' \| 'slider' \| string \| EditorFactory` | Built-in or registered name, or a factory.                                                                                                                                                                                                                                                                                               |
 | `options`                                    | `Array<{ value, label } \| string \| number> \| (row) => that list`                 | For `select` and `combo`. A function gives each row its own list (country → port). See [Dependent options](#dependent-options).                                                                                                                                                                                                          |
 | `lookup`                                     | `{ search(text, row, { signal }), minLength?, delay?, label?(value, row) }`         | Turns the `combo` editor (the default with a lookup) into a server search. See [Server lookups](#server-lookups).                                                                                                                                                                                                                        |
 | `filter`                                     | `'text' \| 'number' \| 'date' \| 'select' \| 'multi' \| false`                      | Filter-row input kind. `'multi'` combines several filters in the popup; see [Combined filters](#combined-filters).                                                                                                                                                                                                                       |
@@ -902,6 +905,77 @@ createGrid(el, {
 - A renderer returns text (never parsed as HTML), a DOM node, or `{ html }`. Escape user values inside `{ html }`: the grid does not sanitize it.
 - SVG icons (markup or element) take the theme's text color. Other markup (icon fonts, images, colored SVG wrapped in a `<span>`) is put in the DOM unchanged.
 - React: `icons` also takes elements and components, e.g. `icons={{ sort: <ArrowUp /> }}` with lucide-react, @tabler/icons-react, heroicons or svgr. Vue: `h(ArrowUp)` or `ArrowUp` in `options.icons`. Svelte: components or `cell(Icon, props)` in the `icons` prop. Angular: components or `ngCell(Icon, inputs)` in `options.icons`. They are rendered once to markup.
+
+### Drop-downs
+
+The grid draws its own drop-downs, themed like the rest of it: the `select` editor, the filter row, the filter popup and builder, the pager, the row form and the side panel. Keys work as in a native select (arrows, Home / End, Enter or Space, Alt+Down, typing the first letters, Escape closes); in the editor the list opens with the cell, the arrows change the value, and Enter, Tab and Escape are the grid's. Typing a letter on a `select` cell opens the editor on the first choice it begins.
+
+- `nativeControls: true` uses the browser's `<select>` instead; `'touch'` does so on touch screens only, where the phone's picker is easier.
+- `components.select` builds every drop-down with your own control (your design system's). It gets `SelectParams` (`options` of `{ value, label }`, the chosen `value`, `className`, `label`, `container` for pop-ups, `editor`, and `onChange(value)` to call when the user picks) and returns a `SelectControl` (`el`, a `value` the grid reads and sets, `setOptions`, `focus`, optional `disabled` and `destroy`).
+- To change only the editor, `registerEditor('select', factory)` still replaces it.
+
+```ts
+createGrid(el, {
+  columns,
+  components: {
+    select: (p) => {
+      const ui = new MySelect({ items: p.options, value: p.value, label: p.label });
+      ui.on('change', (v: string) => p.onChange(v));
+      ui.el.className += ` ${p.className ?? ''}`;
+      return {
+        el: ui.el,
+        get value() {
+          return ui.value;
+        },
+        set value(v) {
+          ui.value = v;
+        },
+        setOptions: (items) => ui.setItems(items),
+        focus: () => ui.focus({ open: p.editor }),
+        destroy: () => ui.destroy(),
+      };
+    },
+  },
+});
+```
+
+The list is a `.gn-list` with `.gn-list-option` lines (`.gn-active`, `.gn-current`); the button is a `.gn-select`, with the chosen key in `data-value`.
+
+Check boxes and radio buttons in the grid (the check box editor, the filter popup, the find bar, the row form, the side panel, and those your cell renderers draw) are drawn in the same style, filled with `--gn-accent` when checked. The rules use `:where()`, so any rule of yours wins; `nativeControls` leaves the browser's.
+
+### Controls
+
+The grid draws its own controls, themed with the rest of it. Pick one with `editor` (and `renderer` for how the cell shows); each takes its options from a column key of the same name.
+
+| Editor / renderer | Value | Column options |
+| --- | --- | --- |
+| `number` (default for `type: 'number'`) | number or null | `numberInput: { min, max, step, decimals }`: only a number can be typed, with the locale's decimal separator; Alt+↑/↓ steps |
+| `date` (default for `type: 'date'`) | as the data has it: `Date`, `'YYYY-MM-DD'` or a timestamp | `dateInput: { min, max, locale }`: type a date or pick one in the calendar |
+| `datetime` | `Date` or `'YYYY-MM-DDTHH:mm'` | `dateInput: { hour12, … }`; the cell shows date and time |
+| `daterange` | `[from, to]` or null | `dateInput`; the cell shows `from – to` |
+| `multiselect`, shown as `tags` | array of option values | `multiSelect: { max, search, creatable }`, `tags: { max, colors }`; option `color` |
+| `treeselect` | the value (an array with `multiple`) | `treeSelect: { tree, multiple, leafOnly, showPath, search }`; the cell shows the label or the path |
+| `file` | `{ name, url?, size?, type? }` (array with `multiple`) | `upload: { upload(file, { signal, onProgress }), accept, maxSize, multiple }` |
+| `rating` (editor and renderer) | number | `rating: { max, allowHalf, color, readOnly }`; click a star or type a digit on the cell |
+| `slider` editor, `progress` renderer | number | `slider: { min, max, step }`, `progress: { min, max }` |
+| `image`, `avatar` renderers | URL / name, or `{ src, name }` | `image: { width, height, fit, radius }`, `avatar: { size, shape, src, name }` |
+
+```ts
+columns: [
+  { field: 'qty', type: 'number', numberInput: { min: 0, decimals: 0 } },
+  { field: 'pickup', type: 'date', editor: 'datetime' },
+  { field: 'stay', editor: 'daterange' },
+  { field: 'labels', type: 'select', options: TAGS, editor: 'multiselect' },
+  { field: 'place', editor: 'treeselect', treeSelect: { tree: PLACES, leafOnly: true, showPath: true } },
+  { field: 'doc', editor: 'file', upload: async (file, { onProgress }) => uploadTo('/files', file, onProgress) },
+  { field: 'score', type: 'number', editor: 'rating' },
+  { field: 'done', type: 'number', editor: 'slider', renderer: 'progress' },
+  { field: 'photo', renderer: 'image' },
+  { field: 'owner', renderer: 'avatar' },
+];
+```
+
+The same pieces are exported for your own use: `attachNumberInput(input, options)` turns any text box into a number-only one, `new Calendar({ container, … }).show(anchor)` opens the calendar, and `numberEditor`, `dateEditor`, `dateTimeEditor`, `dateRangeEditor`, `multiSelectEditor`, `treeSelectEditor`, `fileEditor`, `ratingEditor`, `sliderEditor`, `tagsRenderer`, `ratingRenderer`, `progressRenderer`, `imageRenderer`, `avatarRenderer`, `fileRenderer` and `treeSelectRenderer` take options in code. Their texts are in `localeText` (`calendarToday`, `fileChoose`, …) for all built-in languages. With `nativeControls`, the `date` editor is the browser's date box again.
 
 ### Components in cells (React, Vue)
 
@@ -2202,3 +2276,61 @@ The focused cell and a range of several cells each have one outline, drawn over 
 ```
 
 The range outline has the fill handle (a small square) on its last cell. The cell where the range started (the active cell) stays unfilled, as in Excel and AG Grid. To fill the whole range instead, set `--gn-range-active-bg: var(--gn-accent-soft)`.
+
+### Styling the parts
+
+Every element the grid draws has a class starting with `gn-`, so any part can be restyled from the page's own CSS, after `gridnova.css`. Menus, drop-downs, calendars and dialogs open inside the grid's root, so they are styled the same way. A test checks that no part is left without a class.
+
+To style one grid of several, give it an `id` (or your own class in `theme`) and start the selectors with it:
+
+```ts
+createGrid(host, { id: 'orders', theme: 'my-grid', columns, rowData });
+```
+
+```css
+#orders .gn-header-cell {
+  font-weight: 700;
+  text-transform: uppercase;
+}
+#orders .gn-row-odd {
+  background: #fafafa;
+}
+.my-grid .gn-menu {
+  border-radius: 8px;
+}
+```
+
+Rows and cells carry what they show, to style one column or one row:
+
+| Attribute     | On                                                | Example                                 |
+| ------------- | ------------------------------------------------- | --------------------------------------- |
+| `data-col-id` | header cells, body cells, pinned and footer cells | `#orders .gn-cell[data-col-id="price"]` |
+| `data-row-id` | body rows, pinned rows and sticky group rows      | `#orders .gn-row[data-row-id="42"]`     |
+
+For classes that depend on the data, use `rowClass`, `cellClass` and `headerClass`.
+
+The main parts:
+
+| Part                        | Class                                                                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Grid                        | `.gn-root`, `.gn-scroller`, `.gn-content`                                                                                  |
+| Header                      | `.gn-header`, `.gn-header-cell`, `.gn-header-leaf`, `.gn-header-group`, `.gn-header-label`                                 |
+| Body, rows and cells        | `.gn-body`, `.gn-row` (`.gn-row-odd`, `.gn-row-even`, `.gn-row-selected`, `.gn-row-group`), `.gn-cell`, `.gn-cell-content` |
+| Pinned panes and rows       | `.gn-pane-left`, `.gn-pane-center`, `.gn-pane-right`, `.gn-pinned-top`, `.gn-pinned-bottom`                                |
+| Footer (totals)             | `.gn-footer`, `.gn-footer-cell`                                                                                            |
+| "No rows" and loading       | `.gn-overlay`, `.gn-loading`, `.gn-loading-spinner`                                                                        |
+| Toolbar                     | `.gn-toolbar`                                                                                                              |
+| Status bar and pager        | `.gn-statusbar`, `.gn-pager`                                                                                               |
+| Side panel                  | `.gn-side`, `.gn-side-tabs`, `.gn-side-body`, `.gn-side-item`, `.gn-side-chip`                                             |
+| Group panel                 | `.gn-group-panel`, `.gn-group-chip`                                                                                        |
+| Find bar                    | `.gn-find`, `.gn-find-input`, `.gn-find-check`                                                                             |
+| Menus                       | `.gn-menu`, `.gn-menu-item`, `.gn-menu-separator`                                                                          |
+| Filter menu                 | `.gn-filter-menu`, `.gn-fm-search`, `.gn-fm-item`, `.gn-fm-check`, `.gn-fm-label`                                          |
+| Dialogs (row form, filters) | `.gn-dialog`, `.gn-form`, `.gn-filter-builder`                                                                             |
+| Notes and tooltips          | `.gn-note-editor`, `.gn-tooltip`                                                                                           |
+| Editors                     | `.gn-editor` (`.gn-editor-input`, `.gn-editor-checkbox`, `.gn-editor-combo`, `.gn-editor-textarea`)                        |
+| Drop-downs and calendars    | `.gn-select`, `.gn-list`, `.gn-list-option`, `.gn-calendar`                                                                |
+| Spreadsheet bar             | `.gn-sheet-bar`, `.gn-sheet-letter`                                                                                        |
+| Charts                      | `.gn-chart`                                                                                                                |
+
+The browser's developer tools show the class of any other part.

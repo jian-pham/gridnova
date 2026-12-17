@@ -1,11 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { OptionList, RowNode, SelectOption } from '../types';
+import type { OptionList, RowNode, SelectControl, SelectItem, SelectOption } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { CellUpdate } from '../services/EditService';
 import { normalizeOptions } from '../model/ColumnModel';
-import { cloneRow, isSame, toDateInputValue, toNumber } from '../utils/value';
-import { el } from './elements';
+import { cloneRow, isSame, toDateInputValue } from '../utils/value';
+import { el, placeFixed } from './elements';
+import { createSelect } from './Select';
+import { attachNumberInput, formatNumberForEdit } from '../editing/numberInput';
 
 export interface RowFormOptions<T> {
   title?: string;
@@ -161,7 +163,8 @@ export class RowForm<T> {
     const value = col.getValue(draft);
     const readOnly =
       !isNew && node ? !g.isEditable(node, col, -1) && col.def.editable === false : false;
-    let input: HTMLInputElement | HTMLSelectElement;
+    let input: HTMLElement;
+    let control: SelectControl | undefined;
     let read: () => any;
     let refresh: (() => void) | undefined;
     let check: (() => string) | undefined;
@@ -187,27 +190,36 @@ export class RowForm<T> {
         break;
       }
       case 'select': {
-        const sel = el('select', 'gn-input');
         let list = col.optionsFor(draft);
-        const fill = (selected: unknown) => {
-          sel.replaceChildren();
-          if (!col.def.required) sel.appendChild(new Option('', ''));
-          list.forEach((o, i) => {
-            const opt = new Option(o.label, String(i));
-            opt.selected = o.value === selected;
-            sel.appendChild(opt);
-          });
+        const items = (): SelectItem[] => [
+          ...(col.def.required ? [] : [{ value: '', label: '' }]),
+          ...list.map((o, i) => ({ value: String(i), label: o.label })),
+        ];
+        const keyOf = (v: unknown) => {
+          const i = list.findIndex((o) => o.value === v);
+          return i >= 0 ? String(i) : '';
         };
-        fill(value);
-        input = sel;
+        const sel = createSelect(g.opts, {
+          options: items(),
+          value: keyOf(value),
+          className: 'gn-input',
+          label: col.header,
+          container: this.dialog ?? g.root,
+          // the form follows choices that others depend on (see `open`)
+          onChange: () => sel.el.dispatchEvent(new Event('change', { bubbles: true })),
+        });
+        control = sel;
+        input = sel.el;
         read = () => (sel.value === '' ? null : list[Number(sel.value)]?.value);
+        dispose = () => sel.destroy?.();
         if (typeof col.def.options === 'function') {
           refresh = () => {
             const next = col.optionsFor(draft);
             if (next === list) return;
             const picked = read();
             list = next;
-            fill(picked);
+            sel.setOptions(items());
+            sel.value = keyOf(picked);
           };
         }
         break;
@@ -230,10 +242,16 @@ export class RowForm<T> {
       case 'number': {
         const n = el('input', 'gn-input gn-input-number');
         n.type = 'text';
-        n.inputMode = 'decimal';
-        n.value = value == null ? '' : String(value);
+        const locale = g.opts.locale;
+        n.value = formatNumberForEdit(value, locale);
+        // takes only a number, typed the locale's way
+        const num = attachNumberInput(n, {
+          locale,
+          decimals: col.def.numberFormat?.maximumFractionDigits,
+          ...col.def.numberInput,
+        });
         input = n;
-        read = () => toNumber(n.value);
+        read = () => num.read();
         break;
       }
       default: {
@@ -247,8 +265,13 @@ export class RowForm<T> {
     }
     if (opts.placeholder && 'placeholder' in input)
       (input as HTMLInputElement).placeholder = opts.placeholder;
-    input.name = col.colId;
-    input.disabled = readOnly;
+    if (control) {
+      control.disabled = readOnly;
+      input.dataset.name = col.colId;
+    } else {
+      (input as HTMLInputElement).name = col.colId;
+      (input as HTMLInputElement).disabled = readOnly;
+    }
     if (!input.parentNode) wrap.appendChild(input);
     const error = el('span', 'gn-field-error', wrap);
     error.setAttribute('aria-live', 'polite');
@@ -304,16 +327,11 @@ export class RowForm<T> {
      */
     const place = () => {
       const r = input.getBoundingClientRect();
-      list.style.left = `${r.left}px`;
       list.style.width = `${r.width}px`;
       const below = window.innerHeight - r.bottom;
-      if (below < 160 && r.top > below) {
-        list.style.top = '';
-        list.style.bottom = `${window.innerHeight - r.top + 2}px`;
-      } else {
-        list.style.bottom = '';
-        list.style.top = `${r.bottom + 2}px`;
-      }
+      const h = list.getBoundingClientRect().height;
+      const above = below < 160 && r.top > below;
+      placeFixed(list, r.left, above ? r.top - 2 - h : r.bottom + 2);
     };
     const setOpen = (open: boolean) => {
       list.hidden = !open;

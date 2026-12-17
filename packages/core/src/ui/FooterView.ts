@@ -17,6 +17,7 @@ export class FooterView<T> {
       pane.style.height = `${g.frame.footerHeight}px`;
       for (const col of g.columns.panes[p]) {
         const cell = el('div', 'gn-cell gn-footer-cell', pane);
+        cell.dataset.colId = col.colId;
         cell.setAttribute('role', 'gridcell');
         cell.setAttribute('aria-colindex', String(g.columns.displayed.indexOf(col) + 1));
         cell.style.left = `${col.left}px`;

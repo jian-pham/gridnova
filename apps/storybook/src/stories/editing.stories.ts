@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import type { ColumnDef, Grid, ValidationMode } from 'gridnova';
+import type { ColumnDef, Grid, TreeOption, ValidationMode } from 'gridnova';
 import {
   delay,
   makeOrders,
@@ -359,5 +359,229 @@ export const Editing: StoryObj<EditingArgs> = {
       grid.on('paste', (e) => s.log(`paste ${e.changes.length} cells`));
       grid.on('fill', (e) => s.log(`fill ${e.changes.length} cells`));
       grid.on('saveStart', () => s.log('saveStart'));
+    }),
+};
+
+interface ControlsArgs {
+  nativeControls: boolean | 'touch';
+  editType: 'cell' | 'row';
+  editable: boolean;
+  treeMultiple: boolean;
+  treeShowPath: boolean;
+  tagsMax: number;
+  ratingHalf: boolean;
+  slowUpload: boolean;
+}
+
+const TAGS = [
+  { value: 'urgent', label: 'Urgent', color: '#dc2626' },
+  { value: 'fragile', label: 'Fragile' },
+  { value: 'cold', label: 'Cold chain' },
+  { value: 'gift', label: 'Gift' },
+  { value: 'bulk', label: 'Bulk' },
+  { value: 'export', label: 'Export' },
+];
+const PLACES: TreeOption[] = [
+  {
+    value: 'asia',
+    label: 'Asia',
+    children: [
+      {
+        value: 'vn',
+        label: 'Vietnam',
+        children: [
+          { value: 'hn', label: 'Hanoi' },
+          { value: 'hcm', label: 'Ho Chi Minh City' },
+          { value: 'dn', label: 'Da Nang' },
+        ],
+      },
+      {
+        value: 'jp',
+        label: 'Japan',
+        children: [
+          { value: 'tyo', label: 'Tokyo' },
+          { value: 'osa', label: 'Osaka' },
+        ],
+      },
+    ],
+  },
+  {
+    value: 'eu',
+    label: 'Europe',
+    children: [
+      { value: 'de', label: 'Germany', children: [{ value: 'ber', label: 'Berlin' }] },
+      { value: 'fr', label: 'France', children: [{ value: 'par', label: 'Paris' }] },
+    ],
+  },
+];
+const CITIES = ['hn', 'hcm', 'dn', 'tyo', 'osa', 'ber', 'par'];
+const PEOPLE = ['Mai Anh', 'Kenji Sato', 'Lena Vogel', 'Paul Martin', 'Linh Tran', 'Ana Ruiz'];
+const HUES = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#ca8a04'];
+
+/** A small picture of a product, drawn here: the story makes no requests. */
+function productPicture(i: number): string {
+  const c = HUES[i % HUES.length]!;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="6" fill="${c}"/><rect x="10" y="12" width="20" height="16" rx="2" fill="#fff" opacity=".85"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+const isoDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export const Controls: StoryObj<ControlsArgs> = {
+  args: {
+    nativeControls: false,
+    editType: 'cell',
+    editable: true,
+    treeMultiple: false,
+    treeShowPath: true,
+    tagsMax: 2,
+    ratingHalf: false,
+    slowUpload: true,
+  },
+  argTypes: {
+    nativeControls: cat('Controls', { control: 'inline-radio', options: [false, true, 'touch'] }),
+    editType: cat('Controls', { control: 'inline-radio', options: ['cell', 'row'] }),
+    editable: cat('Controls'),
+    treeMultiple: cat('Tree select'),
+    treeShowPath: cat('Tree select'),
+    tagsMax: cat('Tags', { control: { type: 'number', min: 1, max: 6 } }),
+    ratingHalf: cat('Rating'),
+    slowUpload: cat('File'),
+  },
+  parameters: params(
+    "The grid's own controls, in one table. Qty and Price take only a number (the locale's decimal separator; Alt+↑/↓ steps). Ordered opens the calendar (type a date or pick one: arrows, PageUp/PageDown for months, Shift for years); Pickup adds the time; Stay picks a range of days. Labels is a multi select drawn as chips (Space or a click toggles, Backspace removes the last). Place picks from a tree (type to search). Rating: click a star, or type a digit on the cell. Done: a slider in the editor, a progress bar in the cell. Picture and Owner show an image and an avatar; File uploads (pretend) with a progress bar. Turn on nativeControls for the browser's own controls.",
+    [{ nativeControls: true }, { editType: 'row', treeMultiple: true }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const today = new Date();
+      const columns: ColumnDef<Row>[] = [
+        { field: 'code', header: 'Code', width: 110, editable: false },
+        {
+          field: 'qty',
+          header: 'Qty',
+          type: 'number',
+          width: 80,
+          numberInput: { min: 0, decimals: 0 },
+        },
+        {
+          field: 'price',
+          header: 'Price',
+          type: 'number',
+          width: 100,
+          numberFormat: { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+        },
+        { field: 'ordered', header: 'Ordered', type: 'date', width: 120 },
+        { field: 'pickup', header: 'Pickup', type: 'date', editor: 'datetime', width: 160 },
+        { field: 'stay', header: 'Stay', editor: 'daterange', type: 'date', width: 200 },
+        {
+          field: 'labels',
+          header: 'Labels',
+          type: 'select',
+          options: TAGS,
+          editor: 'multiselect',
+          multiSelect: { creatable: true },
+          tags: { max: args.tagsMax },
+          width: 200,
+        },
+        {
+          field: 'place',
+          header: 'Place',
+          editor: 'treeselect',
+          treeSelect: {
+            tree: PLACES,
+            leafOnly: !args.treeMultiple,
+            multiple: args.treeMultiple,
+            showPath: args.treeShowPath,
+          },
+          width: 220,
+        },
+        {
+          field: 'rating',
+          header: 'Rating',
+          type: 'number',
+          editor: 'rating',
+          rating: { allowHalf: args.ratingHalf },
+          width: 120,
+        },
+        {
+          field: 'done',
+          header: 'Done',
+          type: 'number',
+          renderer: 'progress',
+          editor: 'slider',
+          slider: { min: 0, max: 100, step: 5 },
+          width: 140,
+        },
+        {
+          field: 'picture',
+          header: 'Picture',
+          renderer: 'image',
+          image: { height: 26, radius: 4 },
+          editable: false,
+          width: 80,
+        },
+        {
+          field: 'owner',
+          header: 'Owner',
+          renderer: 'avatar',
+          type: 'select',
+          options: PEOPLE.map((p) => ({ value: p, label: p })),
+          width: 160,
+        },
+        {
+          field: 'file',
+          header: 'File',
+          editor: 'file',
+          upload: {
+            maxSize: 5 * 1024 * 1024,
+            upload: args.slowUpload
+              ? async (file, { signal, onProgress }) => {
+                  for (let pct = 10; pct <= 100; pct += 10) {
+                    await delay(120, signal);
+                    onProgress(pct);
+                  }
+                  return URL.createObjectURL(file);
+                }
+              : undefined,
+          },
+          width: 180,
+        },
+      ];
+      const grid = s.grid<Row>({
+        columns,
+        rowData: makeOrders(60).map((r, i): Row => ({
+          ...r,
+          ordered: isoDay(new Date(today.getFullYear(), today.getMonth(), 1 + (i % 27))),
+          pickup: new Date(today.getFullYear(), today.getMonth(), 2 + (i % 26), 8 + (i % 9), 30),
+          stay:
+            i % 4 === 3
+              ? null
+              : [
+                  isoDay(new Date(today.getFullYear(), today.getMonth(), 1 + (i % 20))),
+                  isoDay(new Date(today.getFullYear(), today.getMonth(), 3 + (i % 20))),
+                ],
+          labels: TAGS.filter((_, k) => (i + k) % 3 === 0).map((t) => t.value),
+          place: args.treeMultiple ? [CITIES[i % CITIES.length]] : CITIES[i % CITIES.length],
+          rating: i % 6,
+          done: (i * 15) % 105,
+          picture: productPicture(i),
+          owner: PEOPLE[i % PEOPLE.length],
+          file: i % 3 === 0 ? { name: `invoice-${r.id}.pdf`, size: 48_000 + i * 900 } : null,
+        })),
+        getRowId: (r) => r.id,
+        editable: args.editable,
+        editType: args.editType,
+        nativeControls: args.nativeControls,
+        fitColumns: false,
+      });
+      grid.on('cellValuesChanged', (e) =>
+        s.log(
+          e.changes
+            .map((c) => `${c.colId}: ${JSON.stringify(c.oldValue)} → ${JSON.stringify(c.newValue)}`)
+            .join('; '),
+        ),
+      );
     }),
 };

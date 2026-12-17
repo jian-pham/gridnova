@@ -5,6 +5,15 @@ import type { ColumnType, PinSide, RowData, SelectOption } from './common';
 import type { RowNode } from './row';
 import type { BuiltinEditor, EditorFactory } from './editor';
 import type { FilterCondition, FilterPart } from './filter';
+import type { NumberInputOptions } from '../editing/numberInput';
+import type { DateEditorOptions } from '../editing/dateEditors';
+import type { MultiSelectEditorOptions } from '../editing/multiSelect';
+import type { TreeSelectOptions } from '../editing/treeSelect';
+import type { FileEditorOptions } from '../editing/fileInput';
+import type { RatingOptions } from '../ui/renderers/rating';
+import type { SliderOptions, ProgressOptions } from '../ui/renderers/slider';
+import type { ImageOptions, AvatarOptions } from '../ui/renderers/media';
+import type { TagsRendererOptions } from '../ui/renderers/tags';
 
 export type AggregateName = 'sum' | 'avg' | 'min' | 'max' | 'count';
 export type AggregateFn<T = RowData> = (values: any[], rows: T[]) => any;
@@ -235,6 +244,28 @@ export interface ColumnDef<T = RowData> {
   sparkline?: SparklineOptions;
   /** Options of `renderer: 'bar'`, a bar behind the number sized by its value. */
   dataBar?: DataBarOptions;
+  /** Options of the number editor (`type: 'number'`): `min`, `max`, `step`, `decimals`. */
+  numberInput?: NumberInputOptions;
+  /** Options of the `date`, `datetime` and `daterange` editors: `min`, `max`, `hour12`… */
+  dateInput?: DateEditorOptions;
+  /** Options of `editor: 'multiselect'`: `max`, `search`, `creatable`, `colors`. */
+  multiSelect?: MultiSelectEditorOptions;
+  /** Options of `renderer: 'tags'`: `max` chips, then "+N"; `colors` by value. */
+  tags?: TagsRendererOptions;
+  /** The tree of `editor: 'treeselect'` and how it picks: `tree`, `multiple`, `leafOnly`… */
+  treeSelect?: Partial<TreeSelectOptions<T>>;
+  /** Options of `editor: 'file'`, or just its `upload` function. */
+  upload?: FileEditorOptions<T> | FileEditorOptions<T>['upload'];
+  /** Options of `renderer: 'rating'` and `editor: 'rating'`: `max`, `allowHalf`, `color`. */
+  rating?: RatingOptions;
+  /** Options of `editor: 'slider'`: `min`, `max`, `step`. */
+  slider?: SliderOptions;
+  /** Options of `renderer: 'progress'`: `min`, `max`, `color`. */
+  progress?: ProgressOptions;
+  /** Options of `renderer: 'image'`. */
+  image?: ImageOptions<T>;
+  /** Options of `renderer: 'avatar'`. */
+  avatar?: AvatarOptions<T>;
   /** Custom header content: text, a DOM node, `{ html }` (not sanitized) or `{ mount }`. */
   headerRenderer?: (column: Column<T>) => CellRendererResult;
   /**

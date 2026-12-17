@@ -2,6 +2,7 @@ import type { PivotConfig, SidePanelName, SidePanelOptions } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { Column } from '../model/ColumnModel';
 import { cssEscape } from '../utils/value';
+import { createSelect } from './Select';
 import { el } from './elements';
 
 const ALL_PANELS: SidePanelName[] = ['columns', 'filters', 'pivot'];
@@ -201,7 +202,7 @@ export class SidePanel<T> {
     for (const id of ids) {
       const col = g.columns.get(id) ?? g.columns.all.find((c) => c.field === id);
       const chip = el('span', 'gn-side-chip', chips);
-      el('span', '', chip).textContent = col?.header ?? id;
+      el('span', 'gn-side-chip-label', chip).textContent = col?.header ?? id;
       const x = el('button', 'gn-side-chip-remove', chip) as HTMLButtonElement;
       x.type = 'button';
       x.textContent = '×';
@@ -286,7 +287,7 @@ export class SidePanel<T> {
     const box = el('input', 'gn-side-check', mode) as HTMLInputElement;
     box.type = 'checkbox';
     box.checked = this.pivotWanted;
-    el('span', '', mode).textContent = g.text('sidePivotMode');
+    el('span', 'gn-side-pivot-mode-label', mode).textContent = g.text('sidePivotMode');
     box.addEventListener('change', () => {
       this.pivotWanted = box.checked;
       this.applyPivot();
@@ -304,29 +305,32 @@ export class SidePanel<T> {
       list.forEach((entry, i) => {
         const id = typeof entry === 'string' ? entry : entry.field;
         const chip = el('span', 'gn-side-chip', chips);
-        el('span', '', chip).textContent = nameOf(id);
+        el('span', 'gn-side-chip-label', chip).textContent = nameOf(id);
         if (key === 'values') {
           const spec = typeof entry === 'string' ? { field: entry } : entry;
-          const sel = el('select', 'gn-side-agg', chip) as HTMLSelectElement;
-          sel.setAttribute('aria-label', nameOf(id));
           const current =
             typeof spec.aggregate === 'string'
               ? spec.aggregate
               : source.get(id)?.type === 'number'
                 ? 'sum'
                 : 'count';
-          for (const a of PIVOT_AGGREGATES) {
-            const opt = el('option', '', sel) as HTMLOptionElement;
-            opt.value = a;
-            opt.textContent = g.text(`agg${a[0].toUpperCase()}${a.slice(1)}` as 'aggSum');
-            opt.selected = a === current;
-          }
-          sel.addEventListener('change', () => {
-            const values = [...this.draft.values];
-            values[i] = { field: id, aggregate: sel.value };
-            this.draft = { ...this.draft, values };
-            this.applyPivot();
+          const sel = createSelect(g.opts, {
+            options: PIVOT_AGGREGATES.map((a) => ({
+              value: a,
+              label: g.text(`agg${a[0].toUpperCase()}${a.slice(1)}` as 'aggSum'),
+            })),
+            value: current,
+            className: 'gn-side-agg',
+            label: nameOf(id),
+            container: g.root,
+            onChange: (aggregate) => {
+              const values = [...this.draft.values];
+              values[i] = { field: id, aggregate };
+              this.draft = { ...this.draft, values };
+              this.applyPivot();
+            },
           });
+          chip.appendChild(sel.el);
         }
         const x = el('button', 'gn-side-chip-remove', chip) as HTMLButtonElement;
         x.type = 'button';

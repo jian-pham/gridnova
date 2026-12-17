@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { FilterCondition, FilterOperator, RowNode } from '../types';
+import type { FilterCondition, FilterOperator, RowNode, SelectControl, SelectItem } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { LocaleText } from '../core/locale';
@@ -12,7 +12,8 @@ import {
   valueKey,
 } from '../model/filter';
 import { compareValues, cssEscape, isBlank } from '../utils/value';
-import { el } from './elements';
+import { el, placeFixed } from './elements';
+import { createSelect } from './Select';
 
 /** One distinct value of the column, as listed in the popup. */
 interface ValueEntry {
@@ -81,7 +82,7 @@ export function opsFor(kind: string): OpOption[] {
 
 /** A condition row of the popup. */
 interface CondRow {
-  op: HTMLSelectElement;
+  op: SelectControl;
   a: HTMLInputElement;
   b: HTMLInputElement;
 }
@@ -98,6 +99,9 @@ export class FilterMenu<T> {
   /** The column whose popup is open. */
   column: Column<T> | null = null;
 
+  /** The drop-downs of the open popup, dropped with it. */
+  private controls: SelectControl[] = [];
+
   constructor(private readonly g: GridCore<T>) {}
 
   get isOpen(): boolean {
@@ -112,6 +116,27 @@ export class FilterMenu<T> {
       col.def.filterMenu !== false &&
       this.g.opts.filterMenu !== false
     );
+  }
+
+  /** A drop-down of the popup (see `createSelect`), put in `parent`. */
+  private select(
+    parent: HTMLElement,
+    className: string,
+    label: string,
+    options: SelectItem[],
+    onChange: (value: string) => void = () => {},
+  ): SelectControl {
+    const control = createSelect(this.g.opts, {
+      options,
+      value: options[0]?.value ?? '',
+      className,
+      label,
+      container: this.g.root,
+      onChange,
+    });
+    parent.appendChild(control.el);
+    this.controls.push(control);
+    return control;
   }
 
   /** Opens under a header cell (or at viewport coordinates). */
@@ -245,7 +270,8 @@ export class FilterMenu<T> {
 
     const outside = (e: Event) => {
       const target = e.target as Element;
-      if (popup.contains(target) || target.closest?.('.gn-filter-btn')) return;
+      // a drop-down's list lies on the grid root, outside the popup
+      if (popup.contains(target) || target.closest?.('.gn-filter-btn, .gn-list')) return;
       this.close();
     };
     const close = () => this.close();
@@ -285,10 +311,17 @@ export class FilterMenu<T> {
     const holder = el('div', 'gn-fm-conds', box);
     const row = (c: FilterCondition | undefined): CondRow => {
       const line = el('div', 'gn-fm-cond', holder);
-      const op = el('select', 'gn-fm-op', line);
-      op.setAttribute('aria-label', t('filterCondition'));
-      op.add(new Option(t('opNone'), ''));
-      for (const o of ops) op.add(new Option(t(o.text), o.op));
+      // `sync` and the first input exist by the time the user picks
+      const op = this.select(
+        line,
+        'gn-fm-op',
+        t('filterCondition'),
+        [{ value: '', label: t('opNone') }, ...ops.map((o) => ({ value: o.op, label: t(o.text) }))],
+        () => {
+          sync();
+          if (!a.hidden) a.focus();
+        },
+      );
       const inputs = el('div', 'gn-fm-inputs', line);
       const input = () => {
         const i = el('input', 'gn-fm-value', inputs);
@@ -306,25 +339,21 @@ export class FilterMenu<T> {
         a.hidden = !op.value || needs < 1;
         b.hidden = !op.value || needs < 2;
       };
-      op.addEventListener('change', () => {
-        sync();
-        if (!a.hidden) a.focus();
-      });
       sync();
       return { op, a, b };
     };
     const rows: CondRow[] = [row(conds[0])];
-    const join = el('select', 'gn-fm-join', holder);
-    join.setAttribute('aria-label', t('filterJoin'));
-    join.add(new Option(t('filterAnd'), 'and'));
-    join.add(new Option(t('filterOr'), 'or'));
+    const join = this.select(holder, 'gn-fm-join', t('filterJoin'), [
+      { value: 'and', label: t('filterAnd') },
+      { value: 'or', label: t('filterOr') },
+    ]);
     join.value = joiner ?? 'and';
     rows.push(row(conds[1]));
     return {
       rows: () =>
         rows.map((r) => ({ op: r.op.value as FilterOperator | '', a: r.a.value, b: r.b.value })),
       joiner: () => join.value as 'and' | 'or',
-      focus: rows[0].op,
+      focus: rows[0].op.el,
     };
   }
 
@@ -357,9 +386,9 @@ export class FilterMenu<T> {
     search.placeholder = t('filterSearch');
     search.setAttribute('aria-label', t('filterSearch'));
     const all = el('label', 'gn-fm-item gn-fm-all', box);
-    const allBox = el('input', '', all);
+    const allBox = el('input', 'gn-fm-check', all);
     allBox.type = 'checkbox';
-    el('span', '', all).textContent = t('filterSelectAll');
+    el('span', 'gn-fm-label', all).textContent = t('filterSelectAll');
     const list = el('div', 'gn-fm-list', box);
     list.setAttribute('role', 'listbox');
     const note = el('div', 'gn-fm-note', box);
@@ -374,7 +403,7 @@ export class FilterMenu<T> {
       list.replaceChildren();
       for (const e of shown.slice(0, LIST_LIMIT)) {
         const item = el('label', 'gn-fm-item', list);
-        const box = el('input', '', item);
+        const box = el('input', 'gn-fm-check', item);
         box.type = 'checkbox';
         box.checked = checked.has(e.key);
         box.dataset.key = e.key;
@@ -425,6 +454,8 @@ export class FilterMenu<T> {
     this.popup.remove();
     this.popup = null;
     this.column = null;
+    this.controls.forEach((c) => c.destroy?.());
+    this.controls = [];
     this.offs.forEach((off) => off());
     this.offs = [];
     const back = this.returnFocus;
@@ -534,8 +565,11 @@ export class FilterMenu<T> {
     const { width, height } = popup.getBoundingClientRect();
     const vw = document.documentElement.clientWidth || window.innerWidth;
     const vh = document.documentElement.clientHeight || window.innerHeight;
-    popup.style.left = `${Math.max(4, Math.min(x, vw - width - 4))}px`;
-    popup.style.top = `${Math.max(4, Math.min(y, vh - height - 4))}px`;
+    placeFixed(
+      popup,
+      Math.max(4, Math.min(x, vw - width - 4)),
+      Math.max(4, Math.min(y, vh - height - 4)),
+    );
   }
 }
 

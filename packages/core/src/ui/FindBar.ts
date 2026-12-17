@@ -160,9 +160,9 @@ export class FindBar<T> {
     const opts = el('div', 'gn-find-row gn-find-options', bar);
     const check = (label: string) => {
       const wrap = el('label', 'gn-find-check', opts);
-      const box = el('input', '', wrap) as HTMLInputElement;
+      const box = el('input', 'gn-find-check-box', wrap) as HTMLInputElement;
       box.type = 'checkbox';
-      el('span', '', wrap).textContent = label;
+      el('span', 'gn-find-check-label', wrap).textContent = label;
       box.addEventListener('change', () => {
         this.options = { matchCase: this.caseBox.checked, wholeCell: this.wholeBox.checked };
         this.search(this.input.value, this.options, true);

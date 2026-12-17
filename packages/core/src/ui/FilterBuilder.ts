@@ -4,6 +4,8 @@ import type {
   AdvancedFilterCondition,
   FilterCondition,
   FilterOperator,
+  SelectControl,
+  SelectItem,
 } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
@@ -11,6 +13,7 @@ import type { LocaleText } from '../core/locale';
 import { isAdvancedCondition } from '../model/filter';
 import { toDateInputValue } from '../utils/value';
 import { el } from './elements';
+import { createSelect } from './Select';
 import { filterKind, opsFor, type OpOption } from './FilterMenu';
 
 /** Operator value of a condition the builder cannot show (kept as it was). */
@@ -32,11 +35,35 @@ let seq = 0;
 export class FilterBuilder<T> {
   private dialog: HTMLDialogElement | null = null;
   private returnFocus: HTMLElement | null = null;
+  /** The drop-downs of the open dialog, dropped with it. */
+  private controls: SelectControl[] = [];
 
   constructor(private readonly g: GridCore<T>) {}
 
   get isOpen(): boolean {
     return !!this.dialog;
+  }
+
+  /** A drop-down of the dialog, its list in the dialog (a modal one is over the grid). */
+  private select(
+    parent: HTMLElement,
+    className: string,
+    label: string,
+    options: SelectItem[],
+    value: string,
+    onChange: (value: string) => void = () => {},
+  ): SelectControl {
+    const control = createSelect(this.g.opts, {
+      options,
+      value,
+      className,
+      label,
+      container: this.dialog ?? this.g.root,
+      onChange,
+    });
+    parent.appendChild(control.el);
+    this.controls.push(control);
+    return control;
   }
 
   /** Columns a condition can test: data columns that allow filtering, hidden ones too. */
@@ -104,7 +131,7 @@ export class FilterBuilder<T> {
 
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
-    body.querySelector<HTMLElement>('select, input, button')?.focus();
+    body.querySelector<HTMLElement>('select, .gn-select, input, button')?.focus();
   }
 
   close(): void {
@@ -113,6 +140,8 @@ export class FilterBuilder<T> {
     this.dialog = null;
     if (dialog.open && typeof dialog.close === 'function') dialog.close();
     dialog.remove();
+    this.controls.forEach((c) => c.destroy?.());
+    this.controls = [];
     const back = this.returnFocus;
     this.returnFocus = null;
     if (this.g.destroyed) return;
@@ -148,11 +177,16 @@ export class FilterBuilder<T> {
     box.setAttribute('aria-label', t(onRemove ? 'filterBuilderGroup' : 'filterBuilderTitle'));
 
     const head = el('div', 'gn-fb-head', box);
-    const join = el('select', 'gn-fb-join', head);
-    join.setAttribute('aria-label', t('filterBuilderJoin'));
-    join.add(new Option(t('filterBuilderAll'), 'and'));
-    join.add(new Option(t('filterBuilderAny'), 'or'));
-    join.value = model.op === 'or' ? 'or' : 'and';
+    const join = this.select(
+      head,
+      'gn-fb-join',
+      t('filterBuilderJoin'),
+      [
+        { value: 'and', label: t('filterBuilderAll') },
+        { value: 'or', label: t('filterBuilderAny') },
+      ],
+      model.op === 'or' ? 'or' : 'and',
+    );
     if (onRemove) {
       el('span', 'gn-fm-grow', head);
       const x = this.removeButton(head, t('filterBuilderRemoveGroup'));
@@ -190,12 +224,12 @@ export class FilterBuilder<T> {
     for (const item of model.conditions ?? []) append(item);
     addCond.addEventListener('click', () => {
       append({ colId: '', op: '' as FilterOperator })
-        .el.querySelector<HTMLElement>('select')
+        .el.querySelector<HTMLElement>('select, .gn-select')
         ?.focus();
     });
     addGroup.addEventListener('click', () => {
       append({ op: 'and', conditions: [{ colId: '', op: '' as FilterOperator }] })
-        .el.querySelector<HTMLElement>('.gn-fb-cond select')
+        .el.querySelector<HTMLElement>('.gn-fb-cond :is(select, .gn-select)')
         ?.focus();
     });
     paint();
@@ -224,21 +258,31 @@ export class FilterBuilder<T> {
     line.setAttribute('role', 'group');
     line.setAttribute('aria-label', t('filterCondition'));
 
-    const colSel = el('select', 'gn-fb-col', line);
-    colSel.setAttribute('aria-label', t('filterBuilderColumn'));
-    for (const c of cols) colSel.add(new Option(c.header || c.colId, c.colId));
+    const colItems = cols.map((c) => ({ value: c.colId, label: c.header || c.colId }));
     // a condition on a column the grid does not have: keep it, named by its id
     if (model.colId && !cols.some((c) => c.colId === model.colId))
-      colSel.add(new Option(model.colId, model.colId));
-    colSel.value = model.colId || cols[0]?.colId || '';
-
-    const opSel = el('select', 'gn-fb-op', line);
-    opSel.setAttribute('aria-label', t('filterBuilderOperator'));
+      colItems.push({ value: model.colId, label: model.colId });
+    // `fill` and `sync` exist by the time the user picks
+    const colSel = this.select(
+      line,
+      'gn-fb-col',
+      t('filterBuilderColumn'),
+      colItems,
+      model.colId || cols[0]?.colId || '',
+      () => {
+        fill(true);
+        sync();
+      },
+    );
+    const opSel = this.select(line, 'gn-fb-op', t('filterBuilderOperator'), [], '', () => {
+      sync();
+      if (!a.hidden) a.focus();
+    });
     const a = el('input', 'gn-fb-value', line);
     a.setAttribute('aria-label', t('filterValue'));
     const b = el('input', 'gn-fb-value gn-fb-value2', line);
     b.setAttribute('aria-label', t('filterBuilderValueTo'));
-    const list = el('datalist', '', line);
+    const list = el('datalist', 'gn-fb-values', line);
     list.id = `gn-fb-list-${++seq}`;
     const x = this.removeButton(line, t('filterBuilderRemoveCondition'));
     x.addEventListener('click', onRemove);
@@ -249,11 +293,14 @@ export class FilterBuilder<T> {
       const kind = this.kind(colSel.value);
       const was = opSel.value;
       ops = opsFor(kind);
-      opSel.replaceChildren(new Option(t('opNone'), ''));
-      for (const o of ops) opSel.add(new Option(t(o.text), o.op));
+      const items = [
+        { value: '', label: t('opNone') },
+        ...ops.map((o) => ({ value: o.op, label: t(o.text) })),
+      ];
       // a condition the builder has no row for (e.g. a ticked value list) stays as set
       if (custom && colSel.value === model.colId)
-        opSel.add(new Option(t('filterBuilderCustom'), CUSTOM));
+        items.push({ value: CUSTOM, label: t('filterBuilderCustom') });
+      opSel.setOptions(items);
       opSel.value = keep && ops.some((o) => o.op === was) ? was : (ops[0]?.op ?? '');
       const type = kind === 'date' ? 'date' : kind === 'number' ? 'number' : 'text';
       a.type = b.type = type;
@@ -274,14 +321,6 @@ export class FilterBuilder<T> {
       b.value = this.inputValue(model.value2, b.type);
     }
     sync();
-    colSel.addEventListener('change', () => {
-      fill(true);
-      sync();
-    });
-    opSel.addEventListener('change', () => {
-      sync();
-      if (!a.hidden) a.focus();
-    });
 
     return {
       el: line,

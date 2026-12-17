@@ -686,6 +686,7 @@ export class BodyView<T> {
       if (rh !== g.heights.base) row.style.setProperty('--gn-row-height', `${rh}px`);
       row.style.width = `${g.columns.widths[p]}px`;
       row.dataset.r = String(index);
+      row.dataset.rowId = String(node.id);
       row.setAttribute('role', 'row');
       row.setAttribute('aria-rowindex', String(ariaIndex));
       if (g.hierarchical) {

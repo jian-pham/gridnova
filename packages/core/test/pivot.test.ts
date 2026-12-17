@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGrid, type Grid } from '../src';
+import { choose } from './helpers/select';
 
 interface Sale {
   id: number;
@@ -206,9 +207,7 @@ describe('pivot tab of the side panel', () => {
     press('month', 'columns');
     expect(headers()).toEqual(['Region', 'Feb', 'Jan', 'Total']);
 
-    const agg = host.querySelector<HTMLSelectElement>('.gn-side-agg')!;
-    agg.value = 'max';
-    agg.dispatchEvent(new Event('change'));
+    choose(host.querySelector('.gn-side-agg')!, 'max');
     expect(grid.getPivot()!.values).toEqual([{ field: 'amount', aggregate: 'max' }]);
 
     const mode = host.querySelector<HTMLInputElement>('.gn-side-pivot-mode input')!;

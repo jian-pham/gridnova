@@ -1,5 +1,5 @@
 import type { GridCore } from '../core/GridCore';
-import { el } from './elements';
+import { el, placeFixed } from './elements';
 
 /**
  * The popup to write a cell's note: a text area beside the cell. Ctrl+Enter or a press outside
@@ -103,7 +103,6 @@ export class NoteEditor<T> {
     let left = r.right + 4;
     if (left + b.width > vw - 4) left = r.left - b.width - 4;
     const top = Math.min(r.top, vh - b.height - 4);
-    box.style.left = `${Math.round(Math.max(4, left))}px`;
-    box.style.top = `${Math.round(Math.max(4, top))}px`;
+    placeFixed(box, Math.max(4, left), Math.max(4, top));
   }
 }

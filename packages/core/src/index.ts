@@ -23,6 +23,53 @@ export type {
 export { pivotChartData } from './ui/RangeChart';
 export { Column } from './model/ColumnModel';
 export { builtinEditors } from './editing/editors';
+
+// the grid's own controls, to use with options of your own
+export { attachNumberInput, formatNumberForEdit, numberEditor } from './editing/numberInput';
+export type { NumberInputOptions, NumberInputHandle } from './editing/numberInput';
+export {
+  dateEditor,
+  dateTimeEditor,
+  dateRangeEditor,
+  parseDateText,
+  parseDateTimeText,
+  formatDateText,
+} from './editing/dateEditors';
+export type { DateEditorOptions } from './editing/dateEditors';
+export { Calendar } from './ui/Calendar';
+export type { CalendarOptions } from './ui/Calendar';
+export { multiSelectEditor } from './editing/multiSelect';
+export type { MultiSelectEditorOptions } from './editing/multiSelect';
+export { tagsRenderer, tagValues } from './ui/renderers/tags';
+export type { TagsRendererOptions, TagOption } from './ui/renderers/tags';
+export {
+  treeSelectEditor,
+  treeSelectRenderer,
+  treeFormatter,
+  treeLabel,
+  treePath,
+} from './editing/treeSelect';
+export type { TreeOption, TreeSelectOptions, TreeLabelOptions } from './editing/treeSelect';
+export {
+  fileEditor,
+  fileRenderer,
+  fileText,
+  filesOf,
+  fileOf,
+  formatFileSize,
+} from './editing/fileInput';
+export type {
+  FileValue,
+  FileUploadContext,
+  FileEditorOptions,
+  FileRendererOptions,
+} from './editing/fileInput';
+export { ratingRenderer, ratingEditor } from './ui/renderers/rating';
+export type { RatingOptions } from './ui/renderers/rating';
+export { sliderEditor, progressRenderer } from './ui/renderers/slider';
+export type { SliderOptions, ProgressOptions } from './ui/renderers/slider';
+export { imageRenderer, avatarRenderer } from './ui/renderers/media';
+export type { ImageOptions, AvatarOptions } from './ui/renderers/media';
 export { DEFAULT_KEY_BINDINGS } from './interaction/keys';
 export { aggregates } from './model/aggregate';
 export { BUILTIN_FUNCTIONS, isErrorCode } from './formula/formula';

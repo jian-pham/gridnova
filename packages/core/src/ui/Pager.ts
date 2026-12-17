@@ -1,5 +1,7 @@
 import type { GridCore } from '../core/GridCore';
+import type { SelectControl } from '../types';
 import { el } from './elements';
+import { createSelect } from './Select';
 
 /**
  * The page bar under the grid (`pagination: true`):
@@ -8,7 +10,7 @@ import { el } from './elements';
 export class Pager<T> {
   readonly el: HTMLElement;
   private readonly sizeWrap: HTMLElement;
-  private readonly size: HTMLSelectElement;
+  private readonly size: SelectControl;
   private readonly range: HTMLElement;
   private readonly first: HTMLButtonElement;
   private readonly prev: HTMLButtonElement;
@@ -26,8 +28,14 @@ export class Pager<T> {
     this.sizeWrap = el('label', 'gn-pager-size', this.el);
     const sizeLabel = el('span', 'gn-pager-label', this.sizeWrap);
     sizeLabel.dataset.text = 'pagerPageSize';
-    this.size = el('select', 'gn-pager-select', this.sizeWrap) as HTMLSelectElement;
-    this.size.addEventListener('change', () => g.view.setPageSize(Number(this.size.value)));
+    this.size = createSelect(g.opts, {
+      options: [],
+      value: '',
+      className: 'gn-pager-select',
+      container: g.root,
+      onChange: (v) => g.view.setPageSize(Number(v)),
+    });
+    this.sizeWrap.appendChild(this.size.el);
 
     el('span', 'gn-pager-grow', this.el);
     this.range = el('span', 'gn-pager-range', this.el);
@@ -90,16 +98,10 @@ export class Pager<T> {
     const key = sizes.join(',');
     if (key !== this.sizesKey) {
       this.sizesKey = key;
-      this.size.replaceChildren(
-        ...sizes.map((n) => {
-          const o = document.createElement('option');
-          o.value = String(n);
-          o.textContent = fmt(n);
-          return o;
-        }),
-      );
+      this.size.setOptions(sizes.map((n) => ({ value: String(n), label: fmt(n) })));
     }
     this.size.value = String(pageSize);
+    this.size.el.setAttribute('aria-label', g.text('pagerPageSize'));
 
     this.range.textContent = total
       ? g.text('pagerRange', {

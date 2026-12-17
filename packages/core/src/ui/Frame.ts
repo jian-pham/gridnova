@@ -2,6 +2,7 @@ import type { GridCore } from '../core/GridCore';
 import type { GridIconName } from '../types';
 import { addIcon, ICON_VARS, iconUrl, isMaskIcon } from './icons';
 import { el } from './elements';
+import { useNative } from './Select';
 
 export type Pane = 'left' | 'center' | 'right';
 
@@ -97,6 +98,8 @@ export class Frame<T> {
     const o = this.g.opts;
     const density = o.density && o.density !== 'standard' ? ` gn-density-${o.density}` : '';
     this.root.className = `gn-root${o.rtl ? ' gn-rtl' : ''}${density}${o.theme ? ` ${o.theme}` : ''}${this.g.align?.grids.length ? ' gn-aligned' : ''}`;
+    if (o.id) this.root.id = o.id;
+    else this.root.removeAttribute('id');
     this.root.style.setProperty('--gn-row-height', `${this.g.rowHeight}px`);
     this.root.style.setProperty('--gn-header-height', `${this.g.headerHeight}px`);
     for (const [name, prop] of Object.entries(ICON_VARS)) {
@@ -107,6 +110,8 @@ export class Frame<T> {
     }
     // a separate descending icon is drawn as is, not as the turned ascending one
     this.root.classList.toggle('gn-own-sort-desc', !!o.icons?.sortDesc);
+    // the browser draws check boxes and radio buttons too (see the CSS)
+    this.root.classList.toggle('gn-native-controls', useNative(o));
   }
 
   // ------------------------------------------------------------ geometry

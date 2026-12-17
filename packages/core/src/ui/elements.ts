@@ -33,3 +33,20 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/**
+ * Puts a `position: fixed` element at viewport coordinates. Fixed is not always relative to
+ * the viewport: inside an ancestor with a transform, a filter or `contain` (Storybook's zoomed
+ * canvas, a page's animated panel) it is relative to that ancestor, so the place `left: 0;
+ * top: 0` lands on is measured first and taken off.
+ */
+export function placeFixed(node: HTMLElement, left: number, top: number): void {
+  node.style.left = '0px';
+  node.style.top = '0px';
+  node.style.bottom = '';
+  const origin = node.getBoundingClientRect();
+  const marginLeft = parseFloat(getComputedStyle(node).marginLeft) || 0;
+  const marginTop = parseFloat(getComputedStyle(node).marginTop) || 0;
+  node.style.left = `${Math.round(left - (origin.left - marginLeft))}px`;
+  node.style.top = `${Math.round(top - (origin.top - marginTop))}px`;
+}

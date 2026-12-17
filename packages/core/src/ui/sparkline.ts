@@ -1,5 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CellParams, DataBarOptions, SparklineOptions } from '../types';
+import type { CellParams, CellRendererResult, DataBarOptions, SparklineOptions } from '../types';
+import { ratingRenderer } from './renderers/rating';
+import { progressRenderer } from './renderers/slider';
+import { avatarRenderer, imageRenderer } from './renderers/media';
+import { tagsRenderer } from './renderers/tags';
+import { fileRenderer } from '../editing/fileInput';
+import { treeSelectRenderer } from '../editing/treeSelect';
 import type { GridCore } from '../core/GridCore';
 import type { Column } from '../model/ColumnModel';
 import { isBlank, toNumber } from '../utils/value';
@@ -234,5 +240,24 @@ export function renderDataBar<T>(g: GridCore<T>, params: CellParams<T>): Node | 
 /** Renderers every grid knows by name, unless one is registered under the same name. */
 export const BUILTIN_RENDERERS: Record<
   string,
-  <T>(g: GridCore<T>, p: CellParams<T>) => Node | null
-> = { sparkline: renderSparkline, bar: renderDataBar };
+  <T>(g: GridCore<T>, p: CellParams<T>) => CellRendererResult
+> = {
+  sparkline: renderSparkline,
+  bar: renderDataBar,
+  rating: byName(ratingRenderer),
+  progress: byName(progressRenderer),
+  image: byName(imageRenderer),
+  avatar: byName(avatarRenderer),
+  tags: <T>(_g: GridCore<T>, p: CellParams<T>) => tagsRenderer<T>(p.column.def.tags)(p),
+  file: byName(fileRenderer),
+  treeselect: byName(treeSelectRenderer),
+};
+
+/**
+ * One shared renderer of a kind, for its name: these read their options from the column
+ * (`rating`, `progress`, `image`…) on each call.
+ */
+function byName(make: () => (p: CellParams<any>) => CellRendererResult) {
+  let made: ((p: CellParams<any>) => CellRendererResult) | undefined;
+  return <T>(_g: GridCore<T>, p: CellParams<T>) => (made ??= make())(p);
+}

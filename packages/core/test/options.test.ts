@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGrid, type ColumnDef, type Grid, type GridOptions } from '../src';
+import { choose, itemsOf } from './helpers/select';
 
 interface Row {
   id: number;
@@ -71,8 +72,8 @@ describe('options as a function of the row', () => {
   it('offers the row’s list in the select and combo editors', () => {
     make([{ field: 'country' }, portColumn(), portColumn({ colId: 'port2', editor: 'combo' })]);
     grid.startEditing(0, 1);
-    const select = host.querySelector<HTMLSelectElement>('.gn-editor-select')!;
-    expect([...select.options].map((o) => o.text)).toEqual(['', 'Hai Phong', 'Ho Chi Minh']);
+    const select = host.querySelector('.gn-editor-select')!;
+    expect(itemsOf(select)).toEqual(['', 'Hai Phong', 'Ho Chi Minh']);
     grid.stopEditing(true);
     grid.startEditing(1, 2);
     expect(comboItems()).toEqual(['Singapore']);
@@ -129,13 +130,12 @@ describe('options as a function of the row', () => {
     make([{ field: 'country', type: 'select', options: ['VN', 'SG'] }, portColumn()]);
     const done = grid.openRowForm(1);
     const dialog = host.querySelector('dialog')!;
-    const country = dialog.querySelector<HTMLSelectElement>('[name="country"]')!;
-    const port = dialog.querySelector<HTMLSelectElement>('[name="port"]')!;
-    expect([...port.options].map((o) => o.text)).toEqual(['', 'Hai Phong', 'Ho Chi Minh']);
-    country.value = String(1); // SG
-    country.dispatchEvent(new Event('change', { bubbles: true }));
-    expect([...port.options].map((o) => o.text)).toEqual(['', 'Singapore']);
-    port.value = '0';
+    const country = dialog.querySelector('[data-name="country"]')!;
+    const port = dialog.querySelector('[data-name="port"]')!;
+    expect(itemsOf(port)).toEqual(['', 'Hai Phong', 'Ho Chi Minh']);
+    choose(country, '1'); // SG
+    expect(itemsOf(port)).toEqual(['', 'Singapore']);
+    choose(port, '0');
     dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     expect(await done).toMatchObject({ country: 'SG', port: 'SIN' });
   });

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGrid, type Grid, type GridOptions } from '../src';
+import { choose, keysOf } from './helpers/select';
 
 interface Row {
   id: number;
@@ -86,10 +87,9 @@ describe('pagination', () => {
     const onPage = vi.fn();
     grid.on('pageChanged', onPage);
     grid.setPage(1); // rows 21–40
-    const size = q<HTMLSelectElement>('gn-pager-select');
-    expect([...size.options].map((o) => o.value)).toEqual(['20', '50', '100', '500']);
-    size.value = '50';
-    size.dispatchEvent(new Event('change'));
+    const size = q<HTMLElement>('gn-pager-select');
+    expect(keysOf(size)).toEqual(['20', '50', '100', '500']);
+    choose(size, '50');
     expect(grid.getPageSize()).toBe(50);
     expect(grid.getPage()).toBe(0);
     grid.setPageSize(10);

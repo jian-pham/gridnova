@@ -1,5 +1,5 @@
 import type { GridCore } from '../core/GridCore';
-import { el } from './elements';
+import { el, placeFixed } from './elements';
 import { presenceText } from './CellView';
 
 let tipId = 0;
@@ -153,8 +153,7 @@ export class Tooltip<T> {
     let top = a.bottom + 4;
     if (top + t.height > vh - 4 && a.top - t.height - 4 >= 4) top = a.top - t.height - 4;
     const left = Math.max(4, Math.min(a.left, vw - t.width - 4));
-    tip.style.left = `${Math.round(left)}px`;
-    tip.style.top = `${Math.round(top)}px`;
+    placeFixed(tip, left, top);
   }
 
   /**

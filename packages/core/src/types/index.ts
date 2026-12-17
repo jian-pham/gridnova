@@ -2,6 +2,7 @@ export * from './common';
 export * from './row';
 export * from './column';
 export * from './editor';
+export * from './controls';
 export * from './filter';
 export * from './options';
 export * from './events';

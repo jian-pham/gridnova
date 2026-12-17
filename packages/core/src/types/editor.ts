@@ -27,4 +27,17 @@ export type EditorFactory<T = RowData> = (params: EditorParams<T>) => CellEditor
  * new line, Enter to finish).
  */
 export type BuiltinEditor =
-  'text' | 'number' | 'date' | 'select' | 'checkbox' | 'combo' | 'textarea';
+  | 'text'
+  | 'number'
+  | 'date'
+  | 'datetime'
+  | 'daterange'
+  | 'select'
+  | 'multiselect'
+  | 'treeselect'
+  | 'checkbox'
+  | 'combo'
+  | 'textarea'
+  | 'file'
+  | 'rating'
+  | 'slider';

@@ -157,8 +157,9 @@ export class KeyboardHandler<T> {
         break;
     }
 
-    // typing a character starts editing with that character
-    const typable = col.type !== 'boolean' && col.type !== 'select' && col.type !== 'date';
+    // typing a character starts editing with that character (a drop-down: on the first
+    // choice it begins)
+    const typable = col.type !== 'boolean' && col.type !== 'date';
     if (key.length === 1 && !ctrl && !e.altKey && editable && typable) {
       e.preventDefault();
       g.editing.start(f.rowIndex, f.colIndex, key);

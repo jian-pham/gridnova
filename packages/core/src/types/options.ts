@@ -9,6 +9,7 @@ import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
 import type { LocaleText } from '../core/locale';
 import type { KeyBindings } from './keys';
+import type { GridComponents } from './controls';
 import type { GridApi } from '../api/Grid';
 import type { QueryAssistant } from './query';
 
@@ -420,8 +421,17 @@ export interface GridOptions<T = RowData> {
    */
   inferTypes?: boolean | number;
   undoLimit?: number;
-  /** Extra class on the root, e.g. `gn-theme-dark`. */
+  /**
+   * Extra classes on the root, separated by spaces: a built-in theme such as `gn-theme-dark`,
+   * or your own class to hang styles on. See [Styling the parts](#styling-the-parts).
+   */
   theme?: string;
+  /**
+   * The `id` of the grid's root element (`.gn-root`), so a page's CSS can style one grid of
+   * several: `#orders .gn-header-cell { … }`. Menus, drop-downs and dialogs open inside the
+   * root, so the id reaches them too.
+   */
+  id?: string;
   /** Locale for number and date formatting, e.g. `vi-VN`. */
   locale?: string;
   /**
@@ -429,6 +439,18 @@ export interface GridOptions<T = RowData> {
    * The React, Vue, Svelte and Angular wrappers also take icon components here.
    */
   icons?: Partial<Record<GridIconName, IconSpec>>;
+  /**
+   * Your own controls in place of the grid's, e.g. `{ select: (p) => myDropdown(p) }`: every
+   * drop-down of the grid (editors, filter row, filter menu and builder, pager, row form,
+   * side panel) is then built by it. See `SelectParams`. Wins over `nativeControls`.
+   */
+  components?: GridComponents;
+  /**
+   * The browser's own controls (`<select>`) instead of the grid's themed ones: `true`
+   * always, `'touch'` on touch screens only (where the phone's picker is easier). Default
+   * false.
+   */
+  nativeControls?: boolean | 'touch';
   /**
    * The right-click menu of column headers. `false` turns it off; a function gets the
    * built-in items and returns the items to show (add, remove, reorder).

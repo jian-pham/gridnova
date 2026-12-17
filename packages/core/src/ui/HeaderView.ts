@@ -16,6 +16,7 @@ import { appendContent, checkbox } from './CellView';
 import { filterKind } from './FilterMenu';
 import { addIcon } from './icons';
 import { clear, el } from './elements';
+import { createSelect } from './Select';
 
 /** Column headers, header groups and the filter row. */
 export class HeaderView<T> {
@@ -319,19 +320,27 @@ export class HeaderView<T> {
     }
 
     if (kind === 'select') {
-      const sel = el('select', 'gn-filter-input gn-filter-select');
-      sel.appendChild(new Option(g.text('filterAll'), ''));
       const values = this.choices(col);
-      values.forEach((v, i) => sel.appendChild(new Option(v.label, String(i))));
+      let at = '';
       if (current?.op === 'in' && current.values?.length === 1) {
         const i = values.findIndex((v) => v.value === current.values![0]);
-        if (i >= 0) sel.value = String(i);
+        if (i >= 0) at = String(i);
       }
-      sel.addEventListener('change', () => {
-        const v = sel.value === '' ? null : values[Number(sel.value)].value;
-        write(v === null ? null : { op: 'in', values: [v] });
+      const sel = createSelect(g.opts, {
+        options: [
+          { value: '', label: g.text('filterAll') },
+          ...values.map((v, i) => ({ value: String(i), label: v.label })),
+        ],
+        value: at,
+        className: 'gn-filter-input gn-filter-select',
+        label: col.header || col.colId,
+        container: g.root,
+        onChange: (key) => {
+          const v = key === '' ? null : values[Number(key)].value;
+          write(v === null ? null : { op: 'in', values: [v] });
+        },
       });
-      return sel;
+      return sel.el;
     }
 
     const input = el('input', 'gn-filter-input');

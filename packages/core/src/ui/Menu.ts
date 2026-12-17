@@ -1,6 +1,6 @@
 import type { GridCore } from '../core/GridCore';
 import type { IconSpec, MenuEntry, MenuItem } from '../types';
-import { el } from './elements';
+import { el, placeFixed } from './elements';
 
 /**
  * A small popup menu, used for the header menu and `grid.openMenu`.
@@ -202,8 +202,7 @@ export class Menu<T> {
     let left = x;
     if (left + width > vw - 4) left = flipX !== undefined ? flipX - width : vw - width - 4;
     const top = Math.min(y, vh - height - 4);
-    menu.style.left = `${Math.max(4, left)}px`;
-    menu.style.top = `${Math.max(4, top)}px`;
+    placeFixed(menu, Math.max(4, left), Math.max(4, top));
   }
 }
 

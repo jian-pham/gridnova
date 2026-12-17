@@ -1229,6 +1229,99 @@
   mask-image: var(--gn-icon-minus);
 }
 
+/* The browser's check boxes and radio buttons in the grid (editors, filter popup, find bar,
+   row form, side panel, and those of cell renderers), drawn like `.gn-checkbox` and themed.
+   `:where` keeps them easy to restyle; `nativeControls` leaves the browser's. */
+:where(.gn-root:not(.gn-native-controls)) :where(input[type='checkbox'], input[type='radio']) {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  vertical-align: middle;
+  border: 1.5px solid var(--gn-border-strong);
+  border-radius: 4px;
+  background: var(--gn-bg);
+  color: var(--gn-accent-fg);
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
+}
+
+:where(.gn-root:not(.gn-native-controls)) :where(input[type='radio']) {
+  border-radius: 50%;
+}
+
+:where(.gn-root:not(.gn-native-controls))
+  :where(input[type='checkbox'], input[type='radio']):where(:hover:not(:disabled)) {
+  border-color: var(--gn-accent);
+}
+
+:where(.gn-root:not(.gn-native-controls))
+  :where(input[type='checkbox'], input[type='radio']):where(:checked, :indeterminate) {
+  border-color: var(--gn-accent);
+  background: var(--gn-accent);
+}
+
+:where(.gn-root:not(.gn-native-controls))
+  :where(input[type='checkbox']):where(:checked, :indeterminate)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  -webkit-mask: var(--gn-icon-check) center / 12px no-repeat;
+  mask: var(--gn-icon-check) center / 12px no-repeat;
+}
+
+:where(.gn-root:not(.gn-native-controls))
+  :where(input[type='checkbox']):where(:indeterminate)::after {
+  -webkit-mask-image: var(--gn-icon-minus);
+  mask-image: var(--gn-icon-minus);
+}
+
+:where(.gn-root:not(.gn-native-controls)) :where(input[type='radio']):where(:checked)::after {
+  content: '';
+  position: absolute;
+  inset: 3.5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+:where(.gn-root:not(.gn-native-controls))
+  :where(input[type='checkbox'], input[type='radio']):where(:focus-visible) {
+  outline: 2px solid color-mix(in srgb, var(--gn-accent) 45%, transparent);
+  outline-offset: 1px;
+}
+
+:where(.gn-root:not(.gn-native-controls))
+  :where(input[type='checkbox'], input[type='radio']):where(:disabled) {
+  cursor: default;
+  opacity: 0.55;
+}
+
+/* the check box editor is a check box, not an editor box */
+.gn-root:not(.gn-native-controls) .gn-editor-checkbox {
+  padding: 0;
+  border: 1.5px solid var(--gn-border-strong);
+  border-radius: 4px;
+}
+
+.gn-root:not(.gn-native-controls) .gn-editor-checkbox:checked {
+  border-color: var(--gn-accent);
+  background: var(--gn-accent);
+}
+
+.gn-root:not(.gn-native-controls) .gn-editor-checkbox:focus {
+  outline: 2px solid color-mix(in srgb, var(--gn-accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
 /* read-only booleans: just the mark */
 .gn-bool:not(.gn-checked) {
   background: transparent;
@@ -2788,7 +2881,7 @@
   outline: none;
 }
 
-.gn-combo-list {
+.gn-list {
   position: fixed;
   z-index: 1000;
   max-height: 240px;
@@ -2804,7 +2897,7 @@
   box-shadow: var(--gn-shadow-lg);
 }
 
-.gn-combo-list[hidden] {
+.gn-list[hidden] {
   display: none;
 }
 
@@ -2827,7 +2920,7 @@
   animation: gn-spin 0.7s linear infinite;
 }
 
-.gn-combo-option {
+.gn-list-option {
   padding: 6px 10px;
   border-radius: 4px;
   white-space: nowrap;
@@ -2836,13 +2929,74 @@
   cursor: pointer;
 }
 
-.gn-combo-option:hover,
-.gn-combo-option.gn-active {
+.gn-list-option:hover,
+.gn-list-option.gn-active {
   background: var(--gn-accent-soft);
 }
 
-.gn-combo-option.gn-current {
+.gn-list-option.gn-current {
   font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ drop-downs */
+
+/* The grid's own drop-down (`nativeControls` off): a button over a `.gn-list`. Its size,
+   border and colours come from the class of where it is (`gn-filter-input`, `gn-pager-select`,
+   `gn-fm-op`, `gn-input`…), as for a native select. */
+.gn-select {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  padding-inline-end: 26px !important;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+/* the chevron's box (an editor is placed absolutely already) */
+.gn-select:not(.gn-editor) {
+  position: relative;
+}
+
+.gn-select-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gn-select::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 8px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  background: currentColor;
+  opacity: 0.6;
+  -webkit-mask: var(--gn-icon-chevron) center / contain no-repeat;
+  mask: var(--gn-icon-chevron) center / contain no-repeat;
+  transform: rotate(90deg);
+  transition: transform 0.12s;
+  pointer-events: none;
+}
+
+.gn-select[aria-expanded='true']::after {
+  transform: rotate(-90deg);
+}
+
+.gn-select-disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* the editor: the border is the editor's (or the ring layer's), the text as in a text box */
+.gn-editor.gn-editor-select {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* grows past the cell: room for several lines */
@@ -4288,4 +4442,1264 @@
 .gn-root .gn-scroller,
 .gn-root .gn-drop-marker {
   top: calc(var(--gn-bar-toolbar) + var(--gn-bar-sheet) + var(--gn-bar-group));
+}
+
+/* ---- the grid's own controls ---------------------------------------------- */
+
+/* Number-only input (attachNumberInput / numberEditor). */
+.gn-editor-number {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A refused key: a short flash of the invalid color, so the press is seen to be heard. */
+.gn-number-refused {
+  animation: gn-number-refused 0.4s ease-out;
+}
+
+@keyframes gn-number-refused {
+  0%,
+  40% {
+    box-shadow: inset 0 0 0 2px var(--gn-invalid);
+  }
+  100% {
+    box-shadow: inset 0 0 0 2px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gn-number-refused {
+    animation: none;
+    outline: 2px solid var(--gn-invalid);
+    outline-offset: -2px;
+  }
+}
+
+/* =============================================================== calendar */
+
+/* The grid's own calendar (`ui/Calendar.ts`): a popup on the grid root like `.gn-list`, so
+   it takes the theme's variables (the dark theme only swaps them). */
+.gn-calendar {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: 272px;
+  padding: 8px;
+  border: 1px solid var(--gn-border);
+  border-radius: var(--gn-radius);
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  box-shadow: var(--gn-shadow-lg);
+  font-family: var(--gn-font);
+  font-size: var(--gn-font-size);
+  line-height: 1.2;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.gn-calendar[hidden] {
+  display: none;
+}
+
+.gn-calendar button {
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.gn-cal-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.gn-cal-title {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: var(--gn-radius-sm);
+  font-weight: 600 !important;
+  text-align: center;
+}
+
+.gn-cal-title::after {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-start: 6px;
+  background: currentColor;
+  opacity: 0.55;
+  -webkit-mask: var(--gn-icon-chevron) center / contain no-repeat;
+  mask: var(--gn-icon-chevron) center / contain no-repeat;
+  transform: rotate(90deg);
+  transition: transform 0.12s;
+}
+
+.gn-cal-title[aria-expanded='true']::after {
+  transform: rotate(-90deg);
+}
+
+.gn-cal-nav {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--gn-radius-sm);
+}
+
+.gn-cal-nav::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  opacity: 0.7;
+  -webkit-mask: var(--gn-icon-chevron) center / contain no-repeat;
+  mask: var(--gn-icon-chevron) center / contain no-repeat;
+}
+
+/* the chevron points right: "previous" turns it round; RTL mirrors both */
+.gn-cal-prev::before {
+  transform: scaleX(-1);
+}
+
+.gn-calendar[dir='rtl'] .gn-cal-prev::before {
+  transform: none;
+}
+
+.gn-calendar[dir='rtl'] .gn-cal-next::before {
+  transform: scaleX(-1);
+}
+
+.gn-cal-title:hover,
+.gn-cal-nav:hover,
+.gn-cal-foot button:hover {
+  background: var(--gn-accent-soft);
+}
+
+.gn-cal-body {
+  outline: none;
+}
+
+.gn-cal-body:focus-visible .gn-cal-active {
+  box-shadow: 0 0 0 2px var(--gn-accent-ring);
+}
+
+.gn-cal-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.gn-cal-weekday {
+  padding: 4px 0;
+  color: var(--gn-fg-subtle);
+  font-size: 0.85em;
+  font-weight: 600;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.gn-cal-day,
+.gn-cal-month {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  margin: 1px 0;
+  border-radius: var(--gn-radius-sm);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-cal-day:hover,
+.gn-cal-month:hover {
+  background: var(--gn-accent-soft);
+}
+
+.gn-cal-outside {
+  color: var(--gn-fg-subtle);
+  opacity: 0.6;
+}
+
+.gn-cal-today {
+  font-weight: 700;
+}
+
+.gn-cal-today::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  inset-inline-start: 50%;
+  width: 4px;
+  height: 4px;
+  margin-inline-start: -2px;
+  border-radius: 50%;
+  background: var(--gn-accent);
+}
+
+/* the keyboard's day: a ring, so it shows over a selected day too */
+.gn-cal-active {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: -2px;
+}
+
+/* a range: the days between on a soft band, its ends in the accent */
+.gn-cal-in-range {
+  border-radius: 0;
+  background: var(--gn-accent-soft);
+}
+
+.gn-cal-range-start {
+  border-start-start-radius: var(--gn-radius-sm);
+  border-end-start-radius: var(--gn-radius-sm);
+}
+
+.gn-cal-range-end {
+  border-start-end-radius: var(--gn-radius-sm);
+  border-end-end-radius: var(--gn-radius-sm);
+}
+
+.gn-cal-preview:not(.gn-cal-range-start) {
+  background: color-mix(in srgb, var(--gn-accent-soft) 60%, transparent);
+}
+
+.gn-cal-selected,
+.gn-cal-selected:hover {
+  background: var(--gn-accent);
+  color: var(--gn-accent-fg);
+  opacity: 1;
+}
+
+.gn-cal-selected.gn-cal-today::after {
+  background: var(--gn-accent-fg);
+}
+
+.gn-cal-selected.gn-cal-active {
+  outline-color: var(--gn-accent-fg);
+  outline-offset: -4px;
+}
+
+.gn-cal-disabled,
+.gn-cal-disabled:hover {
+  background: transparent;
+  color: var(--gn-fg-subtle);
+  opacity: 0.35;
+  cursor: default;
+  text-decoration: line-through;
+}
+
+.gn-cal-months .gn-cal-row {
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.gn-cal-month {
+  height: 44px;
+  margin: 2px 0;
+}
+
+.gn-cal-time {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--gn-border);
+}
+
+.gn-cal-time-input {
+  box-sizing: border-box;
+  width: 40px;
+  height: 30px;
+  padding: 0 4px;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+}
+
+.gn-cal-time-input:focus {
+  border-color: var(--gn-accent);
+  box-shadow: 0 0 0 3px var(--gn-accent-ring);
+}
+
+.gn-cal-time-sep {
+  font-weight: 600;
+}
+
+.gn-cal-period {
+  height: 30px;
+  min-width: 44px;
+  padding: 0 8px;
+  margin-inline-start: 4px !important;
+  border: 1px solid var(--gn-border-strong) !important;
+  border-radius: var(--gn-radius-sm);
+}
+
+.gn-cal-period:focus-visible {
+  outline: none;
+  border-color: var(--gn-accent) !important;
+  box-shadow: 0 0 0 3px var(--gn-accent-ring);
+}
+
+.gn-cal-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--gn-border);
+}
+
+.gn-cal-foot button {
+  padding: 5px 10px;
+  border-radius: var(--gn-radius-sm);
+  color: var(--gn-accent);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------ the date editors */
+
+.gn-editor-date {
+  padding: 0;
+  overflow: hidden;
+}
+
+.gn-editor-date-input {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0 10px;
+  padding-inline-end: 30px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+/* a calendar mark at the end */
+.gn-editor-date::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 8px;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border: 1.5px solid currentColor;
+  border-top-width: 4px;
+  border-radius: 3px;
+  box-sizing: border-box;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* a range needs room for two dates */
+.gn-editor-daterange,
+.gn-editor-datetime {
+  min-width: 220px;
+}
+
+.gn-editor-date.gn-date-invalid .gn-editor-date-input {
+  color: var(--gn-invalid);
+}
+
+/* ------------------------------------------------------------------ tags and multi select */
+
+/* Chips of a multi-value cell (`tagsRenderer`) and of the multi select editor. Each chip takes
+   its colour from `--gn-tag-color`: a palette slot by value, or the option's own `color`. Tints
+   are mixed with the theme's background and text, so the dark theme needs no colours of its own. */
+.gn-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.gn-cell-wrap .gn-tags {
+  flex-wrap: wrap;
+}
+
+.gn-tag {
+  --gn-tag-color: var(--gn-accent);
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--gn-tag-color) 35%, var(--gn-bg));
+  border-radius: var(--gn-radius-sm);
+  background: color-mix(in srgb, var(--gn-tag-color) 14%, var(--gn-bg));
+  color: color-mix(in srgb, var(--gn-tag-color) 65%, var(--gn-fg));
+  font-family: var(--gn-font);
+  font-size: calc(var(--gn-font-size) - 1px);
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.gn-tag-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* the palette: slot 0 is the theme's accent, the others fixed hues tinted like it */
+.gn-tag-c0 {
+  --gn-tag-color: var(--gn-accent);
+}
+.gn-tag-c1 {
+  --gn-tag-color: #0ea5e9;
+}
+.gn-tag-c2 {
+  --gn-tag-color: #10b981;
+}
+.gn-tag-c3 {
+  --gn-tag-color: #f59e0b;
+}
+.gn-tag-c4 {
+  --gn-tag-color: #ef4444;
+}
+.gn-tag-c5 {
+  --gn-tag-color: #8b5cf6;
+}
+.gn-tag-c6 {
+  --gn-tag-color: #ec4899;
+}
+.gn-tag-c7 {
+  --gn-tag-color: #14b8a6;
+}
+
+/* "+N": the values past `max` */
+.gn-tag.gn-tag-more {
+  --gn-tag-color: var(--gn-fg-subtle);
+  border-style: dashed;
+}
+
+/* ---------- the editor */
+
+.gn-editor-multiselect {
+  display: flex;
+  align-items: center;
+  height: auto;
+  min-height: calc(100% + 2px);
+  bottom: auto;
+  z-index: 3;
+  padding: 2px 6px;
+  cursor: text;
+}
+
+.gn-ms-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.gn-ms-chip {
+  padding-inline-end: 2px;
+  cursor: default;
+  outline: none;
+}
+
+.gn-ms-chip:focus-visible,
+.gn-ms-chip:focus {
+  box-shadow: 0 0 0 2px var(--gn-accent);
+}
+
+.gn-tag-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.gn-tag-remove::before {
+  content: '\00d7';
+  font-size: 14px;
+}
+
+.gn-tag-remove:hover {
+  background: color-mix(in srgb, var(--gn-tag-color) 25%, transparent);
+  opacity: 1;
+}
+
+.gn-ms-input {
+  flex: 1;
+  min-width: 48px;
+  height: 22px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.gn-ms-input::placeholder {
+  color: var(--gn-fg-subtle);
+}
+
+/* ---------- its list: a check box on each line */
+
+.gn-ms-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gn-ms-option::before {
+  content: '';
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--gn-border-strong);
+  border-radius: 3px;
+  background: var(--gn-bg);
+}
+
+.gn-ms-option.gn-checked::before {
+  border-color: var(--gn-accent);
+  background: var(--gn-accent);
+}
+
+/* the check mark, over the box (an absolute child of a flex line sits at its start) */
+.gn-ms-option.gn-checked::after {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  width: 5px;
+  height: 9px;
+  margin-inline-start: 4.5px;
+  margin-top: -2px;
+  border: solid var(--gn-accent-fg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.gn-ms-option.gn-disabled {
+  color: var(--gn-fg-subtle);
+  cursor: not-allowed;
+}
+
+/* =============================================================== tree select editor */
+
+.gn-editor-treeselect {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding-inline-end: 26px;
+  cursor: pointer;
+}
+
+.gn-treeselect-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-treeselect-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+/* the chosen label shows as the box's placeholder while nothing is typed */
+.gn-treeselect-input::placeholder {
+  color: var(--gn-fg);
+  opacity: 1;
+}
+
+.gn-treeselect-input:focus::placeholder {
+  color: var(--gn-fg-subtle);
+}
+
+.gn-editor-treeselect::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 8px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  background: currentColor;
+  opacity: 0.6;
+  -webkit-mask: var(--gn-icon-chevron) center / contain no-repeat;
+  mask: var(--gn-icon-chevron) center / contain no-repeat;
+  transform: rotate(90deg);
+  pointer-events: none;
+}
+
+.gn-editor-treeselect:has([aria-expanded='true'])::after,
+.gn-editor-treeselect[aria-expanded='true']::after {
+  transform: rotate(-90deg);
+}
+
+.gn-tree-list {
+  max-height: 300px;
+  max-width: 420px;
+  box-shadow: var(--gn-shadow-lg);
+}
+
+.gn-tree-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: 5px;
+  padding-inline: calc(4px + var(--gn-tree-level, 0) * 16px) 10px;
+  border-radius: var(--gn-radius-sm);
+}
+
+.gn-tree-item.gn-disabled {
+  color: var(--gn-fg-subtle);
+  cursor: default;
+}
+
+.gn-tree-item.gn-disabled:hover {
+  background: none;
+}
+
+/* a heading of the tree (not pickable in single mode) */
+.gn-tree-item.gn-tree-heading {
+  color: var(--gn-fg-subtle);
+}
+
+.gn-tree-item[aria-selected='true'] {
+  background: var(--gn-accent-soft);
+  font-weight: 600;
+}
+
+.gn-tree-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  color: var(--gn-fg-subtle);
+  cursor: pointer;
+}
+
+.gn-tree-toggle:hover {
+  background: var(--gn-border);
+  color: var(--gn-fg);
+}
+
+.gn-tree-toggle::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  -webkit-mask: var(--gn-icon-chevron) center / contain no-repeat;
+  mask: var(--gn-icon-chevron) center / contain no-repeat;
+  transition: transform 0.12s;
+}
+
+.gn-tree-toggle.gn-open::before {
+  transform: rotate(90deg);
+}
+
+/* the chevron points the way the text runs */
+.gn-rtl .gn-tree-toggle:not(.gn-open)::before {
+  transform: rotate(180deg);
+}
+
+.gn-tree-toggle.gn-tree-leaf {
+  cursor: default;
+}
+
+.gn-tree-toggle.gn-tree-leaf::before,
+.gn-tree-toggle.gn-tree-leaf:hover {
+  background: none;
+}
+
+.gn-tree-check {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--gn-border-strong);
+  border-radius: 4px;
+  background: var(--gn-bg);
+  color: var(--gn-accent-fg);
+}
+
+.gn-tree-item:hover .gn-tree-check {
+  border-color: var(--gn-accent);
+}
+
+.gn-tree-check.gn-on,
+.gn-tree-check.gn-mixed {
+  border-color: var(--gn-accent);
+  background: var(--gn-accent);
+}
+
+.gn-tree-check.gn-on::after,
+.gn-tree-check.gn-mixed::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  -webkit-mask: var(--gn-icon-check) center / 12px no-repeat;
+  mask: var(--gn-icon-check) center / 12px no-repeat;
+}
+
+.gn-tree-check.gn-mixed::after {
+  -webkit-mask-image: var(--gn-icon-minus);
+  mask-image: var(--gn-icon-minus);
+}
+
+.gn-tree-item.gn-disabled .gn-tree-check {
+  opacity: 0.5;
+}
+
+.gn-tree-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gn-tree-match {
+  padding: 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--gn-accent) 22%, transparent);
+  color: inherit;
+  font-weight: 600;
+}
+
+.gn-tree-empty {
+  padding: 8px 10px;
+  color: var(--gn-fg-subtle);
+}
+
+/* =============================================================== file editor */
+
+.gn-editor-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  padding-block: 0;
+  padding-inline: 10px 4px;
+}
+
+.gn-editor-file.gn-file-over {
+  border-style: dashed;
+  background: var(--gn-accent-soft);
+}
+
+.gn-file-names {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-file-names.gn-file-empty {
+  color: var(--gn-fg-subtle);
+}
+
+.gn-file-choose,
+.gn-file-cancel {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 24px;
+  margin: 0;
+  padding: 0 8px;
+  line-height: 1;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font: inherit;
+  font-size: 0.92em;
+  cursor: pointer;
+}
+
+.gn-file-choose:hover:not(:disabled),
+.gn-file-cancel:hover {
+  border-color: var(--gn-accent);
+  color: var(--gn-accent);
+}
+
+.gn-file-choose:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.gn-file-choose:focus-visible,
+.gn-file-cancel:focus-visible,
+.gn-file-remove:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--gn-accent) 45%, transparent);
+  outline-offset: 1px;
+}
+
+/* an × */
+.gn-file-remove {
+  position: relative;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--gn-fg-subtle);
+  cursor: pointer;
+}
+
+.gn-file-remove:hover {
+  background: var(--gn-border);
+  color: var(--gn-fg);
+}
+
+.gn-file-remove::before,
+.gn-file-remove::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 10px;
+  height: 1.6px;
+  margin: -0.8px 0 0 -5px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+.gn-file-remove::after {
+  transform: rotate(-45deg);
+}
+
+.gn-file-remove[hidden],
+.gn-file-progress[hidden],
+.gn-file-cancel[hidden],
+.gn-file-error[hidden] {
+  display: none;
+}
+
+.gn-file-progress {
+  flex: none;
+  width: 60px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--gn-border);
+}
+
+.gn-file-bar {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--gn-accent);
+  transition: width 0.15s;
+}
+
+/* the message hangs under the editor, over the next row */
+.gn-file-error {
+  position: absolute;
+  top: calc(100% + 4px);
+  inset-inline-start: -2px;
+  z-index: 5;
+  max-width: 320px;
+  padding: 4px 8px;
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-invalid);
+  color: #fff;
+  font-size: 0.9em;
+  white-space: normal;
+  box-shadow: var(--gn-shadow-lg);
+}
+
+/* ------------------------------------------------------------------ file cells */
+
+.gn-file-cell {
+  display: inline-flex;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.gn-file-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* a page with a folded corner */
+.gn-file-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--gn-fg-subtle);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.gn-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.gn-file-name {
+  color: var(--gn-accent);
+  text-decoration: none;
+}
+
+a.gn-file-name:hover {
+  text-decoration: underline;
+}
+
+.gn-file-size {
+  flex: none;
+  color: var(--gn-fg-subtle);
+  font-size: 0.9em;
+}
+
+/*
+ * Rating, slider, progress, image and avatar cells (src/ui/renderers). Theme variables only:
+ * the dark theme swaps them. Logical properties throughout, so right to left mirrors.
+ */
+
+.gn-root {
+  --gn-rating-color: #f59e0b;
+  --gn-rating-empty: var(--gn-border-strong);
+  --gn-progress-color: var(--gn-accent);
+}
+
+/* ---- rating ---- */
+
+.gn-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  line-height: 0;
+  vertical-align: middle;
+}
+
+.gn-rating-star {
+  position: relative;
+  display: inline-block;
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+  --gn-star-fill: 0%;
+}
+
+.gn-rating-star svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.gn-rating-bg {
+  fill: var(--gn-rating-empty);
+}
+
+/* the colored copy is cut from the end side: it fills from the start */
+.gn-rating-fg {
+  fill: var(--gn-rating-color);
+  clip-path: inset(0 calc(100% - var(--gn-star-fill)) 0 0);
+}
+
+.gn-rtl .gn-rating-fg {
+  clip-path: inset(0 0 0 calc(100% - var(--gn-star-fill)));
+}
+
+.gn-rating-interactive .gn-rating-star,
+.gn-editor-rating .gn-rating-star {
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.gn-rating-interactive .gn-rating-star:hover,
+.gn-editor-rating .gn-rating-star:hover {
+  transform: scale(1.15);
+}
+
+/* the pointer's preview reads lighter than the saved value */
+.gn-rating-preview .gn-rating-fg {
+  fill: color-mix(in srgb, var(--gn-rating-color) 70%, var(--gn-bg));
+}
+
+.gn-editor-rating {
+  display: flex;
+  align-items: center;
+  cursor: default;
+}
+
+.gn-editor-rating .gn-rating-star {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+/* ---- slider editor ---- */
+
+.gn-editor-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.gn-slider-track {
+  position: relative;
+  flex: 1;
+  min-inline-size: 40px;
+  block-size: 4px;
+  border-radius: 999px;
+  background: var(--gn-border);
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* a taller hit area than the drawn track */
+.gn-slider-track::before {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+}
+
+.gn-slider-fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: inherit;
+  background: var(--gn-accent);
+}
+
+.gn-slider-thumb {
+  position: absolute;
+  top: 50%;
+  inline-size: 14px;
+  block-size: 14px;
+  margin-inline-start: -7px;
+  border: 2px solid var(--gn-accent);
+  border-radius: 50%;
+  background: var(--gn-bg);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+  transform: translateY(-50%);
+  outline: none;
+  transition: box-shadow 0.12s ease;
+}
+
+.gn-slider-thumb:focus-visible,
+.gn-slider-dragging .gn-slider-thumb {
+  box-shadow:
+    0 0 0 4px var(--gn-accent-soft),
+    0 0 0 1px var(--gn-accent);
+}
+
+.gn-slider-value {
+  flex: none;
+  min-inline-size: 3ch;
+  color: var(--gn-fg);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* ---- progress ---- */
+
+.gn-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  line-height: normal;
+}
+
+.gn-progress-track {
+  position: relative;
+  flex: 1;
+  block-size: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gn-progress-color) 14%, var(--gn-bg));
+}
+
+.gn-progress-fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: inherit;
+  background: var(--gn-progress-color);
+}
+
+.gn-progress-text {
+  flex: none;
+  min-inline-size: 4ch;
+  color: var(--gn-fg-muted, var(--gn-fg));
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+/* ---- image ---- */
+
+.gn-image-wrap {
+  display: inline-flex;
+  align-items: center;
+  block-size: 100%;
+  max-inline-size: 100%;
+  line-height: 0;
+}
+
+.gn-image,
+.gn-image-fallback {
+  display: block;
+  inline-size: var(--gn-image-width, auto);
+  block-size: var(--gn-image-height, calc(100% - 8px));
+  max-inline-size: 100%;
+  max-block-size: calc(100% - 4px);
+  border-radius: var(--gn-image-radius, var(--gn-radius-sm));
+}
+
+.gn-image-cover {
+  object-fit: cover;
+}
+
+.gn-image-contain {
+  object-fit: contain;
+}
+
+/* without a width: as wide as high, until the picture tells its own shape */
+.gn-image-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--gn-image-width, auto);
+  aspect-ratio: 1;
+  border: 1px dashed var(--gn-border-strong);
+  background: var(--gn-bg-alt, var(--gn-bg));
+  color: var(--gn-fg-subtle);
+}
+
+.gn-image-fallback svg {
+  inline-size: 60%;
+  max-inline-size: 18px;
+  block-size: 60%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- avatar ---- */
+
+.gn-avatar-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  line-height: normal;
+}
+
+.gn-avatar {
+  --gn-avatar-size: 24px;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--gn-avatar-size);
+  block-size: var(--gn-avatar-size);
+  overflow: hidden;
+  border-radius: 50%;
+  /* the hue on the theme's background: soft in light and dark themes alike */
+  background: color-mix(in srgb, var(--gn-avatar-color, var(--gn-accent)) 22%, var(--gn-bg));
+  color: color-mix(in srgb, var(--gn-avatar-color, var(--gn-accent)) 70%, var(--gn-fg));
+  font-size: calc(var(--gn-avatar-size) * 0.42);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.gn-avatar-square {
+  border-radius: var(--gn-radius-sm);
+}
+
+.gn-avatar-image {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  opacity: 0;
+}
+
+.gn-avatar-loaded .gn-avatar-image {
+  opacity: 1;
+}
+
+.gn-avatar-loaded .gn-avatar-initials {
+  visibility: hidden;
+}
+
+.gn-avatar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media print {
+  .gn-rating-fg,
+  .gn-progress-fill,
+  .gn-avatar {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
 }

@@ -193,6 +193,7 @@ export class StickyGroupRows<T> {
         if (extra) cls += ` ${extra}`;
         const row = el('div', cls, pane);
         row.dataset.r = String(item.index);
+        row.dataset.rowId = String(node.id);
         row.style.height = `${item.height}px`;
         row.style.width = `${g.columns.widths[p]}px`;
         if (item.height !== g.heights.base)

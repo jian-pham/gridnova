@@ -65,6 +65,7 @@ export class PinnedRows<T> {
         row.style.transform = `translateY(${i * rh}px)`;
         row.style.height = `${rh}px`;
         row.style.width = `${g.columns.widths[p]}px`;
+        row.dataset.rowId = String(node.id);
         row.setAttribute('role', 'row');
         row.setAttribute('aria-rowindex', String(first + i));
         const extra = g.opts.rowClass?.(node);
@@ -76,6 +77,7 @@ export class PinnedRows<T> {
             ? el('div', `gn-cell gn-cell-${col.special}`)
             : createCell(g, node, col, -1, index);
           if (col.special) {
+            cell.dataset.colId = col.colId;
             cell.style.left = `${col.left}px`;
             cell.style.width = `${col.width}px`;
             cell.setAttribute('role', 'gridcell');

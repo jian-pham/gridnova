@@ -3,6 +3,13 @@ import type { CellParams, ColumnDef, ColumnType, PinSide, RowData, SelectOption 
 import { getPath, setPath, toDate, toNumber } from '../utils/value';
 import { FormulaEngine, FormulaError, isErrorCode, type FormulaScope } from '../formula/formula';
 import type { CellAddress } from '../formula/a1';
+import { treeFormatter } from '../editing/treeSelect';
+import { fileText } from '../editing/fileInput';
+
+/** How `editor: 'datetime'` cells show without a `dateFormat`. */
+const DATETIME_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'short', timeStyle: 'short' };
+/** The text of `editor: 'treeselect'` cells (it reads the tree from the column). */
+let treeText: ((value: unknown, params: CellParams<any>) => string) | undefined;
 
 export type SpecialColumn = 'rownum' | 'status' | 'check' | 'actions' | 'expand' | 'list';
 
@@ -108,7 +115,8 @@ export class Column<T = RowData> {
   } {
     const c = this.formatCache;
     const nf = this.def.numberFormat;
-    const df = this.def.dateFormat;
+    const df =
+      this.def.dateFormat ?? (this.def.editor === 'datetime' ? DATETIME_FORMAT : undefined);
     if (c && c.locale === locale && c.numberFormat === nf && c.dateFormat === df) return c;
     const nKey = `${locale}|${JSON.stringify(nf ?? {})}`;
     let number = numberFormats.get(nKey);
@@ -275,6 +283,10 @@ export class Column<T = RowData> {
   /** Text shown in a cell or exported as formatted text. */
   format(value: any, params: CellParams<T>, locale?: string): string {
     if (this.def.formatter) return this.def.formatter(value, params);
+    // the editors whose values are not text: their names, the label in the tree
+    if (this.def.editor === 'treeselect' && params)
+      return (treeText ??= treeFormatter())(value, params);
+    if (this.def.editor === 'file') return fileText(value);
     // a group row is not a row of the data: row-dependent options cannot take it
     return defaultFormat(this, value, locale, params?.node?.group ? undefined : params?.row);
   }
@@ -323,6 +335,10 @@ export function defaultFormat(
   row?: unknown,
 ): string {
   if (value === null || value === undefined) return '';
+  if (Array.isArray(value) && col.def.editor === 'daterange') {
+    const [from, to] = value.map((v) => (v == null ? '' : defaultFormat(col, v, locale, row)));
+    return from || to ? `${from} – ${to ?? ''}`.trim() : '';
+  }
   if (Array.isArray(value)) return value.map((v) => defaultFormat(col, v, locale, row)).join(', ');
   if (col.labelled) return col.labelOf(value, row as any);
   switch (col.type) {

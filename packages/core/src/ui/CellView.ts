@@ -27,6 +27,7 @@ export function createCell<T>(
 ): HTMLElement {
   const cell = el('div', 'gn-cell');
   cell.dataset.c = String(colIndex);
+  cell.dataset.colId = col.colId; // for the page's CSS: [data-col-id="price"]
   cell.setAttribute('role', 'gridcell');
   cell.setAttribute('aria-colindex', String(colIndex + 1));
   cell.style.left = `${col.left}px`;
@@ -174,6 +175,13 @@ export function fillCell<T>(
   for (const hook of g.registry.cellHooks) hook(cell, params);
 }
 
+/** The renderer a column gets from its editor when it names none. */
+const EDITOR_RENDERERS: Record<string, string> = {
+  multiselect: 'tags',
+  rating: 'rating',
+  file: 'file',
+};
+
 /**
  * What a data cell shows, into `target`: the renderer's output, a check box for a boolean, or
  * the formatted value. `owner` keeps the cleanup of mounted content. True for rich content.
@@ -185,7 +193,11 @@ export function cellContent<T>(
   owner: HTMLElement,
 ): boolean {
   const col = params.column;
-  const name = typeof col.def.renderer === 'string' ? col.def.renderer : undefined;
+  const own = col.def.renderer;
+  const editor = typeof col.def.editor === 'string' ? col.def.editor : undefined;
+  // without a renderer of their own, the multi select shows chips, the rating stars
+  const name =
+    typeof own === 'string' ? own : !own && editor ? EDITOR_RENDERERS[editor] : undefined;
   const builtin = name && !g.registry.renderers.has(name) ? BUILTIN_RENDERERS[name] : undefined;
   const renderer = builtin
     ? (p: CellParams<T>) => builtin(g, p)

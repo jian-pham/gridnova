@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGrid, type DataSourceParams, type Grid, type GridOptions } from '../src';
+import { choose, valueOf } from './helpers/select';
 
 interface Row {
   id: number;
@@ -71,9 +72,8 @@ describe('multi filter', () => {
     const titles = [...popup().querySelectorAll('.gn-fm-part-title')].map((x) => x.textContent);
     expect(titles).toEqual(['Text filter', 'Values']);
     expect(popup().querySelector('.gn-fm-part')!.getAttribute('role')).toBe('group');
-    const op = popup().querySelector<HTMLSelectElement>('.gn-fm-part-text .gn-fm-op')!;
-    op.value = 'startsWith';
-    op.dispatchEvent(new Event('change'));
+    const op = popup().querySelector('.gn-fm-part-text .gn-fm-op')!;
+    choose(op, 'startsWith');
     const value = popup().querySelector<HTMLInputElement>('.gn-fm-part-text .gn-fm-value')!;
     value.value = 'an';
     popup().querySelector<HTMLElement>('.gn-fm-apply')!.click();
@@ -105,9 +105,9 @@ describe('multi filter', () => {
     grid = make();
     grid.setColumnFilter('name', { op: 'multi', filters: [{ op: 'contains', value: 'b' }, null] });
     grid.openFilterMenu('name');
-    const op = popup().querySelector<HTMLSelectElement>('.gn-fm-part-text .gn-fm-op')!;
-    expect(op.value).toBe('contains');
-    op.value = '';
+    const op = popup().querySelector('.gn-fm-part-text .gn-fm-op')!;
+    expect(valueOf(op)).toBe('contains');
+    choose(op, '');
     popup().querySelector<HTMLElement>('.gn-fm-apply')!.click();
     expect(grid.getFilterModel().name).toBeUndefined();
   });

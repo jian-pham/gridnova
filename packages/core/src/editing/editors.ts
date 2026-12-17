@@ -5,10 +5,19 @@ import type {
   EditorFactory,
   EditorParams,
   OptionList,
+  SelectItem,
   SelectOption,
 } from '../types';
 import { normalizeOptions } from '../model/ColumnModel';
-import { toDateInputValue, toNumber } from '../utils/value';
+import { createSelect, PopupList, useNative } from '../ui/Select';
+import { toDateInputValue } from '../utils/value';
+import { numberEditor as numberInputEditor } from './numberInput';
+import { dateEditor as calendarDateEditor, dateRangeEditor, dateTimeEditor } from './dateEditors';
+import { multiSelectEditor } from './multiSelect';
+import { treeSelectEditor } from './treeSelect';
+import { fileEditor } from './fileInput';
+import { ratingEditor } from '../ui/renderers/rating';
+import { sliderEditor } from '../ui/renderers/slider';
 
 function input(type: string, p: EditorParams<any>, initial: string): CellEditor {
   const el = document.createElement('input');
@@ -40,14 +49,11 @@ const textEditor: EditorFactory = (p) => {
   return { ...ed, getValue: () => p.column.parse((ed.el as HTMLInputElement).value, p.row) };
 };
 
-const numberEditor: EditorFactory = (p) => {
-  const start = p.initialKey ?? (p.value == null ? '' : String(p.value));
-  const ed = input('text', p, start);
-  (ed.el as HTMLInputElement).inputMode = 'decimal';
-  return { ...ed, getValue: () => toNumber((ed.el as HTMLInputElement).value) };
-};
+/** The number editor: one that takes only a number, with the column's `numberInput` options. */
+const numberEditor: EditorFactory = (p) => numberInputEditor(p.column.def.numberInput)(p);
 
-const dateEditor: EditorFactory = (p) => {
+/** The browser's date box, for `nativeControls`. */
+const nativeDateEditor: EditorFactory = (p) => {
   const ed = input('date', p, toDateInputValue(p.value));
   return {
     ...ed,
@@ -64,25 +70,48 @@ const dateEditor: EditorFactory = (p) => {
   };
 };
 
+/**
+ * A drop-down of the column's options (the row's, when `options` is a function): the grid's
+ * own list, the browser's `<select>` with `nativeControls`, or the app's `components.select`.
+ * The list opens with the editor; typing a letter while the cell is selected starts there.
+ */
 const selectEditor: EditorFactory = (p) => {
-  const el = document.createElement('select');
-  el.className = 'gn-editor gn-editor-select';
   const opts = p.column.optionsFor(p.row);
-  if (!p.column.def.required) el.appendChild(new Option('', ''));
-  opts.forEach((o, i) => {
-    const opt = new Option(o.label, String(i));
-    if (o.value === p.value) opt.selected = true;
-    el.appendChild(opt);
+  const required = !!p.column.def.required;
+  const items: SelectItem[] = opts.map((o, i) => ({ value: String(i), label: o.label }));
+  if (!required) items.unshift({ value: '', label: '' });
+  const at = opts.findIndex((o) => o.value === p.value);
+  const grid = p.api.getOptions();
+  const control = createSelect(grid, {
+    options: items,
+    value: at >= 0 ? String(at) : '',
+    className: 'gn-editor gn-editor-select',
+    label: p.column.header || p.column.colId,
+    container: p.api.elements?.root ?? document.body,
+    editor: true,
+    onChange: () => p.commit(),
   });
-  el.addEventListener('change', () => p.commit());
   return {
-    el,
+    el: control.el,
     focus: () => {
-      el.focus();
-      // open the list right away where the browser allows it
-      (el as any).showPicker?.();
+      control.focus();
+      // the key that started the edit: the first choice it starts
+      const key = p.initialKey;
+      if (key && key.length === 1) {
+        const i = opts.findIndex((o) => o.label.toLowerCase().startsWith(key.toLowerCase()));
+        if (i >= 0) {
+          control.value = String(i);
+          control.focus();
+        }
+      }
     },
-    getValue: () => (el.value === '' ? null : opts[Number(el.value)]?.value),
+    getValue: () => {
+      const v = control.value;
+      if (v === '') return required ? p.value : null;
+      // a required column whose value is not among the options keeps it until one is chosen
+      return opts[Number(v)]?.value ?? p.value;
+    },
+    destroy: () => control.destroy?.(),
   };
 };
 
@@ -93,8 +122,6 @@ const checkboxEditor: EditorFactory = (p) => {
   el.checked = !!p.value;
   return { el, focus: () => el.focus(), getValue: () => el.checked };
 };
-
-let comboSeq = 0;
 
 /** Most options a combo list shows at once; typing narrows the rest. */
 const COMBO_LIMIT = 200;
@@ -120,71 +147,34 @@ const comboEditor: EditorFactory = (p) => {
   const currentLabel = p.value == null || p.value === '' ? '' : col.labelOf(p.value, p.row);
   box.value = p.initialKey ?? currentLabel;
 
-  // a fixed list in the grid root, like the menus: the cell does not clip it, the theme applies
-  const list = document.createElement('div');
-  list.className = 'gn-combo-list';
-  list.setAttribute('role', 'listbox');
-  const listId = `gn-combo-${++comboSeq}`;
-  list.id = listId;
-  // full-row editing keeps the editor while the user is in other cells: the list shows on focus
-  list.hidden = true;
-  box.addEventListener('blur', () => (list.hidden = true));
-  box.setAttribute('aria-controls', listId);
-  (p.api.elements?.root ?? document.body).appendChild(list);
-
+  // a list on a layer of the grid root, like the menus: the cell does not clip it
   let shown: SelectOption[] = [];
-  let active = -1;
+  const list = new PopupList(
+    p.api.elements?.root ?? document.body,
+    box,
+    (i) => {
+      box.value = shown[i].label;
+      p.commit();
+    },
+    'gn-combo-list',
+  );
+  // full-row editing keeps the editor while the user is in other cells: the list shows on focus
+  box.addEventListener('blur', () => list.hide());
+
   let closed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let asking: AbortController | undefined;
 
-  const place = () => {
-    const r = wrap.getBoundingClientRect();
-    list.style.left = `${r.left}px`;
-    list.style.minWidth = `${r.width}px`;
-    const below = window.innerHeight - r.bottom;
-    if (below < 200 && r.top > below) {
-      list.style.top = '';
-      list.style.bottom = `${window.innerHeight - r.top + 2}px`;
-    } else {
-      list.style.bottom = '';
-      list.style.top = `${r.bottom + 2}px`;
-    }
-  };
-
-  const setActive = (i: number) => {
-    active = Math.max(-1, Math.min(shown.length - 1, i));
-    list.querySelectorAll('.gn-combo-option').forEach((el, j) => {
-      el.classList.toggle('gn-active', j === active);
-      el.setAttribute('aria-selected', String(j === active));
-      if (j === active) (el as HTMLElement).scrollIntoView?.({ block: 'nearest' });
-    });
-    if (active >= 0) box.setAttribute('aria-activedescendant', `${listId}-${active}`);
-    else box.removeAttribute('aria-activedescendant');
-  };
-
   /** Lists `matches`; `all`: the box still names the current value, so mark it. */
   const show = (matches: SelectOption[], all: boolean, typed: boolean) => {
     shown = matches.slice(0, COMBO_LIMIT);
-    list.replaceChildren(
-      ...shown.map((o, i) => {
-        const item = document.createElement('div');
-        item.className = 'gn-combo-option';
-        item.id = `${listId}-${i}`;
-        item.setAttribute('role', 'option');
-        item.textContent = o.label;
-        if (o.value === p.value) item.classList.add('gn-current');
-        // keep the focus in the text box
-        item.addEventListener('mousedown', (e) => e.preventDefault());
-        item.addEventListener('click', () => {
-          box.value = o.label;
-          p.commit();
-        });
-        return item;
-      }),
+    list.render(
+      shown.map((o) => ({ label: o.label, current: o.value === p.value })),
+      all ? shown.findIndex((o) => o.value === p.value) : typed ? 0 : -1,
+      'gn-combo-option',
     );
-    list.hidden = !shown.length;
-    setActive(all ? shown.findIndex((o) => o.value === p.value) : typed ? 0 : -1);
+    if (document.activeElement === box) list.show(wrap);
+    else list.hide();
   };
 
   const setSearching = (on: boolean) => {
@@ -241,9 +231,9 @@ const comboEditor: EditorFactory = (p) => {
   box.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      setActive(active + (e.key === 'ArrowDown' ? 1 : -1));
-    } else if ((e.key === 'Enter' || e.key === 'Tab') && active >= 0 && shown[active]) {
-      box.value = shown[active].label; // then the grid commits
+      list.setActive(list.active + (e.key === 'ArrowDown' ? 1 : -1));
+    } else if ((e.key === 'Enter' || e.key === 'Tab') && list.active >= 0 && shown[list.active]) {
+      box.value = shown[list.active].label; // then the grid commits
     }
   });
 
@@ -253,7 +243,6 @@ const comboEditor: EditorFactory = (p) => {
       box.focus();
       if (p.initialKey === undefined) box.select();
       filter();
-      place();
     },
     getValue() {
       const text = box.value.trim();
@@ -271,7 +260,7 @@ const comboEditor: EditorFactory = (p) => {
       closed = true;
       clearTimeout(timer);
       asking?.abort();
-      list.remove();
+      list.destroy();
     },
   };
 };
@@ -300,14 +289,27 @@ const textareaEditor: EditorFactory = (p) => {
   };
 };
 
+/** The grid's calendar, or the browser's date box with `nativeControls`. */
+const dateEditor: EditorFactory = (p) =>
+  useNative(p.api.getOptions())
+    ? nativeDateEditor(p)
+    : calendarDateEditor(p.column.def.dateInput)(p);
+
 export const builtinEditors: Record<BuiltinEditor, EditorFactory> = {
   text: textEditor,
   number: numberEditor,
   date: dateEditor,
+  datetime: (p) => dateTimeEditor(p.column.def.dateInput)(p),
+  daterange: (p) => dateRangeEditor(p.column.def.dateInput)(p),
   select: selectEditor,
+  multiselect: (p) => multiSelectEditor(p.column.def.multiSelect)(p),
+  treeselect: treeSelectEditor(),
   checkbox: checkboxEditor,
   combo: comboEditor,
   textarea: textareaEditor,
+  file: fileEditor(),
+  rating: ratingEditor(),
+  slider: sliderEditor(),
 };
 
 const DEFAULT_EDITOR: Record<string, BuiltinEditor> = {
