@@ -282,6 +282,113 @@ test.describe('editing', () => {
   });
 });
 
+test.describe('editor ring', () => {
+  test('lies over the header and the pinned columns, and is cut where the cell scrolls under', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 900, height: 600 });
+    const grid = await openStory(page, 'grid--playground', { pinnedColumns: true, editable: true });
+    const c = cell(grid, 0, await colIndex(grid, 'Customer'));
+    await c.click();
+    await page.keyboard.press('Enter');
+    const ring = grid.locator('.gn-editor-ring');
+    await expect(ring).toBeVisible();
+    const editor = grid.locator('.gn-editor').first();
+    await expect(editor).toHaveClass(/gn-editor-ringed/);
+    // on the editor's box, on a layer over the header and the pinned Order column
+    const rb = await box(ring);
+    const eb = await box(editor);
+    expect(Math.abs(rb.x - eb.x)).toBeLessThan(1);
+    expect(Math.abs(rb.y - eb.y)).toBeLessThan(1);
+    // it reaches over the header (the filter row) and is drawn on a layer above it
+    const filterRow = await box(grid.locator('.gn-header'));
+    expect(rb.y).toBeLessThan(filterRow.y + filterRow.height);
+    const layer = await ring.evaluate((r) => ({
+      z: Number(getComputedStyle(r).zIndex),
+      afterScroller: r.previousElementSibling?.classList.contains('gn-scroller'),
+      border: getComputedStyle(r).borderTopWidth,
+    }));
+    expect(layer).toEqual({ z: 4, afterScroller: true, border: '2px' });
+    const order = await box(header(grid, 'Order'));
+    expect(rb.x).toBeLessThan(order.x + order.width + 2);
+
+    // half under the header: the layer stays, cut flat at the header's bottom edge
+    await scrollGrid(grid, { top: eb.height / 2 });
+    await expect(ring).toBeVisible();
+    await expect(editor).toHaveClass(/gn-editor-ringed/);
+    const cut = await ring.evaluate((r) => {
+      const m = /polygon\(\S+px (\S+)px/.exec(getComputedStyle(r).clipPath);
+      return { clipTop: m ? Number(m[1]) : NaN, top: r.getBoundingClientRect().top };
+    });
+    const headerBottom = (await box(grid.locator('.gn-header'))).y + filterRow.height;
+    expect(cut.clipTop).toBeGreaterThan(0);
+    expect(Math.abs(cut.top + cut.clipTop - headerBottom)).toBeLessThan(1.5);
+
+    // scrolled out of view: the layer hides
+    await scrollGrid(grid, { top: eb.height * 4 });
+    await expect(ring).toBeHidden();
+    await expect(editor).not.toHaveClass(/gn-editor-ringed/);
+
+    await page.keyboard.press('Escape');
+    await expect(grid.locator('.gn-editor-ring')).toHaveCount(0);
+  });
+
+  test('is cut at the pinned pane when the editor is mostly under it', async ({ page }) => {
+    const grid = await openStory(page, 'editing--editing');
+    const c = cell(grid, 0, await colIndex(grid, 'Customer'));
+    await c.dblclick();
+    const ring = grid.locator('.gn-editor-ring');
+    await expect(ring).toBeVisible();
+    const pane = await box(grid.locator('.gn-pane-left').first());
+    const cb = await box(c);
+    // scroll until 70% of the cell is under the pinned status and check columns
+    await scrollGrid(grid, { left: cb.x - (pane.x + pane.width) + cb.width * 0.7 });
+    await expect(ring).toBeVisible();
+    const cut = await ring.evaluate((r) => {
+      const m = /polygon\((\S+)px \S+px, (\S+)px/.exec(getComputedStyle(r).clipPath);
+      return { left: Number(m?.[1]), right: Number(m?.[2]), x: r.getBoundingClientRect().left };
+    });
+    // cut flat at the pane's right edge, and the part beside it keeps its ring
+    expect(Math.abs(cut.x + cut.left - (pane.x + pane.width))).toBeLessThan(1.5);
+    expect(cut.right).toBeGreaterThan(cut.left);
+    await page.keyboard.press('Escape');
+  });
+
+  test('follows the focused editor in full-row editing', async ({ page }) => {
+    const grid = await openStory(page, 'editing--editing', { editType: 'row' });
+    await cell(grid, 0, await colIndex(grid, 'Customer')).dblclick();
+    const ring = grid.locator('.gn-editor-ring');
+    await expect(ring).toBeVisible();
+    await expect(ring).toHaveClass(/gn-editor-ring-row/);
+    const onFocused = async () => {
+      const editor = page
+        .locator(':focus')
+        .locator('xpath=ancestor-or-self::*[contains(@class,"gn-editor")][1]');
+      await expect(editor).toHaveClass(/gn-editor-ringed/);
+      const rb = await box(ring);
+      const eb = await box(editor);
+      expect(Math.abs(rb.x - eb.x)).toBeLessThan(1);
+      expect(Math.abs(rb.width - eb.width)).toBeLessThan(1);
+      return rb.x;
+    };
+    const first = await onFocused();
+    // focus moved by a click (focusin)
+    await cell(grid, 0, await colIndex(grid, 'Qty'))
+      .locator('.gn-editor')
+      .focus();
+    await expect.poll(async () => (await box(ring)).x).not.toBe(first);
+    const qty = await onFocused();
+    // and by Tab
+    await page.keyboard.press('Tab');
+    await expect.poll(async () => (await box(ring)).x).not.toBe(qty);
+    await onFocused();
+    // only the focused editor is ringed
+    await expect(grid.locator('.gn-editor-ringed')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(grid.locator('.gn-editor-ring')).toHaveCount(0);
+  });
+});
+
 test.describe('ranges', () => {
   async function selectRange(page: Page, from: Locator, to: Locator): Promise<void> {
     await drag(page, center(await box(from)), center(await box(to)));
