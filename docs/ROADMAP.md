@@ -248,7 +248,8 @@ opt-in) except where an item says otherwise.
   filter are not shared.
 - **21:** the model is `{ op: 'multi', filters }`, so every filter stays keyed by `op`.
 - **23:** 190 functions plus aliases. Dates stay `Date` objects (not serial numbers); ranges in a
-  cell show their first value (no spilling).
+  cell show their first value (no spilling). Later closed (spreadsheet gaps, below): opt-in
+  `dateSerials`, array arithmetic and spilling, named ranges, `Sheet2!A1` through workbooks.
 - **26:** the bench runs in jsdom. At 1,000,000 rows: sort 1,633 → 253 ms, grouping
   2,726 → 551 ms, CSV 18,773 → 7,750 ms, an edit under tree totals 3,076 → 3 ms. Browser frame
   times were not measured.
@@ -274,6 +275,14 @@ opt-in) except where an item says otherwise.
 - `expandAll()` does not trigger lazy tree loads.
 - Only Chromium is in the browser tests; touch is not tested.
 - The CI, Pages and release workflows have not run on GitHub yet.
+- Spreadsheet mode, after the Handsontable / Excel comparison (insert and delete columns, merge
+  cells, freeze panes, named ranges, arrays and spilling, serial dates and workbooks are built,
+  see API.md): inserting or deleting a column and merging cannot be undone, and the formulas it
+  rewrites are not tracked as edits; rows cannot be inserted from the menu; merged areas follow
+  display order and are not saved in the state; frozen rows are the first rows in view and cannot
+  be row-dragged; `A1#` spill references, spill outlines and Excel structured references are
+  missing; fill and paste still do not shift relative references; Excel export writes no
+  formulas; the browser tests do not cover freeze panes or merging yet.
 
 ## 13. Browser tests with Playwright
 
@@ -452,12 +461,12 @@ The pivot could only show plain aggregates of plain fields, compared with the pi
 Grid, DevExtreme PivotGrid and Syncfusion. Done on `feat/pivot-analysis`; documented in API.md
 under Pivot.
 
-| Gap                                              | Done as                                                         |
-| ------------------------------------------------ | --------------------------------------------------------------- |
-| No "% of total / row / column", "running total"  | `showAs` on a pivot value                                       |
-| No calculated fields (margin = revenue − cost)   | `calculate` on a pivot value, `id` to name inputs, `hidden`     |
-| No drill-down to the rows behind a number        | `pivotDrillDown`, `getPivotCellRows`, `openPivotDrillDown`      |
-| No date grouping (year, quarter, month, week)    | `'field:interval'` names in `groupBy`, pivot `rows` / `columns` |
+| Gap                                             | Done as                                                         |
+| ----------------------------------------------- | --------------------------------------------------------------- |
+| No "% of total / row / column", "running total" | `showAs` on a pivot value                                       |
+| No calculated fields (margin = revenue − cost)  | `calculate` on a pivot value, `id` to name inputs, `hidden`     |
+| No drill-down to the rows behind a number       | `pivotDrillDown`, `getPivotCellRows`, `openPivotDrillDown`      |
+| No date grouping (year, quarter, month, week)   | `'field:interval'` names in `groupBy`, pivot `rows` / `columns` |
 
 Decisions:
 
