@@ -225,7 +225,7 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
   argTypes: {
     mode: { control: 'inline-radio', options: ['group', 'tree', 'pivot'] },
     groupBy: cat('Group', {
-      control: 'check',
+      control: 'inline-check',
       options: ['region', 'product', 'status', 'month'],
       if: { arg: 'mode', eq: 'group' },
     }),
@@ -255,12 +255,12 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
       if: { arg: 'lazyChildren' },
     }),
     pivotRows: cat('Pivot', {
-      control: 'check',
+      control: 'inline-check',
       options: ['region', 'status', 'month'],
       if: { arg: 'mode', eq: 'pivot' },
     }),
     pivotColumns: cat('Pivot', {
-      control: 'check',
+      control: 'inline-check',
       options: ['product', 'status', 'month'],
       if: { arg: 'mode', eq: 'pivot' },
     }),

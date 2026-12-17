@@ -1,0 +1,58 @@
+<style>
+  /*
+   * Controls draws check boxes and radio buttons with the browser's own inputs, which stay bright
+   * white whatever the Storybook theme. Draw them in Storybook's style instead: a thin border
+   * that reads on light and dark, filled with the Storybook blue when checked.
+   */
+  #storybook-panel-root input[type='checkbox'],
+  #storybook-panel-root input[type='radio'] {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin: 0 6px 0 0;
+    border: 1px solid rgba(128, 128, 128, 0.65);
+    border-radius: 3px;
+    background: transparent;
+    vertical-align: -2px;
+    cursor: pointer;
+    transition:
+      background-color 0.1s,
+      border-color 0.1s;
+  }
+  #storybook-panel-root input[type='radio'] {
+    border-radius: 50%;
+  }
+  #storybook-panel-root input[type='checkbox']:hover,
+  #storybook-panel-root input[type='radio']:hover {
+    border-color: #029cfd;
+  }
+  #storybook-panel-root input[type='checkbox']:checked,
+  #storybook-panel-root input[type='radio']:checked {
+    background: #029cfd;
+    border-color: #029cfd;
+  }
+  #storybook-panel-root input[type='checkbox']:checked::after {
+    content: '';
+    width: 3px;
+    height: 7px;
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  #storybook-panel-root input[type='radio']:checked::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  #storybook-panel-root input[type='checkbox']:focus-visible,
+  #storybook-panel-root input[type='radio']:focus-visible {
+    outline: 2px solid #029cfd;
+    outline-offset: 1px;
+  }
+</style>
