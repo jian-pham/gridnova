@@ -1418,6 +1418,27 @@ outside a list.
 - **94:** when a push moves rows, rows that stay in view keep their elements (moved, not rebuilt).
 - **95:** an Angular cell component's inputs left out of a new `ngCell` reset to their defaults.
 
+Done (93): the flat pass after `moveChanged` takes its footer totals from `ColumnTotals`
+(`model/aggregate.ts`): each built-in aggregate column keeps every top-level row's number in a
+`Float64Array` (NaN when not counted), from the first such push until anything else changes
+the rows. `count`, `min`/`max` (unless the old extreme, or a zero, is what changed: its sign
+depends on which zero the pass met first) and sums of whole numbers whose sizes add up below 2^53
+(every partial sum exact, in any order) move by the difference; any other sum or average is
+added up again from the array, in data order with the same operations, so with the same
+rounding. The output is the very numbers of a full pass (`Object.is`, so a -0 or a last bit
+counts), which is why it is on by default. A property test runs 1,500 random changes over 25
+columns (whole numbers, cents, mixes, values near 2^52, ±0, ±Infinity, NaN, numeric text,
+counted rows toggled) against `computeAggregates`; mutating any exactness guard (the
+whole-number test, the 2^53 bound, the old-extreme test, the zero test) fails it or its
+companion tests. A grid test pushes 40 random batches into a sorted, filtered grid with float
+averages and compares with a full pass. Custom aggregates keep the full pass. Group totals: a
+grouped list does not take the moved path (round 5), so its pushes still run the full pipeline;
+pushes into fields nothing reads keep moving totals by the difference as before (rounded to 15
+digits, not identical; unchanged here). Bench (1M rows, 20 prices a frame, sorted by price,
+Chromium): 133 → 42 / 45 ms a call (two runs), p95 160 → 57 / 65 ms. Rejected: Kahan or
+Neumaier compensation (rounds differently from the plain sum of the full pass); a correctly
+rounded sum in the full pass too (changes every float total a grid shows today).
+
 ## 96–97. Server (group F)
 
 - **96:** `serverPivot` caches its model per query (keyed by the request, invalidated by a

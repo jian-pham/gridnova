@@ -161,3 +161,181 @@ export function adjustAggregate(
   }
   return { ok: false };
 }
+
+/** The number `computeAggregates` adds for a raw value; NaN for none (skipped). */
+function numberOf(raw: unknown): number {
+  if (typeof raw === 'number') return raw;
+  const n = toNumber(raw);
+  return n === null ? NaN : n;
+}
+
+/** Above this, a sum of whole numbers may round on the way: it is worked out again instead. */
+const EXACT = 2 ** 53;
+
+interface ColumnState {
+  agg: 'sum' | 'avg' | 'min' | 'max';
+  read: (row: any) => any;
+  /** Each top-level row's number, NaN when it is not counted (filtered out, deleted, blank). */
+  values: Float64Array;
+  sum: number;
+  n: number;
+  min: number;
+  max: number;
+  /** Counted values that are not whole numbers; the sum moves by the difference only at 0. */
+  fractions: number;
+  /** Sum of absolute values, exact while every value is whole and it stays below 2^53. */
+  abs: number;
+}
+
+/**
+ * Footer totals of a flat list kept between passes, for pushes that change values only.
+ * Each built-in aggregate column keeps every top-level row's number in a typed array, in
+ * data order, so the totals come out exactly as `computeAggregates` gives them:
+ *
+ * - `count`, and `min` / `max` while the old extreme is not the value that went away (nor
+ *   a zero, whose sign the order decides), move by the difference;
+ * - `sum` and `avg` move by the difference while every value is a whole number and the sum
+ *   of their sizes stays below 2^53: every partial sum is then exact, in any order;
+ * - otherwise that column is added up again from the array, in the same order and with the
+ *   same operations as the full pass (so with the same rounding), which reads no row.
+ *
+ * Moving a float sum by the difference (even with Kahan or Neumaier compensation) would
+ * round differently from the full pass, so it is never done.
+ */
+export class ColumnTotals<T> {
+  private constructor(
+    /** The aggregate columns' ids in order, and their state (none for `count`). */
+    private readonly ids: Array<{ id: string; state: ColumnState | null }>,
+    private readonly cols: ColumnState[],
+  ) {}
+
+  /**
+   * Null when a column has a custom or overridden aggregate (its function may read rows in
+   * any way). `rows` lists the counted rows with their index in `size` top-level rows.
+   */
+  static build<T>(
+    aggCols: Column<T>[],
+    registry: Record<string, AggregateFn<any>> = aggregates,
+    size: number,
+    rows: (visit: (node: RowNode<T>, index: number) => void) => void,
+  ): ColumnTotals<T> | null {
+    const ids: Array<{ id: string; state: ColumnState | null }> = [];
+    const cols: ColumnState[] = [];
+    for (const c of aggCols) {
+      const agg = c.def.aggregate;
+      if (typeof agg !== 'string' || !(agg in aggregates)) return null;
+      if (registry[agg] !== aggregates[agg as AggregateName]) return null;
+      let state: ColumnState | null = null;
+      if (agg !== 'count')
+        cols.push(
+          (state = {
+            agg: agg as ColumnState['agg'],
+            read: c.read,
+            values: new Float64Array(size).fill(NaN),
+            sum: 0,
+            n: 0,
+            min: Infinity,
+            max: -Infinity,
+            fractions: 0,
+            abs: 0,
+          }),
+        );
+      ids.push({ id: c.colId, state });
+    }
+    const out = new ColumnTotals<T>(ids, cols);
+    if (cols.length)
+      rows((node, index) => {
+        for (const s of cols) s.values[index] = numberOf(s.read(node.data));
+      });
+    for (const s of cols) ColumnTotals.rescan(s);
+    return out;
+  }
+
+  /** Works one column out again from its array, in order, as `computeAggregates` does. */
+  private static rescan(s: ColumnState): void {
+    const v = s.values;
+    let sum = 0;
+    let n = 0;
+    let min = Infinity;
+    let max = -Infinity;
+    let fractions = 0;
+    let abs = 0;
+    for (let i = 0; i < v.length; i++) {
+      const x = v[i];
+      if (x !== x) continue;
+      sum += x;
+      n++;
+      if (x < min) min = x;
+      if (x > max) max = x;
+      if (!Number.isInteger(x)) fractions++;
+      else abs += x < 0 ? -x : x;
+    }
+    s.sum = sum;
+    s.n = n;
+    s.min = min;
+    s.max = max;
+    s.fractions = fractions;
+    s.abs = abs;
+  }
+
+  /**
+   * The new numbers of rows whose values changed: `index` is the row's place among the
+   * top-level rows, `counted` whether it is among the counted rows now.
+   */
+  update(changes: Array<{ node: RowNode<T>; index: number; counted: boolean }>): void {
+    for (const s of this.cols) {
+      let sumDirty = false;
+      let extremeDirty = false;
+      for (const { node, index, counted } of changes) {
+        const old = s.values[index];
+        const now = counted ? numberOf(s.read(node.data)) : NaN;
+        if (Object.is(old, now) || (old !== old && now !== now)) continue;
+        s.values[index] = now;
+        if (sumDirty) continue;
+        const had = old === old;
+        const has = now === now;
+        // sum, count and size: by the difference only while every number is whole
+        const whole =
+          s.fractions === 0 && (!had || Number.isInteger(old)) && (!has || Number.isInteger(now));
+        if (!whole) sumDirty = true;
+        else {
+          const abs = s.abs - (had ? Math.abs(old) : 0) + (has ? Math.abs(now) : 0);
+          if (abs >= EXACT || s.abs >= EXACT) sumDirty = true;
+          else {
+            if (had) s.sum -= old;
+            if (has) s.sum += now;
+            s.abs = abs;
+            s.n += (has ? 1 : 0) - (had ? 1 : 0);
+          }
+        }
+        if (extremeDirty) continue;
+        // a zero's sign depends on which zero the pass met first: worked out again
+        if ((had && (old === s.min || old === s.max)) || (has && now === 0)) {
+          extremeDirty = true;
+          continue;
+        }
+        if (has && now < s.min) s.min = now;
+        if (has && now > s.max) s.max = now;
+      }
+      if (sumDirty || extremeDirty) ColumnTotals.rescan(s);
+    }
+  }
+
+  /** Writes the totals into `out`, as `computeAggregates` does for `count` counted rows. */
+  write(out: Record<string, any>, count: number): void {
+    let counts: Record<string, { n: number }> | null = null;
+    // the counts first, as the full pass writes them
+    for (const { id, state } of this.ids) if (!state) out[id] = count;
+    for (const { id, state: s } of this.ids) {
+      if (!s) continue;
+      if (s.agg === 'sum') out[id] = s.sum;
+      else if (s.agg === 'min') out[id] = s.n ? s.min : null;
+      else if (s.agg === 'max') out[id] = s.n ? s.max : null;
+      else {
+        out[id] = s.n ? s.sum / s.n : null;
+        (counts ??= {})[id] = { n: s.n };
+      }
+    }
+    if (counts) avgCounts.set(out, counts);
+  }
+}

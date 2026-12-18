@@ -14,7 +14,7 @@ import type {
   TreeDataOptions,
 } from '../types';
 import type { Column, ColumnModel } from './ColumnModel';
-import { computeAggregates } from './aggregate';
+import { ColumnTotals, computeAggregates } from './aggregate';
 import { matches, matchesAdvanced, pruneAdvanced } from './filter';
 import { cloneRow, compareValues, isBlank, valuesEqual } from '../utils/value';
 import { compareNodes, numberLike, sortNodes, sortOrder, type SortMode, type Sorter } from './sort';
@@ -33,6 +33,16 @@ export interface ChangedRows<T> {
   to: number;
   /** The rows' data before the change (shallow copies), to find where they were. */
   before?: Map<RowNode<T>, T>;
+}
+
+/** What `moveChanged` leaves: the filtered and sorted lists, and the changed rows' places. */
+interface MovedRows<T> {
+  source: RowNode<T>[];
+  data: RowNode<T>[];
+  /** Each `source` row's index in `roots`; null: `source` is all roots, in order. */
+  idx: number[] | null;
+  /** The changed rows that were or are in `source`: index in `roots`, counted in totals now. */
+  counted: Array<{ node: RowNode<T>; index: number; counted: boolean }>;
 }
 
 /** Rows that passed a flat filter pass, with their indexes in `roots` (null: all roots, in order). */
@@ -207,6 +217,14 @@ export class RowModel<T = RowData> {
   private lastSorted: Sorted<T> | null = null;
   /** Set by `noteChanged`, taken by the next pass. */
   private changed: ChangedRows<T> | null = null;
+  /** The kept column numbers behind the last flat totals of a push (`movedTotals`). */
+  private columnTotals: {
+    key: string;
+    cols: Column<T>[];
+    aggregates: unknown;
+    size: number;
+    totals: ColumnTotals<T>;
+  } | null = null;
   /** The last flat totals: a new sort of the same rows keeps them. */
   private lastTotals: {
     key: string;
@@ -871,10 +889,19 @@ export class RowModel<T = RowData> {
         // totals do not depend on the order: a new sort keeps them
         const aggCols = columns.all.filter((c) => c.def.aggregate);
         const totalsKey = `${key}|${quick.join(' ')}`;
-        // (moved rows: worked out again in full, one pass in data order; moving them by the
-        // difference would round sums and averages differently from a full pass)
         const last = this.lastTotals;
-        if (
+        // moved rows: the kept column numbers move by the difference where that is exact,
+        // else add up again without reading the rows (same order, same rounding)
+        const kept = moved
+          ? this.movedTotals(moved, aggCols, input, {
+              from: `${changed!.from}|${rest}|${quick.join(' ')}`,
+              to: totalsKey,
+              count: totalSource.length,
+            })
+          : null;
+        if (!moved && this.columnTotals?.key !== totalsKey) this.columnTotals = null;
+        if (kept) totals = kept;
+        else if (
           last &&
           last.key === totalsKey &&
           last.aggregates === input.aggregates &&
@@ -943,7 +970,7 @@ export class RowModel<T = RowData> {
     plain: boolean,
     passes: (n: RowNode<T>) => boolean,
     sorters: Sorter<T>[],
-  ): { source: RowNode<T>[]; data: RowNode<T>[] } | null {
+  ): MovedRows<T> | null {
     const pf = this.lastFilter;
     const ps = this.lastSorted;
     const { from, nodes } = changed;
@@ -1005,6 +1032,7 @@ export class RowModel<T = RowData> {
     const back: RowNode<T>[] = [];
     const leave: number[] = [];
     const join: Array<{ at: number; value: RowNode<T>; r: number }> = [];
+    const counted: MovedRows<T>['counted'] = [];
     for (const c of list) {
       const was = plain || rootIdx.has(c);
       const now = plain || passes(c);
@@ -1014,6 +1042,7 @@ export class RowModel<T = RowData> {
         if (r < 0) return null; // not a top-level row any more: a full pass sorts it out
         rootIdx.set(c, r);
       }
+      counted.push({ node: c, index: rootIdx.get(c)!, counted: now && c.state !== 'deleted' });
       if (was !== now) {
         const r = rootIdx.get(c)!;
         const at = lowerBound(srcIdx!, r);
@@ -1079,7 +1108,64 @@ export class RowModel<T = RowData> {
       modes,
       dataIdx: newDataIdx,
     };
-    return { source: newSource, data: newData };
+    return { source: newSource, data: newData, idx: newSrcIdx, counted };
+  }
+
+  /**
+   * Footer totals after `moveChanged`, from the column numbers kept since the last push
+   * (`ColumnTotals`): the same numbers a full pass gives, without reading every row. The
+   * first push after any other change reads the rows once to keep them. Null when a column
+   * has a custom aggregate: the full pass runs.
+   */
+  private movedTotals(
+    moved: MovedRows<T>,
+    aggCols: Column<T>[],
+    input: PipelineInput<T>,
+    keys: { from: string; to: string; count: number },
+  ): Record<string, any> | null {
+    if (!aggCols.length) return null;
+    const size = this.roots.length;
+    const kept = this.columnTotals;
+    let totals: ColumnTotals<T> | null;
+    if (
+      kept &&
+      kept.key === keys.from &&
+      kept.size === size &&
+      kept.aggregates === input.aggregates &&
+      kept.cols.length === aggCols.length &&
+      kept.cols.every((c, i) => c === aggCols[i])
+    ) {
+      totals = kept.totals;
+      totals.update(moved.counted);
+    } else {
+      const { source, idx } = moved;
+      totals = ColumnTotals.build(aggCols, input.aggregates, size, (visit) => {
+        for (let i = 0; i < source.length; i++) {
+          const n = source[i];
+          if (n.state !== 'deleted') visit(n, idx ? idx[i] : i);
+        }
+      });
+    }
+    if (!totals) {
+      this.columnTotals = null;
+      return null;
+    }
+    this.columnTotals = {
+      key: keys.to,
+      cols: aggCols,
+      aggregates: input.aggregates,
+      size,
+      totals,
+    };
+    const out: Record<string, any> = {};
+    totals.write(out, keys.count);
+    this.lastTotals = {
+      key: keys.to,
+      cols: aggCols,
+      aggregates: input.aggregates,
+      totals: { ...out },
+    };
+    return out;
   }
 
   /** The grand total row, kept so it is the same node from one pass to the next. */
