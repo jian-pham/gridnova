@@ -108,6 +108,86 @@
         "default": "./dist/locales/es.cjs"
       }
     },
+    "./locales/pt-BR": {
+      "import": {
+        "types": "./dist/locales/pt-BR.d.ts",
+        "default": "./dist/locales/pt-BR.js"
+      },
+      "require": {
+        "types": "./dist/locales/pt-BR.d.cts",
+        "default": "./dist/locales/pt-BR.cjs"
+      }
+    },
+    "./locales/it": {
+      "import": {
+        "types": "./dist/locales/it.d.ts",
+        "default": "./dist/locales/it.js"
+      },
+      "require": {
+        "types": "./dist/locales/it.d.cts",
+        "default": "./dist/locales/it.cjs"
+      }
+    },
+    "./locales/nl": {
+      "import": {
+        "types": "./dist/locales/nl.d.ts",
+        "default": "./dist/locales/nl.js"
+      },
+      "require": {
+        "types": "./dist/locales/nl.d.cts",
+        "default": "./dist/locales/nl.cjs"
+      }
+    },
+    "./locales/pl": {
+      "import": {
+        "types": "./dist/locales/pl.d.ts",
+        "default": "./dist/locales/pl.js"
+      },
+      "require": {
+        "types": "./dist/locales/pl.d.cts",
+        "default": "./dist/locales/pl.cjs"
+      }
+    },
+    "./locales/ru": {
+      "import": {
+        "types": "./dist/locales/ru.d.ts",
+        "default": "./dist/locales/ru.js"
+      },
+      "require": {
+        "types": "./dist/locales/ru.d.cts",
+        "default": "./dist/locales/ru.cjs"
+      }
+    },
+    "./locales/tr": {
+      "import": {
+        "types": "./dist/locales/tr.d.ts",
+        "default": "./dist/locales/tr.js"
+      },
+      "require": {
+        "types": "./dist/locales/tr.d.cts",
+        "default": "./dist/locales/tr.cjs"
+      }
+    },
+    "./locales/id": {
+      "import": {
+        "types": "./dist/locales/id.d.ts",
+        "default": "./dist/locales/id.js"
+      },
+      "require": {
+        "types": "./dist/locales/id.d.cts",
+        "default": "./dist/locales/id.cjs"
+      }
+    },
+    "./locales/th": {
+      "import": {
+        "types": "./dist/locales/th.d.ts",
+        "default": "./dist/locales/th.js"
+      },
+      "require": {
+        "types": "./dist/locales/th.d.cts",
+        "default": "./dist/locales/th.cjs"
+      }
+    },
     "./style.css": "./dist/gridnova.css",
     "./gridnova.css": "./dist/gridnova.css",
     "./themes/ledger.css": "./dist/themes/ledger.css",

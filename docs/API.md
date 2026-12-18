@@ -104,7 +104,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `userFormatting`                                            | `boolean \| { textColors?, fillColors? }`                                                      | `false`                            | Lets the user format cells: Ctrl+B / I / U, and bold, italic, underline, colors and alignment in the cell menu. See [Cell formats](#cell-formats).                                                                                                                                                                            |
 | `cellFormats`                                               | `{ rowId, colId, format }[]`                                                                   |                                    | Cell formats to start with.                                                                                                                                                                                                                                                                                                   |
 | `rowClass`                                                  | `(node) => string`                                                                             |                                    | Extra class on a row.                                                                                                                                                                                                                                                                                                         |
-| `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more. Seven translations ship as `gridnova/locales/<code>`: see [Translations](#translations).                                                                         |
+| `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more. Fifteen translations ship as `gridnova/locales/<code>`: see [Translations](#translations).                                                                       |
 | `loading`                                                   | `boolean \| string`                                                                            | `false`                            | A spinner over the body and `aria-busy` on the grid; a string replaces `localeText.loading`. See [Loading overlay](#loading-overlay).                                                                                                                                                                                         |
 | `plugins`                                                   | `GridPlugin[]`                                                                                 |                                    | Run at creation. See [Extending](#extending).                                                                                                                                                                                                                                                                                 |
 | `rowValidator`                                              | `(row) => Record<colId, message> \| void`                                                      |                                    | Cross-field checks, run together with the column validators.                                                                                                                                                                                                                                                                  |
@@ -2975,17 +2975,27 @@ font-src 'self' data:; object-src 'none'; base-uri 'none'
 
 ## Translations
 
-The grid's own texts are in English. Seven translations ship with the package, each as its own entry point, so an app loads only the language it imports:
+The grid's own texts are in English. Fifteen translations ship with the package, each as its own entry point, so an app loads only the language it imports:
 
-| Import                | Language             | `locale` |
-| --------------------- | -------------------- | -------- |
-| `gridnova/locales/vi` | Vietnamese           | `vi-VN`  |
-| `gridnova/locales/ja` | Japanese             | `ja-JP`  |
-| `gridnova/locales/zh` | Chinese (simplified) | `zh-CN`  |
-| `gridnova/locales/ko` | Korean               | `ko-KR`  |
-| `gridnova/locales/fr` | French               | `fr-FR`  |
-| `gridnova/locales/de` | German               | `de-DE`  |
-| `gridnova/locales/es` | Spanish              | `es-ES`  |
+| Import                   | Language              | Export | `locale` |
+| ------------------------ | --------------------- | ------ | -------- |
+| `gridnova/locales/vi`    | Vietnamese            | `vi`   | `vi-VN`  |
+| `gridnova/locales/ja`    | Japanese              | `ja`   | `ja-JP`  |
+| `gridnova/locales/zh`    | Chinese (simplified)  | `zh`   | `zh-CN`  |
+| `gridnova/locales/ko`    | Korean                | `ko`   | `ko-KR`  |
+| `gridnova/locales/fr`    | French                | `fr`   | `fr-FR`  |
+| `gridnova/locales/de`    | German                | `de`   | `de-DE`  |
+| `gridnova/locales/es`    | Spanish               | `es`   | `es-ES`  |
+| `gridnova/locales/pt-BR` | Portuguese (Brazil) ¹ | `ptBR` | `pt-BR`  |
+| `gridnova/locales/it`    | Italian ¹             | `it`   | `it-IT`  |
+| `gridnova/locales/nl`    | Dutch ¹               | `nl`   | `nl-NL`  |
+| `gridnova/locales/pl`    | Polish ¹              | `pl`   | `pl-PL`  |
+| `gridnova/locales/ru`    | Russian ¹             | `ru`   | `ru-RU`  |
+| `gridnova/locales/tr`    | Turkish ¹             | `tr`   | `tr-TR`  |
+| `gridnova/locales/id`    | Indonesian ¹          | `id`   | `id-ID`  |
+| `gridnova/locales/th`    | Thai ¹                | `th`   | `th-TH`  |
+
+¹ Added in round 7 and not yet reviewed by a native speaker. Counted texts are worded so they read for any number (Polish and Russian have several plural forms, which `{count}` cannot choose between). Corrections are welcome.
 
 Each module exports the texts under the language code and a `locale` for numbers and dates:
 
