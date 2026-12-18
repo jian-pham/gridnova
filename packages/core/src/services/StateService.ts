@@ -26,6 +26,7 @@ export const ALL_STATE_PARTS: GridStatePart[] = [
   'scroll',
   'page',
   'pageSize',
+  'merges',
 ];
 
 /** The parts `persistState` keeps unless told otherwise. */
@@ -41,6 +42,7 @@ export const DEFAULT_PERSIST_PARTS: GridStatePart[] = [
   'expanded',
   'details',
   'pageSize',
+  'merges',
 ];
 
 /** Events after which the state may have changed. */
@@ -62,6 +64,7 @@ const STATE_EVENTS: GridEventName[] = [
   'scroll',
   'pageChanged',
   'pivotChanged',
+  'mergedCellsChanged',
 ];
 
 /** Reads and applies the user-visible grid state, and keeps it in storage when asked. */
@@ -172,6 +175,8 @@ export class StateService<T> {
     }
     if (want.has('page')) out.page = g.state.page;
     if (want.has('pageSize')) out.pageSize = g.state.pageSize;
+    if (want.has('merges') && (g.sheetSvc.hasMerges || g.opts.spreadsheet))
+      out.merges = g.sheetSvc.getMerges();
     if (want.has('scroll')) {
       const s = g.frame.scroller;
       out.scroll = { top: s.scrollTop, left: s.scrollLeft };
@@ -213,6 +218,7 @@ export class StateService<T> {
       g.server.setExpanded(new Set(state.expanded));
     }
     if (state.details) g.details.setOpenIds(state.details);
+    if (state.merges) g.sheetSvc.setMerges(state.merges);
     if (
       state.sort ||
       state.filter ||

@@ -816,6 +816,11 @@ export interface SpreadsheetOptions {
    * Default: an editable text column that takes formulas, headed by its field.
    */
   newColumn?: (field: string) => Partial<ColumnDef>;
+  /**
+   * The row object of a row the user inserts (Insert row above / below in the cell menu).
+   * Default: an empty object, so give one with an id when `getRowId` reads it.
+   */
+  newRow?: () => RowData;
 }
 
 /** One merged area (`mergeCells`). */

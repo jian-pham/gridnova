@@ -748,7 +748,7 @@ grid.on('pageChanged', (e) => console.log(e.page, e.pageCount, e.rowCount));
 
 ## Saving the state
 
-`getState()` returns what the user changed, as plain JSON: column order, widths, visibility and pinning, sort, filters, quick filter, advanced filter, grouping, open groups and tree rows, selected rows, focused cell and scroll position. `setState(state)` applies it back in one render; only the parts it is given change, and unknown column ids are skipped.
+`getState()` returns what the user changed, as plain JSON: column order, widths, visibility and pinning, sort, filters, quick filter, advanced filter, grouping, open groups and tree rows, selected rows, focused cell, scroll position and merged cells. `setState(state)` applies it back in one render; only the parts it is given change, and unknown column ids are skipped.
 
 ```ts
 // keep it in localStorage: restored when the grid is created, saved as the user works
@@ -765,24 +765,25 @@ createGrid(el, {
 });
 ```
 
-| Part             | Holds                                                                                                    |
-| ---------------- | -------------------------------------------------------------------------------------------------------- |
-| `columns`        | `[{ colId, width, hidden, pinned }]` for data columns, in order. Columns not listed go last.             |
-| `columnGroups`   | Open state of the collapsible header groups by id (`{ '2026': true }`); only when there are such groups. |
-| `sort`           | As `getSortModel()`.                                                                                     |
-| `filter`         | As `getFilterModel()`, including filter-popup filters.                                                   |
-| `quickFilter`    | The quick filter text.                                                                                   |
-| `advancedFilter` | As `getAdvancedFilter()`: the cross-column filter, or `null`.                                            |
-| `groupBy`        | Grouped column ids.                                                                                      |
-| `pivot`          | Pivot mode's settings, or `null` when off. Functions in them (`filter`, custom aggregates) are not kept. |
-| `expanded`       | Ids of the open group rows and tree rows. On restore the others are closed.                              |
-| `selectedRows`   | Ids of the selected rows.                                                                                |
-| `focusedCell`    | `{ rowId, colId }` or `null`.                                                                            |
-| `page`           | The current page, from 0.                                                                                |
-| `pageSize`       | Rows per page.                                                                                           |
-| `scroll`         | `{ top, left }` in pixels.                                                                               |
+| Part             | Holds                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ |
+| `columns`        | `[{ colId, width, hidden, pinned }]` for data columns, in order. Columns not listed go last.                 |
+| `columnGroups`   | Open state of the collapsible header groups by id (`{ '2026': true }`); only when there are such groups.     |
+| `sort`           | As `getSortModel()`.                                                                                         |
+| `filter`         | As `getFilterModel()`, including filter-popup filters.                                                       |
+| `quickFilter`    | The quick filter text.                                                                                       |
+| `advancedFilter` | As `getAdvancedFilter()`: the cross-column filter, or `null`.                                                |
+| `groupBy`        | Grouped column ids.                                                                                          |
+| `pivot`          | Pivot mode's settings, or `null` when off. Functions in them (`filter`, custom aggregates) are not kept.     |
+| `expanded`       | Ids of the open group rows and tree rows. On restore the others are closed.                                  |
+| `selectedRows`   | Ids of the selected rows.                                                                                    |
+| `focusedCell`    | `{ rowId, colId }` or `null`.                                                                                |
+| `page`           | The current page, from 0.                                                                                    |
+| `pageSize`       | Rows per page.                                                                                               |
+| `scroll`         | `{ top, left }` in pixels.                                                                                   |
+| `merges`         | Merged areas, as `getMergedCells()` (by row and column ids). Only when there are any or in spreadsheet mode. |
 
-`persistState` keeps `columns`, `columnGroups`, `sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, `expanded` and `pageSize` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
+`persistState` keeps `columns`, `columnGroups`, `sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, `expanded`, `pageSize` and `merges` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
 
 ## Transactions
 
@@ -2413,7 +2414,15 @@ In spreadsheet mode with `editable`, right-clicking a cell offers **Insert colum
 - A deleted column's values stay in the row objects. Pins, hidden columns and frozen columns are kept.
 - Events: `columnInserted` (`{ colId, field, index }`), `columnRemoved` (`{ colId, field }`), then `columnsChanged`.
 
-Rows are not inserted from this menu.
+### Insert and delete rows
+
+In spreadsheet mode with `editable` (not with a data source), the cell menu also offers **Insert row above**, **Insert row below** and **Delete row**. From code: `grid.insertRow(rowId, 'above' | 'below', data?)` → the new row node, or null.
+
+- The new row is an added row (`I` in `getChanges()`), as `addRows` makes, placed next to the row in data order (among its siblings in a tree). Its object is `data`, else `spreadsheet.newRow()`, else `{}`; give `newRow` when `getRowId` reads an id from the row.
+- Rows after it move one number on, and references follow, as in Excel: inserting above row 2 turns `=B2` into `=B3` and `=SUM(D1:D3)` into `=SUM(D1:D4)`, in this grid, linked sheets and names, as for columns. A merged area across the place takes the new row in.
+- **Delete row** deletes the rows of the selected range when the cell is in it, else the cell's row, as `deleteRows`: saved rows are marked `D` and keep their row number until saved, so references to them stay; new rows go at once, references to them become `#REF!` and those after them move up.
+- Each is one undo step with the formulas it rewrote. `addRows` and `deleteRows` from code do not rewrite references.
+- Texts: `menuInsertRowAbove`, `menuInsertRowBelow`, `menuDeleteRow` in `localeText`.
 
 ### Merge cells
 
@@ -2423,7 +2432,7 @@ Rows are not inserted from this menu.
 - A selection that touches a box grows to hold all of it; arrows step over it.
 - An area is kept by the **ids of its rows and columns** (`rowIds`, `colIds` in `getMergedCells()`; `rowId` / `colId` are the first of them, `rowSpan` / `colSpan` their counts). It is drawn over those of its rows and columns that show, when they are next to each other in their order on one pinned side: a filtered-out row leaves the rest merged; a sort that parts its rows or turns them around hides the area until they are back (Excel refuses to sort merged ranges; the grid does not). An area given by `rowSpan` / `colSpan` only takes the rows and columns next to its anchor in display order when the anchor first shows, stopping at the edge of its pinned side and at group rows. Merging a range across a pinned edge, or with group rows, is refused (`false`).
 - Merging and unmerging (menu, `mergeCells`, `unmergeCells`) are undo steps; `setMergedCells` and the option are not.
-- Areas are not saved in `getState`; keep `getMergedCells()` if you need them.
+- Areas are saved as the `merges` part of `getState` (and of `persistState` by default), by row and column ids; `setState({ merges })` replaces them.
 - Excel export writes them as merged cells. CSV, print, PDF and Word do not merge.
 
 ### Freeze panes

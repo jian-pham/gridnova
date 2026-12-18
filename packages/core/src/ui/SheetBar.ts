@@ -5,15 +5,14 @@ import { columnLetter, formatAddress, parseReference } from '../formula/a1';
 import { toDateInputValue } from '../utils/value';
 import { el } from './elements';
 
-/** Spreadsheet options with every part filled in (`newColumn` stays optional). */
-export type ResolvedSheetOptions = Required<Omit<SpreadsheetOptions, 'newColumn'>> &
-  Pick<SpreadsheetOptions, 'newColumn'>;
+/** Spreadsheet options with every part filled in (`newColumn`, `newRow` stay optional). */
+export type ResolvedSheetOptions = Required<Omit<SpreadsheetOptions, 'newColumn' | 'newRow'>> &
+  Pick<SpreadsheetOptions, 'newColumn' | 'newRow'>;
 
 /** `spreadsheet` with every part filled in, or null when spreadsheet mode is off. */
 export function sheetOptions(
   value: boolean | SpreadsheetOptions | undefined,
-):
-  (Required<Omit<SpreadsheetOptions, 'newColumn'>> & Pick<SpreadsheetOptions, 'newColumn'>) | null {
+): ResolvedSheetOptions | null {
   if (!value) return null;
   const o = value === true ? {} : value;
   return {
@@ -23,6 +22,7 @@ export function sheetOptions(
     formulaBar: o.formulaBar ?? true,
     cellMenu: o.cellMenu ?? true,
     newColumn: o.newColumn,
+    newRow: o.newRow,
   };
 }
 

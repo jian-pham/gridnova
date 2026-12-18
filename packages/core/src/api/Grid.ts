@@ -969,6 +969,20 @@ export class Grid<T = RowData> {
     return this.core.sheetSvc.removeColumn(colId);
   }
 
+  /**
+   * Inserts a row above or below another, as a sheet's Insert Row: a new row (`I`, as
+   * `addRows`) whose object is `data`, else `spreadsheet.newRow()`, else `{}`. References to
+   * the rows after it move one row on; a merged area across the place takes it in. One undo
+   * step. Returns the new row node, or null.
+   */
+  insertRow(
+    rowId: string | number,
+    side: 'above' | 'below' = 'below',
+    data?: T,
+  ): RowNode<T> | null {
+    return this.core.sheetSvc.insertRow(rowId, side, data);
+  }
+
   // ================================================================ spreadsheet
 
   /**

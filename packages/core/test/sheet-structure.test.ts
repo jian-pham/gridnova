@@ -51,7 +51,22 @@ afterEach(() => {
 });
 
 const totals = (grid: Grid<Row>) => grid.getRowData().map((r) => r.total);
+const totalOf = (grid: Grid<Row>, id: number) => grid.getRowData().find((r) => r.id === id)?.total;
 const fields = (grid: Grid<Row>) => grid.getColumns().map((c) => c.colId);
+
+/** Opens the cell menu on a cell and clicks an item. */
+function menu(grid: Grid<Row>, rowId: number, colId: string, item?: string): string[] {
+  const h = hosts[grids.indexOf(grid)];
+  const cell = h.querySelector<HTMLElement>(
+    `.gn-row[data-row-id="${rowId}"] .gn-cell[data-col-id="${colId}"]`,
+  )!;
+  cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+  const items = [...document.querySelectorAll<HTMLElement>('.gn-menu-item')];
+  const ids = items.map((e) => e.dataset.id ?? '');
+  if (item) items.find((e) => e.dataset.id === item)!.click();
+  grid.closeMenu();
+  return ids;
+}
 
 describe('undo of inserting and deleting columns', () => {
   it('undoes an insert with the formulas it rewrote, in one step', () => {
@@ -140,7 +155,76 @@ describe('undo of merging', () => {
   });
 });
 
-describe('merged areas by ids', () => {
+describe('rows from the cell menu', () => {
+  it('offers insert and delete row items in spreadsheet mode', () => {
+    const grid = make();
+    expect(menu(grid, 2, 'price')).toEqual(
+      expect.arrayContaining(['insertRowAbove', 'insertRowBelow', 'deleteRow']),
+    );
+    const plain = make({ editable: false });
+    expect(menu(plain, 2, 'price')).not.toContain('insertRowAbove');
+  });
+
+  it('inserts a row above: an added row, references below move, one undo step', () => {
+    const grid = make();
+    menu(grid, 2, 'price', 'insertRowAbove');
+    const data = grid.getRowData();
+    expect(data).toHaveLength(5);
+    expect(data[1]).toEqual({});
+    expect(grid.getChanges().added).toHaveLength(1);
+    expect(data.map((r) => r.total)).toEqual([
+      '=B1*C1',
+      undefined,
+      '=B3*C3',
+      '=B4*C4',
+      '=SUM(D1:D4)',
+    ]);
+    expect(grid.getValue(4, 'total')).toBe(38);
+    grid.undo();
+    expect(grid.getRowData()).toHaveLength(4);
+    expect(totals(grid)).toEqual(['=B1*C1', '=B2*C2', '=B3*C3', '=SUM(D1:D3)']);
+    expect(grid.getChanges()).toEqual({ added: [], changed: [], deleted: [] });
+    grid.redo();
+    expect(grid.getRowData()).toHaveLength(5);
+    expect(grid.getRowData()[4].total).toBe('=SUM(D1:D4)');
+  });
+
+  it('inserts below with spreadsheet.newRow and grows a merged area across the place', () => {
+    let n = 10;
+    const grid = make({
+      spreadsheet: { rowNumbers: false, newRow: () => ({ id: ++n, item: 'new' }) },
+      mergeCells: [{ rowIds: [1, 2], colIds: ['item', 'qty'] } as never],
+    });
+    const node = grid.insertRow(1, 'below');
+    expect(node?.id).toBe('11');
+    expect(grid.getRowData()[1]).toEqual({ id: 11, item: 'new' });
+    expect(grid.getMergedCells()[0].rowIds).toEqual(['1', '11', '2']);
+    grid.undo();
+    expect(grid.getMergedCells()[0].rowIds).toEqual(['1', '2']);
+  });
+
+  it('deletes rows: marked D, references kept; a new row goes and its references give #REF!', () => {
+    const grid = make();
+    grid.setSelectedRange({ startRow: 1, endRow: 2, startCol: 0, endCol: 0 });
+    menu(grid, 2, 'item', 'deleteRow');
+    expect(grid.getChanges().deleted).toHaveLength(2);
+    expect(totalOf(grid, 4)).toBe('=SUM(D1:D3)');
+    grid.undo();
+    expect(grid.getChanges().deleted).toHaveLength(0);
+
+    const node = grid.insertRow(4, 'below', { id: 5, item: 'x', qty: 1, price: 1, total: 2 })!;
+    grid.setValue(4, 'total', '=SUM(D1:D3)+D5');
+    grid.setSelectedRange(null);
+    menu(grid, Number(node.id), 'item', 'deleteRow');
+    expect(grid.getRowData()).toHaveLength(4);
+    expect(totalOf(grid, 4)).toBe('=SUM(D1:D3)+#REF!');
+    grid.undo();
+    expect(grid.getRowData()).toHaveLength(5);
+    expect(totalOf(grid, 4)).toBe('=SUM(D1:D3)+D5');
+  });
+});
+
+describe('merged areas by ids and in the state', () => {
   it('reads an area given by spans against the display, then keeps it by ids', () => {
     const grid = make({ mergeCells: [{ rowId: 2, colId: 'qty', rowSpan: 2, colSpan: 2 }] });
     expect(grid.getMergedCells()).toEqual([
@@ -169,5 +253,37 @@ describe('merged areas by ids', () => {
     expect(grid.getDisplayedRowCount()).toBe(2);
     expect(merged()).toHaveLength(1);
     expect(merged()[0].closest('.gn-row')?.getAttribute('data-row-id')).toBe('1');
+  });
+
+  it('saves and restores the merges part of the state', () => {
+    const grid = make();
+    expect(grid.getState().merges).toEqual([]);
+    grid.mergeCells({ startRow: 2, endRow: 3, startCol: 1, endCol: 2 });
+    const state = grid.getState();
+    expect(state.merges).toEqual([
+      expect.objectContaining({ rowIds: ['3', '4'], colIds: ['qty', 'price'] }),
+    ]);
+    const other = make();
+    other.setState({ merges: state.merges });
+    expect(other.getMergedCells()).toEqual(grid.getMergedCells());
+    other.setState({ merges: [] });
+    expect(other.getMergedCells()).toEqual([]);
+    // a grid outside spreadsheet mode without merges keeps its state as before
+    const plain = make({ spreadsheet: false });
+    expect('merges' in plain.getState()).toBe(false);
+  });
+
+  it('keeps merges with persistState', () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    };
+    const grid = make({ persistState: { key: 'm', storage } });
+    grid.mergeCells({ startRow: 0, endRow: 0, startCol: 0, endCol: 2 });
+    grid.destroy();
+    expect(JSON.parse(store.get('m')!).merges[0].colIds).toEqual(['item', 'qty', 'price']);
+    const again = make({ persistState: { key: 'm', storage } });
+    expect(again.getMergedCells()[0].colIds).toEqual(['item', 'qty', 'price']);
   });
 });
