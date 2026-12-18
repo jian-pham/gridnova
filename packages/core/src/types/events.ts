@@ -260,6 +260,25 @@ export interface GridEventPayloads<T = RowData> {
     source: CellMetaSource;
   };
 
+  // ---- protection
+  /** The sheet was protected or unprotected (`protectSheet`, `unprotectSheet`, `setOptions`). */
+  protectionChanged: { protected: boolean };
+  /**
+   * The user tried to change a locked cell of a protected sheet: typing or F2 (`edit`),
+   * `paste`, `fill`, `cut`, Delete (`clear`) or find and replace (`replace`). Once per
+   * operation, with its first locked cell. The grid also reads `protectedCell` out.
+   */
+  protectionBlocked: {
+    action: 'edit' | 'paste' | 'fill' | 'cut' | 'clear' | 'replace';
+    rowId: string;
+    colId: string;
+  };
+  /**
+   * A link cell is about to open (Ctrl+click, middle click or Ctrl+Enter): `renderer: 'link'`
+   * or a HYPERLINK formula. `cancel()` to open it yourself (a router, a dialog) or not at all.
+   */
+  beforeLinkOpen: { url: string; rowId: string; colId: string };
+
   // ---- natural-language queries
   /** `grid.ask()` or the question input got an answer: applied, or rejected with errors. */
   queryAnswered: AskResult;
@@ -310,7 +329,8 @@ export type CancelableEventName =
   | 'beforeRowForm'
   | 'beforeSort'
   | 'beforeFilter'
-  | 'beforeColumnMove';
+  | 'beforeColumnMove'
+  | 'beforeLinkOpen';
 
 /** Event names and their payloads. Subscribe with `grid.on(name, handler)`. */
 export type GridEvents<T = RowData> = {
@@ -406,6 +426,9 @@ export const GRID_EVENTS = [
   'stateChanged',
   'noteChanged',
   'cellFormatChanged',
+  'protectionChanged',
+  'protectionBlocked',
+  'beforeLinkOpen',
   'queryAnswered',
   'aiColumnFilled',
   'smartPasted',

@@ -14,6 +14,8 @@ export interface PrintCell {
   spanned?: boolean;
   /** The cell's format (`setCellFormat`), only when the export asks for formats. */
   format?: CellFormat;
+  /** The address the cell links to (`renderer: 'link'`, HYPERLINK), already checked as safe. */
+  link?: string;
 }
 
 /** A body row: plain data, a group row (bold) or the totals row (bold, rule above). */

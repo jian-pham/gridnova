@@ -52,6 +52,9 @@ const esc = (s: string) =>
 /** A CSS color as Word's `RRGGBB`, or null for colors the file cannot hold (names, hsl). */
 const wordColor = (css: string | undefined) => toArgb(css)?.slice(2) ?? null;
 
+/** How a link cell looks without a format of its own. */
+const LINK_LOOK: CellFormat = { color: '#0563c1', underline: true };
+
 /** Runs of text, line breaks as `<w:br/>`. */
 function runs(text: string, rPr: string): string {
   return text
@@ -162,22 +165,23 @@ export function buildDocx(table: PrintTable, layout: DocxLayout = {}): Uint8Arra
     rowsXml += `<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>${cells}</w:tr>`;
   });
 
+  // link cells: a hyperlink each, with an outside relationship of its own
+  const links: string[] = [];
   for (const r of table.rows) {
     const bold = r.kind !== 'data';
     const rowFill = r.kind === 'group' ? 'F4F4F4' : null;
     const cells = r.cells
       .map((c: PrintCell, k) => {
-        const f = c.format;
+        // a link without a color of its own is blue and underlined, as Word draws one
+        const f = c.link ? { ...LINK_LOOK, ...c.format } : c.format;
         const align = f?.align ?? table.columns[k].align;
         const fill = wordColor(f?.background) ?? rowFill;
-        return cell(
-          colW[k],
-          1,
-          para(c.text ? runs(c.text, runProps(bold, f)) : '', align, c.indent),
-          fill,
-          r.kind === 'total',
-          f,
-        );
+        let text = c.text ? runs(c.text, runProps(bold, f)) : '';
+        if (c.link && text) {
+          links.push(c.link);
+          text = `<w:hyperlink r:id="rIdLink${links.length}" w:history="1">${text}</w:hyperlink>`;
+        }
+        return cell(colW[k], 1, para(text, align, c.indent), fill, r.kind === 'total', f);
       })
       .join('');
     rowsXml += `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cells}</w:tr>`;
@@ -249,6 +253,12 @@ export function buildDocx(table: PrintTable, layout: DocxLayout = {}): Uint8Arra
     `${XML}<Relationships xmlns="${NS_PKG_REL}">` +
     `<Relationship Id="rIdStyles" Type="${REL}/styles" Target="styles.xml"/>` +
     (footer ? `<Relationship Id="rIdFooter" Type="${REL}/footer" Target="footer1.xml"/>` : '') +
+    links
+      .map(
+        (url, k) =>
+          `<Relationship Id="rIdLink${k + 1}" Type="${REL}/hyperlink" Target="${esc(url)}" TargetMode="External"/>`,
+      )
+      .join('') +
     `</Relationships>`;
   const core =
     `${XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ` +

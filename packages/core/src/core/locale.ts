@@ -410,6 +410,9 @@ export const DEFAULT_LOCALE_TEXT = {
   ratingValue: '{value} of {max} stars',
   imageBroken: 'Image not available',
   avatarLabel: 'Avatar',
+  protectedCell: 'The cell is protected. Unprotect the sheet to change it.',
+  menuLockCells: 'Locked',
+  linkOpenHint: 'Ctrl+click or Ctrl+Enter to open the link',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

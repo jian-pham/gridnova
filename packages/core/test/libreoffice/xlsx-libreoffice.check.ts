@@ -544,6 +544,10 @@ interface Case {
     pictures?: number;
     notes?: number;
     sheets?: number;
+    /** The sheet stays protected with these cells (`B2`) unlocked, and a password hash. */
+    unlocked?: string[];
+    /** Cells (`B2`) that keep an Excel hyperlink to an outside address. */
+    links?: string[];
   };
   /** Cells whose value LibreOffice cannot give (volatile functions): left out of the check. */
   skip?: string[];
@@ -837,6 +841,54 @@ const CASES: Case[] = [
     },
     keeps: { charts: ['pieChart'], sheets: 2 },
   },
+  {
+    // sheet protection: allowed actions, a password hash, unlocked input cells
+    name: 'protection',
+    bytes: () => {
+      const grid = make({
+        protection: false,
+        rowData: [
+          { id: 1, item: 'pen', qty: 3, price: 2, total: '=B1*C1' },
+          { id: 2, item: 'cup', qty: 4, price: 5, total: '=B2*C2' },
+        ],
+      });
+      grid.setCellFormat(
+        [
+          { rowId: 1, colId: 'qty' },
+          { rowId: 2, colId: 'price' },
+        ],
+        { locked: false },
+      );
+      grid.protectSheet({ password: 'gridnova', allowSort: true, allowFormatColumns: true });
+      return grid.getExcelBytes();
+    },
+    keeps: { unlocked: ['B2', 'C3'] },
+  },
+  {
+    // links: a link column as hyperlinks, HYPERLINK formulas as formulas (one with a label)
+    name: 'hyperlinks',
+    bytes: () =>
+      make({
+        columns: [
+          { field: 'item' },
+          { field: 'site', renderer: 'link', link: { label: 'Open' } },
+          { field: 'doc', formulas: true },
+        ],
+        rowData: [
+          {
+            item: 'pen',
+            site: 'https://example.com/pen',
+            doc: '=HYPERLINK("https://example.com/a","Manual")',
+          },
+          {
+            item: 'cup',
+            site: 'mailto:sales@example.com',
+            doc: '=HYPERLINK("https://example.com/b")',
+          },
+        ],
+      }).getExcelBytes(),
+    keeps: { links: ['B2', 'B3'] },
+  },
 ];
 
 // ------------------------------------------------------------------ the checks
@@ -928,6 +980,19 @@ describe.skipIf(!soffice)('LibreOffice opens the exported files', () => {
             .join('');
           expect(drawings.match(/<xdr:pic>/g)?.length ?? 0).toBe(want.pictures);
         }
+        if (want.unlocked) {
+          const p = /<sheetProtection [^>]*>/.exec(sheetXml)?.[0] ?? '';
+          expect(p, 'sheet protection').toMatch(/sheet="(1|true)"/);
+          expect(p, 'password hash').toMatch(/hashValue="|password="/);
+          expect(p).toMatch(/sort="(0|false)"/);
+          expect(p).toMatch(/formatColumns="(0|false)"/);
+        }
+        if (want.links) {
+          const refs = [...sheetXml.matchAll(/<hyperlink [^>]*ref="([A-Z]+\d+)"/g)].map(
+            (m) => m[1],
+          );
+          expect(refs, 'hyperlinks').toEqual(want.links);
+        }
         if (want.notes !== undefined) {
           const comments = [...parts]
             .filter(([n]) => /comments\d*\.xml$/.test(n))
@@ -943,9 +1008,32 @@ describe.skipIf(!soffice)('LibreOffice opens the exported files', () => {
         const names = await readXlsxSheetNames(saved);
         expect(names).toEqual([...ours.keys()]);
         for (const [i, name] of names.entries()) {
-          const sheet = await readXlsxSheet(saved, { sheet: i, formulas: true, merges: true });
+          const sheet = await readXlsxSheet(saved, {
+            sheet: i,
+            formulas: true,
+            merges: true,
+            protection: true,
+            hyperlinks: true,
+          });
           const want = [...ours.get(name)!.values()].filter((v) => v.formula !== undefined);
           expect(sheet.formulas?.length, name).toBe(want.length);
+          const links = c.keeps?.links;
+          if (links) {
+            expect(sheet.links?.map((l) => l.url)).toEqual([
+              'https://example.com/pen',
+              'mailto:sales@example.com',
+            ]);
+            expect(sheet.cells[1][1]).toBe('Open');
+          }
+          const unlocked = c.keeps?.unlocked;
+          if (unlocked) {
+            expect(sheet.protection?.allowSort).toBe(true);
+            expect(sheet.protection?.hash).toBeDefined();
+            const at = (row: number, col: number) => `${String.fromCharCode(65 + col)}${row + 1}`;
+            expect(
+              sheet.formats.filter((f) => f.format.locked === false).map((f) => at(f.row, f.col)),
+            ).toEqual(unlocked);
+          }
         }
       });
 

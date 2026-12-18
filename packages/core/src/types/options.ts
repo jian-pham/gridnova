@@ -5,7 +5,7 @@ import type { ChangeSet, GroupInfo, RowNode, SaveRow } from './row';
 import type { GridState, StatePersistOptions } from './state';
 import type { DataSource, ViewportSource } from './server';
 import type { PivotConfig, PivotDrillDownParams } from './pivot';
-import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
+import type { CellFormatEntry, CellNote, SheetProtection, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
 import type { GridModule } from '../core/modules';
 import type { LocaleText } from '../core/locale';
@@ -660,6 +660,15 @@ export interface GridOptions<T = RowData> {
   userFormatting?: boolean | UserFormattingOptions;
   /** Cell formats to start with. See [Cell formats](#cell-formats). */
   cellFormats?: CellFormatEntry[];
+  /**
+   * Sheet protection, as Excel's Protect Sheet: `true` or an object protects the sheet, and
+   * the user can then change only cells whose format has `locked: false` (every cell is
+   * locked by default); the object's `allow…` flags say what else stays allowed. `false`
+   * leaves the sheet unprotected but adds "Locked" to the cell menu of `userFormatting`.
+   * Code (`setValue`, `applyTransaction`…) is not stopped. Change it with `protectSheet` /
+   * `unprotectSheet`. Default: no protection. See [Sheet protection](#sheet-protection).
+   */
+  protection?: boolean | SheetProtection;
   /**
    * A paste takes the cell formats (bold, colors, fill, alignment, borders, fonts, number
    * formats) the copying app put in its HTML: Excel, LibreOffice Calc, Google Sheets or another

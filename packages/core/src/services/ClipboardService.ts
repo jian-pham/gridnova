@@ -159,6 +159,7 @@ export class ClipboardService<T> {
   async copySelection(cut: boolean): Promise<string> {
     const { g } = this;
     if (!g.selection.range) return '';
+    if (cut && this.cutRefused()) return '';
     const range = { ...g.selection.range };
     const text = this.getSelectionText();
     const html = this.copyHtml();
@@ -168,6 +169,17 @@ export class ClipboardService<T> {
     if (cut) g.edits.clearRange();
     g.events.emit('copy', { range, text, cut });
     return text;
+  }
+
+  /**
+   * A cut over a locked cell of a protected sheet is refused whole, as Excel refuses it: the
+   * cells would be copied but not cleared. True (and the user told) when refused.
+   */
+  cutRefused(): boolean {
+    const { g } = this;
+    const locked = g.selection.range && g.protection.firstBlocked(g.selection.range);
+    if (locked) g.protection.refuse('cut', locked.node, locked.col);
+    return !!locked;
   }
 
   /** Pastes the system clipboard (or the grid's last copy) at the selection. */
@@ -400,13 +412,17 @@ export class ClipboardService<T> {
               : g.columns.moveFormula(from.formula, from.at, g.columns.sheetPlace(col, node.data))
             : col.parse(cellText, node.data);
         items.push({ node, col, value });
-        // formats replace the cell's, as a paste from Excel does: a cell without one clears it
-        if (pastedFormats)
+        // formats replace the cell's, as a paste from Excel does: a cell without one clears
+        // it. HTML says nothing of locking: the cell stays as locked as it was
+        if (pastedFormats && g.protection.allows('allowFormatCells')) {
+          const format = (single ? pastedFormats[0]?.[0] : pastedFormats[i]?.[j]) ?? null;
+          const unlocked = g.protection.isLocked(node, col.colId) ? null : { locked: false };
           formatted.push({
             rowId: String(node.id),
             colId: col.colId,
-            format: (single ? pastedFormats[0]?.[0] : pastedFormats[i]?.[j]) ?? null,
+            format: unlocked ? { ...format, ...unlocked } : format,
           });
+        }
         if (own?.cut && source!.model && from?.cell && (!single || (i === 0 && j === 0))) {
           const was = source!.model.sheetPlace(from.cell.col, from.cell.row);
           const now = g.columns.sheetPlace(col, node.data);
@@ -426,6 +442,14 @@ export class ClipboardService<T> {
     };
     if (moves.length) g.sheetSvc.pasteCut(source!.model!, moves, write);
     else write();
+    // locked cells of a protected sheet were skipped: say so
+    const locked = g.protection.firstBlocked({
+      startRow: r.startRow,
+      endRow: r.startRow + rowCount - 1,
+      startCol: targetCols[0] ?? r.startCol,
+      endCol: targetCols[targetCols.length - 1] ?? r.startCol,
+    });
+    if (locked) g.protection.refuse('paste', locked.node, locked.col);
     if (formatted.length) g.edits.emitHistory();
     // a cut is pasted once with its formulas; pasting it again pastes the text
     if (own?.cut) lastCopy = null;

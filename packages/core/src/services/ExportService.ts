@@ -47,6 +47,7 @@ import { adjacentSpan } from './SheetService';
 import { chartSources, type ChartSource } from '../ui/RangeChart';
 import { SLOTS } from '../ui/chartParts';
 import { cellImages } from '../export/cellLook';
+import { cellLink, linkable } from '../export/links';
 
 /**
  * The other sheets of a workbook export, for formulas that read them (`Sheet2!B3`): a linked
@@ -90,6 +91,9 @@ const STACKED: Partial<Record<string, XlsxChart['grouping']>> = {
 const PIE_SLICES = SLOTS;
 
 /** Excel's SUBTOTAL function numbers of the built-in aggregates (count: COUNTA). */
+/** A link cell without a format of its own: Excel's Hyperlink style, blue and underlined. */
+const LINK_FORMAT: CellFormat = { color: '#0563c1', underline: true };
+
 const SUBTOTAL_CODES: Record<string, number> = { sum: 9, avg: 1, count: 3, min: 5, max: 4 };
 
 /** CSV and Excel export of what is displayed. */
@@ -613,6 +617,36 @@ export class ExportService<T> {
     return charts.length ? { ...sheet, rows, charts } : sheet;
   }
 
+  /**
+   * Link cells of one exported row (`renderer: 'link'`, HYPERLINK): a value gets Excel's
+   * hyperlink and, in a link column, the label as its text; a HYPERLINK formula links by
+   * itself. Both are blue and underlined unless the cell has a format of its own.
+   */
+  private links(
+    cols: Column<T>[],
+    linked: boolean[],
+    node: RowNode<T>,
+    out: XlsxCell[],
+    at: number,
+    formats: NonNullable<XlsxSheet['cellFormats']>,
+    hyperlinks: NonNullable<XlsxSheet['hyperlinks']>,
+  ): void {
+    // this row's formats were pushed last
+    const styled = new Set<number>();
+    for (let k = formats.length - 1; k >= 0 && formats[k].row === at; k--)
+      styled.add(formats[k].col);
+    cols.forEach((c, col) => {
+      const link = linked[col] && out[col] !== null ? cellLink(this.g.columns, c, node.data) : null;
+      if (!link) return;
+      const v = out[col];
+      if (!v || typeof v !== 'object' || v instanceof Date) {
+        hyperlinks.push({ row: at, col, url: link.url });
+        if (c.def.renderer === 'link') out[col] = link.label;
+      }
+      if (!styled.has(col)) formats.push({ row: at, col, format: LINK_FORMAT });
+    });
+  }
+
   private build(
     o: ExportOptions,
     book: WorkbookFormulaLinks | undefined,
@@ -641,6 +675,8 @@ export class ExportService<T> {
     const formats: NonNullable<XlsxSheet['cellFormats']> = [];
     const withNotes = o.includeNotes !== false;
     const withFormats = o.includeCellFormats !== false;
+    // sheet protection in use: unlocked cells stay unlocked in the file, formats or not
+    const withLocks = g.opts.protection !== undefined;
     const list = this.rows(o);
     const header = headerRows(cols, true);
     // the file row of the first data row: after the header rows
@@ -655,6 +691,10 @@ export class ExportService<T> {
     const spans = this.rowSpans(cols, list);
     const merges = this.mergeAreas(cols, list, spans);
     const formulaOf = this.formulaCells(o, cols, layout, book, names);
+    // link cells (`renderer: 'link'`, HYPERLINK): Excel's hyperlinks, blue and underlined
+    const linked = cols.map((c) => linkable(g, c));
+    const anyLinked = linked.some(Boolean);
+    const hyperlinks: NonNullable<XlsxSheet['hyperlinks']> = [];
     const cell = (c: Column<T>, node: RowNode<T>): XlsxCell => {
       const v = c.valueOf(node);
       const fx = formulaOf?.(node, c, first + rows.length);
@@ -685,12 +725,18 @@ export class ExportService<T> {
         for (let c = m.col; c < m.col + (m.cols ?? 1); c++)
           if (r !== m.row || c !== m.col) covered.add(`${r}:${c}`);
     for (const [i, node] of list.entries()) {
-      if (!node.group && (withNotes || withFormats || looks || pictured))
+      if (!node.group && (withNotes || withFormats || withLocks || looks || pictured))
         cols.forEach((c, col) => {
           if (covered.has(`${i}:${col}`)) return;
           const note = withNotes && g.notes.of(node, c.colId);
           if (note) notes.push({ row: rows.length, col, text: note });
-          const own = (withFormats && g.formats.of(node, c.colId)) || undefined;
+          const stored = (withFormats || withLocks) && g.formats.of(node, c.colId);
+          const own =
+            (withFormats
+              ? stored
+              : stored && stored.locked === false
+                ? { locked: false }
+                : undefined) || undefined;
           // the grid's order: classes and rules, the user's format, then cellStyle
           const look = looks?.get(c)?.(node, i);
           const format = look ? merged(look.before, own, look.after) : own;
@@ -716,7 +762,10 @@ export class ExportService<T> {
           cols.map((c) => (c === tree ? groupText(node) : value(c, grp.aggregates[c.colId]))),
         );
       } else {
-        rows.push(cols.map((c, col) => (covered.has(`${i}:${col}`) ? null : cell(c, node))));
+        const at = rows.length;
+        const out = cols.map((c, col) => (covered.has(`${i}:${col}`) ? null : cell(c, node)));
+        rows.push(out);
+        if (anyLinked) this.links(cols, linked, node, out, at, formats, hyperlinks);
       }
     }
     let footer = -1;
@@ -776,6 +825,8 @@ export class ExportService<T> {
       ...(images.length ? { images } : {}),
       ...(conditional.formats.length ? { conditionalFormats: conditional.formats } : {}),
       ...(definedNames.length ? { definedNames } : {}),
+      ...(g.protection.active ? { protection: g.protection.get()! } : {}),
+      ...(hyperlinks.length ? { hyperlinks } : {}),
     };
     return { sheet, cols, list };
   }
@@ -1009,6 +1060,8 @@ export class ExportService<T> {
     const rows: PrintRow[] = [];
     const list = this.rows(o);
     const spans = this.rowSpans(cols, list);
+    // link cells: the PDF and Word files link them, the printed page too
+    const linked = cols.map((c) => linkable(g, c));
     for (const [i, node] of list.entries()) {
       if (node.group) {
         const grp = node.group;
@@ -1027,7 +1080,7 @@ export class ExportService<T> {
       } else {
         rows.push({
           kind: 'data',
-          cells: cols.map((c) => {
+          cells: cols.map((c, col) => {
             const runs = spans.get(c);
             // a row span prints once, over its rows: the rows under it point back to it
             if (runs && runs.start[i] !== i) return { text: '', spanned: true };
@@ -1038,19 +1091,23 @@ export class ExportService<T> {
             const coded = format?.numberFormat
               ? formatWithCode(v, format.numberFormat, c.type)
               : null;
+            const link = linked[col] ? cellLink(g.columns, c, node.data, v) : null;
             const text =
-              coded ??
-              (c.type === 'boolean' && !c.def.formatter
-                ? v
-                  ? check
-                  : ''
-                : this.format(c, v, node));
-            return rowSpan > 1 || format
+              link && c.def.renderer === 'link'
+                ? link.label
+                : (coded ??
+                  (c.type === 'boolean' && !c.def.formatter
+                    ? v
+                      ? check
+                      : ''
+                    : this.format(c, v, node)));
+            return rowSpan > 1 || format || link
               ? {
                   text,
                   indent: indent(node, c),
                   ...(rowSpan > 1 ? { rowSpan } : {}),
                   ...(format ? { format } : {}),
+                  ...(link ? { link: link.url } : {}),
                 }
               : { text, indent: indent(node, c) };
           }),
@@ -1120,7 +1177,7 @@ ${css}</style></head><body>${body}</body></html>`;
           .map((c, i) =>
             c.spanned
               ? ''
-              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}${indentClass(c.indent, indents)}${lookClass(c.format)}">${html(c.text)}</td>`,
+              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}${indentClass(c.indent, indents)}${lookClass(c.format)}">${c.link ? `<a href="${html(c.link)}">${html(c.text)}</a>` : html(c.text)}</td>`,
           )
           .join('')}</tr>`,
     );

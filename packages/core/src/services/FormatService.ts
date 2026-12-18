@@ -114,6 +114,7 @@ export class FormatService<T> {
    * is (as Excel does).
    */
   toggle(key: 'bold' | 'italic' | 'underline'): void {
+    if (!this.g.protection.allows('allowFormatCells')) return;
     const cells = this.selectedCells();
     if (!cells.length) return;
     const f = this.g.selection.focus;
@@ -198,6 +199,8 @@ export function normalize(f: CellFormatPatch | null | undefined): CellFormat | n
   }
   if (typeof f.fontSize === 'number' && f.fontSize > 0 && Number.isFinite(f.fontSize))
     out.fontSize = f.fontSize;
+  // locked is the default (as in Excel): only an unlocked cell says so
+  if (f.locked === false) out.locked = false;
   return Object.keys(out).length ? out : null;
 }
 

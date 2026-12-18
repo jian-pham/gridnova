@@ -25,6 +25,7 @@ import type {
   CellFormatPatch,
   CellRef,
   Density,
+  SheetProtection,
 } from '../types';
 import { summarize } from '../ui/StatusBar';
 import type {
@@ -507,6 +508,36 @@ export class Grid<T = RowData> {
   /** Every cell format of the rows the grid has, e.g. to save them with the data. */
   getCellFormats(): CellFormatEntry[] {
     return this.core.formats.list();
+  }
+
+  // ------------------------------------------------------------ protection
+
+  /**
+   * Protects the sheet, as Excel's Protect Sheet: the user can then change only cells whose
+   * format has `locked: false`, and do what the `allow…` flags allow. A `password` is kept
+   * as a salted SHA-512 hash only (about half a second to work out). Starts a new undo list.
+   * Emits `protectionChanged`.
+   */
+  protectSheet(protection?: SheetProtection): void {
+    this.core.protection.protect(protection ?? {});
+  }
+
+  /**
+   * Takes the protection off. False, and the sheet stays protected, when it has a password
+   * and `password` is not it.
+   */
+  unprotectSheet(password?: string): boolean {
+    return this.core.protection.unprotect(password);
+  }
+
+  /** True while the sheet is protected. */
+  isSheetProtected(): boolean {
+    return this.core.protection.active;
+  }
+
+  /** The protection's flags and password hash (never the password), or null when off. */
+  getSheetProtection(): SheetProtection | null {
+    return this.core.protection.get();
   }
 
   // ------------------------------------------------------------ menus
@@ -1547,6 +1578,7 @@ export class Grid<T = RowData> {
     }
     if ('mergeCells' in options) core.sheetSvc.setMerges(core.opts.mergeCells ?? []);
     if ('freeze' in options) core.sheetSvc.setFreeze(core.opts.freeze);
+    if ('protection' in options) core.protection.read(options.protection);
     if ('viewportSource' in options) core.live.reset();
     core.renderer.refresh();
     if ('alignedGrids' in options) core.align.set(options.alignedGrids ?? []);

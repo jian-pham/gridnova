@@ -1,5 +1,5 @@
 /** Reads a sheet of an .xlsx file: rows of cell values, and its notes and cell formats. */
-import type { CellFormat } from '../types/cells';
+import type { CellFormat, SheetProtection } from '../types/cells';
 import { fromSerial } from '../utils/value';
 import { shiftReferences } from '../formula/formula';
 import { gradientCss, type GradientStop } from '../export/cellLook';
@@ -100,6 +100,13 @@ export interface XlsxReadOptions {
   /** Also read frozen panes into `freeze`. Default false. */
   freeze?: boolean;
   /**
+   * Also read the sheet's protection into `protection` (flags and password hash), and
+   * unlocked cells into `formats` as `locked: false`. Default false.
+   */
+  protection?: boolean;
+  /** Also read the cells' links to outside addresses (Excel hyperlinks) into `links`. Default false. */
+  hyperlinks?: boolean;
+  /**
    * Also read the defined names the sheet sees into `names`: the workbook's and its own.
    * Default false.
    */
@@ -153,6 +160,17 @@ export interface XlsxReadSheet {
    */
   freeze?: { rows: number; columns: number };
   /**
+   * With `protection: true`: the sheet's protection, as `protectSheet` takes it (the
+   * password as its hash). Absent when the sheet is not protected.
+   */
+  protection?: SheetProtection;
+  /**
+   * With `hyperlinks: true`: cells that link to an outside address (`row` and `col` 0-based),
+   * any scheme as the file has it: check it before opening. Links to places in the workbook
+   * and HYPERLINK formulas are not here (read `formulas` for those).
+   */
+  links?: Array<{ row: number; col: number; url: string; tooltip?: string }>;
+  /**
    * With `names: true`: the defined names the sheet sees, the workbook's and its own (a name
    * of its own wins over the workbook's of the same spelling). Excel's own names
    * (`_xlnm.Print_Area`, filters) and hidden ones are left out.
@@ -193,6 +211,42 @@ function relsOf(files: Map<string, Uint8Array>, part: string) {
     byType.set((r.getAttribute('Type') ?? '').split('/').pop() ?? '', path);
   }
   return { byId, byType };
+}
+
+/** The outside targets of a part's relationships (`TargetMode="External"`), by id. */
+function externalRels(files: Map<string, Uint8Array>, part: string): Map<string, string> {
+  const slash = part.lastIndexOf('/');
+  const doc = xml(files.get(`${part.slice(0, slash)}/_rels/${part.slice(slash + 1)}.rels`));
+  const out = new Map<string, string>();
+  for (const r of doc ? all(doc, 'Relationship') : []) {
+    const target = r.getAttribute('Target');
+    if (target && r.getAttribute('TargetMode') === 'External')
+      out.set(r.getAttribute('Id') ?? '', target);
+  }
+  return out;
+}
+
+/** The links of a sheet's `<hyperlinks>` to outside addresses, cell by cell. */
+function linksOf(
+  files: Map<string, Uint8Array>,
+  sheetPath: string,
+  doc: Document,
+): NonNullable<XlsxReadSheet['links']> {
+  const found = all(doc, 'hyperlink');
+  if (!found.length) return [];
+  const targets = externalRels(files, sheetPath);
+  const out: NonNullable<XlsxReadSheet['links']> = [];
+  for (const h of found) {
+    const url = targets.get(relId(h) ?? '');
+    const area = rangeRef(h.getAttribute('ref') ?? '');
+    if (!url || !area) continue;
+    const tooltip = h.getAttribute('tooltip');
+    // a link over a range links each of its cells (a few thousand at most)
+    for (let r = area.row; r < area.row + Math.min(area.rows, 5000); r++)
+      for (let c = area.col; c < area.col + Math.min(area.cols, 100); c++)
+        out.push({ row: r, col: c, url, ...(tooltip ? { tooltip } : {}) });
+  }
+  return out;
 }
 
 /** The sheets the workbook lists, in order, with their parts. */
@@ -377,6 +431,7 @@ function formatsOf(
   styles: Document | null,
   color: ColorReader,
   full: boolean,
+  locks = false,
 ): Map<number, CellFormat> {
   const out = new Map<number, CellFormat>();
   if (!styles) return out;
@@ -454,6 +509,9 @@ function formatsOf(
     }
     const align = first(xf, 'alignment')?.getAttribute('horizontal');
     if (align === 'left' || align === 'center' || align === 'right') f.align = align;
+    // locked is the default: only an unlocked style says so
+    const locked = locks ? first(xf, 'protection')?.getAttribute('locked') : null;
+    if (locked === '0' || locked === 'false') f.locked = false;
     if (full) {
       const id = Number(xf.getAttribute('numFmtId') ?? 0);
       const code = custom.get(id) ?? BUILTIN_FORMATS[id];
@@ -523,7 +581,12 @@ export async function readXlsxSheet(
   const theme = full
     ? themeColors(xml(files.get(relsOf(files, 'xl/workbook.xml').byType.get('theme') ?? '')))
     : [];
-  const cellFormats = formatsOf(styles, colorReader(full, theme, styles), full);
+  const cellFormats = formatsOf(
+    styles,
+    colorReader(full, theme, styles),
+    full,
+    !!options.protection,
+  );
   const dateStyles = (() => {
     if (!styles) return new Set<number>();
     const custom = new Map<number, string>();
@@ -646,12 +709,58 @@ export async function readXlsxSheet(
   const pane = options.freeze ? all(doc, 'pane')[0] : undefined;
   const state = pane?.getAttribute('state');
   if (options.names) result.names = namesOf(files, sheets.indexOf(picked));
+  if (options.hyperlinks) result.links = linksOf(files, sheetPath, doc);
+  if (options.protection) {
+    const p = protectionOf(all(doc, 'sheetProtection')[0]);
+    if (p) result.protection = p;
+  }
   if (pane && (state === 'frozen' || state === 'frozenSplit')) {
     const split = (name: string) =>
       Math.max(0, Math.floor(Number(pane.getAttribute(name) ?? 0)) || 0);
     result.freeze = { rows: split('ySplit'), columns: split('xSplit') };
   }
   return result;
+}
+
+/**
+ * A sheet's `<sheetProtection>` as `protectSheet` takes it: protected only with `sheet`
+ * on; an attribute of 0 allows its action. The password comes as its hash.
+ */
+function protectionOf(e: Element | undefined): SheetProtection | null {
+  if (!e) return null;
+  const flag = (name: string, fallback: boolean) => {
+    const v = e.getAttribute(name);
+    return v === null ? fallback : v === '1' || v === 'true';
+  };
+  if (!flag('sheet', false)) return null;
+  const out: SheetProtection = {};
+  const attrs: Array<[string, keyof SheetProtection]> = [
+    ['formatCells', 'allowFormatCells'],
+    ['formatColumns', 'allowFormatColumns'],
+    ['formatRows', 'allowFormatRows'],
+    ['insertColumns', 'allowInsertColumns'],
+    ['insertRows', 'allowInsertRows'],
+    ['deleteColumns', 'allowDeleteColumns'],
+    ['deleteRows', 'allowDeleteRows'],
+    ['sort', 'allowSort'],
+    ['autoFilter', 'allowFilter'],
+    ['objects', 'allowNotes'],
+  ];
+  // every action is protected unless its attribute says 0; objects only when it says 1
+  for (const [attr, key] of attrs)
+    if (!flag(attr, attr !== 'objects')) (out as Record<string, boolean>)[key] = true;
+  const value = e.getAttribute('hashValue');
+  const legacy = e.getAttribute('password');
+  if (value) {
+    const spin = Number(e.getAttribute('spinCount'));
+    out.hash = {
+      algorithm: e.getAttribute('algorithmName') ?? 'SHA-512',
+      value,
+      ...(e.getAttribute('saltValue') ? { salt: e.getAttribute('saltValue')! } : {}),
+      ...(spin > 0 ? { spinCount: spin } : {}),
+    };
+  } else if (legacy) out.hash = { algorithm: 'legacy', value: legacy };
+  return out;
 }
 
 /** The defined names the sheet at `index` sees: its own over the workbook's. */

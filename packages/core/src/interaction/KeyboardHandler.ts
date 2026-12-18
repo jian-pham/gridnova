@@ -4,6 +4,7 @@ import type { Column } from '../model/ColumnModel';
 import type { RowNode } from '../types';
 import { openCellMenu } from '../ui/cellMenu';
 import { actionFor, runShortcut } from './keys';
+import { openCellLink } from '../export/links';
 
 /** The keys the browser turns into copy / cut / paste events. */
 const NATIVE_CLIPBOARD: Record<string, 'copy' | 'cut' | 'paste'> = {
@@ -183,6 +184,8 @@ export class KeyboardHandler<T> {
     if (key.length === 1 && !ctrl && !e.altKey && editable && typable) {
       e.preventDefault();
       g.editing.start(f.rowIndex, f.colIndex, key);
+    } else if (key.length === 1 && !ctrl && !e.altKey && typable && key !== ' ') {
+      g.protection.check(f.rowIndex, f.colIndex, 'edit');
     }
   }
 
@@ -209,7 +212,14 @@ export class KeyboardHandler<T> {
   ): boolean {
     const { g } = this;
     if (!node || !col?.isData || node.group || node.pinned || node.loading) return false;
-    if (g.opts.notes && key === 'F2' && e.shiftKey && !ctrl && !e.altKey) {
+    if (
+      g.opts.notes &&
+      g.protection.allows('allowNotes') &&
+      key === 'F2' &&
+      e.shiftKey &&
+      !ctrl &&
+      !e.altKey
+    ) {
       e.preventDefault();
       g.noteEditor.open(node.id, col.colId);
       return true;
@@ -278,7 +288,15 @@ export class KeyboardHandler<T> {
       case 'edit': {
         e.preventDefault();
         const f = g.selection.focus ?? { rowIndex: 0, colIndex: g.firstDataCol() };
-        g.editing.start(f.rowIndex, f.colIndex);
+        // a locked cell of a protected sheet says why it does not open
+        if (!g.editing.start(f.rowIndex, f.colIndex))
+          g.protection.check(f.rowIndex, f.colIndex, 'edit');
+        return;
+      }
+      case 'openLink': {
+        const f = g.selection.focus;
+        if (!f || !openCellLink(g, f.rowIndex, f.colIndex)) return false;
+        e.preventDefault();
         return;
       }
       case 'fillDown':

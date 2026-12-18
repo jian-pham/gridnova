@@ -241,6 +241,30 @@ function textString(s: string): string {
   return hex + '>';
 }
 
+/** How a link cell looks without a format of its own. */
+const LINK_LOOK: CellFormat = { color: '#0563c1', underline: true };
+
+/**
+ * A URI action's address as a PDF string: ASCII only (`URL` encodes the rest), with the
+ * characters that end or escape a string escaped.
+ */
+function uriString(url: string): string {
+  let href = url;
+  try {
+    href = new URL(url).href;
+  } catch {
+    // checked as safe before: keep it as it is
+  }
+  href = href.replace(/[^\x20-\x7e]/gu, (c) => {
+    try {
+      return encodeURIComponent(c);
+    } catch {
+      return ''; // half of a surrogate pair
+    }
+  });
+  return `(${href.replace(/[\\()]/g, (c) => `\\${c}`)})`;
+}
+
 /** Collects numbered objects and writes the file with its cross-reference table. */
 class PdfDocument {
   private readonly objects: Array<Array<string | Uint8Array> | undefined> = [];
@@ -486,7 +510,10 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
   }
   const pageCount = pages.length + placed.length;
 
+  // link cells: the box of each on its page, made a link annotation below
+  const links: Array<Array<{ x: number; y: number; w: number; h: number; url: string }>> = [];
   const contents = pages.map((rows, pageIndex) => {
+    const pageLinks: (typeof links)[number] = (links[pageIndex] = []);
     let s = '0.6 G 0.5 w\n';
     let y = top;
     if (pageIndex === 0 && layout.title) {
@@ -533,7 +560,9 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
         if (c.rowSpan || cell.spanned)
           while (pos + n < rows.length && table.rows[rows[pos + n]].cells[k]?.spanned) n++;
         const bottom = y - (n - 1) * rowH;
-        const f = c.format;
+        // a link without a color of its own is blue and underlined, as in a browser
+        const f = c.link ? { ...LINK_LOOK, ...c.format } : c.format;
+        if (c.link) pageLinks.push({ x: colX[k], y: bottom, w: colW[k], h: n * rowH, url: c.link });
         if (f?.background)
           s += cellLook({ background: f.background }, colX[k], bottom, colW[k], n * rowH);
         s += `${num(colX[k])} ${num(bottom)} ${num(colW[k])} ${num(n * rowH)} re S\n`;
@@ -569,13 +598,22 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
         ` /F${i + 3} ${f instanceof EmbeddedFont ? writeEmbedded(doc, f) : doc.add((f as StandardFont).object())} 0 R`,
     )
     .join('');
-  const page = (content: string, xobjects = '') =>
+  const page = (content: string, xobjects = '', annots = '') =>
     doc.add(
       `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${num(pageW)} ${num(pageH)}] ` +
+        annots +
         `/Resources << /Font << /F1 ${fontIds[0]} 0 R /F2 ${fontIds[1]} 0 R${families} >>${xobjects} >> ` +
         `/Contents ${doc.stream('', content)} 0 R >>`,
     );
-  const kids = contents.map((c) => page(c));
+  const kids = contents.map((c, k) => {
+    const ids = (links[k] ?? []).map((l) =>
+      doc.add(
+        `<< /Type /Annot /Subtype /Link /Rect [${[l.x, l.y, l.x + l.w, l.y + l.h].map(num).join(' ')}] ` +
+          `/Border [0 0 0] /A << /S /URI /URI ${uriString(l.url)} >> >>`,
+      ),
+    );
+    return page(c, '', ids.length ? `/Annots [${ids.map((id) => `${id} 0 R`).join(' ')}] ` : '');
+  });
   // image XObjects, then their pages
   const imageIds = (layout.images ?? []).map((img) =>
     doc.stream(

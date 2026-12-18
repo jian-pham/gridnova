@@ -413,6 +413,9 @@ export const fr: LocaleText = {
   ratingValue: '{value} sur {max} étoiles',
   imageBroken: 'Image indisponible',
   avatarLabel: 'Avatar',
+  protectedCell: 'La cellule est protégée. Ôtez la protection de la feuille pour la modifier.',
+  menuLockCells: 'Verrouillée',
+  linkOpenHint: 'Ctrl+clic ou Ctrl+Entrée pour ouvrir le lien',
 };
 
 /** For the `locale` option: numbers and dates as written in France. */

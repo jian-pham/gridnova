@@ -164,7 +164,7 @@ export class HeaderKeyboard<T> {
   /** Moves the column's far edge by a step, within its min and max width, and says the width. */
   private resize(col: Column<T>, dir: 1 | -1, large: boolean): void {
     const { g } = this;
-    if (col.def.resizable === false) return;
+    if (col.def.resizable === false || !g.protection.allows('allowFormatColumns')) return;
     const step = large ? RESIZE_STEP_LARGE : RESIZE_STEP;
     g.editing.commitQuietly();
     g.cols.setWidth(col.colId, col.width + dir * step);
@@ -187,7 +187,7 @@ export class HeaderKeyboard<T> {
     while (inGroup(c1 + 1)) c1++;
     const span = cols.slice(c0, c1 + 1);
     const sized = span.filter((c) => c.def.resizable !== false);
-    if (!sized.length) return;
+    if (!sized.length || !g.protection.allows('allowFormatColumns')) return;
     const step = (large ? RESIZE_STEP_LARGE : RESIZE_STEP) * dir;
     g.editing.commitQuietly();
     g.cols.setWidths(proportionalWidths(sized, step));

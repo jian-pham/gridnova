@@ -452,3 +452,27 @@ test.describe('theme presets in forced colors', () => {
     });
   }
 });
+
+test.describe('link cells', () => {
+  // a link in a cell, in the default theme and every preset (light and dark)
+  for (const theme of ['', ...PRESETS]) {
+    test(`links ${theme || 'default theme'}`, async ({ page, browserName }) => {
+      test.skip(theme !== '' && browserName !== 'chromium', 'presets in Chromium only');
+      const grid = await openStory(
+        page,
+        'spreadsheet--spreadsheet',
+        { sheet: 'orders', links: true, conditionalFormats: false },
+        theme ? { gridTheme: theme } : {},
+      );
+      await grid.evaluate((root) => {
+        root.querySelector<HTMLElement>('.gn-scroller')!.scrollLeft = 5000;
+      });
+      await expect(grid.locator('a.gn-link').first()).toBeVisible();
+      // a focused and a selected link cell too
+      await grid.locator('a.gn-link').first().click();
+      await page.waitForTimeout(300);
+      // the sheet's own light cell formats fail on a dark surface: there, the links only
+      expect(await audit(page, theme.includes('dark') ? ['.gn-link'] : ['.gn-root'])).toEqual([]);
+    });
+  }
+});

@@ -1830,10 +1830,60 @@ source, not `dist/`, so the check needs no build: the built files measure within
   sorting, filtering) follows flags like Excel's. Export writes `<sheetProtection>` and the
   styles' `locked`; import reads them. A password is a hash in the file, not security, and
   the docs say so.
+
+Done (103): `protection: true | SheetProtection` and `protectSheet` / `unprotectSheet` /
+`isSheetProtected` / `getSheetProtection`, in `services/ProtectionService.ts`. `locked` is a part
+of `CellFormat` where only `false` is kept, so a cell is locked by default and unlocking is an
+undoable format like the others; `GridCore.isEditable` refuses locked cells, which covers typing,
+F2, the formula bar, the row form, paste, fill, Delete, replace, smart paste and the agent tools
+at once. Paste, fill, Delete and replace skip locked cells as they skip read-only ones (Excel
+refuses the whole operation; skipping matches the grid's own rule and keeps a paste over a mixed
+range useful); a cut is refused whole, since its cells could not be cleared. Each refusal is read
+out and fires `protectionBlocked` once. The allow flags are Excel's dialog (format cells, columns,
+rows; insert and delete columns and rows; sort; filter; notes as "Edit objects"); merge and
+unmerge are refused while protected. Code is never stopped, as with Excel's `UserInterfaceOnly`.
+Protecting starts a new undo list (otherwise undo would write locked cells). The password is a
+salted SHA-512 with 100 000 rounds, as Excel writes it, kept only as its hash; `utils/sha512.ts`
+is a small synchronous SHA-512 (`crypto.subtle` is async only), about 0.5 s per set or check.
+Import also checks Excel's legacy 16-bit hash. `protection: false` adds a **Locked** check item to
+the format menu; without the option no menu changes. Export writes `<sheetProtection>` and
+`<protection locked="0"/>`; import (`protection: true`, part of `xlsx: 'full'`) protects the grid
+after the rows are in, without clearing their undo. LibreOffice keeps the protection, the flags,
+the hash and the unlocked cells (a case in the LibreOffice check). Rejected: a `readOnly` mode
+(no per-cell locks, nothing to export); per-column `locked` (one source of truth, the cell format,
+as Excel's styles); refusing the whole paste (Excel's way, see above); a weak legacy hash for new
+passwords (Excel would accept it, but SHA-512 is what it writes and import needs it anyway). Not
+done: Excel's "select locked / unlocked cells" flags (selection stays free), protected ranges
+with their own passwords, workbook structure protection; the toolbar's column chooser is not
+gated by `allowFormatColumns`.
+
 - **104:** a `HYPERLINK(url, label)` function and a `link` column type: shown as a link,
   opened with Ctrl+click or Ctrl+Enter, only `http`, `https` and `mailto` (others shown as
   text). Excel export writes them as hyperlinks (or the function), import reads them, PDF adds
   a link annotation and Word a hyperlink.
+
+Done (104): `HYPERLINK(url, [label])` (gives the label, as in Excel) and `renderer: 'link'` with
+`link: { label }`, in `export/links.ts` and `utils/url.ts`. A cell is a link when its column is a link
+column, or when its formula is a single HYPERLINK call (found by parsing; the address is worked out
+on a scratch column, so the cell's cached result is untouched); HYPERLINK inside a larger formula
+is only a value. Only absolute `http`, `https` and `mailto` addresses become links, checked by
+`URL`; anything else is plain text everywhere (cells, Excel, PDF, Word, print, import). A plain
+click selects (so a link cell can be edited and dragged over, as in Google Sheets); Ctrl/Cmd+click,
+a middle click and Ctrl+Enter (key action `openLink`, which falls through to Enter on other cells)
+open in a new tab with `noopener,noreferrer`, after the cancelable `beforeLinkOpen`. The `<a>`
+has `tabindex=-1` (the grid moves focus by cell) and is read as a link; axe passes over link
+cells in every theme preset. Excel export writes link columns as hyperlinks with the label as text,
+HYPERLINK as a formula (a native Excel function), or with `formulas: 'values'` as a
+hyperlink on its value; link cells without a format get Excel's hyperlink look. Import
+(`hyperlinks`, in `xlsx: 'full'`) puts the address into a link column and `=HYPERLINK(…)` into a
+`formulas` column. PDF gets `/Link` annotations with URI actions, Word `<w:hyperlink>`, print
+`<a href>`. LibreOffice keeps the hyperlinks and works HYPERLINK out to the grid's values (a case in
+the LibreOffice check). Rejected: a `type: 'link'` column type (about 60 places switch on the
+type, and a link is how a text value is shown, so it is a renderer); opening on a plain click
+(Excel's way, but the cell could then not be selected by mouse without leaving the page); allowing
+any scheme with a blocklist (an allowlist cannot miss `javascript:` spelled another way). Not done:
+links to places inside the workbook (`#Sheet2!A1`), HYPERLINK nested in IF and the like, and
+copying a link cell as an HTML link.
 
 ## 105–106. Rich text and merges on paste (group C)
 

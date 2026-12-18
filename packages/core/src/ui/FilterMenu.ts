@@ -124,7 +124,8 @@ export class FilterMenu<T> {
       col.isData &&
       col.def.filter !== false &&
       col.def.filterMenu !== false &&
-      this.g.opts.filterMenu !== false
+      this.g.opts.filterMenu !== false &&
+      this.g.protection.allows('allowFilter')
     );
   }
 

@@ -76,6 +76,7 @@ import { NoteService } from '../services/NoteService';
 import { NoteEditor } from '../ui/NoteEditor';
 import { ColumnWidthDialog } from '../ui/ColumnWidthDialog';
 import { FormatService } from '../services/FormatService';
+import { ProtectionService } from '../services/ProtectionService';
 import { AlignService } from '../services/AlignService';
 import { SheetBar } from '../ui/SheetBar';
 import { Toolbar } from '../ui/Toolbar';
@@ -218,6 +219,8 @@ export class GridCore<T = RowData> {
   readonly widthDialog: ColumnWidthDialog<T>;
   /** Cell formats set by the user or by code. */
   readonly formats: FormatService<T>;
+  /** Sheet protection and locked cells (`protection`). */
+  readonly protection: ProtectionService<T>;
   /** Grids whose columns follow this one's (`alignedGrids`). */
   readonly align: AlignService<T>;
   /** The bar above the grid (`toolbar`). */
@@ -293,6 +296,7 @@ export class GridCore<T = RowData> {
     this.noteEditor = new NoteEditor(this);
     this.widthDialog = new ColumnWidthDialog(this);
     this.formats = new FormatService(this);
+    this.protection = new ProtectionService(this);
     this.align = new AlignService(this);
     this.toolbar = new Toolbar(this);
     this.adaptive = new Adaptive(this);
@@ -516,7 +520,16 @@ export class GridCore<T = RowData> {
     };
   }
 
-  isEditable(node: RowNode<T>, col: Column<T>, rowIndex: number): boolean {
+  /**
+   * Whether the user may change the cell. `ignoreProtection`: as if the sheet were not
+   * protected (to tell a locked cell from a read-only one).
+   */
+  isEditable(
+    node: RowNode<T>,
+    col: Column<T>,
+    rowIndex: number,
+    ignoreProtection = false,
+  ): boolean {
     if (!col.isData || node.group || node.loading || node.pinned || node.state === 'deleted')
       return false;
     if (this.pivot.active) return false;
@@ -530,7 +543,12 @@ export class GridCore<T = RowData> {
     )
       return false;
     const e = col.def.editable ?? this.opts.editable;
-    return typeof e === 'function' ? e(this.cellParams(node, col, rowIndex)) : !!e;
+    const editable = typeof e === 'function' ? e(this.cellParams(node, col, rowIndex)) : !!e;
+    // a protected sheet: locked cells (the default) refuse the user
+    return (
+      editable &&
+      (ignoreProtection || !this.protection.active || !this.protection.isLocked(node, col.colId))
+    );
   }
 
   /**

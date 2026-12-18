@@ -26,6 +26,7 @@ export class ColumnWidthDialog<T> {
     this.close(false);
     const col = g.columns.get(colId);
     if (!col || !col.isData || col.def.resizable === false) return false;
+    if (!g.protection.allows('allowFormatColumns')) return false;
     g.editing.commitQuietly();
     g.tooltip.hide();
     const id = `gn-width-${++seq}`;

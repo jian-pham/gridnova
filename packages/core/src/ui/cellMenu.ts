@@ -21,8 +21,9 @@ export function cellMenuItems<T>(
     return rowNumberItems(g, node, rowIndex);
   if (!col.isData || node.group || node.pinned || node.loading || g.pivot.active) return [];
   const items: MenuItem[] = [];
-  if (g.opts.notes) items.push(...noteItems(g, node, col));
-  if (g.opts.userFormatting) {
+  const guard = g.protection;
+  if (g.opts.notes && guard.allows('allowNotes')) items.push(...noteItems(g, node, col));
+  if (g.opts.userFormatting && guard.allows('allowFormatCells')) {
     if (items.length) items.push('separator');
     items.push(...formatItems(g, node, col));
   }
@@ -124,25 +125,28 @@ function sheetItems<T>(
 ): MenuItem[] {
   const items: MenuItem[] = [];
   const svc = g.sheetSvc;
+  const guard = g.protection;
   if (g.opts.editable) {
-    items.push(
-      {
-        id: 'insertColumnLeft',
-        label: g.text('menuInsertColumnLeft'),
-        action: () => svc.insertColumn(col.colId, 'left'),
-      },
-      {
-        id: 'insertColumnRight',
-        label: g.text('menuInsertColumnRight'),
-        action: () => svc.insertColumn(col.colId, 'right'),
-      },
-      {
+    if (guard.allows('allowInsertColumns'))
+      items.push(
+        {
+          id: 'insertColumnLeft',
+          label: g.text('menuInsertColumnLeft'),
+          action: () => svc.insertColumn(col.colId, 'left'),
+        },
+        {
+          id: 'insertColumnRight',
+          label: g.text('menuInsertColumnRight'),
+          action: () => svc.insertColumn(col.colId, 'right'),
+        },
+      );
+    if (guard.allows('allowDeleteColumns'))
+      items.push({
         id: 'deleteColumn',
         label: g.text('menuDeleteColumn'),
         action: () => svc.removeColumn(col.colId),
-      },
-      'separator',
-    );
+      });
+    if (items.length) items.push('separator');
     const colIndex = g.columns.displayed.indexOf(col);
     const range = g.selection.range ?? {
       startRow: rowIndex,
@@ -152,7 +156,8 @@ function sheetItems<T>(
     };
     if (rowIndex >= 0 && !g.server.active) {
       const inRange = rowIndex >= range.startRow && rowIndex <= range.endRow;
-      items.push(...rowItems(g, menuRows(g, node, inRange ? range : null)), 'separator');
+      const rows = rowItems(g, menuRows(g, node, inRange ? range : null));
+      if (rows.length) items.push(...rows, 'separator');
     }
     const merged = svc
       .boxes()
@@ -164,13 +169,14 @@ function sheetItems<T>(
           b.c1 >= range.startCol,
       );
     const many = range.startRow !== range.endRow || range.startCol !== range.endCol;
-    if (merged)
+    // a protected sheet neither merges nor unmerges, as in Excel
+    if (merged && !guard.active)
       items.push({
         id: 'unmergeCells',
         label: g.text('menuUnmergeCells'),
         action: () => svc.unmerge(range),
       });
-    if (many && rowIndex >= 0)
+    if (many && rowIndex >= 0 && !guard.active)
       items.push({
         id: 'mergeCells',
         label: g.text('menuMergeCells'),
@@ -257,23 +263,27 @@ function rowItems<T>(g: GridCore<T>, rows: RowNode<T>[]): MenuItem[] {
   const first = rows[0];
   const last = rows[count - 1];
   const many = count > 1;
-  return [
-    {
-      id: 'insertRowAbove',
-      label: many ? g.text('menuInsertRowsAbove', { count }) : g.text('menuInsertRowAbove'),
-      action: () => svc.insertRows(first.id, 'above', count),
-    },
-    {
-      id: 'insertRowBelow',
-      label: many ? g.text('menuInsertRowsBelow', { count }) : g.text('menuInsertRowBelow'),
-      action: () => svc.insertRows(last.id, 'below', count),
-    },
-    {
+  const items: MenuItem[] = [];
+  if (g.protection.allows('allowInsertRows'))
+    items.push(
+      {
+        id: 'insertRowAbove',
+        label: many ? g.text('menuInsertRowsAbove', { count }) : g.text('menuInsertRowAbove'),
+        action: () => svc.insertRows(first.id, 'above', count),
+      },
+      {
+        id: 'insertRowBelow',
+        label: many ? g.text('menuInsertRowsBelow', { count }) : g.text('menuInsertRowBelow'),
+        action: () => svc.insertRows(last.id, 'below', count),
+      },
+    );
+  if (g.protection.allows('allowDeleteRows'))
+    items.push({
       id: 'deleteRow',
       label: many ? g.text('menuDeleteRows', { count }) : g.text('menuDeleteRow'),
       action: () => svc.removeRows(rows),
-    },
-  ];
+    });
+  return items;
 }
 
 /**
@@ -286,10 +296,18 @@ function rowNumberItems<T>(g: GridCore<T>, node: RowNode<T>, rowIndex: number): 
   const inRange = !!range && rowIndex >= range.startRow && rowIndex <= range.endRow;
   const rows = menuRows(g, node, inRange ? range : null);
   const items: MenuItem[] = [];
-  if (g.opts.editable && !g.server.active) items.push(...rowItems(g, rows), 'separator');
+  if (g.opts.editable && !g.server.active) {
+    const own = rowItems(g, rows);
+    if (own.length) items.push(...own, 'separator');
+  }
   // the moves take the selected rows when the row is among them, as a cell of the range does
   const moves = moveItems(g, rowIndex, inRange ? range!.startCol : g.firstDataCol());
   if (moves.length) items.push(...moves, 'separator');
+  // a protected sheet hides and shows rows only with `allowFormatRows`
+  if (!g.protection.allows('allowFormatRows')) {
+    if (items[items.length - 1] === 'separator') items.pop();
+    return items;
+  }
   items.push({
     id: 'hideRows',
     label: rows.length > 1 ? g.text('menuHideRows', { count: rows.length }) : g.text('menuHideRow'),
@@ -414,6 +432,17 @@ function formatItems<T>(g: GridCore<T>, node: RowNode<T>, col: Column<T>): MenuI
       ],
     },
     { id: 'clearFormats', label: g.text('menuClearFormats'), action: set(null) },
+    // with sheet protection in use (`protection`), and only while the sheet is not protected
+    ...(g.opts.protection !== undefined && !g.protection.active
+      ? [
+          {
+            id: 'locked',
+            label: g.text('menuLockCells'),
+            checked: current.locked !== false,
+            action: set({ locked: current.locked === false ? null : false }),
+          },
+        ]
+      : []),
   ];
 }
 

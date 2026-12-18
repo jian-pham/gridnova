@@ -1,6 +1,7 @@
-import type { CellFormat } from '../types/cells';
+import type { CellFormat, SheetProtection } from '../types/cells';
 import { zip, type ZipEntry } from './zip';
 import { toSerial } from '../utils/value';
+import { safeUrl } from '../utils/url';
 import { ChartHelpers, chartAnchorXml, chartXml, CHART_CONTENT_TYPE } from './xlsxChart';
 import { parseGradient, type CellGradient } from './cellLook';
 
@@ -102,6 +103,18 @@ export interface XlsxSheet {
    * chart grow to fit it). They follow edits made in Excel.
    */
   charts?: XlsxChart[];
+  /**
+   * Protects the sheet (`<sheetProtection>`): Excel then lets the user change only cells
+   * whose format has `locked: false`, and do what the `allow…` flags allow. A `hash` is
+   * written as the file's password (`password` text is not read here: hash it first).
+   */
+  protection?: SheetProtection;
+  /**
+   * Links on cells (`row` 0-based in `rows`): Excel's hyperlinks to an outside address. The
+   * cell keeps its own value as the text shown. Only `http`, `https` and `mailto` addresses
+   * are written.
+   */
+  hyperlinks?: Array<{ row: number; col: number; url: string; tooltip?: string }>;
 }
 
 /** A name of an `XlsxSheet` (see `definedNames`). */
@@ -390,7 +403,11 @@ class Styles {
           )
         : 0;
     const align = f?.align ?? '';
-    const key = `${numFmtId}|${fontId}|${fillId}|${align}${borderId ? `|${borderId}` : ''}`;
+    // locked is Excel's default: only an unlocked cell needs its protection written
+    const unlocked = f?.locked === false;
+    const key =
+      `${numFmtId}|${fontId}|${fillId}|${align}${borderId ? `|${borderId}` : ''}` +
+      (unlocked ? '|unlocked' : '');
     let id = this.xfIds.get(key);
     if (id === undefined) {
       id = this.xfs.length;
@@ -399,7 +416,11 @@ class Styles {
         `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"` +
           `${numFmtId ? ' applyNumberFormat="1"' : ''}${fontId ? ' applyFont="1"' : ''}` +
           `${fillId ? ' applyFill="1"' : ''}${borderId ? ' applyBorder="1"' : ''}` +
-          (align ? ` applyAlignment="1"><alignment horizontal="${align}"/></xf>` : '/>'),
+          `${align ? ' applyAlignment="1"' : ''}${unlocked ? ' applyProtection="1"' : ''}` +
+          (align || unlocked
+            ? `>${align ? `<alignment horizontal="${align}"/>` : ''}` +
+              `${unlocked ? '<protection locked="0"/>' : ''}</xf>`
+            : '/>'),
       );
     }
     return id;
@@ -485,6 +506,8 @@ function sheetXml(
   first: number;
   /** Whether a cell holds a formula. */
   formulas: boolean;
+  /** The hyperlinks written, in the order of their relationships (`rId4` on). */
+  links: NonNullable<XlsxSheet['hyperlinks']>;
   /** Whether a cell holds a dynamic-array formula (cell metadata 1). */
   dynamic: boolean;
 } {
@@ -635,12 +658,16 @@ function sheetXml(
         `<formula1>${esc(lists.formula(v.list))}</formula1></dataValidation>`
       );
     });
+  const links = (sheet.hyperlinks ?? []).filter(
+    (l) => l.row >= 0 && l.col >= 0 && l.row < sheet.rows.length && safeUrl(l.url),
+  );
   const xml =
     `${XML}<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_REL}">` +
     `<sheetPr><outlinePr summaryBelow="0"/></sheetPr>` +
     `<sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>` +
     `<cols>${cols}</cols>` +
     `<sheetData>${rowsXml.join('')}</sheetData>` +
+    protectionXml(sheet.protection) +
     (merges.length
       ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
       : '') +
@@ -648,11 +675,53 @@ function sheetXml(
     (validations.length
       ? `<dataValidations count="${validations.length}">${validations.join('')}</dataValidations>`
       : '') +
+    // relationships rId1 to rId3 are the notes' and the drawing's (see `buildWorkbook`)
+    (links.length
+      ? `<hyperlinks>${links
+          .map(
+            (l, k) =>
+              `<hyperlink ref="${colName(l.col)}${first + l.row}" r:id="rId${k + 4}"${l.tooltip ? ` tooltip="${esc(l.tooltip)}"` : ''}/>`,
+          )
+          .join('')}</hyperlinks>`
+      : '') +
     (pictures.length || charts.length ? `<drawing r:id="rId3"/>` : '') +
     // Excel draws notes from a legacy VML part; without it the comments are not shown
     (notes.length ? `<legacyDrawing r:id="rId2"/>` : '') +
     `</worksheet>`;
-  return { xml, notes, first, formulas, dynamic };
+  return { xml, notes, first, formulas, dynamic, links };
+}
+
+/**
+ * `<sheetProtection>`: its attributes say what is protected, so an allowed action is a 0
+ * (`formatCells="0"`). Notes are Excel's objects. The hash goes in as Excel writes it.
+ */
+function protectionXml(p: SheetProtection | undefined): string {
+  if (!p) return '';
+  const allowed: Array<[keyof SheetProtection, string]> = [
+    ['allowFormatCells', 'formatCells'],
+    ['allowFormatColumns', 'formatColumns'],
+    ['allowFormatRows', 'formatRows'],
+    ['allowInsertColumns', 'insertColumns'],
+    ['allowInsertRows', 'insertRows'],
+    ['allowDeleteColumns', 'deleteColumns'],
+    ['allowDeleteRows', 'deleteRows'],
+    ['allowSort', 'sort'],
+    ['allowFilter', 'autoFilter'],
+  ];
+  const h = p.hash;
+  const legacy = h && h.algorithm.toLowerCase() === 'legacy';
+  const password = !h
+    ? ''
+    : legacy
+      ? ` password="${esc(h.value)}"`
+      : ` algorithmName="${esc(h.algorithm)}" hashValue="${esc(h.value)}"` +
+        `${h.salt ? ` saltValue="${esc(h.salt)}"` : ''}` +
+        `${h.spinCount ? ` spinCount="${h.spinCount}"` : ''}`;
+  return (
+    `<sheetProtection${password} sheet="1"${p.allowNotes ? '' : ' objects="1"'} scenarios="1"` +
+    allowed.map(([flag, attr]) => (p[flag] ? ` ${attr}="0"` : '')).join('') +
+    '/>'
+  );
 }
 
 /** A text for a formula: in quotes, quotes doubled. */
@@ -1065,6 +1134,10 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
         `<Override PartName="/xl/drawings/drawing${no}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`,
       );
     }
+    for (const [k, l] of out.links.entries())
+      rels.push(
+        `<Relationship Id="rId${k + 4}" Type="${NS_REL}/hyperlink" Target="${esc(l.url.trim())}" TargetMode="External"/>`,
+      );
     if (rels.length)
       parts.push({
         name: `xl/worksheets/_rels/sheet${no}.xml.rels`,
