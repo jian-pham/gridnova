@@ -732,9 +732,9 @@ every new behaviour is opt-in unless an item says it fixes a bug.
 
 | #   | Item                                                          | Group | Status  |
 | --- | ------------------------------------------------------------- | ----- | ------- |
-| 54  | Fill and paste shift relative A1 references                   | A     | planned |
-| 55  | Undo for inserting / deleting columns and merging             | A     | planned |
-| 56  | Insert rows from the cell menu; merged areas in the state     | A     | planned |
+| 54  | Fill and paste shift relative A1 references                   | A     | done    |
+| 55  | Undo for inserting / deleting columns and merging             | A     | done    |
+| 56  | Insert rows from the cell menu; merged areas in the state     | A     | done    |
 | 57  | `applyTransaction` redraws only the rows it changed           | B     | planned |
 | 58  | Firefox: RTL resize handle, cell menu offset                  | B     | planned |
 | 59  | `print()` under a strict CSP                                  | B     | planned |
@@ -759,6 +759,19 @@ references by the offset between source and target cell; `$` parts stay. A refer
 the sheet becomes `#REF!`. Field-name formulas (`=qty*price`) are relative to the row already
 and do not change. Paste from outside the grid (text from Excel) is taken as it is.
 
+Done: `shiftReferences` (exported) moves references through the tokens, so names, functions,
+quoted text and fields that look like addresses stay. The offset is counted in sheet rows and
+columns (data order, definition order), the coordinates formulas read, so a fill after sorting
+still points each formula at its own row. `#REF!` in a formula now reads as that error (it gave
+`#ERROR!`, also after deleting a column). Copy keeps the range's formulas beside the text and a
+paste of the same text uses them; other text is parsed as before. A cut moves its formulas
+unchanged and pastes once, as in Excel. There was no fill-down shortcut: `fillDown()` /
+`fillRight()` were added, bound to Ctrl+D / Ctrl+R in spreadsheet mode only (other grids leave
+the keys to the browser). Rejected: formulas on the system clipboard (other apps would get
+addresses that mean nothing to them). Found on the way and fixed first: undo wrote a typed
+formula's result back instead of the formula. Not done: pasting formulas from one grid of a
+workbook into another (the other grid takes the text).
+
 ## 55. Undo for structure changes
 
 Inserting or deleting a column and merging / unmerging cells become undo steps, together with
@@ -766,11 +779,34 @@ the formulas the insert or delete rewrote, so one Ctrl+Z puts the sheet back exa
 rewritten formulas count as edits (cells marked changed) only if they are cell values, not
 column `formula`s.
 
+Done: `History.batch` makes what a change pushes one entry, and a `sheet` entry replays a
+snapshot of the column tree, pins and hidden columns, merged areas and the grid's and the
+workbook's names. The rewritten cells of the grid go through `rows.setValue` (marked changed,
+unmarked by undo); those of linked sheets are restored untracked, each sheet keeping its own
+change tracking. Undo restores the shape before writing old formulas back; redo the other way
+round. Merged areas had to move to ids for this (an undo after a sort would have put an area
+back over other cells), so that part of 56 came here. Also fixed: the grid's `names` option was
+not rewritten (only the engine's copy). Rejected: whole-row snapshots (undo would also revert
+edits made to other cells of those rows in between). Not done: column widths and a moved column
+order are not kept through an insert or its undo (as before).
+
 ## 56. Rows from the menu; merges in the state
 
 "Insert row above / below" and "Delete row" in the cell menu of spreadsheet mode (undoable,
 tracked as I/D). Merged areas are kept by row id and column id (not display position) and saved
 in `getState` / `persistState` as a `merges` part.
+
+Done: `grid.insertRow(rowId, side, data?)` and the menu add through `addRows` (I); Delete row
+deletes the selected range's rows, or the cell's, through `deleteRows` (D). References follow
+their rows, as in Excel, remapped by row identity before and after: rows after an inserted row
+move on; a removed new row gives `#REF!`; rows marked deleted keep their number until saved. An
+insert inside a merged area widens it. `spreadsheet.newRow` gives the new row's object. Merged
+areas keep `rowIds` / `colIds`; one whose rows a sort parts or turns around is not drawn until
+they are back; areas given by spans are read against the display when their anchor first
+shows. The `merges` state part appears only when there are areas or in spreadsheet mode, so
+other grids' saved state is unchanged. Browser tests now cover freeze panes, merged cells and a
+filled formula. Not done: a menu on the row numbers, inserting several rows at once, and
+reference rewriting for `addRows` / `deleteRows` called from code.
 
 ## 57. `applyTransaction` redraws only changed rows
 
