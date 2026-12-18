@@ -16,6 +16,7 @@ import { Column } from './ColumnModel';
 import { aggregates, runAggregate } from './aggregate';
 import { DEFAULT_INTERVAL_CONTEXT, intervalColumn, parseIntervalName } from './dateInterval';
 import { compareValues, isBlank, toNumber } from '../utils/value';
+import { FormulaEngine, FormulaError, isErrorCode } from '../formula/formula';
 
 /** Source rows behind each cell of a pivot row, keyed by column id (for exact subtotals). */
 export const PIVOT_CELLS = Symbol('gridnova.pivotCells');
@@ -90,7 +91,7 @@ interface ValueSpec<T> {
   def: PivotValue<T>;
   col?: Column<T>;
   agg?: string | AggregateFn<T>;
-  calc?: PivotValue<T>['calculate'];
+  calc?: (values: Record<string, number | null>) => unknown;
   header: string;
   showAs?: PivotShowAs;
   /** Set for a `showAs` that reads other places of the pivot. */
@@ -160,6 +161,37 @@ function upperBound(sorted: number[], v: number): number {
   return lo;
 }
 
+let sharedEngine: FormulaEngine | undefined;
+
+/**
+ * A calculated value given as an expression (`'revenue - cost'`): worked out by the formula
+ * engine over the other values' ids, never with `eval`. Names are matched exactly, then
+ * without case; an unknown name, a syntax error or an error result (`#DIV/0!`) give null,
+ * as a `calculate` function that throws does.
+ */
+export function pivotExpression(
+  src: string,
+  engine: FormulaEngine = (sharedEngine ??= new FormulaEngine()),
+): (values: Record<string, number | null>) => unknown {
+  return (values) => {
+    const find = (name: string): string | undefined => {
+      if (name in values) return name;
+      const lower = name.toLowerCase();
+      return Object.keys(values).find((k) => k.toLowerCase() === lower);
+    };
+    const out = engine.evaluate(src, {
+      get: (name) => {
+        const key = find(name);
+        if (key === undefined) throw new FormulaError('#NAME?');
+        return values[key];
+      },
+      has: (name) => find(name) !== undefined,
+      defines: (name) => find(name) !== undefined,
+    });
+    return isErrorCode(out) ? null : out;
+  };
+}
+
 /** A column of a field by its name, with a date interval when it has one (`date:month`). */
 function fieldColumn<T>(name: string): Column<T> {
   const parsed = parseIntervalName(name);
@@ -181,6 +213,8 @@ export function buildPivot<T = RowData>(
   locale?: string,
   /** Server pivot: the column keys from the server. Only the columns are built then. */
   serverKeys?: unknown[][],
+  /** Works out calculated values given as expressions (the grid's, with its functions). */
+  formulas?: FormulaEngine,
 ): PivotResult {
   const colFor = (name: string) => resolve(name) ?? fieldColumn<T>(name);
   const rowCols = config.rows.map(colFor);
@@ -196,7 +230,13 @@ export function buildPivot<T = RowData>(
       relative: relativeOf(def.showAs),
       hidden: !!def.hidden,
     };
-    if (def.calculate) return { ...base, calc: def.calculate, header: def.header ?? id };
+    if (def.calculate) {
+      const calc =
+        typeof def.calculate === 'string'
+          ? pivotExpression(def.calculate, formulas)
+          : def.calculate;
+      return { ...base, calc, header: def.header ?? id };
+    }
     const col = colFor(def.field ?? '');
     const agg = def.aggregate ?? (col.type === 'number' ? 'sum' : 'count');
     const aggName = typeof agg === 'string' ? text.aggregate(agg) : text.aggregate('value');
@@ -701,8 +741,11 @@ export function buildPivot<T = RowData>(
 
 /**
  * Answers a data source request in pivot mode from rows held in memory: the server side of
- * `setPivot` with `dataSource` (also a model of what an SQL version returns). Sorts by
- * `params.sort`; filters on pivot columns are left to you.
+ * `setPivot` with `dataSource` (also a model of what an SQL version returns). It builds the
+ * pivot as the grid does in memory, so `showAs`, calculated values (as expressions) and the
+ * subtotals of group levels come out the same; a request with `pivotDrillDown` is answered
+ * with the source rows behind the cell (`serverPivotDrillDown`). Sorts by `params.sort`;
+ * filters on pivot columns are left to you.
  */
 export function serverPivot<T = RowData>(
   rows: T[],
@@ -711,20 +754,48 @@ export function serverPivot<T = RowData>(
 ): DataSourceResult<PivotRow> {
   const p = params.pivot;
   if (!p) throw new Error('[gridnova] serverPivot: the request has no pivot');
+  if (params.pivotDrillDown)
+    return serverPivotDrillDown(rows, params) as unknown as DataSourceResult<PivotRow>;
   const field = (name: string) => fieldColumn<T>(name);
   const level = params.groupKeys.length;
-  const groupCols = p.rows.slice(0, level).map(field);
-  const mine = rows.filter((r) =>
-    groupCols.every((c, i) => keyOf(c.getValue(r)) === keyOf(params.groupKeys[i])),
-  );
   const config: PivotConfig<T> = {
-    rows: p.rows.slice(0, level + 1),
+    rows: p.rows,
     columns: p.columns,
-    values: p.values,
+    values: p.values as Array<PivotValue<T>>,
     rowTotals: p.rowTotals,
   };
-  const none = () => undefined;
-  const result = buildPivot(mine, config, none, registry);
+  // the whole pivot, as in memory: shares, running totals, ranks and differences read
+  // other places of it, so a group level cannot be worked out from its own rows alone
+  const result = buildPivot(rows, config, () => undefined, registry);
+  const rowIds = (result as any)[PIVOT_META].rowFields as string[];
+  const under = result.rows.filter((r) => {
+    const k = (r as any)[PIVOT_KEYS] as unknown[];
+    return params.groupKeys.every((g, i) => keyOf(k[i]) === keyOf(g));
+  });
+
+  let out: PivotRow[];
+  if (level < p.rows.length - 1) {
+    // a group level: one row per group, with the subtotals the grid's grouping would give
+    const groups = new Map<string, { keys: unknown[]; list: PivotRow[] }>();
+    for (const r of under) {
+      const keys = ((r as any)[PIVOT_KEYS] as unknown[]).slice(0, level + 1);
+      const id = pathOf(keys);
+      let g = groups.get(id);
+      if (!g) groups.set(id, (g = { keys, list: [] }));
+      g.list.push(r);
+    }
+    const leaves = (defs: ColumnDef<PivotRow>[]): ColumnDef<PivotRow>[] =>
+      defs.flatMap((d) => (d.children ? leaves(d.children) : [d]));
+    const valueDefs = leaves(result.columns).filter((d) => typeof d.aggregate === 'function');
+    out = [...groups.values()].map(({ keys, list }) => {
+      const row: PivotRow = {};
+      keys.forEach((k, i) => (row[rowIds[i]] = k));
+      const context = { groupColIds: rowIds.slice(0, level + 1), groupKeys: keys };
+      for (const d of valueDefs)
+        row[d.colId!] = (d.aggregate as AggregateFn<PivotRow>)([], list, context);
+      return row;
+    });
+  } else out = under;
 
   // every column key of the whole table, so columns do not change between groups
   const colCols = p.columns.map(field);
@@ -744,7 +815,6 @@ export function serverPivot<T = RowData>(
     return 0;
   });
 
-  let out = result.rows;
   if (params.sort.length) {
     out = [...out].sort((a, b) => {
       for (const s of params.sort) {
@@ -754,14 +824,47 @@ export function serverPivot<T = RowData>(
       return 0;
     });
   }
-  const totals =
-    level === 0
-      ? { ...buildPivot(rows, { ...config, rows: [] }, none, registry).rows[0] }
-      : undefined;
   return {
     rows: out.slice(params.startRow, params.endRow),
     rowCount: out.length,
-    totals,
+    totals: level === 0 ? { ...result.totals } : undefined,
     pivotKeys,
   };
+}
+
+/**
+ * Answers a pivot drill-down request (`params.pivotDrillDown`) from rows held in memory: the
+ * rows whose row and column fields have the cell's keys, sorted by `params.sort` and cut to
+ * `startRow`–`endRow`. Filters (`params.filter`) are left to you, as for plain requests.
+ */
+export function serverPivotDrillDown<T = RowData>(
+  rows: T[],
+  params: DataSourceParams,
+): DataSourceResult<T> {
+  const p = params.pivot;
+  const cell = params.pivotDrillDown;
+  if (!p || !cell)
+    throw new Error('[gridnova] serverPivotDrillDown: the request has no drill-down');
+  const rowCols = p.rows.map((n) => fieldColumn<T>(n));
+  const colCols = p.columns.map((n) => fieldColumn<T>(n));
+  // keys that went through JSON are text: compare as the pivot's ids do
+  const has = (cols: Column<T>[], keys: unknown[], r: T) =>
+    keys.every((k, i) => i >= cols.length || keyOf(cols[i].getValue(r)) === keyOf(k));
+  let out = rows.filter(
+    (r) => has(rowCols, cell.rowKeys, r) && (!cell.columnKeys || has(colCols, cell.columnKeys, r)),
+  );
+  if (params.sort.length) {
+    const cols = params.sort.map((s) => fieldColumn<T>(s.colId));
+    out = [...out].sort((a, b) => {
+      for (let i = 0; i < cols.length; i++) {
+        const c = cols[i];
+        const d =
+          compareValues(c.getValue(a), c.getValue(b), undefined) *
+          (params.sort[i].dir === 'desc' ? -1 : 1);
+        if (d) return d;
+      }
+      return 0;
+    });
+  }
+  return { rows: out.slice(params.startRow, params.endRow), rowCount: out.length };
 }

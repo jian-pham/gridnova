@@ -282,14 +282,21 @@ export class StateService<T> {
   }
 }
 
-/** A pivot config as JSON: functions (`filter`, custom aggregates, `calculate`) cannot be kept. */
+/**
+ * A pivot config as JSON: functions (`filter`, custom aggregates, `calculate` functions)
+ * cannot be kept. A `calculate` expression string is.
+ */
 function plainPivot<T>(config: PivotConfig<T>): PivotConfig<T> {
   return {
     rows: [...config.rows],
     columns: [...(config.columns ?? [])],
     values: config.values
       .map((v) => (typeof v === 'string' ? v : { ...v }))
-      .filter((v) => typeof v === 'string' || (typeof v.aggregate !== 'function' && !v.calculate)),
+      .filter(
+        (v) =>
+          typeof v === 'string' ||
+          (typeof v.aggregate !== 'function' && typeof v.calculate !== 'function'),
+      ),
     ...(config.rowTotals === false ? { rowTotals: false } : {}),
     ...(config.grandTotals === false ? { grandTotals: false } : {}),
   };

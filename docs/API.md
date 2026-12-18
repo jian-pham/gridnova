@@ -513,6 +513,32 @@ rowIds?)` (every row when no ids are given), with `grid.setAiPrompt(colId, promp
 - `request.columns` describes the grid's columns as `queryAssistant` gets them, so the app can
   tell the model what a row's fields mean. Send no more to a model than the app allows.
 
+#### Filled on the server
+
+With a `dataSource` the grid holds only the loaded rows. `fillServer` lets the server fill and store the values instead, for the loaded rows or every row of the query; the grid shows them:
+
+```ts
+{
+  field: 'sentiment',
+  ai: {
+    prompt: 'Is the customer happy, neutral or angry? One word.',
+    async fillServer({ rowIds, refill, query, prompt, field, signal }) {
+      await fetch('/api/orders/fill', {
+        method: 'POST',
+        body: JSON.stringify({ rowIds, refill, query, prompt, field }),
+        signal,
+      }); // the server runs the model and saves the values
+    },
+  },
+}
+```
+
+- While the grid has a `dataSource`, `fillServer` is used instead of `fill` (`fill` is then optional); with `rowData` it is not used.
+- **Rows drawn without a value** are sent as `rowIds` in batches, as for `fill`. **`fillAiColumn(colId)`** sends no `rowIds`: fill every row `query` matches (`sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, as a data source request has them) that has no value. **`refillAiColumn(colId)`**, `setAiPrompt` and **Fill again** send no `rowIds` and `refill: true`: fill every row again. `refillAiColumn(colId, ids)` and edits of a `dependsOn` column send those ids.
+- **The answer.** Resolve when the values are stored; the grid then loads its rows again (`refreshServerRows({ purge: false })`, so the rows stay on screen until the new ones come). To show values at once, return them by row id (or in the order of `rowIds`), as `fill` does: when every asked row has its value nothing is loaded again. An `Error` or `{ error }` for a row marks that cell failed; a thrown error marks every waiting loaded row.
+- **States** are as for `fill`: loaded rows waiting for the server show as loading (all loaded rows while the column is filled again), failed rows show `aiError`. `fillAiColumn` resolves when the server is done; `aiColumnFilled` gives the loaded rows it covered.
+- A row the server was asked for and left blank is not asked again (it loads again after every fill, and would be asked forever) until the column is filled again, `refillAiColumn` names it, or the rows are replaced.
+
 ### Smart paste
 
 `smartPaste` turns free text (an e-mail, an address block, a chat message) into rows. The
@@ -775,7 +801,7 @@ createGrid(el, {
 | `quickFilter`    | The quick filter text.                                                                                   |
 | `advancedFilter` | As `getAdvancedFilter()`: the cross-column filter, or `null`.                                            |
 | `groupBy`        | Grouped column ids.                                                                                      |
-| `pivot`          | Pivot mode's settings, or `null` when off. Functions in them (`filter`, custom aggregates) are not kept. |
+| `pivot`          | Pivot mode's settings, or `null` when off. Functions are not kept; `calculate` expressions are.          |
 | `expanded`       | Ids of the open group rows and tree rows. On restore the others are closed.                              |
 | `selectedRows`   | Ids of the selected rows.                                                                                |
 | `focusedCell`    | `{ rowId, colId }` or `null`.                                                                            |
@@ -2086,9 +2112,10 @@ values: [
 ```
 
 - `v` holds every plain value and the calculated values listed before this one, as numbers or null.
+- `calculate` can also be an expression over those ids in the [formula](#formulas) syntax: `{ id: 'margin', calculate: 'revenue - cost' }`, `'IF(revenue = 0, 0, margin / revenue)'`. Names match the ids (then without case; `[Sum of x]` for ids that are not plain names), functions include the grid's own, and an unknown name, a syntax error or an error result (`#DIV/0!`) show a blank. It is worked out by the grid's formula parser, never with `eval`. Unlike a function, an expression is kept by `getState` and can be sent to a data source.
 - Subtotals and totals calculate again from the totals of those values, as Excel's calculated fields do: the total margin rate is the total margin over the total revenue, not a sum of rates.
 - A `calculate` that throws, or gives `Infinity` or `NaN`, shows a blank. `showAs` works on calculated values too.
-- Functions cannot be saved: calculated values are left out of `getState`.
+- Functions cannot be saved: calculated values given as functions are left out of `getState` (so the values after them move up one index); give an expression to keep them.
 
 ### Drill-down
 
@@ -2107,7 +2134,7 @@ grid.closePivotDrillDown();
 
 ### With a data source
 
-Calculated values, `showAs` and `hidden` values are worked out by the grid from the rows it holds, so with a `dataSource` they are left out of the request and of the pivot (with a console warning), and drill-down is not available.
+Calculated values, `showAs` and `hidden` values are worked out by the grid from the rows it holds, so with a `dataSource` they are left out of the request and of the pivot (with a console warning), and drill-down is not available, unless the data source says it works them out with `pivotSupport`: see [Pivot on the server](#pivot-on-the-server).
 
 ## Pivot on the server
 
@@ -2121,6 +2148,44 @@ const dataSource = {
   getRows: async (p) => (p.pivot ? serverPivot(await query(p.filter), p) : plainRows(p)),
 };
 ```
+
+### Shares, calculated values and drill-down on the server
+
+By default the request carries plain aggregates only. `pivotSupport` on the data source says what else the server works out; the grid then sends it instead of leaving it out:
+
+```ts
+const dataSource = {
+  pivotSupport: { showAs: true, calculate: true, drillDown: true },
+  getRows: async (p) => (p.pivot ? serverPivot(await query(p.filter), p) : plainRows(p)),
+};
+grid.setPivot({
+  rows: ['region', 'city'],
+  columns: ['orderDate:year'],
+  values: [
+    'revenue',
+    { field: 'cost', hidden: true },
+    { field: 'revenue', showAs: 'percentOfParentRow' },
+    { id: 'margin', calculate: 'revenue - cost' },
+  ],
+});
+// params.pivot.values:
+// [{ field: 'revenue', aggregate: 'sum' },
+//  { field: 'cost', aggregate: 'sum', hidden: true },
+//  { field: 'revenue', aggregate: 'sum', showAs: 'percentOfParentRow' },
+//  { field: '', aggregate: '', id: 'margin', calculate: 'revenue - cost' }]
+```
+
+| `pivotSupport` | Sent                                                                                               | The server answers                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `showAs`       | `showAs` on each value, as given (a `differenceFrom` item that is a `Date` goes as text over JSON) | the numbers as shown: the shares, running totals, differences and ranks      |
+| `calculate`    | calculated values whose `calculate` is an expression, `hidden` values, and `id` where one is set   | the expressions' results, and nothing for hidden values (they get no column) |
+| `drillDown`    | a `getRows` request with `pivotDrillDown` when a cell is drilled into                              | the source rows behind the cell                                              |
+
+- Cells, group rows (the subtotals at each `groupKeys` level) and `totals` carry the numbers as shown, under the same column ids as without `pivotSupport`. The grid formats them as it does in memory (percents for shares, whole numbers for ranks).
+- `serverPivot` answers all of it with the grid's own pivot code, so a Node server gets the same numbers as the browser would: it builds the whole pivot for each request (shares and differences read other places of it) and gives a group level the subtotals the grid's grouping would. An SQL version must follow [the same rules](#showing-values-as-shares-running-totals-differences-and-ranks): totals over every pivoted row, running totals restarting in each row group, calculated values from the totals of their inputs.
+- A calculated value given as a function is never sent (it is code in the browser): it is left out with the warning, even with `calculate` support. Without the flag for a feature, its values are left out as before.
+- Drill-down (`pivotDrillDown` on, and `drillDown` support) asks `getRows` with `params.pivot` and `params.pivotDrillDown`: `{ colId, valueIndex, rowKeys, columnKeys }` (`rowKeys` shorter for a subtotal, empty for the grand total; `columnKeys` null for a Total column). Answer with the source rows, sorted and filtered by `sort` and `filter` (the dialog grid's own, over the grid's columns), as a plain request. The built-in dialog shows them as a server grid, loading as it scrolls; its title counts the rows once `rowCount` comes. A `pivotDrillDown` function gets `rows: []` and a `dataSource` that asks for them. `getPivotCellRows` stays null with a data source.
+- `serverPivotDrillDown(rows, params)` answers a drill-down from rows in memory (`serverPivot` calls it for such requests). Keys that went through JSON are text; it compares them as the pivot's ids do, so dates match their ISO text.
 
 ## Conditional formats
 

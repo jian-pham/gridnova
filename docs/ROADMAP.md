@@ -1084,6 +1084,46 @@ testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
 - **82:** the AI column can fill server rows through a `fillServer` hook (the server fills,
   the grid shows); calculated pivot values given as expression strings are kept by `getState`.
 
+Done:
+
+- **81:** `dataSource.pivotSupport = { showAs, calculate, drillDown }` says what the server
+  works out; "without an answer" was read as "without that flag", since the grid must build
+  its columns (formats, hidden values) before the first answer comes. With a flag the
+  request's values carry `showAs`, `hidden`, `id` and `calculate`; a value's `calculate` may
+  now be an expression string over the other ids (`'revenue - cost'`), parsed and run by the
+  grid's formula engine (no `eval`), in memory as on the server. Functions are never sent:
+  they are still left out with the warning. Drill-down asks `getRows` with
+  `params.pivotDrillDown = { colId, valueIndex, rowKeys, columnKeys }`; the built-in dialog
+  is a server grid over a data source that adds it, and a `pivotDrillDown` function gets that
+  `dataSource` with `rows: []`. `serverPivot` now builds the whole pivot with the in-memory
+  code and gives a group level the subtotals the grid's grouping would (with the group
+  context custom aggregates get), so a Node server shows the same numbers as the browser; a
+  test compares both grids row by row, subtotals and footer included, with every `showAs`
+  and two expressions. `serverPivotDrillDown` answers drill-downs. Fixed on the way: server
+  pivot group rows took the totals of the Total columns only on the first answer (the
+  columns came after the rows). Rejected: detecting support from the first answer (the
+  columns and formats are built before it); sending a function's source text (not
+  portable, and running it on a server is running the browser's code); a drill-down method
+  apart from `getRows` (the server already has the filtering, sorting and paging there).
+  Not done: `serverPivot` builds the whole pivot for every request (no cache, a model and
+  not an engine for large tables); dates in keys arrive as text over JSON, so the labels of
+  date-interval columns from a JSON server show ISO text, as before.
+- **82:** `ai.fillServer`, used instead of `fill` while the grid has a `dataSource` (`fill`
+  becomes optional). Rows drawn blank go as `rowIds` in batches, as with `fill`;
+  `fillAiColumn` sends the grid's query instead (sort, filters, quick and advanced filter,
+  grouping) for the server to fill every row it matches, and `refillAiColumn` /
+  `setAiPrompt` / Fill again the same with `refill: true`. The server stores the values; the
+  grid then reloads its rows with `purge: false`, or shows at once the values and errors it
+  returns by row id. Loaded rows waiting show the loading state, a thrown error marks them
+  failed. A row the server left blank is remembered and not asked again until a refill, or
+  every reload would ask for it again. Rejected: the grid paging through every server row and
+  calling `fill` (a million model calls from a browser tab, values lost on reload); a
+  `fillServer` that streams values back (the data source already reads stored rows).
+  `getState` keeps pivot values whose `calculate` is an expression string (item 81), and
+  `setState` puts them back; functions are still left out, so a value after one still moves
+  down one index when the state comes back. Not done: no progress for a whole-query fill
+  beyond the loaded rows' loading state.
+
 ## 83–84. Accessibility (group F)
 
 - **83:** the group panel can be driven by keys (a header's menu "Group by", chips reachable
