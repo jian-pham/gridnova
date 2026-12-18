@@ -1,5 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import { exportWorkbook, type ColumnDef, type Grid, type PivotConfig } from 'gridnova';
+import {
+  exportWorkbook,
+  type ColumnDef,
+  type Grid,
+  type PivotConfig,
+  type PivotShowAs,
+} from 'gridnova';
 import { fakeServer, fakeTreeServer, folderChildren, type FolderRow } from '../fake-server';
 import {
   delay,
@@ -54,9 +60,35 @@ interface ShapeArgs {
   rowTotals: boolean;
   grandTotals: boolean;
   pivotChart: 'off' | 'bar' | 'stackedBar' | 'line' | 'area' | 'pie';
-  showAs: 'value' | 'percentOfTotal' | 'percentOfRow' | 'percentOfColumn' | 'runningTotal';
+  chartCrossFilter: boolean;
+  showAs: (typeof SHOW_AS)[number];
   calculated: boolean;
   pivotDrillDown: boolean;
+}
+
+/** The story's "show as" choices; the differences compare with the previous item of the last row field. */
+const SHOW_AS = [
+  'value',
+  'percentOfTotal',
+  'percentOfRow',
+  'percentOfColumn',
+  'percentOfParentRow',
+  'percentOfParentColumn',
+  'runningTotal',
+  'differenceFromPrevious',
+  'percentDifferenceFromPrevious',
+  'rank',
+] as const;
+
+function showAsOf(choice: ShapeArgs['showAs'], rows: string[]): PivotShowAs | undefined {
+  if (choice === 'value') return undefined;
+  if (choice === 'differenceFromPrevious' || choice === 'percentDifferenceFromPrevious')
+    return {
+      differenceFrom: rows[rows.length - 1],
+      item: 'previous',
+      percent: choice === 'percentDifferenceFromPrevious',
+    };
+  return choice;
 }
 
 const groupColumns: ColumnDef<Row>[] = [
@@ -167,13 +199,15 @@ function treeMode(s: Scope, args: ShapeArgs): void {
 
 function pivotMode(s: Scope, args: ShapeArgs): void {
   s.note(
-    "Pivot mode: one row per region, one column per product, the sum of Qty and the average Price in each cell. Edit the setup in the side panel's Pivot tab. pivotChart charts it: pivot rows are the categories, its columns the series. Fields like date:quarter group the dates by an interval; showAs shows Qty as a share or a running total; calculated adds Revenue = Qty × Avg price; with pivotDrillDown a double-click on a number lists the orders behind it.",
+    "Pivot mode: one row per region, one column per product, the sum of Qty and the average Price in each cell. Edit the setup in the side panel's Pivot tab. pivotChart charts it: pivot rows are the categories, its columns the series; with chartCrossFilter a click (or Enter on a mark reached with the arrow keys) filters the pivot on every row field of the category. Fields like date:quarter group the dates by an interval; showAs shows Qty as a share (of the total, row, column or parent), a running total, the difference from the previous item of the last row field, or a rank; calculated adds Revenue = Qty × Avg price; with pivotDrillDown a double-click on a number lists the orders behind it.",
   );
   const bar = s.toolbar();
+  const rows = args.pivotRows.length ? args.pivotRows : ['region'];
+  const showAs = showAsOf(args.showAs, rows);
   const values: PivotConfig<Row>['values'] = [
     {
       field: 'qty',
-      ...(args.showAs !== 'value' ? { showAs: args.showAs } : {}),
+      ...(showAs ? { showAs } : {}),
     },
     { field: 'price', id: 'price', aggregate: 'avg', header: 'Avg price' },
   ];
@@ -188,7 +222,7 @@ function pivotMode(s: Scope, args: ShapeArgs): void {
       },
     );
   const config: PivotConfig<Row> = {
-    rows: args.pivotRows.length ? args.pivotRows : ['region'],
+    rows,
     columns: args.pivotColumns,
     values,
     rowTotals: args.rowTotals,
@@ -218,7 +252,12 @@ function pivotMode(s: Scope, args: ShapeArgs): void {
     const box = document.createElement('div');
     box.style.height = '320px';
     s.root.appendChild(box);
-    const chart = grid.openPivotChart({ type: args.pivotChart, container: box, title: 'Qty' });
+    const chart = grid.openPivotChart({
+      type: args.pivotChart,
+      container: box,
+      title: 'Qty',
+      crossFilter: args.chartCrossFilter,
+    });
     s.onCleanup(() => chart?.close());
   }
 }
@@ -243,6 +282,7 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
     rowTotals: true,
     grandTotals: true,
     pivotChart: 'off',
+    chartCrossFilter: true,
     showAs: 'value',
     calculated: false,
     pivotDrillDown: true,
@@ -296,9 +336,10 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
       options: ['off', 'bar', 'stackedBar', 'line', 'area', 'pie'],
       if: { arg: 'mode', eq: 'pivot' },
     }),
+    chartCrossFilter: cat('Pivot', { if: { arg: 'mode', eq: 'pivot' } }),
     showAs: cat('Pivot', {
       control: 'select',
-      options: ['value', 'percentOfTotal', 'percentOfRow', 'percentOfColumn', 'runningTotal'],
+      options: SHOW_AS,
       if: { arg: 'mode', eq: 'pivot' },
     }),
     calculated: cat('Pivot', { if: { arg: 'mode', eq: 'pivot' } }),
@@ -317,12 +358,19 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
       { mode: 'tree', lazyChildren: true, latency: 0, stickyGroupRows: true },
       { mode: 'pivot' },
       { mode: 'pivot', pivotChart: 'stackedBar', pivotColumns: [] },
+      { mode: 'pivot', pivotChart: 'bar', pivotRows: ['region', 'status'], pivotColumns: [] },
       {
         mode: 'pivot',
         pivotRows: ['date:year', 'date:quarter'],
         pivotColumns: ['date:quarterOfYear'],
         showAs: 'percentOfRow',
         calculated: true,
+      },
+      {
+        mode: 'pivot',
+        pivotRows: ['date:year'],
+        pivotColumns: ['region'],
+        showAs: 'percentDifferenceFromPrevious',
       },
       { mode: 'group', groupBy: ['date:year', 'date:month'] },
     ],

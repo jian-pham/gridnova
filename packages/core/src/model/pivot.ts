@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
+  AggregateContext,
   AggregateFn,
   ColumnDef,
   DataSourceParams,
@@ -22,6 +23,8 @@ export const PIVOT_CELLS = Symbol('gridnova.pivotCells');
 export const PIVOT_SOURCE = Symbol('gridnova.pivotSource');
 /** Stable id of a pivot row, built from its row field values. */
 export const PIVOT_ID = Symbol('gridnova.pivotId');
+/** Values of the row fields of a pivot row, in order. */
+export const PIVOT_KEYS = Symbol('gridnova.pivotKeys');
 /** What a pivot result knows beyond its data: for drill-down. Not enumerable. */
 export const PIVOT_META = Symbol('gridnova.pivotMeta');
 
@@ -42,6 +45,43 @@ const DEFAULT_TEXT: PivotText = {
 
 /** How the `percentOf…` values show when the value sets no `numberFormat`. */
 const PERCENT: Intl.NumberFormatOptions = { style: 'percent', maximumFractionDigits: 1 };
+/** How ranks show when the value sets no `numberFormat`. */
+const WHOLE: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
+
+/**
+ * A `showAs` that reads cells at other places of the pivot (a parent, another item of a
+ * field): worked out from the cell's row and column keys, not from its rows alone.
+ */
+type Relative =
+  | { kind: 'parentRow' }
+  | { kind: 'parentColumn' }
+  | { kind: 'difference'; field: string; item: unknown; percent: boolean }
+  | { kind: 'rank'; field: string | undefined; ascending: boolean };
+
+function relativeOf(showAs: PivotShowAs | undefined): Relative | null {
+  if (showAs === 'percentOfParentRow') return { kind: 'parentRow' };
+  if (showAs === 'percentOfParentColumn') return { kind: 'parentColumn' };
+  if (showAs === 'rank') return { kind: 'rank', field: undefined, ascending: false };
+  if (showAs && typeof showAs === 'object') {
+    if ('differenceFrom' in showAs)
+      return {
+        kind: 'difference',
+        field: showAs.differenceFrom,
+        item: showAs.item === undefined ? 'previous' : showAs.item,
+        percent: !!showAs.percent,
+      };
+    if ('rank' in showAs)
+      return { kind: 'rank', field: showAs.field, ascending: showAs.rank === 'ascending' };
+  }
+  return null;
+}
+
+/** True when a `showAs` shows a share or a percent difference. */
+function isPercent(showAs: PivotShowAs | undefined): boolean {
+  if (!showAs) return false;
+  if (typeof showAs === 'object') return 'differenceFrom' in showAs && !!showAs.percent;
+  return showAs !== 'runningTotal' && showAs !== 'rank';
+}
 
 interface ValueSpec<T> {
   index: number;
@@ -53,6 +93,8 @@ interface ValueSpec<T> {
   calc?: PivotValue<T>['calculate'];
   header: string;
   showAs?: PivotShowAs;
+  /** Set for a `showAs` that reads other places of the pivot. */
+  relative: Relative | null;
   hidden: boolean;
 }
 
@@ -94,6 +136,30 @@ const share = (part: unknown, whole: unknown): number | null => {
   return a === null || b === null || b === 0 ? null : a / b;
 };
 
+/** How many of `sorted` (ascending) are below `v`. */
+function lowerBound(sorted: number[], v: number): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid] < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** How many of `sorted` (ascending) are at or below `v`. */
+function upperBound(sorted: number[], v: number): number {
+  let lo = 0;
+  let hi = sorted.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid] <= v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 /** A column of a field by its name, with a date interval when it has one (`date:month`). */
 function fieldColumn<T>(name: string): Column<T> {
   const parsed = parseIntervalName(name);
@@ -122,7 +188,14 @@ export function buildPivot<T = RowData>(
   const values: ValueSpec<T>[] = config.values.map((v, index) => {
     const def: PivotValue<T> = typeof v === 'string' ? { field: v } : v;
     const id = def.id ?? def.field ?? `value${index}`;
-    const base = { index, id, def, showAs: def.showAs, hidden: !!def.hidden };
+    const base = {
+      index,
+      id,
+      def,
+      showAs: def.showAs,
+      relative: relativeOf(def.showAs),
+      hidden: !!def.hidden,
+    };
     if (def.calculate) return { ...base, calc: def.calculate, header: def.header ?? id };
     const col = colFor(def.field ?? '');
     const agg = def.aggregate ?? (col.type === 'number' ? 'sum' : 'count');
@@ -220,6 +293,181 @@ export function buildPivot<T = RowData>(
     }
   };
 
+  // ------------------------------------------------ relative show-as
+  // cells read at other places: a parent, another item of a field. A place is the values of
+  // the first row fields (all of them for a pivot row) and of the column fields (null: every
+  // column, the Total; fewer: a parent of the columns).
+  const sortedBuckets = [...buckets.values()].sort((a, b) => byKeys(rowCols)(a.keys, b.keys));
+  let byPrefix: Map<string, Bucket[]> | null = null;
+  /** The pivot rows under the first `keys.length` row field values `keys`, in key order. */
+  const bucketsUnder = (keys: unknown[]): Bucket[] => {
+    if (!byPrefix) {
+      byPrefix = new Map();
+      for (const b of sortedBuckets)
+        for (let l = 0; l <= b.keys.length; l++) {
+          const k = `${l}|${pathOf(b.keys.slice(0, l))}`;
+          let list = byPrefix.get(k);
+          if (!list) byPrefix.set(k, (list = []));
+          list.push(b);
+        }
+    }
+    return byPrefix.get(`${keys.length}|${pathOf(keys)}`) ?? [];
+  };
+  /** Column paths under the first column field values `keys`, in key order. */
+  const pathsUnder = (keys: unknown[]): string[] =>
+    columnPaths.filter(([, k]) => keys.every((v, i) => keyOf(v) === keyOf(k[i]))).map(([p]) => p);
+  const placeRows = new Map<string, T[]>();
+  const EMPTY: T[] = [];
+  /** Source rows at a place; the same list for the same place, so `raw` remembers it. */
+  const rowsAt = (rk: unknown[], ck: unknown[] | null): T[] => {
+    if (ck && !ck.length) ck = null;
+    const key = `${rk.length}|${pathOf(rk)}#${ck ? `${ck.length}|${pathOf(ck)}` : '*'}`;
+    const known = placeRows.get(key);
+    if (known) return known;
+    const under = bucketsUnder(rk);
+    let list: T[];
+    if (!ck) list = under.length === 1 ? under[0].rows : under.flatMap((b) => b.rows);
+    else if (ck.length === colCols.length && under.length === 1)
+      list = under[0].cells.get(pathOf(ck)) ?? EMPTY;
+    else {
+      const paths = ck.length === colCols.length ? [pathOf(ck)] : pathsUnder(ck);
+      list = [];
+      for (const b of under)
+        for (const p of paths) for (const r of b.cells.get(p) ?? EMPTY) list.push(r);
+    }
+    placeRows.set(key, list);
+    return list;
+  };
+  /** The value at a place; null where no rows are (an item missing under a parent). */
+  const valueAt = (vi: number, rk: unknown[], ck: unknown[] | null): number | null => {
+    const list = rowsAt(rk, ck);
+    return list.length ? numeric(raw(vi, list)) : null;
+  };
+  /** A field of the pivot by name or column id: which axis, which level. */
+  const fieldAt = (name: string | undefined): { row: boolean; level: number } | null => {
+    if (name === undefined)
+      return rowCols.length
+        ? { row: true, level: rowCols.length - 1 }
+        : colCols.length
+          ? { row: false, level: colCols.length - 1 }
+          : null;
+    let i = config.rows.indexOf(name);
+    if (i < 0) i = rowCols.findIndex((c) => c.colId === name);
+    if (i >= 0) return { row: true, level: i };
+    i = (config.columns ?? []).indexOf(name);
+    if (i < 0) i = colCols.findIndex((c) => c.colId === name);
+    return i >= 0 ? { row: false, level: i } : null;
+  };
+  const itemMemo = new Map<string, unknown[]>();
+  /** The items of a field under the same parent as `keys`, in the pivot's order. */
+  const itemsOf = (row: boolean, level: number, keys: unknown[]): unknown[] => {
+    const parent = keys.slice(0, level);
+    const memoKey = `${row ? 'r' : 'c'}${level}|${pathOf(parent)}`;
+    let items = itemMemo.get(memoKey);
+    if (items) return items;
+    const seen = new Set<string>();
+    items = [];
+    const take = (k: unknown[]) => {
+      const id = keyOf(k[level]);
+      if (!seen.has(id)) {
+        seen.add(id);
+        items!.push(k[level]);
+      }
+    };
+    if (row) for (const b of bucketsUnder(parent)) take(b.keys);
+    else
+      for (const [, k] of columnPaths)
+        if (parent.every((v, i) => keyOf(v) === keyOf(k[i]))) take(k);
+    itemMemo.set(memoKey, items);
+    return items;
+  };
+  /** The keys with the field's value at `level` replaced by `item`. */
+  const swap = (keys: unknown[], level: number, item: unknown) => {
+    const out = keys.slice();
+    out[level] = item;
+    return out;
+  };
+  const rankMemo = new Map<string, number[]>();
+  /** A cell shown relative to other places (`spec.relative`), at row keys `rk` and column keys `ck`. */
+  const relativeAt = (vi: number, rk: unknown[], ck: unknown[] | null): number | null => {
+    const rel = values[vi].relative!;
+    const v = valueAt(vi, rk, ck);
+    switch (rel.kind) {
+      case 'parentRow':
+        return share(v, rk.length ? valueAt(vi, rk.slice(0, -1), ck) : v);
+      case 'parentColumn':
+        return share(v, ck ? valueAt(vi, rk, ck.length > 1 ? ck.slice(0, -1) : null) : v);
+      case 'difference': {
+        const at = fieldAt(rel.field);
+        const keys = at ? (at.row ? rk : ck) : null;
+        // a total over the field, or no such field: nothing to compare
+        if (!at || !keys || at.level >= keys.length || v === null) return null;
+        const own = keyOf(keys[at.level]);
+        let item = rel.item;
+        if (item === 'previous' || item === 'next') {
+          const items = itemsOf(at.row, at.level, keys);
+          const pos = items.findIndex((x) => keyOf(x) === own);
+          const next = pos + (item === 'previous' ? -1 : 1);
+          if (pos < 0 || next < 0 || next >= items.length) return null;
+          item = items[next];
+        } else if (keyOf(item) === own) return null;
+        const base = at.row
+          ? valueAt(vi, swap(rk, at.level, item), ck)
+          : valueAt(vi, rk, swap(ck!, at.level, item));
+        if (base === null) return null;
+        return rel.percent ? (base === 0 ? null : (v - base) / base) : v - base;
+      }
+      case 'rank': {
+        const at = fieldAt(rel.field);
+        const keys = at ? (at.row ? rk : ck) : null;
+        if (!at || !keys || at.level >= keys.length || v === null) return null;
+        // every cell of the field's items, the other keys the same: once per such set
+        const memoKey = `${at.row ? 'r' : 'c'}${at.level}|${pathOf(swap(rk, at.level, null))}#${
+          ck ? pathOf(at.row ? ck : swap(ck, at.level, null)) : '*'
+        }|${vi}`;
+        let sorted = rankMemo.get(memoKey);
+        if (!sorted) {
+          sorted = [];
+          for (const item of itemsOf(at.row, at.level, keys)) {
+            const n = at.row
+              ? valueAt(vi, swap(rk, at.level, item), ck)
+              : valueAt(vi, rk, swap(ck!, at.level, item));
+            if (n !== null) sorted.push(n);
+          }
+          sorted.sort((a, b) => a - b);
+          rankMemo.set(memoKey, sorted);
+        }
+        // RANK: 1 + how many are better; ties share a rank
+        const below = lowerBound(sorted, v);
+        const above = sorted.length - upperBound(sorted, v);
+        return 1 + (rel.ascending ? below : above);
+      }
+    }
+  };
+
+  const keysOf = (r: PivotRow): unknown[] => (r as any)[PIVOT_KEYS] ?? [];
+  const rowFieldIds = rowCols.map((c) => c.colId);
+  /**
+   * How many row fields a total covers: the grid says which group it is; without that it is
+   * the grand total, and grouped by other fields it is what the rows share.
+   */
+  const levelOf = (list: PivotRow[], context?: AggregateContext): number => {
+    if (!context) return 0;
+    const ids = context.groupColIds;
+    if (ids.length < rowCols.length && ids.every((id, i) => id === rowFieldIds[i]))
+      return ids.length;
+    if (!list.length) return 0;
+    const first = keysOf(list[0]);
+    let n = Math.max(0, rowCols.length - 1);
+    for (const r of list) {
+      const k = keysOf(r);
+      let i = 0;
+      while (i < n && keyOf(k[i]) === keyOf(first[i])) i++;
+      n = i;
+    }
+    return n;
+  };
+
   // ------------------------------------------------ columns
   const cellId = (vi: number, path: string | null) => `pivot:${vi}:${path ?? '*'}`;
   const cellInfo = new Map<string, { vi: number; path: string | null }>();
@@ -240,8 +488,10 @@ export function buildPivot<T = RowData>(
     cellInfo.set(colId, { vi, path });
     const counting = spec.agg === 'count';
     const src = spec.col?.def;
-    const percent = !!spec.showAs && spec.showAs !== 'runningTotal';
-    const plain = !percent && !spec.calc && !counting;
+    const percent = isPercent(spec.showAs);
+    const ranked = spec.relative?.kind === 'rank';
+    const plain = !percent && !ranked && !spec.calc && !counting;
+    const columnKeys = path === null ? null : (keysOfPath.get(path) ?? null);
     const memoRows = new WeakMap<object, Map<string, unknown>>();
     return {
       colId,
@@ -250,7 +500,8 @@ export function buildPivot<T = RowData>(
       width: 120,
       editable: false,
       numberFormat:
-        spec.def.numberFormat ?? (percent ? PERCENT : plain ? src?.numberFormat : undefined),
+        spec.def.numberFormat ??
+        (percent ? PERCENT : ranked ? WHOLE : plain ? src?.numberFormat : undefined),
       formatter:
         plain && src?.type === 'number' && !spec.def.numberFormat
           ? (src.formatter as any)
@@ -262,21 +513,30 @@ export function buildPivot<T = RowData>(
         ? typeof spec.agg === 'string'
           ? spec.agg
           : 'sum'
-        : (_values, list) => {
+        : (_values, list, context) => {
+            // relative show-as: the place of the group (its row keys), not just its rows
+            const level = spec.relative ? levelOf(list, context) : 0;
             // the view asks again on every redraw, sort or expand: remember the answer for
             // the same pivot rows (rows of a new pivot are new objects, so they never match)
             const first = list[0] as object | undefined;
-            const key = first ? list.map((r) => (r as any)[PIVOT_ID]).join('\u0001') : '';
+            const key = first
+              ? `${level}|${list.map((r) => (r as any)[PIVOT_ID]).join('\u0001')}`
+              : '';
             const seen = first ? memoRows.get(first) : undefined;
             if (seen?.has(key)) return seen.get(key);
-            // a running total of a group ends at the group's own total
-            const cell = path === null ? union(list, colId, true) : union(list, colId, false);
-            const v =
-              cell.length || counting
-                ? spec.showAs === 'runningTotal'
-                  ? raw(vi, cell)
-                  : shown(vi, cell, union(list, colId, true), path)
-                : null;
+            let v: unknown;
+            if (spec.relative)
+              v = relativeAt(vi, first ? keysOf(list[0]).slice(0, level) : [], columnKeys);
+            else {
+              // a running total of a group ends at the group's own total
+              const cell = path === null ? union(list, colId, true) : union(list, colId, false);
+              v =
+                cell.length || counting
+                  ? spec.showAs === 'runningTotal'
+                    ? raw(vi, cell)
+                    : shown(vi, cell, union(list, colId, true), path)
+                  : null;
+            }
             if (first) {
               let m = seen;
               if (!m) memoRows.set(first, (m = new Map()));
@@ -359,18 +619,21 @@ export function buildPivot<T = RowData>(
           if (!list) continue;
           const colId = cellId(vi, path);
           cells.set(colId, list);
-          row[colId] = shown(vi, list, b.rows, path);
+          row[colId] = spec.relative
+            ? relativeAt(vi, b.keys, keysOfPath.get(path) ?? null)
+            : shown(vi, list, b.rows, path);
         }
       }
       if (!colCols.length || totalsWanted) {
         const colId = cellId(vi, null);
         cells.set(colId, b.rows);
-        row[colId] = shown(vi, b.rows, b.rows, null);
+        row[colId] = spec.relative ? relativeAt(vi, b.keys, null) : shown(vi, b.rows, b.rows, null);
       }
     }
     Object.defineProperty(row, PIVOT_CELLS, { value: cells });
     Object.defineProperty(row, PIVOT_SOURCE, { value: b.rows });
     Object.defineProperty(row, PIVOT_ID, { value: id || '(all)' });
+    Object.defineProperty(row, PIVOT_KEYS, { value: b.keys });
     out.push(row);
   }
 

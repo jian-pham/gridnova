@@ -745,8 +745,8 @@ every new behaviour is opt-in unless an item says it fixes a bug.
 | 64  | Excel export writes formulas                                  | D     | planned |
 | 65  | Excel export writes conditional formats as Excel rules        | D     | planned |
 | 66  | Excel import reads number formats, fonts, fills and borders   | D     | planned |
-| 67  | Pivot `showAs`: % of parent, difference from, rank            | E     | planned |
-| 68  | Charts: keyboard access to marks; cross-filter on pivot charts | E     | planned |
+| 67  | Pivot `showAs`: % of parent, difference from, rank            | E     | done    |
+| 68  | Charts: keyboard access to marks; cross-filter on pivot charts | E     | done    |
 
 Left for people, as in round 3: screen-reader testing and an audited VPAT; a native-speaker
 review of the translations; pushing, CI on GitHub and publishing to npm.
@@ -818,3 +818,31 @@ Update ACCESSIBILITY.md and re-run axe.
   'rank'`.
 - **68:** chart marks reachable by keyboard (arrows between marks, Enter cross-filters), and
   `crossFilter` on pivot charts (a category filters every row field it is made of).
+
+Done:
+
+- **67:** `percentOfParentRow`, `percentOfParentColumn`, `{ differenceFrom, item, percent }`
+  and `'rank'` / `{ rank, field }`. Decisions, following Excel: a cell compares with the cell
+  of the base item, the other fields the same; `previous` / `next` are the items under the
+  same parent in the pivot's order; the base item's own cells, missing combinations and
+  totals over the compared field are blank, while subtotals of outer fields compare as cells
+  do. Ranks are `RANK`'s (ties share, the next is skipped), along the last row field by
+  default. Like the existing shares they read every pivoted row, not what a filter leaves.
+  To know which group a subtotal is, custom aggregate functions now get a third argument
+  `{ groupColIds, groupKeys }` (built only for them, so the built-in fast path is the same).
+  Rejected: guessing the level from the rows (a group with one child has the same rows as
+  the child); precomputed subtotal rows in the pivot (the grid's grouping, sort and filter
+  would no longer drive them). The side panel picker and the query assistant know the new
+  modes. Not done: with a `dataSource` they are dropped like the other `showAs` (the
+  server would have to work them out); the picker's difference is always from the previous
+  item of the last row field (other fields and items from code only).
+- **68:** the plot is one Tab stop (`role="group"`); arrows move along a series (Left /
+  Right) or across the series of a category (Up / Down), the mark is outlined and its
+  tooltip read out by a polite live region, Enter / Space cross-filters. Rejected:
+  `aria-activedescendant` on SVG marks (they sit inside the chart's `role="img"`, so
+  assistive technology does not expose them) and a Tab stop per mark. Pivot charts take
+  `crossFilter`: an `in` filter on each row field of the category, other filters kept; with
+  an explicit `pivot`, date-interval row fields are not grid columns and are skipped. e2e in
+  Chromium, Firefox and WebKit, axe on the focused chart. Not done: screen-reader testing of
+  the announcements (left for people, as the rest of ACCESSIBILITY.md); the heatmap's Up /
+  Down move across series (its columns), not down its rows.
