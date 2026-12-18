@@ -27,6 +27,28 @@ export interface ImportOptions {
    * of whole columns and rows for the cells without one. Default false.
    */
   includeCellFormats?: boolean | 'full';
+  /**
+   * .xlsx: cells holding a formula get it as a typed formula (`=B1*C1`) when their column takes
+   * formulas (`formulas: true`): addresses of the file are mapped to the grid's columns and
+   * rows. A formula the grid cannot work out the same way keeps the value Excel saved.
+   * Default false.
+   */
+  formulas?: boolean;
+  /** .xlsx: merged ranges of the data become merged cells (`mergeCells`). Default false. */
+  merges?: boolean;
+  /** .xlsx: the frozen rows and columns of the sheet become freeze panes. Default false. */
+  freeze?: boolean;
+  /**
+   * .xlsx: `'full'` reads everything the reader can: notes, `includeCellFormats: 'full'`,
+   * `formulas`, `merges` and `freeze`. Options given beside it win.
+   */
+  xlsx?: 'full';
+}
+
+/** How `importWorkbook` puts the sheets of a file into grids. */
+export interface WorkbookImportOptions extends Omit<ImportOptions, 'sheet' | 'separator'> {
+  /** Options of single sheets by their name in the file (case ignored), over the others. */
+  sheets?: Record<string, Omit<ImportOptions, 'sheet' | 'separator'>>;
 }
 
 /** What an import did. Rows are tracked as changes (I / U / D), so `save()` sends them. */

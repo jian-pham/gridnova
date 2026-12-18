@@ -64,6 +64,8 @@ export interface XlsxSheet {
   merges?: Array<{ row: number; col: number; rows: number; cols?: number }>;
   /** Columns frozen at the left, beside the frozen header rows. Default 0. */
   frozenColumns?: number;
+  /** Data rows frozen at the top, under the header rows (which are always frozen). Default 0. */
+  frozenRows?: number;
   /**
    * Dropdowns (data validation lists) on whole columns, from the first data row down. Short
    * lists are written in the rule; longer ones, or items with a comma or quote, go to a hidden
@@ -262,11 +264,12 @@ class Styles {
     const fill = toArgb(f?.background);
     const b = bold || !!f?.bold;
     let fontId = b ? 1 : 0;
-    if (f?.italic || f?.underline || color) {
+    if (f?.italic || f?.underline || color || f?.fontFamily || f?.fontSize) {
+      const size = f?.fontSize && f.fontSize > 0 ? Math.round(f.fontSize * 100) / 100 : 11;
       fontId = this.add(
         this.fonts,
-        `<font>${b ? '<b/>' : ''}${f?.italic ? '<i/>' : ''}${f?.underline ? '<u/>' : ''}<sz val="11"/>` +
-          `${color ? `<color rgb="${color}"/>` : ''}<name val="Calibri"/></font>`,
+        `<font>${b ? '<b/>' : ''}${f?.italic ? '<i/>' : ''}${f?.underline ? '<u/>' : ''}<sz val="${size}"/>` +
+          `${color ? `<color rgb="${color}"/>` : ''}<name val="${esc(f?.fontFamily || 'Calibri')}"/></font>`,
       );
     }
     const fillId = fill
@@ -475,7 +478,8 @@ function sheetXml(
   const notes = (sheet.notes ?? [])
     .filter((n) => n.text && n.row >= 0 && n.col >= 0)
     .map((n) => ({ ...n, row: first - 1 + n.row, ref: `${colName(n.col)}${first + n.row}` }));
-  const frozen = headerRows.length;
+  const frozen =
+    headerRows.length + Math.max(0, Math.min(sheet.frozenRows ?? 0, sheet.rows.length - 1));
   const frozenCols = Math.max(0, Math.min(sheet.frozenColumns ?? 0, sheet.columns.length - 1));
   const pane = frozenCols
     ? `<pane xSplit="${frozenCols}" ySplit="${frozen}" topLeftCell="${colName(frozenCols)}${frozen + 1}" activePane="bottomRight" state="frozen"/>` +

@@ -3,10 +3,11 @@
  * with the own deflate (`../deflate`) and embedded TrueType fonts subset to the glyphs
  * drawn (`./subset`); text is cut with an ellipsis to fit its cell rather than wrapped.
  */
-import type { PdfFontData } from '../../types';
+import type { CellFormat, PdfFontData } from '../../types';
+import { toArgb } from '../xlsx';
 import { zlib } from '../deflate';
 import { helveticaWidth, toWinAnsi } from './helvetica';
-import type { PrintTable } from './table';
+import { cssBorder, type PrintTable } from './table';
 import { subsetTrueType } from './subset';
 import { parseTrueType, type TrueTypeFont } from './ttf';
 
@@ -285,6 +286,13 @@ function ascii(s: string): Uint8Array {
 }
 
 /** Lays `table` out on pages and returns the PDF file. */
+/** A CSS color as a PDF color operand (`r g b`), or null when it is not hex or `rgb()`. */
+function pdfColor(css: string | undefined): string | null {
+  const argb = toArgb(css);
+  if (!argb) return null;
+  return [2, 4, 6].map((i) => num(parseInt(argb.slice(i, i + 2), 16) / 255)).join(' ');
+}
+
 export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array {
   const fs = layout.fontSize ?? 9;
   const margin = layout.margin ?? 34;
@@ -339,8 +347,11 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
     s: string,
     x: number,
     y: number,
+    italic = false,
   ) => {
-    const t = `BT /${name} ${num(size)} Tf ${num(x)} ${num(y)} Td ${font.encode(s)} Tj ET\n`;
+    // italic: the text slanted by its matrix, as no oblique font is embedded
+    const at = italic ? `1 0 0.21 1 ${num(x)} ${num(y)} Tm` : `${num(x)} ${num(y)} Td`;
+    const t = `BT /${name} ${num(size)} Tf ${at} ${font.encode(s)} Tj ET\n`;
     return bold && fakeBold ? `q 0 G ${num(size * 0.04)} w 2 Tr ${t}Q\n` : t;
   };
   const cellText = (
@@ -351,13 +362,16 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
     yBottom: number,
     align: 'left' | 'right' | 'center',
     indent = 0,
+    f?: CellFormat,
   ) => {
     if (!s) return '';
     const font = bold ? boldFont : regular;
+    // a cell's own size, at most what the row holds
+    const size = f?.fontSize ? Math.min(f.fontSize, rowH * 0.8) : fs;
     const inner = w - 2 * padX - indent;
-    const fitted = fitText(font, s, fs, inner);
+    const fitted = fitText(font, s, size, inner);
     if (!fitted) return '';
-    const tw = font.width(fitted, fs);
+    const tw = font.width(fitted, size);
     const tx =
       align === 'right'
         ? x + w - padX - tw
@@ -365,7 +379,36 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
           ? x + (w - tw) / 2
           : x + padX + indent;
     // baseline so that capitals sit in the middle of the row
-    return text(font, bold ? 'F2' : 'F1', bold, fs, fitted, tx, yBottom + rowH / 2 - fs * 0.35);
+    const ty = yBottom + rowH / 2 - size * 0.35;
+    const color = pdfColor(f?.color);
+    let out = text(font, bold ? 'F2' : 'F1', bold, size, fitted, tx, ty, !!f?.italic);
+    if (f?.underline)
+      out += `${num(size * 0.06)} w ${num(tx)} ${num(ty - size * 0.12)} m ${num(tx + tw)} ${num(ty - size * 0.12)} l S\n`;
+    return color || f?.underline
+      ? `q ${color ? `${color} rg ${color} RG ` : '0 G '}${out}Q\n`
+      : out;
+  };
+  /** A cell's fill and own borders (`setCellFormat`), over its box. */
+  const cellLook = (f: CellFormat | undefined, x: number, y: number, w: number, h: number) => {
+    if (!f) return '';
+    let out = '';
+    const fill = pdfColor(f.background);
+    if (fill) out += `q ${fill} rg ${num(x)} ${num(y)} ${num(w)} ${num(h)} re f Q\n`;
+    const sides = [
+      [f.borderTop, x, y + h, x + w, y + h],
+      [f.borderRight, x + w, y, x + w, y + h],
+      [f.borderBottom, x, y, x + w, y],
+      [f.borderLeft, x, y, x, y + h],
+    ] as const;
+    for (const [css, x0, y0, x1, y1] of sides) {
+      const b = cssBorder(css);
+      if (!b) continue;
+      const dash = b.style === 'dashed' ? '[3 2] 0 d ' : b.style === 'dotted' ? '[1 1] 0 d ' : '';
+      out +=
+        `q ${pdfColor(b.color ?? '#000') ?? '0 0 0'} RG ${num(b.width * PX_TO_PT)} w ${dash}` +
+        `${num(x0)} ${num(y0)} m ${num(x1)} ${num(y1)} l S Q\n`;
+    }
+    return out;
   };
 
   // ---- pictures: on pages of their own after the table, as wide as their size allows
@@ -441,10 +484,15 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
         if (c.rowSpan || cell.spanned)
           while (pos + n < rows.length && table.rows[rows[pos + n]].cells[k]?.spanned) n++;
         const bottom = y - (n - 1) * rowH;
+        const f = c.format;
+        if (f?.background)
+          s += cellLook({ background: f.background }, colX[k], bottom, colW[k], n * rowH);
         s += `${num(colX[k])} ${num(bottom)} ${num(colW[k])} ${num(n * rowH)} re S\n`;
+        if (f) s += cellLook({ ...f, background: undefined }, colX[k], bottom, colW[k], n * rowH);
         const indent = c.indent ? c.indent * PX_TO_PT : 0;
         const mid = y - ((n - 1) * rowH) / 2;
-        s += cellText(c.text, bold, colX[k], colW[k], mid, table.columns[k].align, indent);
+        const align = f?.align ?? table.columns[k].align;
+        s += cellText(c.text, bold || !!f?.bold, colX[k], colW[k], mid, align, indent, f);
       });
       if (r.kind === 'total')
         s += `q 0 G 1 w ${num(margin)} ${num(y + rowH)} m ${num(margin + contentW)} ${num(y + rowH)} l S Q\n`;

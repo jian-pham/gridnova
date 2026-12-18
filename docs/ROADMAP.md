@@ -1041,10 +1041,50 @@ testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
   grid's columns and rows, Excel-only functions kept as values), merged ranges into merged
   areas, and frozen rows and columns into freeze panes. Opt-in (`formulas: true`,
   `merges: true`, `freeze: true` or one `'full'`), so existing imports do not change.
+  Done: `importFile` options `formulas`, `merges`, `freeze` and `xlsx: 'full'` (all of
+  them plus notes and `includeCellFormats: 'full'`; options beside it win); `readXlsxSheet`
+  takes the same three and returns the formulas as the file has them, the merged ranges and
+  the panes. The reverse of the export's translation lives in `import/fromExcelFormula.ts`:
+  the text is rewritten reference by reference (file column to the column it was matched to,
+  file row to the sheet row of the node it landed on, ranges only while their places stay side
+  by side, rows past the file running on under the last), then parsed by the grid's own parser
+  and checked: functions must be ones the export trusts (`NATIVE` / `PREFIXED`, now exported)
+  and not replaced by the app; names, tables, array constants, other sheets and `^` where
+  Excel's left-to-right and minus-first grouping differs from the grid's keep the value.
+  Shared formulas are moved to each cell when read; a multi-cell array formula goes into its
+  first cell and blanks the rest, so it spills. Formulas go only into `formulas` columns and
+  are written after the rows land (`edits.apply`), batched with the rows, merges and panes as
+  one undo step. Rejected: predicting the sheet row of rows still to be added (update and
+  replace modes move rows), and checking `^` by re-emitting the tree (redundant brackets
+  would refuse good formulas). To prove the round trip the export's `freezePinnedColumns`
+  also freezes the grid's frozen rows (`frozenRows` on `XlsxSheet`); without it the file
+  only freezes the header row, as before. Not done: header rows over several lines (a file
+  with header groups still needs `header: false`), defined names (group B writes them; the
+  import keeps the values of formulas that use them).
 - **70:** `importWorkbook(bytes, grids | factory)`: each sheet into a grid of a workbook, so
   `Sheet2!A1` references work after the import.
+  Done: `importWorkbook(data, target, options?)` in `api/importWorkbook.ts`; `target` is a
+  workbook (`createWorkbook` / `linkSheets`, sheets by name), `{ name: grid }`, `[grid]` or
+  a factory given `{ name, index, headers, sheet }`. Every sheet is read first (the factory
+  needs the headers), each is imported with its formulas deferred, then the formulas of every
+  sheet are written with the other sheets' places, `Sheet!` mapped to the target grid's name
+  in its workbook. Grids not linked yet join the workbook of the others, else a new
+  `SheetLinker` returned as `links`. Defaults to `xlsx: 'full'` (a new function, so no
+  default changes); `sheets: { name: options }` per sheet. Rejected: one undo step across
+  grids (each grid has its own history), so in each grid the rows are a step and the formulas
+  the next.
 - **71:** font names and sizes, pattern fills (as their foreground color) into cell formats;
   cell formats drawn in print, PDF and Word exports.
+  Done: `CellFormat` gains `fontFamily` and `fontSize` (points); the grid draws them, the
+  Excel export writes `<name>` / `<sz>`, and `'full'` reads them only when they differ from
+  the workbook's normal font, as for the text color, so a file does not set Calibri 11 on
+  every cell. Non-solid patterns become `background` from their `fgColor`. Print and PDF take
+  `includeCellFormats: true` (default false, so their output is unchanged); Word keeps its
+  default true and adds number formats, borders (`tcBorders`), fonts and sizes. Print writes
+  formats as classes of its stylesheet (the CSP rule of the print frame), values that are not
+  plain CSS left out; the PDF fills, colors, slants (a text matrix, as no oblique font is
+  embedded), underlines, sizes (capped by the row height) and strokes borders, but cannot draw
+  font names. Not done: gradient fills, diagonal borders, font names in the PDF.
 
 ## 72–73. Excel export (group B)
 

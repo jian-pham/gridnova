@@ -1828,11 +1828,11 @@ exportWorkbook(
 | Export option         | Default    |                                                                                                                                                                                                                                                |
 | --------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `includeNotes`        | `true`     | Cell notes as Excel notes (shown on hover in Excel).                                                                                                                                                                                           |
-| `includeCellFormats`  | `true`     | Cell formats as cell styles: bold, italic, underline, text color, fill, alignment. The column's number or date format stays.                                                                                                                   |
+| `includeCellFormats`  | `true`     | Cell formats as cell styles: bold, italic, underline, text color, fill, alignment, number format, borders, font name and size. The column's number or date format stays for cells without their own.                                           |
 | `includeCellStyles`   | `false`    | What code gives cells: `conditionalFormats` (styles, color scales, the built-in `gn-cf-*` classes), `cellStyle` and the built-in classes in `cellClass`, as cell styles. In the grid's order: rules, then the user's format, then `cellStyle`. |
 | `conditionalFormats`  | `'styles'` | `'rules'` writes the columns' `conditionalFormats` Excel can work out as Excel conditional formatting, and `renderer: 'bar'` columns as data bars, so a value changed in Excel gets its new look. See below.                                   |
 | `includeDropdowns`    | `false`    | A dropdown of the option labels on columns with a fixed `options` list (`type: 'select'`, `editor: 'select'` or `'combo'`). A combo column also takes other text.                                                                              |
-| `freezePinnedColumns` | `false`    | Freezes the columns pinned left, beside the frozen header rows.                                                                                                                                                                                |
+| `freezePinnedColumns` | `false`    | Freezes the columns pinned left, beside the frozen header rows, and the grid's frozen rows (`freeze.rows`, not with `onlySelected`) under them.                                                                                                |
 | `includeImages`       | `false`    | Pictures of `renderer: 'image'` columns in their cells, sized by the column's `image.width` / `image.height` or the row height. Only the async functions and the downloads place them.                                                         |
 | `formulas`            | `'cells'`  | Which formulas go in as Excel formulas: `'cells'` those typed into `formulas` columns, `'columns'` also each column `formula` (in every cell of the column), `'values'` results only. See below.                                               |
 | `loadImage`           | `fetch`    | `(src) => Promise<Uint8Array \| ArrayBuffer \| Blob \| null>`: gets a picture's bytes, e.g. with headers, from a cache, or for other sites without CORS.                                                                                       |
@@ -1866,14 +1866,54 @@ const result = await grid.importFile(file, {
 - `beforeImport` (cancelable) can change `rows` before they go in; `imported` reports the result.
 - `importRows(table)` takes rows of cells you parsed yourself. The `.xlsx` reader has no dependencies and is exported as `readXlsx(bytes, { sheet? })`.
 
-| Import option (`.xlsx`) | Default |                                                                                                                                                                                                                                                                                                                                |
-| ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sheet`                 | `0`     | The sheet to read: its name (case ignored) or its place from 0. A sheet that is not there rejects the promise.                                                                                                                                                                                                                 |
-| `includeNotes`          | `false` | The file's notes (Excel comments) become [cell notes](#cell-notes) of the rows added or updated.                                                                                                                                                                                                                               |
-| `includeCellFormats`    | `false` | The file's cell styles become [cell formats](#cell-formats): bold, italic, underline, text and fill colors given as RGB, left / center / right. `'full'` also reads theme and indexed colors (with their tint), number formats and borders, and gives cells the style of their row or column when they have none of their own. |
+| Import option (`.xlsx`) | Default |                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sheet`                 | `0`     | The sheet to read: its name (case ignored) or its place from 0. A sheet that is not there rejects the promise.                                                                                                                                                                                                                                                                                                                        |
+| `includeNotes`          | `false` | The file's notes (Excel comments) become [cell notes](#cell-notes) of the rows added or updated.                                                                                                                                                                                                                                                                                                                                      |
+| `includeCellFormats`    | `false` | The file's cell styles become [cell formats](#cell-formats): bold, italic, underline, text and fill colors given as RGB, left / center / right. `'full'` also reads theme and indexed colors (with their tint), number formats, borders, font names and sizes (when not the workbook's normal font) and pattern fills (as their foreground color), and gives cells the style of their row or column when they have none of their own. |
+| `formulas`              | `false` | Cells holding a formula get it as a typed formula, in columns that take formulas (`formulas: true`); see below.                                                                                                                                                                                                                                                                                                                       |
+| `merges`                | `false` | Merged ranges of the data become [merged cells](#merge-cells).                                                                                                                                                                                                                                                                                                                                                                        |
+| `freeze`                | `false` | The sheet's frozen panes become [freeze panes](#freeze-panes): the rows frozen under the header row, and as many columns as the frozen file columns that were imported.                                                                                                                                                                                                                                                               |
+| `xlsx`                  |         | `'full'` turns on everything above: `includeNotes`, `includeCellFormats: 'full'`, `formulas`, `merges`, `freeze`. Options given beside it win (`{ xlsx: 'full', freeze: false }`).                                                                                                                                                                                                                                                    |
 
-- Notes and formats go on with the source `api`, as one undo step each after the import's own. Font names and sizes, fill patterns other than solid, gradients and diagonal borders are not read; the short date format (built-in 14) is left to the column's date format. With a `beforeRowsAdd` handler that changes the list of rows, the added rows get none.
-- `readXlsxSheetNames(bytes)` lists the sheets (hidden ones too); `readXlsxSheet(bytes, { sheet? })` returns `{ name, cells, notes, formats }`, with notes and formats by place in `cells`; `readXlsxSheet(bytes, { formats: 'full' })` reads formats as `includeCellFormats: 'full'` does and adds `columnFormats`, the styles of whole columns.
+- Notes and formats go on with the source `api`, as one undo step each after the import's own. Gradients and diagonal borders are not read; the short date format (built-in 14) is left to the column's date format. With a `beforeRowsAdd` handler that changes the list of rows, the added rows get none.
+- **Formulas** (`formulas: true`): addresses of the file are mapped back to the grid's: the file's columns to the columns they were matched to (in definition order, as formulas letter them), its rows to the rows the import added or updated, as the grid numbers them (under one header row, `B3*C3` of the file reads the second data row: it is `=B2*C2` in an empty grid, `=B4*C4` when the grid had two rows before). A range past the last row of the file runs on past the imported rows. Shared formulas are given to each of their cells; newer functions lose their `_xlfn.` prefix. A range whose rows or columns are not side by side in the grid, a reference to a column or row that was not imported (the header row, a skipped empty line) or to another sheet (see `importWorkbook`), a defined name, a table reference, an array constant, a function the grid lacks or works out differently (`INDIRECT`, `OFFSET`, `ROW()`, a function you registered under an Excel name) and `^` where Excel and the grid group it differently (`-2^2`, `2^3^2`) keep the value Excel saved. An array formula over several cells goes into its first cell and clears the others, so its result spills into them. Formulas and the rows are one undo step; merges and panes join it.
+- A round trip keeps them: `exportExcel` then `importFile(file, { xlsx: 'full' })` into a grid with the same columns gives back the typed formulas (field names come back as addresses: `=qty*price` is `=B1*C1`), the merged cells, the frozen panes (exported with `freezePinnedColumns`) and the cell formats.
+- Not read: header rows over several lines (only the first row names the columns, so a file with header groups needs `header: false` or `columns`), defined names (formulas using them keep their values), charts and pictures.
+- `readXlsxSheetNames(bytes)` lists the sheets (hidden ones too); `readXlsxSheet(bytes, { sheet? })` returns `{ name, cells, notes, formats }`, with notes and formats by place in `cells`; `readXlsxSheet(bytes, { formats: 'full' })` reads formats as `includeCellFormats: 'full'` does and adds `columnFormats`, the styles of whole columns. `{ formulas: true }` adds `formulas` (`{ row, col, formula, rows?, cols? }`, the formula as the file has it, `B2*C2`, shared ones given to each cell, `rows` / `cols` for an array formula over several cells), `{ merges: true }` adds `merges` (`{ row, col, rows, cols }`) and `{ freeze: true }` adds `freeze` (`{ rows, columns }`, header rows counted; absent without frozen panes).
+
+### Importing a workbook
+
+`importWorkbook(bytes, target, options?)` imports every sheet of an `.xlsx` file into a grid, and links the grids as the sheets of one workbook, so that a formula that reads another sheet (`Rates!B2`) reads that sheet's grid. Each sheet is imported as `importFile` does it; the formulas are written once every sheet's rows are in, with references to other sheets pointing to their grids under their names in the workbook.
+
+```ts
+import { createWorkbook, importWorkbook, linkSheets } from 'gridnova';
+
+// grids made from the file: the factory sees each sheet's headers first
+const book = createWorkbook(el, { sheets: [] });
+const { sheets } = await importWorkbook(file, (sheet) =>
+  book.addSheet(sheet.name, {
+    columns: sheet.headers.map((h) => ({ field: String(h), formulas: true })),
+    editable: true,
+    spreadsheet: true,
+  }),
+);
+
+// or into grids you have: a workbook's sheets by name, `{ Orders: grid }` or `[grid, grid]`
+await importWorkbook(bytes, linkSheets({ Orders: orders, Rates: rates }), { mode: 'replace' });
+```
+
+| `target`                                    |                                                                                                       |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| a workbook (`createWorkbook`, `linkSheets`) | Each sheet into the workbook's sheet of the same name (case ignored); sheets without one are left out |
+| `{ [sheetName]: grid }`                     | By name in the file (case ignored)                                                                    |
+| `[grid, grid, …]`                           | In the file's order; a missing entry leaves the sheet out                                             |
+| `(sheet) => grid \| null`                   | Called for each sheet with `{ name, index, headers, sheet }` (`sheet` as `readXlsxSheet` read it)     |
+
+- The data is `Uint8Array`, `ArrayBuffer` or a `Blob` / `File`. It resolves to `{ sheets: [{ name, grid, result }], links }`: `result` is the sheet's `ImportResult`, null for a sheet left out.
+- Grids that are not sheets of a workbook yet are linked by their names in the file: into the workbook the other grids belong to (a factory that calls `book.addSheet`), else into a new one, returned as `links` (`links.dispose()` unlinks them). A grid whose name is taken stays on its own, and references to it keep their values.
+- Options are those of `importFile` (not `sheet` or `separator`), for every sheet, with `sheets: { Rates: { mode: 'replace' } }` over them for single sheets. The default is everything (`xlsx: 'full'`); `{ includeNotes: false }` and the like leave parts out.
+- Each grid keeps its own undo history: in a grid, the rows (with merges and panes) are one undo step and the formulas the next.
 
 ## Printing
 
@@ -1883,6 +1923,8 @@ const result = await grid.importFile(file, {
 await grid.print({ title: 'Orders, May', orientation: 'landscape', fontSize: 10 });
 const html = grid.getPrintHtml({ onlySelected: true }); // print it your own way
 ```
+
+`includeCellFormats: true` prints the [cell formats](#cell-formats): bold, italic, underline, text and fill colors, alignment, number formats, borders, font names and sizes (default false, as before). They go in as classes of the page's stylesheet, not inline styles, so a strict Content Security Policy still applies them; a color, border or font that is not a plain CSS value is left out.
 
 ## PDF export
 
@@ -1912,6 +1954,7 @@ const bytes = grid.getPdfBytes({ title: 'Đơn hàng', fonts: { regular, bold } 
 | `subsetFonts`                                 | `true`     | Embed only the glyphs the document draws; `false` embeds the whole files.        |
 | `compress`                                    | `true`     | Flate-compress page contents and fonts; `false` writes them as plain bytes.      |
 | `fileName`                                    | `'export'` | `exportPdf` only; `.pdf` is added.                                               |
+| `includeCellFormats`                          | `false`    | [Cell formats](#cell-formats): see below.                                        |
 | `onlySelected`, `columns`, `includeGroupRows` |            | As for `print()` and the other exports.                                          |
 
 - The column headers (header groups included) repeat at the top of each page. Columns keep
@@ -1935,8 +1978,12 @@ const bytes = grid.getPdfBytes({ title: 'Đơn hàng', fonts: { regular, bold } 
 - `subsetFonts: false` embeds the files as given and `compress: false` leaves the streams
   readable, which helps when a PDF is post-processed or debugged. A font without `glyf`
   outlines is always embedded whole.
+- With `includeCellFormats: true`, cells draw their format: fill, text color, bold (the bold
+  font), italic (slanted), underline, alignment, number format, borders (solid, dashed or
+  dotted lines, their width and color) and font size (at most what the row holds). Font names
+  are not drawn: the PDF has only its own fonts. Colors must be hex or `rgb()`.
 - Not supported: CFF-based `.otf` fonts and `.ttc` collections (an error is thrown), right-
-  to-left shaping, ligatures and kerning, cell colours and conditional formats, images.
+  to-left shaping, ligatures and kerning, conditional formats, images.
 - The font's embedding permissions (OS/2 `fsType`) are not checked: make sure its licence
   allows embedding (Noto and Roboto do).
 
@@ -1960,7 +2007,7 @@ const bytes = grid.getWordBytes({ columns: ['code', 'qty'], fontFamily: 'Arial' 
 | `margin`                                      | `34`        | Page margin in points (12 mm).                                                   |
 | `fontFamily`                                  | `'Calibri'` | The document font; Word substitutes a similar one when the reader lacks it.      |
 | `pageNumbers`                                 | `true`      | "Page x of y" in the footer (`localeText.pdfPageNumber`), as Word fields.        |
-| `includeCellFormats`                          | `true`      | [Cell formats](#cell-formats): bold, italic, underline, text color, fill, align. |
+| `includeCellFormats`                          | `true`      | [Cell formats](#cell-formats): see below.                                        |
 | `fileName`                                    | `'export'`  | `exportWord` only; `.docx` is added.                                             |
 | `onlySelected`, `columns`, `includeGroupRows` |             | As for `print()` and the other exports.                                          |
 
@@ -1971,6 +2018,8 @@ const bytes = grid.getWordBytes({ columns: ['code', 'qty'], fontFamily: 'Arial' 
   rows are shaded and bold, tree levels indented, the totals row bold under a rule.
 - Unlike the PDF, text wraps inside its cell, and any Unicode text works without a font file:
   the reader's Word draws it.
+- Cell formats: bold, italic, underline, text color, fill, alignment, number format, borders
+  (as cell borders), font name and size.
 - Colors go into the file when they are `#rgb`, `#rrggbb` or `rgb()`, as in the Excel export.
 - The parts are compressed with the grid's own deflate. Not exported: notes, conditional
   formats, `cellStyle`, cell renderers and images.
@@ -2273,7 +2322,7 @@ grid.setCellFormat({ startRow: 0, endRow: 4, startCol: 1, endCol: 2 }, { align: 
 grid.on('cellFormatChanged', (e) => api.saveFormats(grid.getCellFormats()));
 ```
 
-`CellFormat` is `{ bold?, italic?, underline?, color?, background?, align?, numberFormat?, borderTop?, borderRight?, borderBottom?, borderLeft? }` (`align`: `left`, `center`, `right`; colors are CSS colors). `numberFormat` is an Excel number format code (`#,##0.00`, `0%`, `d mmm yyyy`): the cell shows its number or date through it instead of the column's format (colors such as `[Red]`, padding `_)` and fill `*` are left out of the text). Borders are CSS borders (`1px solid #000`). The menu sets neither; an Excel import with `includeCellFormats: 'full'` does, and the Excel export writes them back.
+`CellFormat` is `{ bold?, italic?, underline?, color?, background?, align?, numberFormat?, borderTop?, borderRight?, borderBottom?, borderLeft?, fontFamily?, fontSize? }` (`align`: `left`, `center`, `right`; colors are CSS colors). `numberFormat` is an Excel number format code (`#,##0.00`, `0%`, `d mmm yyyy`): the cell shows its number or date through it instead of the column's format (colors such as `[Red]`, padding `_)` and fill `*` are left out of the text). Borders are CSS borders (`1px solid #000`). `fontFamily` is a font name, `fontSize` a size in points. The menu sets none of these; an Excel import with `includeCellFormats: 'full'` does, and the Excel export writes them back. Print and PDF draw formats with `includeCellFormats: true`, Word by default.
 
 | Option           | Type                                                          | Default |                                                                                                                                                                                        |
 | ---------------- | ------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2572,7 +2621,7 @@ In spreadsheet mode with `editable` (not with a data source), the cell menu also
 - An area is kept by the **ids of its rows and columns** (`rowIds`, `colIds` in `getMergedCells()`; `rowId` / `colId` are the first of them, `rowSpan` / `colSpan` their counts). It is drawn over those of its rows and columns that show, when they are next to each other in their order on one pinned side: a filtered-out row leaves the rest merged; a sort that parts its rows or turns them around hides the area until they are back (Excel refuses to sort merged ranges; the grid does not). An area given by `rowSpan` / `colSpan` only takes the rows and columns next to its anchor in display order when the anchor first shows, stopping at the edge of its pinned side and at group rows. Merging a range across a pinned edge, or with group rows, is refused (`false`).
 - Merging and unmerging (menu, `mergeCells`, `unmergeCells`) are undo steps; `setMergedCells` and the option are not.
 - Areas are saved as the `merges` part of `getState` (and of `persistState` by default), by row and column ids; `setState({ merges })` replaces them.
-- Excel export writes them as merged cells. CSV, print, PDF and Word do not merge.
+- Excel export writes them as merged cells, and an Excel import with `merges: true` reads them back. CSV, print, PDF and Word do not merge.
 
 ### Freeze panes
 
@@ -2580,6 +2629,7 @@ In spreadsheet mode with `editable` (not with a data source), the cell menu also
 
 - The frozen rows are the first rows **in view** (after sorting and filtering), drawn in a band under the header (`.gn-frozen-rows`); they can be clicked, selected and edited like other rows. Dragging rows by their handle does not start in the band.
 - Frozen columns are pinned left; unfreezing unpins only the columns the freeze pinned.
+- Excel export with `freezePinnedColumns` writes the frozen rows and columns as Excel's frozen panes, and an Excel import with `freeze: true` reads them back.
 
 ### Named ranges
 
@@ -2635,7 +2685,7 @@ book.exportExcel('book'); // one .xlsx, a sheet per grid
 
 `linkSheets({ Orders: gridA, Rates: gridB })` links grids made elsewhere (no tabs) and returns the same linking object (`link`, `unlink`, `rename`, `defineName`, `dispose`). A reference to a sheet that is not linked gives `#REF!`. The tab texts are `workbookTabs`, `workbookAddSheet`, `workbookRenameSheet` and `workbookSheetName` (`Sheet{n}`), passed as `localeText` in the workbook options.
 
-Copying in one sheet and pasting in another moves formulas as a paste inside one sheet does (see [Cell addresses](#cell-addresses)). Limits: sheets stay separate grids (each with its own options, undo history and change tracking); `rewriteReferences(formula, fn)` is exported for apps that store formulas elsewhere.
+Copying in one sheet and pasting in another moves formulas as a paste inside one sheet does (see [Cell addresses](#cell-addresses)). Limits: sheets stay separate grids (each with its own options, undo history and change tracking); `rewriteReferences(formula, fn)` is exported for apps that store formulas elsewhere. To open an `.xlsx` file as a workbook, with its formulas across sheets, see [Importing a workbook](#importing-a-workbook).
 
 ## Sparklines and data bars
 
