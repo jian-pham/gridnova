@@ -265,7 +265,7 @@ describe('toExcelFormula with names and dynamic arrays', () => {
       dynamic: true,
     });
     expect(toExcelFormula('FILTER(A1:A3, B1:B3 > 1)', dyn)?.formula).toBe(
-      '_xlfn._xlws.FILTER(A2:A4,B2:B4>1)',
+      '_xlfn._xlws.FILTER(A2:A4,B2:B4>1,NA())',
     );
     expect(toExcelFormula('TRANSPOSE(A1:C1)', dyn)?.formula).toBe('TRANSPOSE(A2:C2)');
     // Excel's extra arguments mean what the grid does not do
