@@ -25,6 +25,7 @@ import type {
   CellFormatPatch,
   CellRef,
   Density,
+  SheetProtection,
 } from '../types';
 import { summarize } from '../ui/StatusBar';
 import type {
@@ -74,16 +75,14 @@ import { assignOptions } from '../core/options';
 import type { XlsxSheet } from '../export/xlsx';
 import { parseCombo } from '../interaction/keys';
 import { Column } from '../model/ColumnModel';
-import {
-  openRangeChart,
-  openPivotChart,
-  type PivotChartHandle,
-  type PivotChartOptions,
-  rangeChartData,
-  type RangeChartData,
-  type RangeChartHandle,
-  type RangeChartOptions,
+import type {
+  PivotChartHandle,
+  PivotChartOptions,
+  RangeChartData,
+  RangeChartHandle,
+  RangeChartOptions,
 } from '../ui/RangeChart';
+import { setupModule } from '../core/modules';
 import type { FormulaFunction } from '../formula/formula';
 import type { GridPlugin } from '../core/plugin';
 import type { CellHook, CellRendererFn, HeaderHook } from '../core/Registry';
@@ -110,6 +109,8 @@ export class Grid<T = RowData> {
   private readonly core: GridCore<T>;
 
   constructor(container: HTMLElement, options: GridOptions<T>) {
+    // before the core: the formula module fills the function library its models copy
+    options.modules?.forEach(setupModule);
     const core = (this.core = new GridCore<T>(this, container, options));
     // events emitted while a method of this API runs get origin 'api'
     for (const key of Object.getOwnPropertyNames(Grid.prototype)) {
@@ -509,6 +510,36 @@ export class Grid<T = RowData> {
     return this.core.formats.list();
   }
 
+  // ------------------------------------------------------------ protection
+
+  /**
+   * Protects the sheet, as Excel's Protect Sheet: the user can then change only cells whose
+   * format has `locked: false`, and do what the `allow…` flags allow. A `password` is kept
+   * as a salted SHA-512 hash only (about half a second to work out). Starts a new undo list.
+   * Emits `protectionChanged`.
+   */
+  protectSheet(protection?: SheetProtection): void {
+    this.core.protection.protect(protection ?? {});
+  }
+
+  /**
+   * Takes the protection off. False, and the sheet stays protected, when it has a password
+   * and `password` is not it.
+   */
+  unprotectSheet(password?: string): boolean {
+    return this.core.protection.unprotect(password);
+  }
+
+  /** True while the sheet is protected. */
+  isSheetProtected(): boolean {
+    return this.core.protection.active;
+  }
+
+  /** The protection's flags and password hash (never the password), or null when off. */
+  getSheetProtection(): SheetProtection | null {
+    return this.core.protection.get();
+  }
+
   // ------------------------------------------------------------ menus
 
   /**
@@ -558,7 +589,9 @@ export class Grid<T = RowData> {
 
   /**
    * Opens a dialog to edit a row (or add one, without `rowId`). Resolves with the saved row,
-   * or `null` when cancelled. Changes are tracked and undoable like cell edits.
+   * or `null` when cancelled (or refused by `beforeRowForm` / `beforeRowsAdd`). Saving waits
+   * for the `asyncValidator` answers and writes one undo step. `focus` names the field the
+   * keyboard starts in; `layout` replaces the `form` option for this form.
    */
   openRowForm(rowId?: string | number | null, options: RowFormOptions<T> = {}): Promise<T | null> {
     const node =
@@ -749,8 +782,9 @@ export class Grid<T = RowData> {
 
   /**
    * Pastes tab-separated text at the selection. A single value fills the whole range. `html`,
-   * the clipboard's HTML, gives the cells its formats when `pasteFormats` is on and its cells
-   * hold the same texts.
+   * the clipboard's HTML, when its cells hold the same texts, gives the cells its formats (and
+   * runs of rich text to columns with `richText`) when `pasteFormats` is on, and its merged
+   * areas when `pasteMerges` is on.
    */
   pasteText(text: string, html?: string | null): void {
     this.core.clipboard.paste(text, html ?? null);
@@ -1155,7 +1189,7 @@ export class Grid<T = RowData> {
    * follows edits of its cells; `close()` removes it. Null when there is no range.
    */
   openChart(options: RangeChartOptions = {}): RangeChartHandle | null {
-    return openRangeChart(this.core, options);
+    return this.core.need('charts').openRangeChart(this.core, options);
   }
 
   /**
@@ -1164,13 +1198,13 @@ export class Grid<T = RowData> {
    * there are column fields). Null when there is no pivot to chart.
    */
   openPivotChart(options: PivotChartOptions<T> = {}): PivotChartHandle<T> | null {
-    return openPivotChart(this.core, options);
+    return this.core.need('charts').openPivotChart(this.core, options);
   }
 
   /** The numbers a chart of the range would show, to draw with a chart library of your own. */
   getChartData(range?: CellRange): RangeChartData | null {
     const r = range ?? this.core.selection.range;
-    return r ? rangeChartData(this.core, r) : null;
+    return r ? this.core.need('charts').rangeChartData(this.core, r) : null;
   }
 
   // ================================================================ pivot
@@ -1504,7 +1538,9 @@ export class Grid<T = RowData> {
   // ================================================================ options and lifecycle
 
   /** Changes options after creation. Columns and rows have their own methods. */
-  setOptions(options: Partial<Omit<GridOptions<T>, 'columns' | 'rowData' | 'plugins'>>): void {
+  setOptions(
+    options: Partial<Omit<GridOptions<T>, 'columns' | 'rowData' | 'plugins' | 'modules'>>,
+  ): void {
     const { core } = this;
     core.editing.commitQuietly();
     const structural = [
@@ -1543,6 +1579,7 @@ export class Grid<T = RowData> {
     }
     if ('mergeCells' in options) core.sheetSvc.setMerges(core.opts.mergeCells ?? []);
     if ('freeze' in options) core.sheetSvc.setFreeze(core.opts.freeze);
+    if ('protection' in options) core.protection.read(options.protection);
     if ('viewportSource' in options) core.live.reset();
     core.renderer.refresh();
     if ('alignedGrids' in options) core.align.set(options.alignedGrids ?? []);

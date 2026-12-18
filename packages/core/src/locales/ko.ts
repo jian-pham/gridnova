@@ -17,6 +17,9 @@ export const ko: LocaleText = {
   ruleInOptions: '{column}은(는) 목록에 있는 값이어야 합니다',
   asyncValidationFailed: '{column}을(를) 확인할 수 없습니다',
   asyncValidationTimedOut: '{column} 확인 시간이 초과되었습니다',
+  saveRequestFailed: '행을 저장하지 못했습니다 ({status})',
+  saveNetworkFailed: '행을 저장하기 위해 서버에 연결하지 못했습니다',
+  saveNotApplied: '저장되지 않음: 서버가 변경 사항을 적용하지 않았습니다',
   filterPlaceholder: '필터…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -255,6 +258,7 @@ export const ko: LocaleText = {
   responsiveDetailLabel: '숨겨진 열',
   formLookupNoResults: '일치하는 항목이 없습니다',
   formLookupNoMatch: '제안 중 하나를 선택하세요',
+  formChecking: '확인하는 중…',
   columnGroupExpand: '{group} 펼치기',
   columnGroupCollapse: '{group} 접기',
   chartArea: '영역형',
@@ -407,6 +411,9 @@ export const ko: LocaleText = {
   ratingValue: '별 {max}개 중 {value}개',
   imageBroken: '이미지를 표시할 수 없음',
   avatarLabel: '아바타',
+  protectedCell: '이 셀은 보호되어 있습니다. 변경하려면 시트 보호를 해제하세요.',
+  menuLockCells: '잠금',
+  linkOpenHint: 'Ctrl+클릭 또는 Ctrl+Enter로 링크 열기',
 };
 
 /** For the `locale` option: numbers and dates as written in Korea. */

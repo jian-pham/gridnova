@@ -243,12 +243,14 @@ export class TransactionService<T> {
 
   /**
    * Shallow copies of the rows' data before the server's values go in (a write replaces
-   * top-level fields), so a sort finds where a row was. None for big pushes, which sort
-   * every row again anyway, nor when nothing else could use them.
+   * top-level fields), so a sort finds where a row was and grouping which groups it was in.
+   * None for big pushes, which sort every row again anyway, nor when nothing else could use
+   * them.
    */
   private copies(nodes: Iterable<RowNode<T>>): Map<RowNode<T>, T> | undefined {
     const { g } = this;
-    if (g.server.active || g.pivot.active || !g.state.sort.length) return undefined;
+    if (g.server.active || g.pivot.active) return undefined;
+    if (!g.state.sort.length && !g.opts.groupBy.length) return undefined;
     const out = new Map<RowNode<T>, T>();
     for (const n of nodes) {
       if (out.size >= MOVE_LIMIT) return undefined;

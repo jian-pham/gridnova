@@ -164,6 +164,9 @@ export class EditService<T> {
       }
     }
     const changes = this.apply(items, 'fill');
+    // locked cells of a protected sheet were left as they were: say so
+    const locked = g.protection.firstBlocked(target);
+    if (locked) g.protection.refuse('fill', locked.node, locked.col);
     g.events.emit('fill', { source, target, changes: toEventChanges(changes) });
     return changes;
   }
@@ -424,6 +427,8 @@ export class EditService<T> {
       }
     }
     this.apply(items, 'clear');
+    const locked = g.protection.firstBlocked(r);
+    if (locked) g.protection.refuse('clear', locked.node, locked.col);
   }
 
   /**

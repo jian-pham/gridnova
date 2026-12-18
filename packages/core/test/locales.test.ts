@@ -7,6 +7,14 @@ import * as ko from '../src/locales/ko';
 import * as fr from '../src/locales/fr';
 import * as de from '../src/locales/de';
 import * as es from '../src/locales/es';
+import * as ptBR from '../src/locales/pt-BR';
+import * as itLocale from '../src/locales/it';
+import * as nl from '../src/locales/nl';
+import * as pl from '../src/locales/pl';
+import * as ru from '../src/locales/ru';
+import * as tr from '../src/locales/tr';
+import * as id from '../src/locales/id';
+import * as th from '../src/locales/th';
 import { createGrid } from '../src';
 
 const LOCALES: Record<string, { texts: Record<string, string>; locale: string }> = {
@@ -17,6 +25,14 @@ const LOCALES: Record<string, { texts: Record<string, string>; locale: string }>
   fr: { texts: fr.fr, locale: fr.locale },
   de: { texts: de.de, locale: de.locale },
   es: { texts: es.es, locale: es.locale },
+  'pt-BR': { texts: ptBR.ptBR, locale: ptBR.locale },
+  it: { texts: itLocale.it, locale: itLocale.locale },
+  nl: { texts: nl.nl, locale: nl.locale },
+  pl: { texts: pl.pl, locale: pl.locale },
+  ru: { texts: ru.ru, locale: ru.locale },
+  tr: { texts: tr.tr, locale: tr.locale },
+  id: { texts: id.id, locale: id.locale },
+  th: { texts: th.th, locale: th.locale },
 };
 
 const english = DEFAULT_LOCALE_TEXT as Record<string, string>;
@@ -41,7 +57,8 @@ describe.each(Object.entries(LOCALES))('locale %s', (code, { texts, locale }) =>
   });
 
   it('names a BCP 47 locale for numbers and dates', () => {
-    expect(locale.startsWith(code + '-')).toBe(true);
+    // A code with a region (pt-BR) is the locale itself.
+    expect(locale === code || locale.startsWith(code + '-')).toBe(true);
     expect(() => new Intl.NumberFormat(locale)).not.toThrow();
   });
 });

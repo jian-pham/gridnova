@@ -27,7 +27,11 @@ function budget(): Row[] {
     const n = i + 1;
     return {
       id: n,
-      item,
+      // one item is rich text: part of it bold and italic
+      item:
+        item === 'Software'
+          ? { richText: [{ text: 'Soft' }, { text: 'ware', bold: true, italic: true }] }
+          : item,
       q1: 1000 + ((i * 370) % 900),
       q2: 1100 + ((i * 530) % 800),
       q3: 900 + ((i * 290) % 1000),
@@ -77,8 +81,11 @@ interface SheetArgs {
   notes: boolean;
   userFormatting: boolean;
   pasteFormats: boolean;
+  pasteMerges: boolean;
   conditionalFormats: boolean;
   sparkType: 'line' | 'area' | 'bar' | 'winloss';
+  protection: boolean;
+  links: boolean;
 }
 
 /** Options every sheet shares: the spreadsheet bars, notes and formatting from the controls. */
@@ -98,6 +105,9 @@ function common(args: SheetArgs): Partial<GridOptions<Row>> {
     notes: args.notes || undefined,
     userFormatting: args.userFormatting || undefined,
     pasteFormats: args.pasteFormats,
+    // the sheet is protected after its input cells are unlocked (see the story's render)
+    protection: args.protection ? false : undefined,
+    pasteMerges: args.pasteMerges,
   };
 }
 
@@ -116,7 +126,7 @@ function budgetSheet(s: Scope, args: SheetArgs): Grid<Row> {
   const grid = s.grid<Row>({
     ...common(args),
     columns: [
-      { field: 'item', header: 'Item', width: 130 },
+      { field: 'item', header: 'Item', width: 130, richText: true },
       quarter('q1', 'Q1'),
       quarter('q2', 'Q2'),
       quarter('q3', 'Q3'),
@@ -224,10 +234,27 @@ function ordersSheet(s: Scope, args: SheetArgs): Grid<Row> {
         filter: false,
       },
       { field: 'note', header: 'Note (type =…)', width: 200, formulas: true },
+      ...(args.links
+        ? [{ field: 'site', header: 'Site (link)', width: 230, renderer: 'link' as const }]
+        : []),
     ],
     rowData: makeOrders(200).map((r, i): Row => ({
       ...r,
-      note: i === 0 ? '=UPPER(customer)' : i === 1 ? '=qty / 0' : '',
+      note:
+        i === 0
+          ? '=UPPER(customer)'
+          : i === 1
+            ? '=qty / 0'
+            : args.links && i === 2
+              ? '=HYPERLINK("https://example.com/orders", "Order help")'
+              : '',
+      // the fourth address is not http, https or mailto: shown as text, never opened
+      site:
+        i === 3
+          ? 'javascript:alert(1)'
+          : i % 5 === 4
+            ? `mailto:orders+${r.id}@example.com`
+            : `https://example.com/orders/${r.id}`,
     })),
     cellNotes: [
       { rowId: 1, colId: 'qty', text: 'Waiting for the supplier' },
@@ -294,8 +321,11 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
     notes: true,
     userFormatting: true,
     pasteFormats: true,
+    pasteMerges: true,
     conditionalFormats: true,
     sparkType: 'area',
+    protection: false,
+    links: false,
   },
   argTypes: {
     sheet: {
@@ -316,17 +346,22 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
     notes: cat('Cells'),
     userFormatting: cat('Cells'),
     pasteFormats: cat('Cells'),
+    pasteMerges: cat('Cells'),
     conditionalFormats: cat('Cells', { if: { arg: 'sheet', eq: 'orders' } }),
     sparkType: cat('Cells', {
       control: 'inline-radio',
       options: ['line', 'area', 'bar', 'winloss'],
       if: { arg: 'sheet', eq: 'orders' },
     }),
+    protection: cat('Protection', { if: { arg: 'sheet', eq: 'budget' } }),
+    links: cat('Links', { if: { arg: 'sheet', eq: 'orders' } }),
   },
   parameters: params(
-    'Formulas, cell references and spreadsheet chrome: column letters, row numbers, a name box and a formula bar. Cells with a note have a corner mark (hover); with notes, right-click a cell or Shift+F2 to add one. With userFormatting, Ctrl+B / I / U and the cell menu format the selection; the buttons call setCellFormat. Copy carries the formats as HTML (paste into Excel, Calc or Sheets); with pasteFormats a paste from them keeps bold, colors, borders and number formats. Pick a sheet in Controls.',
+    'Formulas, cell references and spreadsheet chrome: column letters, row numbers, a name box and a formula bar. Cells with a note have a corner mark (hover); with notes, right-click a cell or Shift+F2 to add one. With userFormatting, Ctrl+B / I / U and the cell menu format the selection; the buttons call setCellFormat. Copy carries the formats as HTML (paste into Excel, Calc or Sheets); with pasteFormats a paste from them keeps bold, colors, borders and number formats. With links (orders sheet) the Site column links each order (a link renderer) and the third Note cell is a HYPERLINK formula: a click selects, Ctrl+click or Ctrl+Enter opens (beforeLinkOpen is logged); the javascript: address stays text. With protection (budget sheet) only the quarter cells can change: the others are locked, sort and filter are allowed, and Locked in the cell menu unlocks cells while the sheet is unprotected. In Item (richText) a paste keeps a word bold or red inside a cell; with pasteMerges merged cells stay merged. Software in the budget is rich text: edit it and the bold part stays bold. Pick a sheet in Controls.',
     [
       { sheet: 'orders', sparkType: 'winloss' },
+      { protection: true },
+      { sheet: 'orders', links: true },
       {
         sheet: 'functions',
         columnLetters: false,
@@ -336,6 +371,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
         notes: false,
         userFormatting: false,
         pasteFormats: false,
+        pasteMerges: false,
       },
     ],
   ),
@@ -363,6 +399,23 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
             else s.log('select some cells first');
           });
       }
+      if (args.protection && args.sheet === 'budget') {
+        // the quarters are the input cells: unlocked, then the sheet is protected
+        const cells = grid
+          .getRowData()
+          .flatMap((r) => ['q1', 'q2', 'q3', 'q4'].map((colId) => ({ rowId: r.id, colId })));
+        grid.setCellFormat(cells, { locked: false });
+        const protect = () => grid.protectSheet({ allowSort: true, allowFilter: true });
+        protect();
+        s.button(bar, 'Protect sheet', protect);
+        s.button(bar, 'Unprotect sheet', () =>
+          s.log(`unprotectSheet() → ${grid.unprotectSheet()}`),
+        );
+        grid.on('protectionBlocked', (e) =>
+          s.log(`protectionBlocked: ${e.action} ${e.rowId}/${e.colId}`),
+        );
+      }
+      grid.on('beforeLinkOpen', (e) => s.log(`beforeLinkOpen: ${e.rowId}/${e.colId} ${e.url}`));
       if (args.nameBox || args.columnLetters) {
         s.button(bar, 'Go to E7', () => s.log(`goToCell("E7") → ${grid.goToCell('E7')}`));
         s.button(bar, 'Address of focus', () => {

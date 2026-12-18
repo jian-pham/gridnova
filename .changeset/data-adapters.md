@@ -1,0 +1,5 @@
+---
+'gridnova': minor
+---
+
+Data adapters: a new entry point, `gridnova/adapters`, with `odataSource`, `restSource` and `graphqlSource`. Each makes a `dataSource` from a URL and translates the grid's request with the grid's own filter meaning: sort, every column filter kind (text ignoring case, numbers, a date's day, value lists with blanks, combined filters), the filter builder's tree, the quick filter, paging, counts, group rows and tree levels. OData v4 gets `$filter`, `$orderby`, `$skip`, `$top`, `$count`, `$search` and `$apply` (groupby and aggregate), with literals checked and escaped by type (text, numbers, dates, GUIDs) and property names checked; REST gets query parameters or a JSON body with the filters as one tree, through a mapping the app can change; GraphQL gets the request as variables of the app's query. `getFilterValues(colId)` lists a column's distinct values for `filterValues`; reads pass the grid's abort signal and can be tried again (`retry`). The main `gridnova` entry does not include any of it.

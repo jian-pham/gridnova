@@ -3,6 +3,7 @@ import type { CellEditor, RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { cloneRow, isSame } from '../utils/value';
+import { editRichText, isRichText } from '../utils/richText';
 import { editorFor } from './editors';
 import { EditorRing } from './EditorRing';
 import { runShortcut } from '../interaction/keys';
@@ -62,6 +63,17 @@ export class CellEditing<T> {
     return this.stale.has(s) && isSame(this.stale.get(s), value);
   }
 
+  /**
+   * What an editor's value writes into its cell: text typed over a rich text value keeps the
+   * runs of the text it left as it was, and new text takes the look of the character before it
+   * (`editRichText`). A typed formula, or a value that is not text, replaces the runs.
+   */
+  private keepRuns(s: EditSession<T>, value: unknown): unknown {
+    const old = s.col.getRaw(s.node.data);
+    if (!isRichText(old) || typeof value !== 'string' || s.col.isFormulaText(value)) return value;
+    return editRichText(old, value);
+  }
+
   /** The open editor: the cell editor, or in full-row editing the one the user is in. */
   get current(): EditSession<T> | null {
     return this.session ?? this.row?.active ?? null;
@@ -83,6 +95,7 @@ export class CellEditing<T> {
       const r = rowIndex ?? f?.rowIndex;
       return r !== undefined && this.startRow(r, colIndex ?? f?.colIndex ?? -1, initialKey);
     }
+    if (g.opts.editType === 'form') return this.startForm(rowIndex, colIndex, initialKey);
     if ((this.session || this.row) && !this.stop()) return false;
     const r = rowIndex ?? f?.rowIndex;
     const c = colIndex ?? f?.colIndex;
@@ -131,6 +144,25 @@ export class CellEditing<T> {
     return true;
   }
 
+  /**
+   * `editType: 'form'`: the row form on the cell's row, the keyboard in the cell's field (with
+   * the key typed, if any). Only where the cell itself could be edited, as for a cell editor.
+   */
+  private startForm(rowIndex?: number, colIndex?: number, initialKey?: string): boolean {
+    const { g } = this;
+    const f = g.selection.focus;
+    const r = rowIndex ?? f?.rowIndex;
+    const c = colIndex ?? f?.colIndex;
+    if (r === undefined || c === undefined) return false;
+    const node = g.display.rows[r];
+    const col = g.columns.displayed[c];
+    if (!node || !col || !g.isEditable(node, col, r)) return false;
+    if ((this.session || this.row) && !this.stop()) return false;
+    if (!f || f.rowIndex !== r || f.colIndex !== c) g.selection.set({ rowIndex: r, colIndex: c });
+    void g.form.open(node, { focus: col.colId }, initialKey);
+    return g.form.isOpen;
+  }
+
   private onKey(e: KeyboardEvent, session: EditSession<T>): void {
     e.stopPropagation();
     if (e.isComposing || runShortcut(this.g, e, true)) return;
@@ -164,9 +196,10 @@ export class CellEditing<T> {
     if (!s || s.closing) return true;
     const { node, col, editor } = s;
     if (!cancel) {
-      const value = editor.getValue();
+      const typed = editor.getValue();
       // untouched while someone else changed the cell: writing it would undo their change
-      if (this.isStale(s, value)) return this.stop(true);
+      if (this.isStale(s, typed)) return this.stop(true);
+      const value = this.keepRuns(s, typed);
       // in highlight mode the value goes in and `apply` marks the cell and reports it
       const message =
         g.edits.modeOf(col) !== 'highlight' && g.edits.validateValue(node.data, col, value);
@@ -365,8 +398,9 @@ export class CellEditing<T> {
     const { node } = row;
     const draft = cloneRow(node.data);
     // editors left untouched while someone else changed their cell keep that change
-    const values = row.cells.map((s) => s.editor.getValue());
-    const keep = row.cells.map((s, i) => !this.isStale(s, values[i]));
+    const typed = row.cells.map((s) => s.editor.getValue());
+    const keep = row.cells.map((s, i) => !this.isStale(s, typed[i]));
+    const values = row.cells.map((s, i) => this.keepRuns(s, typed[i]));
     row.cells.forEach((s, i) => keep[i] && s.col.setValue(draft, values[i]));
     const errors: Record<string, string> = {};
     row.cells.forEach((s, i) => {

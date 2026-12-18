@@ -1,6 +1,8 @@
-import type { CellFormat } from '../types/cells';
+import type { CellFormat, RichTextRun, SheetProtection } from '../types/cells';
+import { cleanRuns } from '../utils/richText';
 import { zip, type ZipEntry } from './zip';
 import { toSerial } from '../utils/value';
+import { safeUrl } from '../utils/url';
 import { ChartHelpers, chartAnchorXml, chartXml, CHART_CONTENT_TYPE } from './xlsxChart';
 import { parseGradient, type CellGradient } from './cellLook';
 
@@ -22,7 +24,39 @@ export interface XlsxFormulaCell {
   spill?: { rows: number; cols: number };
 }
 
-export type XlsxCell = string | number | boolean | Date | null | undefined | XlsxFormulaCell;
+/**
+ * A cell of rich text: runs of text, each with its own font (bold, italic, underline, strike,
+ * color, name, size), written as an inline string of runs, each with a whole font: the run's
+ * look over the cell's format.
+ */
+export interface XlsxRichTextCell {
+  richText: RichTextRun[];
+}
+
+export type XlsxCell =
+  string | number | boolean | Date | null | undefined | XlsxFormulaCell | XlsxRichTextCell;
+
+/** True for a cell of rich text. */
+export const isRichTextCell = (v: XlsxCell): v is XlsxRichTextCell =>
+  !!v && typeof v === 'object' && 'richText' in v;
+
+/** The runs of a rich text cell as the runs of an inline string, over the cell's format `f`. */
+function richTextXml(runs: RichTextRun[], f: CellFormat | undefined, bold: boolean): string {
+  let out = '';
+  for (const run of cleanRuns({ richText: runs })) {
+    const t = `<t xml:space="preserve">${esc(run.text)}</t>`;
+    // every run holds a whole font, what it leaves out being the cell's: a run without one is
+    // read as the cell's font by Excel but as the default style's by LibreOffice
+    const color = toArgb(run.color ?? f?.color);
+    const size = run.fontSize ?? (f?.fontSize && f.fontSize > 0 ? f.fontSize : 11);
+    out +=
+      `<r><rPr>${run.bold || bold || f?.bold ? '<b/>' : ''}${run.italic || f?.italic ? '<i/>' : ''}` +
+      `${run.strike ? '<strike/>' : ''}${run.underline || f?.underline ? '<u/>' : ''}` +
+      `<sz val="${Math.round(size * 100) / 100}"/>${color ? `<color rgb="${color}"/>` : ''}` +
+      `<rFont val="${esc(run.fontFamily ?? f?.fontFamily ?? 'Calibri')}"/></rPr>${t}</r>`;
+  }
+  return out || '<t></t>';
+}
 
 /** Error values an Excel cell can hold: a formula result among them is written as an error. */
 const EXCEL_ERRORS = new Set([
@@ -102,6 +136,18 @@ export interface XlsxSheet {
    * chart grow to fit it). They follow edits made in Excel.
    */
   charts?: XlsxChart[];
+  /**
+   * Protects the sheet (`<sheetProtection>`): Excel then lets the user change only cells
+   * whose format has `locked: false`, and do what the `allow…` flags allow. A `hash` is
+   * written as the file's password (`password` text is not read here: hash it first).
+   */
+  protection?: SheetProtection;
+  /**
+   * Links on cells (`row` 0-based in `rows`): Excel's hyperlinks to an outside address. The
+   * cell keeps its own value as the text shown. Only `http`, `https` and `mailto` addresses
+   * are written.
+   */
+  hyperlinks?: Array<{ row: number; col: number; url: string; tooltip?: string }>;
 }
 
 /** A name of an `XlsxSheet` (see `definedNames`). */
@@ -390,7 +436,11 @@ class Styles {
           )
         : 0;
     const align = f?.align ?? '';
-    const key = `${numFmtId}|${fontId}|${fillId}|${align}${borderId ? `|${borderId}` : ''}`;
+    // locked is Excel's default: only an unlocked cell needs its protection written
+    const unlocked = f?.locked === false;
+    const key =
+      `${numFmtId}|${fontId}|${fillId}|${align}${borderId ? `|${borderId}` : ''}` +
+      (unlocked ? '|unlocked' : '');
     let id = this.xfIds.get(key);
     if (id === undefined) {
       id = this.xfs.length;
@@ -399,7 +449,11 @@ class Styles {
         `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"` +
           `${numFmtId ? ' applyNumberFormat="1"' : ''}${fontId ? ' applyFont="1"' : ''}` +
           `${fillId ? ' applyFill="1"' : ''}${borderId ? ' applyBorder="1"' : ''}` +
-          (align ? ` applyAlignment="1"><alignment horizontal="${align}"/></xf>` : '/>'),
+          `${align ? ' applyAlignment="1"' : ''}${unlocked ? ' applyProtection="1"' : ''}` +
+          (align || unlocked
+            ? `>${align ? `<alignment horizontal="${align}"/>` : ''}` +
+              `${unlocked ? '<protection locked="0"/>' : ''}</xf>`
+            : '/>'),
       );
     }
     return id;
@@ -485,6 +539,8 @@ function sheetXml(
   first: number;
   /** Whether a cell holds a formula. */
   formulas: boolean;
+  /** The hyperlinks written, in the order of their relationships (`rId4` on). */
+  links: NonNullable<XlsxSheet['hyperlinks']>;
   /** Whether a cell holds a dynamic-array formula (cell metadata 1). */
   dynamic: boolean;
 } {
@@ -545,6 +601,14 @@ function sheetXml(
       let f = '';
       // cell metadata: 1 marks a dynamic-array formula (the only kind metadata.xml holds)
       let cm = '';
+      if (isRichTextCell(v)) {
+        const n = style(c, 0, b ? 2 : 0);
+        const f = formats.size ? formats.get(`${i}:${c}`) : undefined;
+        cells.push(
+          `<c r="${ref}" t="inlineStr"${s(n)}><is>${richTextXml(v.richText, f, b)}</is></c>`,
+        );
+        continue;
+      }
       if (v && typeof v === 'object' && !(v instanceof Date)) {
         if (v.dynamic) {
           const to = v.spill
@@ -635,12 +699,16 @@ function sheetXml(
         `<formula1>${esc(lists.formula(v.list))}</formula1></dataValidation>`
       );
     });
+  const links = (sheet.hyperlinks ?? []).filter(
+    (l) => l.row >= 0 && l.col >= 0 && l.row < sheet.rows.length && safeUrl(l.url),
+  );
   const xml =
     `${XML}<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_REL}">` +
     `<sheetPr><outlinePr summaryBelow="0"/></sheetPr>` +
     `<sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>` +
     `<cols>${cols}</cols>` +
     `<sheetData>${rowsXml.join('')}</sheetData>` +
+    protectionXml(sheet.protection) +
     (merges.length
       ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
       : '') +
@@ -648,11 +716,53 @@ function sheetXml(
     (validations.length
       ? `<dataValidations count="${validations.length}">${validations.join('')}</dataValidations>`
       : '') +
+    // relationships rId1 to rId3 are the notes' and the drawing's (see `buildWorkbook`)
+    (links.length
+      ? `<hyperlinks>${links
+          .map(
+            (l, k) =>
+              `<hyperlink ref="${colName(l.col)}${first + l.row}" r:id="rId${k + 4}"${l.tooltip ? ` tooltip="${esc(l.tooltip)}"` : ''}/>`,
+          )
+          .join('')}</hyperlinks>`
+      : '') +
     (pictures.length || charts.length ? `<drawing r:id="rId3"/>` : '') +
     // Excel draws notes from a legacy VML part; without it the comments are not shown
     (notes.length ? `<legacyDrawing r:id="rId2"/>` : '') +
     `</worksheet>`;
-  return { xml, notes, first, formulas, dynamic };
+  return { xml, notes, first, formulas, dynamic, links };
+}
+
+/**
+ * `<sheetProtection>`: its attributes say what is protected, so an allowed action is a 0
+ * (`formatCells="0"`). Notes are Excel's objects. The hash goes in as Excel writes it.
+ */
+function protectionXml(p: SheetProtection | undefined): string {
+  if (!p) return '';
+  const allowed: Array<[keyof SheetProtection, string]> = [
+    ['allowFormatCells', 'formatCells'],
+    ['allowFormatColumns', 'formatColumns'],
+    ['allowFormatRows', 'formatRows'],
+    ['allowInsertColumns', 'insertColumns'],
+    ['allowInsertRows', 'insertRows'],
+    ['allowDeleteColumns', 'deleteColumns'],
+    ['allowDeleteRows', 'deleteRows'],
+    ['allowSort', 'sort'],
+    ['allowFilter', 'autoFilter'],
+  ];
+  const h = p.hash;
+  const legacy = h && h.algorithm.toLowerCase() === 'legacy';
+  const password = !h
+    ? ''
+    : legacy
+      ? ` password="${esc(h.value)}"`
+      : ` algorithmName="${esc(h.algorithm)}" hashValue="${esc(h.value)}"` +
+        `${h.salt ? ` saltValue="${esc(h.salt)}"` : ''}` +
+        `${h.spinCount ? ` spinCount="${h.spinCount}"` : ''}`;
+  return (
+    `<sheetProtection${password} sheet="1"${p.allowNotes ? '' : ' objects="1"'} scenarios="1"` +
+    allowed.map(([flag, attr]) => (p[flag] ? ` ${attr}="0"` : '')).join('') +
+    '/>'
+  );
 }
 
 /** A text for a formula: in quotes, quotes doubled. */
@@ -1065,6 +1175,10 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
         `<Override PartName="/xl/drawings/drawing${no}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`,
       );
     }
+    for (const [k, l] of out.links.entries())
+      rels.push(
+        `<Relationship Id="rId${k + 4}" Type="${NS_REL}/hyperlink" Target="${esc(l.url.trim())}" TargetMode="External"/>`,
+      );
     if (rels.length)
       parts.push({
         name: `xl/worksheets/_rels/sheet${no}.xml.rels`,

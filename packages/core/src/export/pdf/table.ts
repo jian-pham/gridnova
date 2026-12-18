@@ -1,4 +1,4 @@
-import type { CellFormat } from '../../types';
+import type { CellFormat, RichTextRun } from '../../types';
 import { toArgb } from '../xlsx';
 
 /** Horizontal alignment of a column's cells. */
@@ -14,6 +14,10 @@ export interface PrintCell {
   spanned?: boolean;
   /** The cell's format (`setCellFormat`), only when the export asks for formats. */
   format?: CellFormat;
+  /** The address the cell links to (`renderer: 'link'`, HYPERLINK), already checked as safe. */
+  link?: string;
+  /** A rich text value's runs (checked), whose texts joined are `text`. */
+  runs?: RichTextRun[];
 }
 
 /** A body row: plain data, a group row (bold) or the totals row (bold, rule above). */

@@ -15,6 +15,9 @@ export const DEFAULT_LOCALE_TEXT = {
   ruleInOptions: '{column} must be one of the listed values',
   asyncValidationFailed: 'Could not check {column}',
   asyncValidationTimedOut: 'Checking {column} took too long',
+  saveRequestFailed: 'Could not save the row ({status})',
+  saveNetworkFailed: 'Could not reach the server to save the row',
+  saveNotApplied: 'Not saved: the server did not apply the changes',
   filterPlaceholder: 'Filter…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -30,6 +33,7 @@ export const DEFAULT_LOCALE_TEXT = {
   formCancel: 'Cancel',
   formLookupNoResults: 'No matches',
   formLookupNoMatch: 'Pick one of the suggestions',
+  formChecking: 'Checking…',
   rowEditEdit: 'Edit',
   rowEditSave: 'Save',
   rowEditCancel: 'Cancel',
@@ -406,6 +410,9 @@ export const DEFAULT_LOCALE_TEXT = {
   ratingValue: '{value} of {max} stars',
   imageBroken: 'Image not available',
   avatarLabel: 'Avatar',
+  protectedCell: 'The cell is protected. Unprotect the sheet to change it.',
+  menuLockCells: 'Locked',
+  linkOpenHint: 'Ctrl+click or Ctrl+Enter to open the link',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

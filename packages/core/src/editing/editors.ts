@@ -11,6 +11,7 @@ import type {
 import { normalizeOptions } from '../model/ColumnModel';
 import { createSelect, PopupList, useNative } from '../ui/Select';
 import { toDateInputValue } from '../utils/value';
+import { plainValue } from '../utils/richText';
 import { numberEditor as numberInputEditor } from './numberInput';
 import { dateEditor as calendarDateEditor, dateRangeEditor, dateTimeEditor } from './dateEditors';
 import { multiSelectEditor } from './multiSelect';
@@ -44,7 +45,7 @@ function input(type: string, p: EditorParams<any>, initial: string): CellEditor 
 }
 
 const textEditor: EditorFactory = (p) => {
-  const start = p.initialKey ?? (p.value == null ? '' : String(p.value));
+  const start = p.initialKey ?? (p.value == null ? '' : String(plainValue(p.value)));
   const ed = input('text', p, start);
   return { ...ed, getValue: () => p.column.parse((ed.el as HTMLInputElement).value, p.row) };
 };
@@ -269,7 +270,7 @@ const comboEditor: EditorFactory = (p) => {
 const textareaEditor: EditorFactory = (p) => {
   const el = document.createElement('textarea');
   el.className = 'gn-editor gn-editor-textarea';
-  el.value = p.initialKey ?? (p.value == null ? '' : String(p.value));
+  el.value = p.initialKey ?? (p.value == null ? '' : String(plainValue(p.value)));
   el.rows = 5;
   el.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.altKey || e.shiftKey)) {

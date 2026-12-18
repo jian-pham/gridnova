@@ -106,6 +106,7 @@ export async function importWorkbook(
         merges: !!o.merges || o.headerRows === 'auto',
         freeze: !!o.freeze,
         names: !!o.names,
+        richText: !!o.richText,
       });
       return { name, index, o, sheet };
     }),

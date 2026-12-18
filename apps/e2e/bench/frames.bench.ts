@@ -102,21 +102,26 @@ const pushes: PushResult[] = [];
 
 // A server push of 20 prices in view each frame (applyTransaction), timed per call, with the
 // rows built by each push counted: unsorted, sorted by a column the push does not write, and
-// sorted by the pushed column (rows move, so the pipeline runs).
+// sorted by the pushed column (rows move, so the pipeline runs), and the same grouped by
+// region with every group open (rows move within their groups, and the groups' totals).
 test('push frame times', async ({ page }) => {
   await page.goto(`/__bench/index.html?rows=${ROWS}`);
   await page.waitForFunction(() => (window as any).benchReady, null, { timeout: 240_000 });
-  const cases: Array<[string, string | null]> = [
+  const cases: Array<[string, string | null, boolean?]> = [
     ['push 20 prices, unsorted', null],
     ['push 20 prices, sorted by customer', 'customer'],
     ['push 20 prices, sorted by price', 'price'],
+    ['push 20 prices, grouped by region, sorted by price', 'price', true],
   ];
   const n = Math.min(FRAMES, 120);
-  for (const [name, sort] of cases) {
-    await page.evaluate((s) => (window as any).bench.push(10, 20, s), sort);
+  for (const [name, sort, grouped = false] of cases) {
+    await page.evaluate(([s, g]) => (window as any).bench.push(10, 20, s, g), [
+      sort,
+      grouped,
+    ] as const);
     const { gaps, calls, built } = await page.evaluate(
-      ([f, s]) => (window as any).bench.push(f, 20, s),
-      [n, sort] as const,
+      ([f, s, g]) => (window as any).bench.push(f, 20, s, g),
+      [n, sort, grouped] as const,
     );
     const q = (list: number[], at: number) => {
       const sorted = [...list].sort((a, b) => a - b);

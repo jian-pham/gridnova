@@ -5,8 +5,9 @@ import type { ChangeSet, GroupInfo, RowNode, SaveRow } from './row';
 import type { GridState, StatePersistOptions } from './state';
 import type { DataSource, ViewportSource } from './server';
 import type { PivotConfig, PivotDrillDownParams } from './pivot';
-import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
+import type { CellFormatEntry, CellNote, SheetProtection, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
+import type { GridModule } from '../core/modules';
 import type { LocaleText } from '../core/locale';
 import type { KeyBindings } from './keys';
 import type { GridComponents } from './controls';
@@ -14,6 +15,7 @@ import type { GridApi } from '../api/Grid';
 import type { QueryAssistant } from './query';
 import type { SmartPasteHandler } from './ai';
 import type { ImageLoader } from '../export/images';
+import type { RowFormLayout } from './form';
 
 export interface TreeDataOptions<T = RowData> {
   /** Field that holds child rows (nested data). Default `children`. */
@@ -355,9 +357,16 @@ export interface GridOptions<T = RowData> {
   /**
    * What Enter, F2, typing and double click open: `cell` (default) one cell's editor; `row`
    * editors in every editable cell of the row, checked and saved together as one undo step
-   * (Enter), or cancelled together (Escape). See [Full-row editing](#full-row-editing).
+   * (Enter), or cancelled together (Escape); `form` the row form (`openRowForm`) on that
+   * row, with the keyboard in that column's field. See [Full-row editing](#full-row-editing)
+   * and [Row form](#row-form).
    */
-  editType?: 'cell' | 'row';
+  editType?: 'cell' | 'row' | 'form';
+  /**
+   * Layout of the row form (`openRowForm`, `editType: 'form'`): field order, groups with
+   * titles, fields per line. Columns hidden in the grid show in the form when listed here.
+   */
+  form?: RowFormLayout;
   /**
    * Adds a column pinned right with an Edit button on each row, and Save / Cancel on the row
    * being edited (full-row editing, whatever `editType` is). Default false.
@@ -418,6 +427,13 @@ export interface GridOptions<T = RowData> {
    * for `'pinnedBottom'`. Default: none (the footer as `footer` says).
    */
   grandTotalRow?: 'top' | 'bottom' | 'pinnedBottom';
+  /**
+   * Most numbers (8 bytes each) the grid keeps between value pushes so the footer and group
+   * totals move by the difference instead of reading every row: one per row and aggregate
+   * column, and per row and grouping level in a grouped list. Above it a push adds the totals
+   * up from the rows, as any other change does. Default 16,777,216 (128 MB); `0` keeps none.
+   */
+  totalsCacheSize?: number;
   groupBy?: string[];
   /**
    * A bar above the header: drag a column header onto it to group rows by that column;
@@ -652,11 +668,27 @@ export interface GridOptions<T = RowData> {
   /** Cell formats to start with. See [Cell formats](#cell-formats). */
   cellFormats?: CellFormatEntry[];
   /**
+   * Sheet protection, as Excel's Protect Sheet: `true` or an object protects the sheet, and
+   * the user can then change only cells whose format has `locked: false` (every cell is
+   * locked by default); the object's `allow…` flags say what else stays allowed. `false`
+   * leaves the sheet unprotected but adds "Locked" to the cell menu of `userFormatting`.
+   * Code (`setValue`, `applyTransaction`…) is not stopped. Change it with `protectSheet` /
+   * `unprotectSheet`. Default: no protection. See [Sheet protection](#sheet-protection).
+   */
+  protection?: boolean | SheetProtection;
+  /**
    * A paste takes the cell formats (bold, colors, fill, alignment, borders, fonts, number
    * formats) the copying app put in its HTML: Excel, LibreOffice Calc, Google Sheets or another
    * grid. Default false. See [Clipboard](#clipboard).
    */
   pasteFormats?: boolean;
+  /**
+   * A paste of a table with merged areas (`colspan` / `rowspan` in the clipboard's HTML, as
+   * Excel, LibreOffice Calc, Google Sheets and the grid write them) merges those cells in the
+   * grid, and the cells pasted over lose the merged areas they had, as in Excel. Default false.
+   * See [Clipboard](#clipboard).
+   */
+  pasteMerges?: boolean;
   /** Enable Ctrl+C / Ctrl+V. Default true. */
   enableClipboard?: boolean;
   /**
@@ -670,6 +702,12 @@ export interface GridOptions<T = RowData> {
   rowStyle?: (node: RowNode<T>) => CellStyle | undefined;
   /** Plugins, set up in order when the grid is created. */
   plugins?: GridPlugin<T>[];
+  /**
+   * Feature modules for this grid (`gridnova/lite`): `[excelModule, pdfModule, …]` from
+   * `gridnova/modules`. The `gridnova` entry registers every module, so it needs none.
+   * Read when the grid is created. See [Light entry point](#light-entry-point).
+   */
+  modules?: GridModule[];
   /**
    * Cross-field validation, run with the column validators. Return messages keyed by
    * column id (or `_row` for the row as a whole).

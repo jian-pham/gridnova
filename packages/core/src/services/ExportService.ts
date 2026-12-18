@@ -9,19 +9,26 @@ import type {
   ExportOptions,
   PdfOptions,
   PrintOptions,
+  RichTextRun,
   RowNode,
   WordOptions,
 } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { toDelimited } from '../export/delimited';
-import { buildDocx, DOCX_MIME, type DocxLayout } from '../export/docx';
-import { buildPdf, loadFonts, type PdfImage } from '../export/pdf/pdf';
+import { DOCX_MIME, type DocxLayout } from '../export/docx';
+import type { PdfImage } from '../export/pdf/pdf';
 
-import { cssBorder, type PrintAlign, type PrintRow, type PrintTable } from '../export/pdf/table';
+import {
+  cssBorder,
+  type PrintAlign,
+  type PrintCell,
+  type PrintRow,
+  type PrintTable,
+} from '../export/pdf/table';
 import { formatWithCode } from '../formula/textformat';
 import {
-  buildXlsx,
+  isRichTextCell,
   sheetNames,
   toArgb,
   XLSX_MIME,
@@ -34,20 +41,14 @@ import {
   type XlsxFormulaCell,
   type XlsxSheet,
 } from '../export/xlsx';
-import {
-  sheetLayout,
-  toExcelFormula,
-  type ExcelFormula,
-  type ExcelFormulaContext,
-  type SheetLayout,
-} from '../export/excelFormula';
+import type { ExcelFormula, ExcelFormulaContext, SheetLayout } from '../export/excelFormula';
 import type { ColumnModel } from '../model/ColumnModel';
 import { isErrorCode, isValidName } from '../formula/formula';
-import { loadImages } from '../export/images';
 import { conditionalFormat, type ColorMix } from '../ui/conditional';
 import { srcOf } from '../ui/renderers/media';
 import { downloadBlob } from '../ui/elements';
 import { getPath, toDate, toDateInputValue, toNumber, toSerial } from '../utils/value';
+import { cleanRuns, isRichText, plainValue } from '../utils/richText';
 import { columnLetter } from '../formula/a1';
 import { columnRange } from '../ui/sparkline';
 import { rowSpanRuns, type SpanRuns } from '../model/rowspan';
@@ -55,6 +56,7 @@ import { adjacentSpan } from './SheetService';
 import { chartSources, type ChartSource } from '../ui/RangeChart';
 import { SLOTS } from '../ui/chartParts';
 import { cellImages } from '../export/cellLook';
+import { cellLink, linkable } from '../export/links';
 
 /**
  * The other sheets of a workbook export, for formulas that read them (`Sheet2!B3`): a linked
@@ -98,11 +100,19 @@ const STACKED: Partial<Record<string, XlsxChart['grouping']>> = {
 const PIE_SLICES = SLOTS;
 
 /** Excel's SUBTOTAL function numbers of the built-in aggregates (count: COUNTA). */
+/** A link cell without a format of its own: Excel's Hyperlink style, blue and underlined. */
+const LINK_FORMAT: CellFormat = { color: '#0563c1', underline: true };
+
 const SUBTOTAL_CODES: Record<string, number> = { sum: 9, avg: 1, count: 3, min: 5, max: 4 };
 
 /** CSV and Excel export of what is displayed. */
 export class ExportService<T> {
   constructor(private readonly g: GridCore<T>) {}
+
+  /** The Excel module's writers (`gridnova/modules/excel`); throws without it. */
+  private get xl() {
+    return this.g.need('excel');
+  }
 
   private columns(o: ExportOptions): Column<T>[] {
     const { g } = this;
@@ -177,7 +187,7 @@ export class ExportService<T> {
           const v = c.valueOf(node);
           if (formatted) return this.format(c, v, node);
           if (v === null || v === undefined) return '';
-          return c.type === 'date' ? toDateInputValue(v) : String(v);
+          return c.type === 'date' ? toDateInputValue(v) : String(plainValue(v));
         }),
       );
     });
@@ -192,12 +202,12 @@ export class ExportService<T> {
 
   /** .xlsx bytes: header groups, group rows (outlined), totals, number and date formats. */
   excel(o: ExportOptions = {}): Uint8Array {
-    return buildXlsx(this.sheet(o));
+    return this.xl.buildXlsx(this.sheet(o));
   }
 
   /** `excel`, with the pictures of `includeImages` loaded and placed. */
   async excelAsync(o: ExportOptions = {}): Promise<Uint8Array> {
-    return buildXlsx(await this.sheetAsync(o));
+    return this.xl.buildXlsx(await this.sheetAsync(o));
   }
 
   /**
@@ -207,7 +217,7 @@ export class ExportService<T> {
   async sheetAsync(o: ExportOptions = {}, book?: WorkbookFormulaLinks): Promise<XlsxSheet> {
     const built = this.build(o, book);
     const plain = built.sheet;
-    const sheet = o.includeImages ? await loadImages(plain, o.loadImage) : plain;
+    const sheet = o.includeImages ? await this.xl.loadImages(plain, o.loadImage) : plain;
     if (!o.charts?.length) return sheet;
     // each chart in a row of its own, after an empty row
     const rows = [...sheet.rows];
@@ -346,7 +356,7 @@ export class ExportService<T> {
       const k = n.group ? undefined : index.get(n.data);
       if (k !== undefined) rowOut[k] = first + i;
     });
-    return sheetLayout(
+    return this.xl.sheetLayout(
       model.sheetColumns.map((c) => cols.indexOf(c)),
       rowOut,
     );
@@ -399,7 +409,7 @@ export class ExportService<T> {
       busy.add(key);
       let fx: ExcelFormula | null;
       try {
-        fx = toExcelFormula(entry.formula, ctx);
+        fx = this.xl.toExcelFormula(entry.formula, ctx);
       } finally {
         busy.delete(key);
       }
@@ -473,6 +483,7 @@ export class ExportService<T> {
       // a column or field of the row wins over a name, as in the grid
       definedName: (name) => (names && !isField(name) ? names.lookup(name) : null),
     };
+    const { toExcelFormula } = this.xl;
     return (src, at) => {
       here = at;
       return toExcelFormula(src, ctx);
@@ -615,10 +626,41 @@ export class ExportService<T> {
     return charts.length ? { ...sheet, rows, charts } : sheet;
   }
 
+  /**
+   * Link cells of one exported row (`renderer: 'link'`, HYPERLINK): a value gets Excel's
+   * hyperlink and, in a link column, the label as its text; a HYPERLINK formula links by
+   * itself. Both are blue and underlined unless the cell has a format of its own.
+   */
+  private links(
+    cols: Column<T>[],
+    linked: boolean[],
+    node: RowNode<T>,
+    out: XlsxCell[],
+    at: number,
+    formats: NonNullable<XlsxSheet['cellFormats']>,
+    hyperlinks: NonNullable<XlsxSheet['hyperlinks']>,
+  ): void {
+    // this row's formats were pushed last
+    const styled = new Set<number>();
+    for (let k = formats.length - 1; k >= 0 && formats[k].row === at; k--)
+      styled.add(formats[k].col);
+    cols.forEach((c, col) => {
+      const link = linked[col] && out[col] !== null ? cellLink(this.g.columns, c, node.data) : null;
+      if (!link) return;
+      const v = out[col];
+      if (!v || typeof v !== 'object' || v instanceof Date) {
+        hyperlinks.push({ row: at, col, url: link.url });
+        if (c.def.renderer === 'link') out[col] = link.label;
+      }
+      if (!styled.has(col)) formats.push({ row: at, col, format: LINK_FORMAT });
+    });
+  }
+
   private build(
     o: ExportOptions,
     book: WorkbookFormulaLinks | undefined,
   ): { sheet: XlsxSheet; cols: Column<T>[]; list: RowNode<T>[] } {
+    void this.xl; // an Excel sheet: fails at once without the module
     const { g } = this;
     const cols = this.columns(o);
     const formatted = o.formatted ?? false;
@@ -632,6 +674,8 @@ export class ExportService<T> {
       if (c.type === 'date') return toDate(v);
       if (c.type === 'boolean') return !!v;
       if (c.def.formatter && node) return this.format(c, v, node);
+      // rich text as runs of an inline string
+      if (isRichText(v)) return { richText: cleanRuns(v) };
       return typeof v === 'number' || typeof v === 'boolean' ? v : String(v);
     };
 
@@ -642,6 +686,8 @@ export class ExportService<T> {
     const formats: NonNullable<XlsxSheet['cellFormats']> = [];
     const withNotes = o.includeNotes !== false;
     const withFormats = o.includeCellFormats !== false;
+    // sheet protection in use: unlocked cells stay unlocked in the file, formats or not
+    const withLocks = g.opts.protection !== undefined;
     const list = this.rows(o);
     const header = headerRows(cols, true);
     // the file row of the first data row: after the header rows
@@ -656,6 +702,10 @@ export class ExportService<T> {
     const spans = this.rowSpans(cols, list);
     const merges = this.mergeAreas(cols, list, spans);
     const formulaOf = this.formulaCells(o, cols, layout, book, names);
+    // link cells (`renderer: 'link'`, HYPERLINK): Excel's hyperlinks, blue and underlined
+    const linked = cols.map((c) => linkable(g, c));
+    const anyLinked = linked.some(Boolean);
+    const hyperlinks: NonNullable<XlsxSheet['hyperlinks']> = [];
     const cell = (c: Column<T>, node: RowNode<T>): XlsxCell => {
       const v = c.valueOf(node);
       const fx = formulaOf?.(node, c, first + rows.length);
@@ -686,12 +736,18 @@ export class ExportService<T> {
         for (let c = m.col; c < m.col + (m.cols ?? 1); c++)
           if (r !== m.row || c !== m.col) covered.add(`${r}:${c}`);
     for (const [i, node] of list.entries()) {
-      if (!node.group && (withNotes || withFormats || looks || pictured))
+      if (!node.group && (withNotes || withFormats || withLocks || looks || pictured))
         cols.forEach((c, col) => {
           if (covered.has(`${i}:${col}`)) return;
           const note = withNotes && g.notes.of(node, c.colId);
           if (note) notes.push({ row: rows.length, col, text: note });
-          const own = (withFormats && g.formats.of(node, c.colId)) || undefined;
+          const stored = (withFormats || withLocks) && g.formats.of(node, c.colId);
+          const own =
+            (withFormats
+              ? stored
+              : stored && stored.locked === false
+                ? { locked: false }
+                : undefined) || undefined;
           // the grid's order: classes and rules, the user's format, then cellStyle
           const look = looks?.get(c)?.(node, i);
           const format = look ? merged(look.before, own, look.after) : own;
@@ -717,7 +773,10 @@ export class ExportService<T> {
           cols.map((c) => (c === tree ? groupText(node) : value(c, grp.aggregates[c.colId]))),
         );
       } else {
-        rows.push(cols.map((c, col) => (covered.has(`${i}:${col}`) ? null : cell(c, node))));
+        const at = rows.length;
+        const out = cols.map((c, col) => (covered.has(`${i}:${col}`) ? null : cell(c, node)));
+        rows.push(out);
+        if (anyLinked) this.links(cols, linked, node, out, at, formats, hyperlinks);
       }
     }
     let footer = -1;
@@ -777,6 +836,8 @@ export class ExportService<T> {
       ...(images.length ? { images } : {}),
       ...(conditional.formats.length ? { conditionalFormats: conditional.formats } : {}),
       ...(definedNames.length ? { definedNames } : {}),
+      ...(g.protection.active ? { protection: g.protection.get()! } : {}),
+      ...(hyperlinks.length ? { hyperlinks } : {}),
     };
     return { sheet, cols, list };
   }
@@ -821,9 +882,13 @@ export class ExportService<T> {
       targets.push({ row: footer, leaves: null, depth: -2, totals: this.g.display.totals });
     targets.sort((a, b) => b.depth - a.depth);
     const plain = (v: XlsxCell) =>
-      v && typeof v === 'object' && !(v instanceof Date) ? v.value : v;
+      isRichTextCell(v) ? null : v && typeof v === 'object' && !(v instanceof Date) ? v.value : v;
     const isSubtotal = (v: XlsxCell) =>
-      !!v && typeof v === 'object' && !(v instanceof Date) && v.formula.startsWith('SUBTOTAL(');
+      !!v &&
+      typeof v === 'object' &&
+      !(v instanceof Date) &&
+      !isRichTextCell(v) &&
+      v.formula.startsWith('SUBTOTAL(');
     for (const t of targets) {
       const nodes = t.leaves ?? [...at.keys()];
       if (!nodes.length || nodes.some((n) => n.state === 'deleted' || !at.has(n))) continue;
@@ -1010,6 +1075,8 @@ export class ExportService<T> {
     const rows: PrintRow[] = [];
     const list = this.rows(o);
     const spans = this.rowSpans(cols, list);
+    // link cells: the PDF and Word files link them, the printed page too
+    const linked = cols.map((c) => linkable(g, c));
     for (const [i, node] of list.entries()) {
       if (node.group) {
         const grp = node.group;
@@ -1028,7 +1095,7 @@ export class ExportService<T> {
       } else {
         rows.push({
           kind: 'data',
-          cells: cols.map((c) => {
+          cells: cols.map((c, col) => {
             const runs = spans.get(c);
             // a row span prints once, over its rows: the rows under it point back to it
             if (runs && runs.start[i] !== i) return { text: '', spanned: true };
@@ -1039,19 +1106,29 @@ export class ExportService<T> {
             const coded = format?.numberFormat
               ? formatWithCode(v, format.numberFormat, c.type)
               : null;
+            const link = linked[col] ? cellLink(g.columns, c, node.data, v) : null;
             const text =
-              coded ??
-              (c.type === 'boolean' && !c.def.formatter
-                ? v
-                  ? check
-                  : ''
-                : this.format(c, v, node));
-            return rowSpan > 1 || format
+              link && c.def.renderer === 'link'
+                ? link.label
+                : (coded ??
+                  (c.type === 'boolean' && !c.def.formatter
+                    ? v
+                      ? check
+                      : ''
+                    : this.format(c, v, node)));
+            // rich text keeps its runs, as the cell draws them
+            const richRuns =
+              coded === null && isRichText(v) && !c.def.formatter && !c.labelled
+                ? cleanRuns(v)
+                : undefined;
+            return rowSpan > 1 || format || link || richRuns
               ? {
                   text,
                   indent: indent(node, c),
                   ...(rowSpan > 1 ? { rowSpan } : {}),
                   ...(format ? { format } : {}),
+                  ...(link ? { link: link.url } : {}),
+                  ...(richRuns ? { runs: richRuns } : {}),
                 }
               : { text, indent: indent(node, c) };
           }),
@@ -1115,13 +1192,27 @@ ${css}</style></head><body>${body}</body></html>`;
       .join('');
     const cls = { data: '', group: ' class="group"', total: ' class="total"' };
     const indents = new Set<number>();
+    // the looks of rich text runs as classes too
+    const runLooks = new Map<string, number>();
+    const content = (c: PrintCell) => {
+      if (!c.runs) return html(c.text);
+      return c.runs
+        .map((run) => {
+          const css = runCss(run);
+          if (!css) return html(run.text);
+          let n = runLooks.get(css);
+          if (n === undefined) runLooks.set(css, (n = runLooks.size));
+          return `<span class="r-${n}">${html(run.text)}</span>`;
+        })
+        .join('');
+    };
     const body = t.rows.map(
       (r) =>
         `<tr${cls[r.kind]}>${r.cells
           .map((c, i) =>
             c.spanned
               ? ''
-              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}${indentClass(c.indent, indents)}${lookClass(c.format)}">${html(c.text)}</td>`,
+              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}${indentClass(c.indent, indents)}${lookClass(c.format)}">${c.link ? `<a href="${html(c.link)}">${content(c)}</a>` : content(c)}</td>`,
           )
           .join('')}</tr>`,
     );
@@ -1151,6 +1242,7 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 ${[...indents].map((n) => `.i-${n} { padding-left: ${8 + n}px; }`).join('\n')}
 ${[...looks].map(([css, n]) => `td.f-${n} { ${css} }`).join('\n')}
+${[...runLooks].map(([css, n]) => `span.r-${n} { ${css} }`).join('\n')}
 `;
     return {
       title,
@@ -1228,6 +1320,7 @@ ${[...looks].map(([css, n]) => `td.f-${n} { ${css} }`).join('\n')}
 
   /** `pdf`, with `charts` drawn on pages after the table. */
   async pdfAsync(o: PdfOptions = {}): Promise<Uint8Array> {
+    this.g.need('pdf');
     const images: PdfImage[] = [];
     for (const chart of o.charts ?? []) {
       const canvas = await chart.toCanvas(2);
@@ -1249,6 +1342,7 @@ ${[...looks].map(([css, n]) => `td.f-${n} { ${css} }`).join('\n')}
 
   /** PDF bytes of the same table `print()` prints. */
   pdf(o: PdfOptions = {}, images?: PdfImage[]): Uint8Array {
+    const { buildPdf, loadFonts } = this.g.need('pdf');
     const fonts = o.fonts ? loadFonts(o.fonts, o.subsetFonts !== false) : undefined;
     // a check mark only when the font has one; Helvetica (WinAnsi) does not
     const check = fonts?.regular?.hasChar('\u2713') ? '\u2713' : this.g.text('yes');
@@ -1267,6 +1361,7 @@ ${[...looks].map(([css, n]) => `td.f-${n} { ${css} }`).join('\n')}
 
   /** .docx bytes of the same table `print()` prints, with cell formats and page numbers. */
   word(o: WordOptions = {}): Uint8Array {
+    const { buildDocx } = this.g.need('word');
     // the page label with Word fields where {page} and {pages} stand
     const marked = this.g.text('pdfPageNumber', { page: '\ue000', pages: '\ue001' });
     const pageLabel: NonNullable<DocxLayout['pageLabel']> = [];
@@ -1344,6 +1439,21 @@ function headerRows<T>(
 
 /** A CSS value from a format, or undefined when it holds more than a value may (`;`, `<`, `{`). */
 const safeCss = (v: string | undefined) => (v && /^[#\w\s.,()%-]+$/.test(v) ? v.trim() : undefined);
+
+/** A rich text run's look as the declarations of a print class; '' for a plain run. */
+function runCss(r: RichTextRun): string {
+  const out: string[] = [];
+  if (r.bold) out.push('font-weight: 700');
+  if (r.italic) out.push('font-style: italic');
+  const lines = [r.underline && 'underline', r.strike && 'line-through'].filter(Boolean);
+  if (lines.length) out.push(`text-decoration-line: ${lines.join(' ')}`);
+  const color = safeCss(r.color);
+  if (color) out.push(`color: ${color}`);
+  const family = r.fontFamily?.replace(/[^\p{L}\p{N} _.-]/gu, '').trim();
+  if (family) out.push(`font-family: '${family}', sans-serif`);
+  if (r.fontSize && Number.isFinite(r.fontSize)) out.push(`font-size: ${r.fontSize}pt`);
+  return out.join('; ');
+}
 
 /**
  * A cell format as the declarations of a print class: what the grid draws (fonts, colors,

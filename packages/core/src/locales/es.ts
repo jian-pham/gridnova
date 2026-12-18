@@ -17,6 +17,9 @@ export const es: LocaleText = {
   ruleInOptions: '{column} debe ser uno de los valores de la lista',
   asyncValidationFailed: 'No se pudo comprobar {column}',
   asyncValidationTimedOut: 'La comprobación de {column} tardó demasiado',
+  saveRequestFailed: 'No se pudo guardar la fila ({status})',
+  saveNetworkFailed: 'No se pudo conectar con el servidor para guardar la fila',
+  saveNotApplied: 'No guardado: el servidor no aplicó los cambios',
   filterPlaceholder: 'Filtrar…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -256,6 +259,7 @@ export const es: LocaleText = {
   responsiveDetailLabel: 'Columnas ocultas',
   formLookupNoResults: 'No hay coincidencias',
   formLookupNoMatch: 'Elija una de las sugerencias',
+  formChecking: 'Comprobando…',
   columnGroupExpand: 'Expandir {group}',
   columnGroupCollapse: 'Contraer {group}',
   chartArea: 'Área',
@@ -409,6 +413,9 @@ export const es: LocaleText = {
   ratingValue: '{value} de {max} estrellas',
   imageBroken: 'Imagen no disponible',
   avatarLabel: 'Avatar',
+  protectedCell: 'La celda está protegida. Desproteja la hoja para cambiarla.',
+  menuLockCells: 'Bloqueada',
+  linkOpenHint: 'Ctrl+clic o Ctrl+Intro para abrir el vínculo',
 };
 
 /** For the `locale` option: numbers and dates as written in Spain. */

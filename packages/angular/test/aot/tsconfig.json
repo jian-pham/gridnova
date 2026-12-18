@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "noEmit": false,
+    "declaration": false,
+    "sourceMap": false,
+    "experimentalDecorators": false
+  },
+  "angularCompilerOptions": {
+    "compilationMode": "full",
+    "strictTemplates": true,
+    "strictInputAccessModifiers": true
+  },
+  "files": ["signal-cells.ts"],
+  "include": []
+}

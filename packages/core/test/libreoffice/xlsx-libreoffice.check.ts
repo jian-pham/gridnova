@@ -500,6 +500,36 @@ const FUNCTIONS: Array<[string, string]> = [
   ['rangeop', 'SUM(B1:B3*C1:C3)'],
 ];
 
+/**
+ * Round 7's functions (item 107) that LibreOffice knows, each folded to one value so no
+ * result spills over the next row's formula. Over the same columns as `FUNCTIONS`. LibreOffice
+ * 26.8 has no LAMBDA (`Err:509`), so none of MAP, REDUCE, SCAN, BYROW, BYCOL, MAKEARRAY.
+ */
+const ROUND_7: Array<[string, string]> = [
+  ['LET', 'LET(x,B1,y,x*2,x+y)'],
+  ['TAKE', 'SUM(TAKE(B1:B6,2))'],
+  ['TAKE-', 'SUM(TAKE(B1:C6,-2,1))'],
+  ['DROP', 'SUM(DROP(B1:B6,4))'],
+  ['CHOOSEROWS', 'SUM(CHOOSEROWS(D1:D6,1,-1))'],
+  ['CHOOSECOLS', 'SUM(CHOOSECOLS(B1:D2,3))'],
+  ['VSTACK', 'SUM(VSTACK(B1:B2,C1:C2))'],
+  ['HSTACK', 'COLUMNS(HSTACK(B1:B2,C1:D2))'],
+  ['TOCOL', 'ROWS(TOCOL(B1:C3))'],
+  ['TOROW', 'SUM(TOROW(B1:C2,0,TRUE))'],
+  ['WRAPROWS', 'ROWS(WRAPROWS(B1:B6,4))'],
+  ['WRAPCOLS', 'INDEX(WRAPCOLS(B1:B6,4,0),3,2)'],
+  ['TEXTSPLIT', 'INDEX(TEXTSPLIT("a,b;c,d",",",";"),2,2)'],
+  ['TEXTSPLIT-empty', 'COLUMNS(TEXTSPLIT("a,,b",",",,TRUE))'],
+  ['TEXTBEFORE-case', 'TEXTBEFORE("aXbxc","x",2,1)'],
+  ['TEXTAFTER-end', 'TEXTAFTER("abc","x",-1,0,1)'],
+  ['INDIRECT', 'INDIRECT("D3")'],
+  ['INDIRECT-range', 'SUM(INDIRECT("B1:B3"))'],
+  ['OFFSET', 'OFFSET(B1,2,1)'],
+  ['OFFSET-size', 'SUM(OFFSET(B1,0,0,3,2))'],
+  ['array', 'SUM({1,2;3,4})'],
+  ['IFERROR-array', 'SUM(IFERROR(VSTACK({1,2},3),0))'],
+];
+
 interface Case {
   name: string;
   bytes: () => Uint8Array | Promise<Uint8Array>;
@@ -514,12 +544,18 @@ interface Case {
     pictures?: number;
     notes?: number;
     sheets?: number;
+    /** The sheet stays protected with these cells (`B2`) unlocked, and a password hash. */
+    unlocked?: string[];
+    /** Cells (`B2`) that keep an Excel hyperlink to an outside address. */
+    links?: string[];
+    /** Cells of rich text, read back with the same runs as from the grid's file. */
+    richText?: number;
   };
   /** Cells whose value LibreOffice cannot give (volatile functions): left out of the check. */
   skip?: string[];
 }
 
-const fnSheet = () => {
+const fnSheet = (list = FUNCTIONS) => {
   const x = [3, 1, 4, 1, 5, 9];
   const y = [2, 7, 1, 8, 2, 8];
   const z = [10, 20, 30, 40, 50, 60];
@@ -535,7 +571,7 @@ const fnSheet = () => {
       { field: 'w', type: 'number' },
       { field: 'r', formulas: true },
     ],
-    rowData: FUNCTIONS.map(([fn, f], i): Row => ({
+    rowData: list.map(([fn, f], i): Row => ({
       fn,
       x: x[i] ?? null,
       y: y[i] ?? null,
@@ -577,6 +613,10 @@ const CASES: Case[] = [
   {
     name: 'functions',
     bytes: () => fnSheet().getExcelBytes(),
+  },
+  {
+    name: 'functions-round7',
+    bytes: () => fnSheet(ROUND_7).getExcelBytes(),
   },
   {
     name: 'formulas-workbook',
@@ -803,7 +843,124 @@ const CASES: Case[] = [
     },
     keeps: { charts: ['pieChart'], sheets: 2 },
   },
+  {
+    // sheet protection: allowed actions, a password hash, unlocked input cells
+    name: 'protection',
+    bytes: () => {
+      const grid = make({
+        protection: false,
+        rowData: [
+          { id: 1, item: 'pen', qty: 3, price: 2, total: '=B1*C1' },
+          { id: 2, item: 'cup', qty: 4, price: 5, total: '=B2*C2' },
+        ],
+      });
+      grid.setCellFormat(
+        [
+          { rowId: 1, colId: 'qty' },
+          { rowId: 2, colId: 'price' },
+        ],
+        { locked: false },
+      );
+      grid.protectSheet({ password: 'gridnova', allowSort: true, allowFormatColumns: true });
+      return grid.getExcelBytes();
+    },
+    keeps: { unlocked: ['B2', 'C3'] },
+  },
+  {
+    // links: a link column as hyperlinks, HYPERLINK formulas as formulas (one with a label)
+    name: 'hyperlinks',
+    bytes: () =>
+      make({
+        columns: [
+          { field: 'item' },
+          { field: 'site', renderer: 'link', link: { label: 'Open' } },
+          { field: 'doc', formulas: true },
+        ],
+        rowData: [
+          {
+            item: 'pen',
+            site: 'https://example.com/pen',
+            doc: '=HYPERLINK("https://example.com/a","Manual")',
+          },
+          {
+            item: 'cup',
+            site: 'mailto:sales@example.com',
+            doc: '=HYPERLINK("https://example.com/b")',
+          },
+        ],
+      }).getExcelBytes(),
+    keeps: { links: ['B2', 'B3'] },
+  },
+  {
+    // runs of rich text over cell formats; a formula reads the runs' text
+    name: 'rich text',
+    bytes: () => {
+      const grid = make({
+        columns: [
+          { field: 'note', richText: true },
+          { field: 'len', type: 'number', formulas: true },
+        ],
+        rowData: [
+          {
+            id: 1,
+            note: {
+              richText: [
+                { text: 'Due ' },
+                { text: 'today', bold: true, color: '#dc2626' },
+                { text: ', call', italic: true, underline: true },
+              ],
+            },
+            len: '=LEN(A1)',
+          },
+          {
+            id: 2,
+            note: {
+              richText: [
+                { text: 'old', strike: true, fontFamily: 'Courier New' },
+                { text: ' new', fontSize: 16 },
+              ],
+            },
+            len: '=LEN(A2)&""',
+          },
+        ],
+      });
+      grid.setCellFormat([{ rowId: 2, colId: 'note' }], { italic: true, color: '#1d4ed8' });
+      return grid.getExcelBytes();
+    },
+    keeps: { richText: 2 },
+  },
 ];
+
+/**
+ * The rich text cells of a file's first sheet as they look: each run's font over its cell's,
+ * over the file's normal font. The reader keeps a run's look relative to its cell, and two
+ * writers split a font between cell and run differently (LibreOffice gives the cell its first
+ * run's font and every run a whole font of its own), so that is what is compared.
+ */
+async function shownRuns(bytes: Uint8Array) {
+  const sheet = await readXlsxSheet(bytes, { richText: true, formats: 'full' });
+  const styles = text(unzip(bytes).get('xl/styles.xml'));
+  const normal = /<fonts[^>]*>\s*<font>([\s\S]*?)<\/font>/.exec(styles)?.[1] ?? '';
+  const name = /<name val="([^"]*)"/.exec(normal)?.[1];
+  const size = Number(/<sz val="([^"]*)"/.exec(normal)?.[1] ?? 11);
+  return (sheet.richText ?? []).map(({ row, col, runs }) => {
+    const f = sheet.formats.find((x) => x.row === row && x.col === col)?.format ?? {};
+    return {
+      row,
+      col,
+      runs: runs.map((r) => ({
+        text: r.text,
+        bold: !!(r.bold || f.bold),
+        italic: !!(r.italic || f.italic),
+        underline: !!(r.underline || f.underline),
+        strike: !!r.strike,
+        color: r.color ?? f.color ?? null,
+        font: r.fontFamily ?? f.fontFamily ?? name,
+        size: r.fontSize ?? f.fontSize ?? size,
+      })),
+    };
+  });
+}
 
 // ------------------------------------------------------------------ the checks
 
@@ -894,6 +1051,19 @@ describe.skipIf(!soffice)('LibreOffice opens the exported files', () => {
             .join('');
           expect(drawings.match(/<xdr:pic>/g)?.length ?? 0).toBe(want.pictures);
         }
+        if (want.unlocked) {
+          const p = /<sheetProtection [^>]*>/.exec(sheetXml)?.[0] ?? '';
+          expect(p, 'sheet protection').toMatch(/sheet="(1|true)"/);
+          expect(p, 'password hash').toMatch(/hashValue="|password="/);
+          expect(p).toMatch(/sort="(0|false)"/);
+          expect(p).toMatch(/formatColumns="(0|false)"/);
+        }
+        if (want.links) {
+          const refs = [...sheetXml.matchAll(/<hyperlink [^>]*ref="([A-Z]+\d+)"/g)].map(
+            (m) => m[1],
+          );
+          expect(refs, 'hyperlinks').toEqual(want.links);
+        }
         if (want.notes !== undefined) {
           const comments = [...parts]
             .filter(([n]) => /comments\d*\.xml$/.test(n))
@@ -909,9 +1079,37 @@ describe.skipIf(!soffice)('LibreOffice opens the exported files', () => {
         const names = await readXlsxSheetNames(saved);
         expect(names).toEqual([...ours.keys()]);
         for (const [i, name] of names.entries()) {
-          const sheet = await readXlsxSheet(saved, { sheet: i, formulas: true, merges: true });
+          const sheet = await readXlsxSheet(saved, {
+            sheet: i,
+            formulas: true,
+            merges: true,
+            protection: true,
+            hyperlinks: true,
+          });
           const want = [...ours.get(name)!.values()].filter((v) => v.formula !== undefined);
           expect(sheet.formulas?.length, name).toBe(want.length);
+          const links = c.keeps?.links;
+          if (links) {
+            expect(sheet.links?.map((l) => l.url)).toEqual([
+              'https://example.com/pen',
+              'mailto:sales@example.com',
+            ]);
+            expect(sheet.cells[1][1]).toBe('Open');
+          }
+          const unlocked = c.keeps?.unlocked;
+          if (unlocked) {
+            expect(sheet.protection?.allowSort).toBe(true);
+            expect(sheet.protection?.hash).toBeDefined();
+            const at = (row: number, col: number) => `${String.fromCharCode(65 + col)}${row + 1}`;
+            expect(
+              sheet.formats.filter((f) => f.format.locked === false).map((f) => at(f.row, f.col)),
+            ).toEqual(unlocked);
+          }
+        }
+        if (c.keeps?.richText !== undefined) {
+          const back = await shownRuns(saved);
+          expect(back.length).toBe(c.keeps.richText);
+          expect(back).toEqual(await shownRuns(files.get(c.name)!));
         }
       });
 

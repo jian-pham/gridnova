@@ -6,6 +6,7 @@ import type {
   FilterModel,
   GridEventPayloads,
   GridEvents,
+  ColumnDef,
   GridOptions,
   RowData,
   RowNode,
@@ -75,6 +76,7 @@ import { NoteService } from '../services/NoteService';
 import { NoteEditor } from '../ui/NoteEditor';
 import { ColumnWidthDialog } from '../ui/ColumnWidthDialog';
 import { FormatService } from '../services/FormatService';
+import { ProtectionService } from '../services/ProtectionService';
 import { AlignService } from '../services/AlignService';
 import { SheetBar } from '../ui/SheetBar';
 import { Toolbar } from '../ui/Toolbar';
@@ -82,10 +84,20 @@ import { Adaptive } from '../ui/Adaptive';
 
 /** How much `density` scales row and header heights. */
 const DENSITY_SCALE: Record<Density, number> = { compact: 0.75, standard: 1, comfortable: 1.3 };
-import { QueryService } from '../services/QueryService';
-import { AiColumnService } from '../services/AiColumnService';
-import { SmartPasteService } from '../services/SmartPasteService';
-import { AgentTools } from '../services/AgentTools';
+import type { QueryService } from '../services/QueryService';
+import type { AiColumnService } from '../services/AiColumnService';
+import type { SmartPasteService } from '../services/SmartPasteService';
+import type { AgentTools } from '../services/AgentTools';
+import {
+  absentService,
+  missingModule,
+  resolveModules,
+  type GridModule,
+  type GridModuleName,
+  type GridModuleParts,
+  type AiServices,
+} from './modules';
+import { FUNCTIONS as FORMULA_LIBRARY } from '../formula/library';
 
 /** Sort, filter and quick filter currently applied. */
 export interface ViewState {
@@ -207,16 +219,21 @@ export class GridCore<T = RowData> {
   readonly widthDialog: ColumnWidthDialog<T>;
   /** Cell formats set by the user or by code. */
   readonly formats: FormatService<T>;
+  /** Sheet protection and locked cells (`protection`). */
+  readonly protection: ProtectionService<T>;
   /** Grids whose columns follow this one's (`alignedGrids`). */
   readonly align: AlignService<T>;
   /** The bar above the grid (`toolbar`). */
   readonly toolbar: Toolbar<T>;
   /** Columns hidden for lack of room (`responsive`). */
   readonly adaptive: Adaptive<T>;
+  // the AI module's services: stand-ins that throw `missingModule` without it
   readonly query: QueryService<T>;
   readonly ai: AiColumnService<T>;
   readonly smartPaste: SmartPasteService<T>;
   readonly agentTools: AgentTools<T>;
+  /** Feature modules this grid has: registered ones and its `modules` option. */
+  readonly modules: Map<GridModuleName, GridModule>;
   /** Named ranges, serial dates, inserting columns, merged cells and freeze panes. */
   readonly sheetSvc: SheetService<T>;
 
@@ -226,6 +243,7 @@ export class GridCore<T = RowData> {
     this.api = api;
     this.container = container;
     this.opts = resolveOptions(options);
+    this.modules = resolveModules(options.modules);
     this.history = new History(this.opts.undoLimit);
     // cell addresses in formulas (`B3`) read the rows in source order
     this.columns.sheet = {
@@ -278,13 +296,21 @@ export class GridCore<T = RowData> {
     this.noteEditor = new NoteEditor(this);
     this.widthDialog = new ColumnWidthDialog(this);
     this.formats = new FormatService(this);
+    this.protection = new ProtectionService(this);
     this.align = new AlignService(this);
     this.toolbar = new Toolbar(this);
     this.adaptive = new Adaptive(this);
-    this.query = new QueryService(this);
-    this.ai = new AiColumnService(this);
-    this.smartPaste = new SmartPasteService(this);
-    this.agentTools = new AgentTools(this);
+    const ai = this.modules.has('ai') ? this.need('ai').create(this) : absentAi<T>(options);
+    this.query = ai.query;
+    this.ai = ai.ai;
+    this.smartPaste = ai.smartPaste;
+    this.agentTools = ai.agentTools;
+    if (
+      !this.modules.has('formulas') &&
+      !Object.keys(FORMULA_LIBRARY).length &&
+      usesFormulas(options)
+    )
+      console.warn(missingModule('formulas').message);
     this.frame.root.prepend(this.groupPanel.el);
     this.sheetBar = new SheetBar(this);
     this.frame.root.prepend(this.sheetBar.el);
@@ -346,6 +372,13 @@ export class GridCore<T = RowData> {
   /** The element with role grid inside the root; it has the keyboard focus. */
   get grid(): HTMLElement {
     return this.frame.grid;
+  }
+
+  /** The code of a feature module; throws an error naming its import when it is missing. */
+  need<N extends GridModuleName>(name: N): GridModuleParts[N] {
+    const module = this.modules.get(name);
+    if (!module) throw missingModule(name);
+    return module.parts as GridModuleParts[N];
   }
 
   /** Sets up a plugin. Its cleanup runs on destroy. */
@@ -487,7 +520,16 @@ export class GridCore<T = RowData> {
     };
   }
 
-  isEditable(node: RowNode<T>, col: Column<T>, rowIndex: number): boolean {
+  /**
+   * Whether the user may change the cell. `ignoreProtection`: as if the sheet were not
+   * protected (to tell a locked cell from a read-only one).
+   */
+  isEditable(
+    node: RowNode<T>,
+    col: Column<T>,
+    rowIndex: number,
+    ignoreProtection = false,
+  ): boolean {
     if (!col.isData || node.group || node.loading || node.pinned || node.state === 'deleted')
       return false;
     if (this.pivot.active) return false;
@@ -501,7 +543,12 @@ export class GridCore<T = RowData> {
     )
       return false;
     const e = col.def.editable ?? this.opts.editable;
-    return typeof e === 'function' ? e(this.cellParams(node, col, rowIndex)) : !!e;
+    const editable = typeof e === 'function' ? e(this.cellParams(node, col, rowIndex)) : !!e;
+    // a protected sheet: locked cells (the default) refuse the user
+    return (
+      editable &&
+      (ignoreProtection || !this.protection.active || !this.protection.isLocked(node, col.colId))
+    );
   }
 
   /**
@@ -591,4 +638,37 @@ export class GridCore<T = RowData> {
     this.events.emit('destroy', {});
     this.events.clear();
   }
+}
+
+/**
+ * The AI services without the AI module: what the core reads on every render answers
+ * "off", anything else throws `missingModule('ai')`. Options that need the module throw now.
+ */
+function absentAi<T>(options: GridOptions<T>): AiServices<T> {
+  if (options.smartPaste || options.queryAssistant || hasColumn(options.columns, (c) => !!c.ai))
+    throw missingModule('ai');
+  const off = () => false;
+  const none = () => undefined;
+  return {
+    ai: absentService('ai', { dispose: none, busy: off }),
+    smartPaste: absentService('ai', { enabled: false, takeArmed: off, dispose: none }),
+    agentTools: absentService('ai'),
+    query: absentService('ai', { barEnabled: false, render: none, dispose: none }),
+  };
+}
+
+/** Some column, nested ones included, matches. */
+function hasColumn<T>(
+  columns: ColumnDef<T>[] | undefined,
+  test: (c: ColumnDef<T>) => boolean,
+): boolean {
+  return (columns ?? []).some((c) => test(c) || hasColumn(c.children, test));
+}
+
+/** The options ask for formulas: spreadsheet mode, a formula column or one that takes typed formulas. */
+function usesFormulas<T>(options: GridOptions<T>): boolean {
+  return (
+    !!options.spreadsheet ||
+    hasColumn(options.columns, (c) => c.formula !== undefined || !!c.formulas)
+  );
 }

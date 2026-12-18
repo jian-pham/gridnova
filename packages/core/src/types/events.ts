@@ -12,7 +12,7 @@ import type { ImportResult } from './import';
 import type { AskResult } from './query';
 import type { SmartPasteResult } from './ai';
 import type { PivotConfig } from './pivot';
-import type { CellFormat, CellMetaSource } from './cells';
+import type { CellFormat, CellMetaSource, RichTextRun } from './cells';
 
 /** One cell write, as `beforeCellValueChange` and `cellValuesChanged` report it. */
 export interface CellValueChange<T = RowData> {
@@ -89,7 +89,18 @@ export interface GridEventPayloads<T = RowData> {
    * (null for a cell without one), when `pasteFormats` is on and that HTML holds the same
    * texts; otherwise null. Set it to null to paste the values only.
    */
-  beforePaste: { range: CellRange; data: string[][]; formats: (CellFormat | null)[][] | null };
+  beforePaste: {
+    range: CellRange;
+    data: string[][];
+    formats: (CellFormat | null)[][] | null;
+    /**
+     * With `pasteFormats`: the runs of the cells formatted in part, laid out as `data` (null
+     * for a cell without), or null when none. Columns with `richText` keep them.
+     */
+    richText: (RichTextRun[] | null)[][] | null;
+    /** With `pasteMerges`: the merged areas of the pasted table, by place in `data`. */
+    merges: Array<{ row: number; col: number; rowSpan: number; colSpan: number }> | null;
+  };
   paste: { range: CellRange; changes: CellValueChange<T>[] };
   /** Cancelable. Before a fill-handle drag writes `target` from `source`. */
   beforeFill: { source: CellRange; target: CellRange; invert: boolean };
@@ -132,7 +143,17 @@ export interface GridEventPayloads<T = RowData> {
   beforeSave: { payload: SavePayload<T> };
   saveStart: { payload: SavePayload<T> };
   saveEnd: { result: SaveResult };
+  /**
+   * Cancelable. Before the row form opens (`openRowForm`, or an edit with `editType: 'form'`);
+   * `node` is null when adding a row, `colId` the field the keyboard goes to.
+   */
+  beforeRowForm: { node: RowNode<T> | null; colId?: string };
   rowFormOpen: { node: RowNode<T> | null };
+  /**
+   * The row form saved: `node` is the row written (the new one when adding), `isNew` true
+   * when the form added it. Fires before `rowFormClose`.
+   */
+  rowFormSaved: { node: RowNode<T>; row: T; isNew: boolean };
   /** `row` is the saved row, or null when the form was cancelled. */
   rowFormClose: { node: RowNode<T> | null; row: T | null };
 
@@ -250,6 +271,25 @@ export interface GridEventPayloads<T = RowData> {
     source: CellMetaSource;
   };
 
+  // ---- protection
+  /** The sheet was protected or unprotected (`protectSheet`, `unprotectSheet`, `setOptions`). */
+  protectionChanged: { protected: boolean };
+  /**
+   * The user tried to change a locked cell of a protected sheet: typing or F2 (`edit`),
+   * `paste`, `fill`, `cut`, Delete (`clear`) or find and replace (`replace`). Once per
+   * operation, with its first locked cell. The grid also reads `protectedCell` out.
+   */
+  protectionBlocked: {
+    action: 'edit' | 'paste' | 'fill' | 'cut' | 'clear' | 'replace';
+    rowId: string;
+    colId: string;
+  };
+  /**
+   * A link cell is about to open (Ctrl+click, middle click or Ctrl+Enter): `renderer: 'link'`
+   * or a HYPERLINK formula. `cancel()` to open it yourself (a router, a dialog) or not at all.
+   */
+  beforeLinkOpen: { url: string; rowId: string; colId: string };
+
   // ---- natural-language queries
   /** `grid.ask()` or the question input got an answer: applied, or rejected with errors. */
   queryAnswered: AskResult;
@@ -297,9 +337,11 @@ export type CancelableEventName =
   | 'beforeRowsDelete'
   | 'beforeRowMove'
   | 'beforeSave'
+  | 'beforeRowForm'
   | 'beforeSort'
   | 'beforeFilter'
-  | 'beforeColumnMove';
+  | 'beforeColumnMove'
+  | 'beforeLinkOpen';
 
 /** Event names and their payloads. Subscribe with `grid.on(name, handler)`. */
 export type GridEvents<T = RowData> = {
@@ -360,7 +402,9 @@ export const GRID_EVENTS = [
   'beforeSave',
   'saveStart',
   'saveEnd',
+  'beforeRowForm',
   'rowFormOpen',
+  'rowFormSaved',
   'rowFormClose',
   'selectionChanged',
   'rangeChanged',
@@ -393,6 +437,9 @@ export const GRID_EVENTS = [
   'stateChanged',
   'noteChanged',
   'cellFormatChanged',
+  'protectionChanged',
+  'protectionBlocked',
+  'beforeLinkOpen',
   'queryAnswered',
   'aiColumnFilled',
   'smartPasted',

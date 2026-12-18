@@ -5,6 +5,7 @@ import type { PipelineInput, PipelineResult } from '../model/RowModel';
 import { adjustAggregate, avgCounts, computeAggregates } from '../model/aggregate';
 import { grandTotalNode } from '../model/RowModel';
 import { isSame } from '../utils/value';
+import { plainValue } from '../utils/richText';
 import { pruneAdvanced } from '../model/filter';
 
 type FilterAsk = {
@@ -100,6 +101,7 @@ export class ViewService<T> {
       quickTextOf: (node, cols) => this.quickTextOf(node, cols),
       hidden: withHidden ? undefined : this.hiddenRows,
       hiddenVersion: this.hiddenVersion,
+      totalsCacheSize: g.opts.totalsCacheSize,
     };
   }
 
@@ -256,7 +258,7 @@ export class ViewService<T> {
       return col.format(v, this.g.cellParams(node, col, -1), this.g.opts.locale);
     if (v === null || v === undefined) return '';
     if (col.labelled) return col.labelOf(v, node.data);
-    return String(v);
+    return String(plainValue(v));
   }
 
   /** All searchable text of a row, lower-cased. Cached until the row or the columns change. */
@@ -485,7 +487,8 @@ export class ViewService<T> {
   // ------------------------------------------------------------ sort
 
   isSortable(col: Column<T>): boolean {
-    return col.isData && col.def.sortable !== false;
+    // a protected sheet sorts from the header only with `allowSort`
+    return col.isData && col.def.sortable !== false && this.g.protection.allows('allowSort');
   }
 
   /** Header click: none → asc → desc → none. `multi` keeps other sorted columns. */

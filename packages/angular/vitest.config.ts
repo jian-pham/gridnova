@@ -6,5 +6,7 @@ export default defineConfig({
     include: ['test/**/*.test.ts'],
     // JIT: components in the tests are compiled at run time
     setupFiles: ['test/setup.ts'],
+    // AOT: the fixtures of test/aot are compiled by ngc first (signal inputs need it)
+    globalSetup: ['test/aot/compile.ts'],
   },
 });

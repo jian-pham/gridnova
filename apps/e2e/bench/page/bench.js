@@ -84,18 +84,27 @@
     },
     /**
      * A server push each frame: `applyTransaction` with new prices for `count` rows in view,
-     * the grid sorted by `sort` (a column id) or not. Returns the milliseconds between frames,
-     * the time of each `applyTransaction` call and how many row elements were built.
+     * the grid sorted by `sort` (a column id) or not, and grouped by region (every group open)
+     * with `grouped`. Returns the milliseconds between frames, the time of each
+     * `applyTransaction` call and how many row elements were built.
      */
-    async push(frames, count = 20, sort = null) {
+    async push(frames, count = 20, sort = null, grouped = false) {
       grid.setSortModel(sort ? [{ colId: sort, dir: 'asc' }] : []);
+      if (grouped) {
+        grid.setGroupBy(['region']);
+        grid.expandAll();
+      }
       scroller.scrollTop = 0;
       await frame();
       await frame();
       let r = 5;
       const next = () => (r = (r * 16807) % 2147483647) / 2147483647;
       const ids = [];
-      for (let i = 0; i < 20; i++) ids.push(grid.getNodeAt(i).id);
+      // the data rows in view (a grouped list starts with a group row)
+      for (let i = 0; ids.length < 20; i++) {
+        const node = grid.getNodeAt(i);
+        if (!node.group) ids.push(node.id);
+      }
       let built = 0;
       const watch = new MutationObserver((list) => {
         for (const m of list)
@@ -121,6 +130,7 @@
       }
       watch.disconnect();
       grid.setSortModel([]);
+      if (grouped) grid.setGroupBy([]);
       return { gaps, calls, built };
     },
   };

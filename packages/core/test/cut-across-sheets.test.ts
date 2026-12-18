@@ -156,6 +156,30 @@ describe('a cut in one sheet pasted in another', () => {
     links.dispose();
   });
 
+  it("rewrites the source grid's own names too, undone with the rest", () => {
+    const { orders, summary, links } = book();
+    orders.defineName('Firsts', '=B1:B2');
+    orders.defineName('Rest', '=B3');
+    // a formula of the source reads its own name
+    orders.setValue(3, 'a', '=SUM(Firsts)');
+    expect(orders.getValue(3, 'a')).toBe(4);
+    cutPaste(orders, { startRow: 0, endRow: 1, startCol: 1, endCol: 1 }, summary, {
+      row: 1,
+      col: 1,
+    });
+    // a name of the source grid points at the target sheet by name; one not cut stays
+    expect(orders.getNames()).toEqual({ Firsts: '=Summary!B2:B3', Rest: '=B3' });
+    expect(orders.getValue(3, 'a')).toBe(4);
+    summary.undo();
+    expect(orders.getNames()).toEqual({ Firsts: '=B1:B2', Rest: '=B3' });
+    summary.redo();
+    expect(orders.getNames().Firsts).toBe('=Summary!B2:B3');
+    summary.undo();
+    orders.undo(); // the cut: the values come back
+    expect(orders.getValue(3, 'a')).toBe(4);
+    links.dispose();
+  });
+
   it('a single cut cell pasted over a range moves to the first cell', () => {
     const { orders, summary, notes, links } = book();
     cutPaste(orders, { startRow: 0, endRow: 0, startCol: 2, endCol: 2 }, summary, {

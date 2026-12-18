@@ -17,6 +17,9 @@ export const ja: LocaleText = {
   ruleInOptions: '{column}は一覧の値から選んでください',
   asyncValidationFailed: '{column}を確認できませんでした',
   asyncValidationTimedOut: '{column}の確認に時間がかかりすぎました',
+  saveRequestFailed: '行を保存できませんでした ({status})',
+  saveNetworkFailed: '行を保存するためにサーバーに接続できませんでした',
+  saveNotApplied: '保存されていません: サーバーが変更を適用しませんでした',
   filterPlaceholder: 'フィルター…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -255,6 +258,7 @@ export const ja: LocaleText = {
   responsiveDetailLabel: '非表示の列',
   formLookupNoResults: '一致する項目がありません',
   formLookupNoMatch: '候補から選択してください',
+  formChecking: '確認しています…',
   columnGroupExpand: '{group} を展開',
   columnGroupCollapse: '{group} を折りたたむ',
   chartArea: '面',
@@ -407,6 +411,9 @@ export const ja: LocaleText = {
   ratingValue: '{max} 個中 {value} 個の星',
   imageBroken: '画像を表示できません',
   avatarLabel: 'アバター',
+  protectedCell: 'このセルは保護されています。変更するにはシートの保護を解除してください。',
+  menuLockCells: 'ロック',
+  linkOpenHint: 'Ctrl+クリックまたは Ctrl+Enter でリンクを開く',
 };
 
 /** For the `locale` option: numbers and dates as written in Japan. */

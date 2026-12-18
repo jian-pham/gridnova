@@ -333,6 +333,8 @@ export class FindBar<T> {
     if (!hit) return false;
     const row = g.pipeline.rows.indexOf(hit.node);
     if (!g.isEditable(hit.node, hit.col, row)) {
+      if (g.protection.blocks(hit.node, hit.col, row))
+        g.protection.refuse('replace', hit.node, hit.col);
       this.step(1);
       return false;
     }
@@ -353,11 +355,14 @@ export class FindBar<T> {
   replaceAll(replacement = this.replaceInput?.value ?? ''): number {
     const { g } = this;
     const items: CellUpdate<T>[] = [];
+    let locked: (typeof this.hits)[number] | undefined;
     for (const hit of this.hits) {
       const row = g.pipeline.rows.indexOf(hit.node);
       if (g.isEditable(hit.node, hit.col, row))
         items.push({ node: hit.node, col: hit.col, value: this.replaced(hit, replacement) });
+      else if (!locked && g.protection.blocks(hit.node, hit.col, row)) locked = hit;
     }
+    if (locked) g.protection.refuse('replace', locked.node, locked.col);
     const changes = items.length ? g.edits.apply(items, 'replace') : [];
     this.search(this.query, this.options, false);
     if (this.bar) this.count.textContent = g.text('findReplaced', { count: changes.length });

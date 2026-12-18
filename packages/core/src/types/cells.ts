@@ -68,6 +68,61 @@ export interface CellFormat {
    * size.
    */
   fontSize?: number;
+  /**
+   * Whether the cell is locked when the sheet is protected (`protection`). Cells are locked
+   * unless they say `locked: false`, as in Excel, so only `false` is kept; `true` or null
+   * takes the cell back to the default. Excel export writes it as the style's protection,
+   * and an import reads it back.
+   */
+  locked?: boolean;
+}
+
+/**
+ * A password hash of a protected sheet, as an `.xlsx` file holds it. `algorithm` is the
+ * hash's name (`SHA-512`, as Excel writes it) with `value` and `salt` in Base64 and
+ * `spinCount` rounds; or `legacy`, Excel's old 16-bit hash, with `value` as four hex digits.
+ * It is not security: anyone with the file can take the protection out.
+ */
+export interface ProtectionHash {
+  algorithm: string;
+  value: string;
+  salt?: string;
+  spinCount?: number;
+}
+
+/**
+ * What a protected sheet still lets the user do (`protection`, `protectSheet`), as the check
+ * boxes of Excel's Protect Sheet dialog. Everything not allowed here is refused; cells whose
+ * format has `locked: false` stay editable.
+ */
+export interface SheetProtection {
+  /**
+   * A password `unprotectSheet` will ask for. Only its hash is kept (SHA-512, salted, as
+   * Excel writes it), never the text. A hash in a file is no security: see the docs.
+   */
+  password?: string;
+  /** A password hash as a file holds it (an Excel import gives one). `password` wins. */
+  hash?: ProtectionHash;
+  /** Format cells: bold, colors, alignment… from the keys and the cell menu. */
+  allowFormatCells?: boolean;
+  /** Format columns: resize, autosize, hide and show them from the header. */
+  allowFormatColumns?: boolean;
+  /** Format rows: hide and show them (row number menu). */
+  allowFormatRows?: boolean;
+  /** Insert columns (spreadsheet cell menu). */
+  allowInsertColumns?: boolean;
+  /** Insert rows (spreadsheet cell and row number menus). */
+  allowInsertRows?: boolean;
+  /** Delete columns (spreadsheet cell menu). */
+  allowDeleteColumns?: boolean;
+  /** Delete rows (spreadsheet cell and row number menus). */
+  allowDeleteRows?: boolean;
+  /** Sort from the header: click, keys, menu. */
+  allowSort?: boolean;
+  /** Filter from the header: filter popup, filter row, filter builder. */
+  allowFilter?: boolean;
+  /** Add, edit and delete notes (Excel's "Edit objects"). */
+  allowNotes?: boolean;
 }
 
 /**
@@ -89,4 +144,29 @@ export interface UserFormattingOptions {
   textColors?: string[];
   /** Fill colors in the "Fill color" submenu. */
   fillColors?: string[];
+}
+
+/**
+ * A piece of a rich text value with its own look. Keys left out take the cell's look (its
+ * format, else the grid's). Colors are CSS colors; `fontSize` is in points.
+ */
+export interface RichTextRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  /** Struck through. */
+  strike?: boolean;
+  color?: string;
+  fontFamily?: string;
+  fontSize?: number;
+}
+
+/**
+ * A cell value made of runs of text, each with its own look (part of the text bold, part
+ * red), as Excel's rich text. Its text is the runs' texts joined: sorting, filtering, find,
+ * formulas, CSV and the clipboard's text see that. See [Rich text](#rich-text).
+ */
+export interface RichText {
+  richText: RichTextRun[];
 }

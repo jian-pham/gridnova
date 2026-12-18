@@ -4,7 +4,7 @@
  * groups spanning their columns, group and total rows, cell formats) and a page-number
  * footer. The package is zipped with the own deflate.
  */
-import type { CellFormat } from '../types';
+import type { CellFormat, RichTextRun } from '../types';
 import { toArgb } from './xlsx';
 import { cssBorder, type PrintAlign, type PrintCell, type PrintTable } from './pdf/table';
 import { zip } from './zip';
@@ -52,6 +52,9 @@ const esc = (s: string) =>
 /** A CSS color as Word's `RRGGBB`, or null for colors the file cannot hold (names, hsl). */
 const wordColor = (css: string | undefined) => toArgb(css)?.slice(2) ?? null;
 
+/** How a link cell looks without a format of its own. */
+const LINK_LOOK: CellFormat = { color: '#0563c1', underline: true };
+
 /** Runs of text, line breaks as `<w:br/>`. */
 function runs(text: string, rPr: string): string {
   return text
@@ -63,18 +66,45 @@ function runs(text: string, rPr: string): string {
     .join('');
 }
 
-function runProps(bold: boolean, format?: CellFormat, size = format?.fontSize): string {
+function runProps(
+  bold: boolean,
+  format?: CellFormat,
+  size = format?.fontSize,
+  strike = false,
+): string {
   let p = '';
   const family = format?.fontFamily && esc(format.fontFamily);
   if (family)
     p += `<w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}" w:cs="${family}"/>`;
   if (bold || format?.bold) p += '<w:b/><w:bCs/>';
   if (format?.italic) p += '<w:i/><w:iCs/>';
+  if (strike) p += '<w:strike/>';
   const color = wordColor(format?.color);
   if (color) p += `<w:color w:val="${color}"/>`;
   if (size) p += `<w:sz w:val="${Math.round(size * 2)}"/><w:szCs w:val="${Math.round(size * 2)}"/>`;
   if (format?.underline) p += '<w:u w:val="single"/>';
   return p ? `<w:rPr>${p}</w:rPr>` : '';
+}
+
+/**
+ * The runs of a rich text cell: each run's look over the cell's format (`f`), as the grid
+ * draws it; plain runs take the cell's.
+ */
+function richRuns(list: RichTextRun[], bold: boolean, f?: CellFormat): string {
+  return list
+    .map((r) => {
+      const look: CellFormat = {
+        ...f,
+        bold: r.bold || f?.bold,
+        italic: r.italic || f?.italic,
+        underline: r.underline || f?.underline,
+        color: r.color ?? f?.color,
+        fontFamily: r.fontFamily ?? f?.fontFamily,
+        fontSize: r.fontSize ?? f?.fontSize,
+      };
+      return runs(r.text, runProps(bold, look, look.fontSize, !!r.strike));
+    })
+    .join('');
 }
 
 /** A cell's own borders (CSS borders of its format) as Word's, in the order Word wants. */
@@ -162,22 +192,27 @@ export function buildDocx(table: PrintTable, layout: DocxLayout = {}): Uint8Arra
     rowsXml += `<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>${cells}</w:tr>`;
   });
 
+  // link cells: a hyperlink each, with an outside relationship of its own
+  const links: string[] = [];
   for (const r of table.rows) {
     const bold = r.kind !== 'data';
     const rowFill = r.kind === 'group' ? 'F4F4F4' : null;
     const cells = r.cells
       .map((c: PrintCell, k) => {
-        const f = c.format;
+        // a link without a color of its own is blue and underlined, as Word draws one
+        const f = c.link ? { ...LINK_LOOK, ...c.format } : c.format;
         const align = f?.align ?? table.columns[k].align;
         const fill = wordColor(f?.background) ?? rowFill;
-        return cell(
-          colW[k],
-          1,
-          para(c.text ? runs(c.text, runProps(bold, f)) : '', align, c.indent),
-          fill,
-          r.kind === 'total',
-          f,
-        );
+        let text = c.runs?.length
+          ? richRuns(c.runs, bold, f)
+          : c.text
+            ? runs(c.text, runProps(bold, f))
+            : '';
+        if (c.link && text) {
+          links.push(c.link);
+          text = `<w:hyperlink r:id="rIdLink${links.length}" w:history="1">${text}</w:hyperlink>`;
+        }
+        return cell(colW[k], 1, para(text, align, c.indent), fill, r.kind === 'total', f);
       })
       .join('');
     rowsXml += `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cells}</w:tr>`;
@@ -249,6 +284,12 @@ export function buildDocx(table: PrintTable, layout: DocxLayout = {}): Uint8Arra
     `${XML}<Relationships xmlns="${NS_PKG_REL}">` +
     `<Relationship Id="rIdStyles" Type="${REL}/styles" Target="styles.xml"/>` +
     (footer ? `<Relationship Id="rIdFooter" Type="${REL}/footer" Target="footer1.xml"/>` : '') +
+    links
+      .map(
+        (url, k) =>
+          `<Relationship Id="rIdLink${k + 1}" Type="${REL}/hyperlink" Target="${esc(url)}" TargetMode="External"/>`,
+      )
+      .join('') +
     `</Relationships>`;
   const core =
     `${XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ` +

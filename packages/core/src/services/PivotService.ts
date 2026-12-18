@@ -17,7 +17,7 @@ import type {
 import type { GridCore } from '../core/GridCore';
 import { ColumnModel, type Column } from '../model/ColumnModel';
 import { RowModel } from '../model/RowModel';
-import { PIVOT_ID, PIVOT_META, buildPivot, type PivotMeta, type PivotText } from '../model/pivot';
+import { PIVOT_ID, PIVOT_META, type PivotMeta, type PivotText } from '../model/pivot';
 import { DEFAULT_LOCALE_TEXT, type LocaleText } from '../core/locale';
 import { isDateIntervalName } from '../model/dateInterval';
 import { toDate, toDateInputValue } from '../utils/value';
@@ -107,6 +107,7 @@ export class PivotService<T> {
       .allNodes()
       .filter((n) => n.state !== 'deleted' && !n.group)
       .map((n) => n.data);
+    const { buildPivot } = g.need('pivot');
     return buildPivot(
       rows,
       config,
@@ -140,6 +141,7 @@ export class PivotService<T> {
   /** Turns pivot mode on with `config`, or off with null. */
   set(config: PivotConfig<T> | null, render = true): void {
     const { g } = this;
+    if (config) g.need('pivot'); // pivot mode, also over a data source, is the pivot module's
     if (config && g.server.active) config = serverConfig(config, g.opts.dataSource?.pivotSupport);
     this.meta = null;
     g.pivotDrill.close();
@@ -305,6 +307,7 @@ export class PivotService<T> {
     const { g } = this;
     const config = this.config!;
     const source = this.sourceColumns();
+    const { buildPivot } = g.need('pivot');
     const result = buildPivot(
       [],
       config,

@@ -3,6 +3,7 @@ import type { GridCore } from '../core/GridCore';
 import type { CellHit } from '../ui/BodyView';
 import { openCellMenu, openFillHandleMenu, rowNumberMenu } from '../ui/cellMenu';
 import type { RowEditAction } from '../editing/CellEditing';
+import { openCellLink } from '../export/links';
 
 /** Clicks, double clicks and drag-selection in the body. */
 export class MouseHandler<T> {
@@ -21,6 +22,7 @@ export class MouseHandler<T> {
       g.listeners.on<MouseEvent>(body, 'mousedown', (e) => this.onMouseDown(e));
       g.listeners.on<MouseEvent>(body, 'click', (e) => this.onClick(e));
       g.listeners.on<MouseEvent>(body, 'dblclick', (e) => this.onDblClick(e));
+      g.listeners.on<MouseEvent>(body, 'auxclick', (e) => this.onLinkClick(e));
       g.listeners.on<MouseEvent>(body, 'contextmenu', (e) => this.onContextMenu(e));
       g.listeners.on<MouseEvent>(body, 'mouseover', (e) => {
         if (!g.owns(e.target)) return g.body.setHover(-1);
@@ -226,6 +228,7 @@ export class MouseHandler<T> {
 
   private onClick(e: MouseEvent): void {
     const { g } = this;
+    this.onLinkClick(e);
     const hit = g.body.cellAt(e.target, e.clientY);
     if (!hit) return;
     const node = g.display.rows[hit.rowIndex];
@@ -242,6 +245,19 @@ export class MouseHandler<T> {
       g.edits.apply([{ node, col, value: !col.getValue(node.data) }], 'edit');
     }
     g.events.emit('cellClick', { ...g.cellParams(node, col, hit.rowIndex), event: e });
+  }
+
+  /**
+   * A click on a link in a cell: a plain click only selects the cell (the browser does not
+   * follow it); Ctrl or Cmd+click, or a middle click, opens it through `beforeLinkOpen`.
+   */
+  private onLinkClick(e: MouseEvent): void {
+    const link = (e.target as Element).closest?.('a.gn-link');
+    if (!link || !this.g.owns(link)) return;
+    e.preventDefault();
+    const open = e.type === 'auxclick' ? e.button === 1 : e.ctrlKey || e.metaKey;
+    const hit = open ? this.g.body.cellAt(e.target, e.clientY) : null;
+    if (hit) openCellLink(this.g, hit.rowIndex, hit.colIndex);
   }
 
   onContextMenu(e: MouseEvent): void {
@@ -286,6 +302,7 @@ export class MouseHandler<T> {
     }
     if (col.isData)
       g.events.emit('cellDoubleClick', { ...g.cellParams(node, col, hit.rowIndex), event: e });
-    if (col.type !== 'boolean') g.editing.start(hit.rowIndex, hit.colIndex);
+    if (col.type !== 'boolean' && !g.editing.start(hit.rowIndex, hit.colIndex))
+      g.protection.check(hit.rowIndex, hit.colIndex, 'edit');
   }
 }

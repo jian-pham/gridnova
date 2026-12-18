@@ -1733,3 +1733,441 @@ copy and grids outside the workbook unchanged. Not done: the source grid's own `
 its column model's copy is reachable from the target), and a cut and paste inside one sheet,
 which still moves only the pasted formulas (the item was about sheets; the same call would
 cover it).
+
+---
+
+# Round 7: a lighter bundle, spreadsheet gaps, forms and data adapters
+
+A grid that only calls `createGrid` loads 738 KB minified (245 KB gzip): the PDF, Word and xlsx
+writers, charts, pivot, formulas and AI hooks come along whether the app uses them or not. The
+other grids split those out (AG Grid's modules; MUI X and Tabulator load about 100 KB). This
+round adds a light entry point with features registered as modules, then closes the spreadsheet
+gaps against Handsontable, Syncfusion Spreadsheet and Excel (protection, hyperlinks, rich text,
+more functions), adds the popup edit form and the data adapters DevExtreme, Syncfusion and Kendo
+ship, and the leftovers of round 6. Built on `feat/round-7-gaps` in seven parallel groups. The
+rules above still apply (defaults do not change; every UI text in all locales; one changeset
+per item); groups add "Done:" paragraphs under their own items and leave the status table to
+the merge.
+
+## Status (round 7)
+
+| #   | Item                                                                 | Group | Status |
+| --- | -------------------------------------------------------------------- | ----- | ------ |
+| 101 | Light entry point; heavy features registered as modules              | A     | done   |
+| 102 | Bundle size budget checked in CI                                     | A     | done   |
+| 103 | Sheet protection and locked cells                                    | B     | done   |
+| 104 | Hyperlinks: `HYPERLINK`, link cells, export and import               | B     | done   |
+| 105 | Rich text inside a cell (runs), shown, exported, imported and pasted | C     | done   |
+| 106 | A pasted table's merged areas become merges                          | C     | done   |
+| 107 | Formula functions: `INDIRECT`, `OFFSET`, `LET`, `LAMBDA` and arrays  | D     | done   |
+| 108 | Supported functions listed and checked against the Excel writer      | D     | done   |
+| 109 | Popup edit form for a row (edit and add)                             | E     | done   |
+| 110 | Form layout: field order, groups and columns                         | E     | done   |
+| 111 | Data adapters: OData v4, REST and GraphQL                            | F     | done   |
+| 112 | Saving changes through an adapter                                    | F     | done   |
+| 113 | Round 6 leftovers: grouped pushes, totals cache cap, names on cut    | G     | done   |
+| 114 | Angular signal inputs in cells, tested                               | G     | done   |
+| 115 | Eight more translations                                              | G     | done   |
+
+Left for people, as before: publishing to npm, a native-speaker review of the translations,
+screen-reader testing and an audited VPAT, opening the files in Excel itself, CI on GitHub,
+Safari on a Mac.
+
+## 101–102. Bundle (group A)
+
+- **101:** a new entry point (`gridnova/lite`) whose `createGrid` carries the grid alone:
+  rows, columns, sort, filter, selection, editing, keyboard, ARIA, themes. The heavy features
+  are modules the app passes in (`modules: [excelModule, pdfModule, …]`) or imports from their
+  own entry points: Excel export and import (xlsx, zip, deflate), PDF, Word, print, charts,
+  pivot, formulas and spreadsheet mode, AI hooks, clipboard HTML. A method whose module is not
+  registered throws an error that names the import to add. The `gridnova` entry registers every
+  module, so no existing app changes. No file moves unless needed: the split is in what imports
+  what.
+- **102:** a script builds a minimal app per entry point with esbuild, measures minified and
+  gzip size, and fails above a budget written in the repo; it runs in `pnpm test` (or its own
+  CI step). API.md's Performance section gives the numbers.
+
+Done (101): `gridnova/lite` exports the grid without eight feature modules, each with an entry
+point of its own (`gridnova/modules/excel`, `pdf`, `word`, `charts`, `pivot`, `formulas`,
+`clipboard-html`, `ai`; all at once from `gridnova/modules`), passed in the new `modules`
+option or to `registerModules`. No file moved: the services stay in the core and reach a
+module's code through `GridCore.need(name)` (`core/modules.ts`), which throws an error naming
+the import; only `src/modules/*.ts` imports the heavy files. The AI services are stand-ins
+without their module (reads used on every render answer "off", the rest throws), and the
+options that need it (`smartPaste`, `queryAssistant`, a column with `ai`) throw at creation.
+The formula functions moved behind a shared library (`formula/library.ts`) the formula module
+fills, so formulas in a lite grid still work out operators, references and registered
+functions, a built-in name gives `#NAME?` and the grid warns once. Copy and paste fall back to
+plain text without the rich clipboard module, and the toolbar's Export menu lists only the
+formats the grid can write. `gridnova` registers every module on import (its entry file is in
+`sideEffects`, or Rollup drops the call: the stories caught it) and is otherwise unchanged; a
+test checks every export of `gridnova` is in `gridnova/lite` or `gridnova/modules`. The lite
+entry and the modules are ES modules only: they share chunks with `gridnova`, which a CommonJS
+build cannot (each file would carry its own grid and module registry). Minimal app: 725.4 →
+533.0 KB minified, 241.6 → 171.4 KB gzipped (−27 % / −29 %). Not split, so still in the lite
+grid: CSV export and printing (`ExportService`, 27 KB, shared with the file writers; splitting
+it needs that file restructured, which groups B and C edit this round), spreadsheet mode's
+merges, freeze panes and names (`SheetService`, 17 KB, read on every render), the pivot's state
+(`PivotService`, 7 KB, read across the core) and CSV import. Adapters keep importing `gridnova`.
+Rejected: modules by grid option only, without a registry (`gridnova` would need a `Grid`
+subclass of its own, and the grids `createWorkbook` and `importWorkbook` make would lack them); dynamic
+`import()` of the writers (every export method would turn async: an API change); one
+`gridnova/modules` file only (bundlers without tree shaking, and Vite's dev pre-bundling, would
+load every module).
+
+Done (102): `packages/core/scripts/check-size.mjs` bundles a minimal app per entry point with
+esbuild from the source (`gridnova`, `gridnova/lite`, the lite grid with each module and with
+all of them, a translation), measures minified and gzip (level 9) and fails over the budget in
+`packages/core/size-budget.json` (the size when set plus 5 %); it ends `pnpm test`, so CI runs
+it, and `pnpm size` runs it alone. Numbers in API.md, Performance → Bundle size. From the
+source, not `dist/`, so the check needs no build: the built files measure within 0.1 %.
+
+## 103–104. Protection and hyperlinks (group B)
+
+- **103:** `protection` (option and `protectSheet` / `unprotectSheet`): under protection,
+  cells whose format has `locked` (the default, as in Excel) cannot be edited, pasted into,
+  filled, cut or cleared; what else is allowed (formatting, inserting rows and columns,
+  sorting, filtering) follows flags like Excel's. Export writes `<sheetProtection>` and the
+  styles' `locked`; import reads them. A password is a hash in the file, not security, and
+  the docs say so.
+
+Done (103): `protection: true | SheetProtection` and `protectSheet` / `unprotectSheet` /
+`isSheetProtected` / `getSheetProtection`, in `services/ProtectionService.ts`. `locked` is a part
+of `CellFormat` where only `false` is kept, so a cell is locked by default and unlocking is an
+undoable format like the others; `GridCore.isEditable` refuses locked cells, which covers typing,
+F2, the formula bar, the row form, paste, fill, Delete, replace, smart paste and the agent tools
+at once. Paste, fill, Delete and replace skip locked cells as they skip read-only ones (Excel
+refuses the whole operation; skipping matches the grid's own rule and keeps a paste over a mixed
+range useful); a cut is refused whole, since its cells could not be cleared. Each refusal is read
+out and fires `protectionBlocked` once. The allow flags are Excel's dialog (format cells, columns,
+rows; insert and delete columns and rows; sort; filter; notes as "Edit objects"); merge and
+unmerge are refused while protected. Code is never stopped, as with Excel's `UserInterfaceOnly`.
+Protecting starts a new undo list (otherwise undo would write locked cells). The password is a
+salted SHA-512 with 100 000 rounds, as Excel writes it, kept only as its hash; `utils/sha512.ts`
+is a small synchronous SHA-512 (`crypto.subtle` is async only), about 0.5 s per set or check.
+Import also checks Excel's legacy 16-bit hash. `protection: false` adds a **Locked** check item to
+the format menu; without the option no menu changes. Export writes `<sheetProtection>` and
+`<protection locked="0"/>`; import (`protection: true`, part of `xlsx: 'full'`) protects the grid
+after the rows are in, without clearing their undo. LibreOffice keeps the protection, the flags,
+the hash and the unlocked cells (a case in the LibreOffice check). Rejected: a `readOnly` mode
+(no per-cell locks, nothing to export); per-column `locked` (one source of truth, the cell format,
+as Excel's styles); refusing the whole paste (Excel's way, see above); a weak legacy hash for new
+passwords (Excel would accept it, but SHA-512 is what it writes and import needs it anyway). Not
+done: Excel's "select locked / unlocked cells" flags (selection stays free), protected ranges
+with their own passwords, workbook structure protection; the toolbar's column chooser is not
+gated by `allowFormatColumns`.
+
+- **104:** a `HYPERLINK(url, label)` function and a `link` column type: shown as a link,
+  opened with Ctrl+click or Ctrl+Enter, only `http`, `https` and `mailto` (others shown as
+  text). Excel export writes them as hyperlinks (or the function), import reads them, PDF adds
+  a link annotation and Word a hyperlink.
+
+Done (104): `HYPERLINK(url, [label])` (gives the label, as in Excel) and `renderer: 'link'` with
+`link: { label }`, in `export/links.ts` and `utils/url.ts`. A cell is a link when its column is a link
+column, or when its formula is a single HYPERLINK call (found by parsing; the address is worked out
+on a scratch column, so the cell's cached result is untouched); HYPERLINK inside a larger formula
+is only a value. Only absolute `http`, `https` and `mailto` addresses become links, checked by
+`URL`; anything else is plain text everywhere (cells, Excel, PDF, Word, print, import). A plain
+click selects (so a link cell can be edited and dragged over, as in Google Sheets); Ctrl/Cmd+click,
+a middle click and Ctrl+Enter (key action `openLink`, which falls through to Enter on other cells)
+open in a new tab with `noopener,noreferrer`, after the cancelable `beforeLinkOpen`. The `<a>`
+has `tabindex=-1` (the grid moves focus by cell) and is read as a link; axe passes over link
+cells in every theme preset. Excel export writes link columns as hyperlinks with the label as text,
+HYPERLINK as a formula (a native Excel function), or with `formulas: 'values'` as a
+hyperlink on its value; link cells without a format get Excel's hyperlink look. Import
+(`hyperlinks`, in `xlsx: 'full'`) puts the address into a link column and `=HYPERLINK(…)` into a
+`formulas` column. PDF gets `/Link` annotations with URI actions, Word `<w:hyperlink>`, print
+`<a href>`. LibreOffice keeps the hyperlinks and works HYPERLINK out to the grid's values (a case in
+the LibreOffice check). Rejected: a `type: 'link'` column type (about 60 places switch on the
+type, and a link is how a text value is shown, so it is a renderer); opening on a plain click
+(Excel's way, but the cell could then not be selected by mouse without leaving the page); allowing
+any scheme with a blocklist (an allowlist cannot miss `javascript:` spelled another way). Not done:
+links to places inside the workbook (`#Sheet2!A1`), HYPERLINK nested in IF and the like, and
+copying a link cell as an HTML link.
+
+## 105–106. Rich text and merges on paste (group C)
+
+- **105:** a cell value may be rich text (runs of text, each with bold, italic, underline,
+  strike, color, font and size). Shown in cells, print, PDF and Word; Excel export writes
+  inline runs and import reads them (`'full'`); copy writes the runs as HTML and paste reads
+  a cell's partial formatting. Editing a rich cell edits its text; how runs survive an edit is
+  the group's decision, documented.
+- **106:** with merges allowed, a pasted HTML table's `colspan` / `rowspan` become merged
+  cells (round 6 gave the covered cells the area's format only).
+
+Done (105): a value `{ richText: [{ text, bold?, italic?, underline?, strike?, color?, fontFamily?,
+fontSize? }] }` (the shape ExcelJS uses), helpers in `utils/richText.ts`. Cells draw plain runs as
+text nodes and the others as spans styled through `element.style`, as cell formats are, so the
+strict CSP page draws them; looks are checked (`runLook`: hex, `rgb()` / `hsl()` or a color
+name, font names of letters, digits, spaces, dots and dashes, sizes 0 to 410 pt) before any
+writer sees them, and text is never parsed. The text of a rich value (runs joined) is what sort,
+filters, find, rules, formulas, CSV and the clipboard's text read. Editing: the editor shows the
+text; on save the text shared at the start and the end keeps its runs and what was typed between
+takes the look of the character before it (of the first one at the start), a value with no look
+left is a string again, an unchanged text is no change, a typed formula replaces the runs; the row
+editor does the same. Rejected: a `contenteditable` rich editor (markup from a paste would reach
+the page, it needs a toolbar and its own undo), dropping the runs on any edit (fixing a typo would
+lose the formatting), keeping the runs only when the length is unchanged (any insertion would
+lose them). Excel export writes inline string runs, every run with a whole font (its look over the
+cell's format): LibreOffice reads a run without one as its default style's font, not the
+cell's; print writes spans with classes of its
+constructed stylesheet; the PDF draws runs on one line in their own fonts, sizes, colors, slant,
+underline and strike, cut with an ellipsis; Word writes a run per run with `<w:strike/>`. Import:
+`readXlsxSheet({ richText: true })` reads runs of shared and inline strings, leaving out a font
+name, size or color equal to the font of the cell that shows them (Excel and LibreOffice write a
+whole font on every run, so a run keeps only what differs from its cell); the import option `richText` (on with `xlsx: 'full'`). Copy writes a `<span
+style>` per run; paste (`pasteFormats`) reads tags and classes inside a cell (`<b>`, `<s>`,
+Excel's `<font class=font5>`, styled spans), drops what the cell's own format and the source's
+normal style already say, and lays the pieces over the pasted text with white space matched
+loosely (`alignRuns`); one look over the whole text stays a cell format, as in round 6. Pasted
+and imported runs are kept only in columns with a new `richText: true`, so no app that pastes or
+imports with `'full'` today finds objects in its rows (rejected: runs everywhere under
+`pasteFormats` / `'full'`, which would change the values those apps save). LibreOffice: the
+check has a rich text case: after LibreOffice saves the file the runs look the same (each run's
+font over its cell's, compared, since LibreOffice gives a cell its first run's font and splits
+fonts between cell and run otherwise than the grid), and `LEN` of a rich cell is worked out to
+the grid's value. Not done: Ctrl+B / I / U and the cell menu still format
+whole cells, not a part of the text; runs in a formula's result; runs wrapped onto several lines
+in the PDF; the row form (`editType: 'form'`, group E) is not checked for rich values.
+
+Done (106): a new option `pasteMerges` (default false, independent of `pasteFormats`): when the
+pasted HTML matches the text, the cells pasted over lose their merged areas (an area reaching out
+of the range is unmerged whole) and the table's `colspan` / `rowspan` are merged over the cells
+they land on, cut at the last row and the pasted columns, as Excel's Paste all does; values,
+formats and areas are one undo step. An area is left out when its first cell is read-only, when it
+crosses a pinned edge or a column that is not data, and when one value fills a range.
+`beforePaste` gets `merges`. Rejected: merging whenever spreadsheet mode is on ("merges
+allowed" read as the cell menu's rule), which would change what a paste does in grids that exist
+today; refusing the paste over part of a merged area, as Excel does (the grid has no message for
+it; unmerging is what the user asked for by pasting).
+
+## 107–108. Functions (group D)
+
+- **107:** `INDIRECT` and `OFFSET` (volatile, with their dependencies tracked so a change
+  recalculates them), `LET`, `LAMBDA` (and a `LAMBDA` in a name callable as a function),
+  `MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL`, `MAKEARRAY`, `TAKE`, `DROP`, `CHOOSEROWS`,
+  `CHOOSECOLS`, `VSTACK`, `HSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `TEXTSPLIT`,
+  `TEXTBEFORE`, `TEXTAFTER`. Excel export writes each with its `_xlfn.` prefix; the LibreOffice
+  check gets a case for those LibreOffice knows.
+- **108:** API.md lists every supported function by category; a test checks that the list,
+  the engine and the Excel writer agree.
+
+Done (107): every function listed, in new files next to the engine: `formula/arrays.ts` (the
+array shaping functions, `TEXTSPLIT`, and `TEXTBEFORE` / `TEXTAFTER` with all six of Excel's
+arguments, replacing the three-argument versions) and `formula/lambda.ts` (`LET`, `LAMBDA`,
+the functions calling one, `INDIRECT`, `OFFSET`), merged into `FUNCTIONS` / `LAZY_FUNCTIONS`
+in one line each. The engine binds names in a chain of frames, so a `LAMBDA` keeps the `LET`
+names around it; it is called where it is written (`LAMBDA(x, x + 1)(5)`, a new `apply`
+node), through a `LET` name, or from a grid or workbook name (`=Tax(B2)`, recursion
+included). Errors reach a `LAMBDA` and a `LET` name as values, as in Excel. `INDIRECT` and
+`OFFSET` mark the engine as reading cells, so every change works them out again as it does
+for addresses (the grid has no finer dependency graph to track; this is the same recalculation
+Excel gives a volatile function). They also give references: `OFFSET(INDIRECT("B2"), 1, 0)`,
+`ROW(OFFSET(…))`. Also needed and added: array constants `{1,2;3,4}`, left-out arguments
+(`TAKE(A1:C9,,2)`), a `#CALC!` error for an empty array or an uncalled `LAMBDA` (ERROR.TYPE
+14), and `IFERROR` / `IFNA` cell by cell on arrays. Excel export: `_xlfn.` for the new
+functions, `_xlpm.` for `LET` names and `LAMBDA` parameters, spelled as where they are bound;
+a `LAMBDA` name is a defined name called by its name. `LET`, `LAMBDA`, `REDUCE` and a call of a
+`LAMBDA` name are written as dynamic-array formulas (only Excel 2021 / 365 has them, so an
+older Excel keeps the value). `INDIRECT` is written only with a constant A1 text, moved to
+where the cell went (`INDIRECT("A1")` → `INDIRECT("A2")` under a header row); `OFFSET` only
+where the rows and columns it can reach lie in the file as in the grid. Import reads the new
+functions back (dropping `_xlpm.`), but not `INDIRECT` / `OFFSET`, whose text and moves count
+in the file's cells. The LibreOffice check gets a `functions-round7` case: 22 formulas, all
+equal to the grid's in LibreOffice 26.8 (`LET`, the array functions, `TEXTSPLIT`, the new
+`TEXTBEFORE` arguments, `INDIRECT` with its moved text, `OFFSET`, array constants); LibreOffice
+has no `LAMBDA` (`Err:509`), so those are checked against Excel's documented examples only.
+Rejected: a dependency graph for `INDIRECT` (the grid recalculates whole sheets per data
+version; a graph would serve two functions), treating every `LET` as spilling (it would make
+every grid with a `LET` column cache per version; only a `LET` over an array does), writing
+`INDIRECT` text unchanged (it would read the wrong cells under the header row). Known
+differences from Excel: `INDIRECT` / `OFFSET` results are values, not references, beyond
+`OFFSET`, `ROW` and `COLUMN` (`CELL("address", OFFSET(…))` has no counterpart); whole-row
+text (`INDIRECT("2:2")`) is `#REF!`; optional `LAMBDA` parameters (`[x]`) and `ISOMITTED` are
+not supported; `TEXTBEFORE` with a negative instance counts delimiters found from the left.
+A function an app registered under a new name (`MAP`, `OFFSET`) keeps winning.
+
+Done (108): the Function reference table of API.md gains the groups Arrays and LET and LAMBDA
+and names `INDIRECT`, `OFFSET`, `TEXTSPLIT`; a line under it names the functions the Excel
+export does not write (`COALESCE`, `ROW`, `COLUMN`, `ERROR.TYPE`, `CEILING.PRECISE`,
+`FLOOR.PRECISE`). `test/function-list.test.ts` reads the table and checks that it holds every
+name of `functionNames()` and no other, each in one group; that the functions the writer does
+not write (`excelFunctionName`, new) are exactly the ones API.md names; and that the writer's
+`NATIVE` / `PREFIXED` lists hold no function the engine lacks. 220 names before this round, 241
+after (aliases included).
+
+## 109–110. Edit form (group E)
+
+- **109:** `editType: 'form'` (and `openRowForm(rowId)` / `openRowForm()` for a new row): a
+  dialog with a field per editable column, using the columns' editors, validation and
+  dependent options, saving as one change and one undo step. Keyboard and screen reader as
+  the other dialogs; texts in all locales.
+- **110:** `form` options: field order, groups with titles, columns per row, fields shown
+  only in the form; a narrow screen stacks them.
+
+Done (109): `editType: 'form'` opens the row form where a cell editor would open (Enter, F2,
+typing, a double click, `startEditing`; Enter on a check box cell too), on the cell's row with
+the keyboard in that cell's field and the typed key in it; a read-only cell opens nothing, and
+paste, fill and Delete still write cells. The form (still `ui/RowForm.ts`, with the new parts in
+`ui/rowFormEditor.ts`, `ui/rowFormChecks.ts` and `ui/rowFormLayout.ts`, so it can become a
+module) puts a column's own editor in its field when the column names one the form has no field
+of its own for (`textarea`, `multiselect`, `treeselect`, `datetime`, `daterange`, `rating`,
+`slider`, `file`, registered names, factories): built with the draft as its row, its pop-ups in
+the dialog (the grid's api with `elements.root` swapped for it), built again when its list
+follows another field. Save checks the draft as one row, then asks every `asyncValidator` whose
+value is not known to be valid, all at once, the form `aria-busy` with a "Checking…" status
+line, and stays open on a refusal, a failure or a timeout; answers are kept for the form's life
+and handed to the grid (`AsyncValidation.remember`) so the write does not ask again. One undo
+step either way; `beforeRowsAdd` refusing a new row resolves with null (the save threw and the
+form stayed open). Messages are tied to their fields by `aria-describedby`; Tab stays in the
+form (a modal dialog alone let it out to the browser). New: `beforeRowForm` (cancelable),
+`rowFormSaved`, Angular outputs for both, `openRowForm`'s `focus` and `layout`, the
+`formChecking` text in the eight languages; a form opened over another resolves the first with
+null (it never resolved). Unit tests 21 new; browser tests (`rowform.spec.ts`, Chromium, Firefox
+and WebKit): axe over the open form, typing, Tab, Enter, undo, Escape and the server check; the
+CSP page opens a form with a layout. **Changed for existing apps:** the form now waits for
+`asyncValidator` answers before it closes (it closed after the synchronous checks and marked the
+row later), and columns that name a special editor get it in the form (they got a text box,
+which wrote an array or a date-time as text); columns without an `editor`, including `select`,
+`combo`, `date` and lookups, keep the form's own fields. Rejected: every column through its cell
+editor (the date column would change from the date box to the calendar, and select columns from
+the form's drop-down to the cell's: a change of default); a non-modal dialog with a hand-made
+trap (the modal one makes the page inert for screen readers); asking the async checks field by
+field as the user types (one burst on save matches `save()` and does not query the server for
+half-typed values). Not done: Escape with an editor's list open (combo, multi-select) cancels
+the form, as it cancels the edit in a cell.
+
+Done (110): the `form` option (`RowFormLayout`: `fields`, `groups` of `{ title, fields, columns?
+}`, `columns` 1 to 4) and `openRowForm`'s `layout`. `fields` orders (the rest follow in column
+order); groups are `<fieldset>`s with a `<legend>`, the fields in no group after them in a plain
+block; a column with `hidden: true` listed in the layout is a form-only field. The columns go in
+as `--gn-form-columns` (and a field's span as `--gn-field-span`) through the CSSOM, so the
+strict CSP page passes; the dialog is 280 px per column, at most the window less 32 px;
+`form.span` takes any number, kept to the form's columns. Below 520 px every field stacks (the
+browser test checks it at 420 px). Without a layout the form's markup is as before. Storybook:
+Editing › Editing has `editType: 'form'` and a Row form section (fields per line, groups, a
+form-only field). Rejected: a `formOnly` column flag (`hidden` plus a listing says the same, and
+a hidden column already showed in the form with its own `form` settings); container queries for
+the stacking (the dialog is sized by the window, so a media query is enough, and the form's
+existing 520 px rule already used one).
+
+## 111–112. Data adapters (group F)
+
+- **111:** its own entry point (`gridnova/adapters`, nothing added to the main bundle):
+  `odataSource`, `restSource` and `graphqlSource` make a `dataSource` from a URL. Sort,
+  filters (the filter model and the filter builder), paging, counts, group rows and set-filter
+  values are translated to each protocol (OData `$filter`, `$orderby`, `$skip`, `$top`,
+  `$count`, `$apply`; REST through a mapping the app gives; GraphQL variables). Tested
+  against a mock `fetch`.
+- **112:** `save()` through the same adapter: inserts, updates and deletes as OData requests
+  (or `$batch`), REST calls or GraphQL mutations, with the server's errors on the rows.
+
+**Done (111).** `gridnova/adapters` is a tsup entry of its own (`src/adapters`, `exports` and
+check-packs list it; check-packs also fails if `odataSource` shows up in `dist/index.*` or the
+script-tag build). All three sources share one translation: the grid's request becomes a
+`FilterNode` tree with the grid's own meaning (text ignoring case, a date's equals as its local
+day, `in` with blanks, combined filters by part kind, the filter builder's groups, open group
+keys, `parentField` for tree levels), which OData writes as `$filter` / `$apply` and REST and
+GraphQL send as JSON. OData literals are typed by `columns` / `fields` and checked (a value or
+property name that is not of its type throws); `in` is written as `eq … or` unless `useIn`
+(4.01). Group levels use `$apply=filter/groupby/aggregate` with the count in `__count`;
+`totals: true` asks `$apply=aggregate` per top-level block. Set-filter values are `in` lists,
+and `getFilterValues(colId)` fetches distinct values for `filterValues` (the grid has no
+function form; adding one was out of scope). Reads pass the grid's signal and retry only when
+`retry` is set (the grid has no retries of its own). Pivot requests are refused by OData. The
+story `Data › Data adapters` runs the three against a pretend server in the page that parses
+the OData it gets, and a Storybook test checks each translation round trip against the same
+filter in memory. Standalone the entry is 18 KB minified (7 KB gzip). Docs: API.md, Data
+adapters.
+
+**Done (112).** `source.save` is a `SaveHandler`. OData sends `POST` / `PATCH` (or `PUT`) /
+`DELETE` with `If-Match` and `Prefer: return=representation`, or one `$batch` (JSON 4.01 or
+multipart 4.0, atomic by default); REST sends one call per row (`saveRequests` to change them);
+GraphQL one mutation per row. Answers go back as `updates` (only fields the row or columns
+have); errors are mapped to cells from OData `details[].target`, problem details `errors`,
+error lists and GraphQL `extensions.field`. Because the grid commits nothing when a save has
+errors, a non-atomic save that half succeeds would send the successful rows again; the
+handler remembers them and skips or converts them (an insert becomes an update under the
+server's key) on the next save. Three new `localeText` keys in all eight locales; their
+English defaults come from the core's `DEFAULT_LOCALE_TEXT`, which takes the standalone entry
+to 40 KB minified (14 KB gzip), a chunk an app shares with the main bundle. Not done:
+retries for saves, a save abort signal (the grid's `SaveHandler` has none), OData deep
+inserts; a multipart answer without `Content-ID`s is matched to the requests by order.
+Docs: API.md, Saving through an adapter.
+
+## 113–115. Leftovers and translations (group G)
+
+- **113:** a push into a grouped, sorted grid moves only the changed rows and its group totals
+  by the difference where exact (round 6 left it to the full pipeline); the footer totals
+  cache gets a cap (an option, with a sensible default) and is dropped when the rows change
+  otherwise; a cut across sheets rewrites the source grid's own `names` too.
+- **114:** Angular cells with signal inputs (`input()`) tested in an AOT-compiled test, and
+  inputs left out of a new `ngCell` reset for them too.
+- **115:** eight more locales (Portuguese (Brazil), Italian, Dutch, Polish, Russian, Turkish,
+  Indonesian, Thai), each its own entry point, key sets checked like the others; a note that
+  they await a native-speaker review.
+
+Done (113): **Grouped pushes.** The first value push into a grouped list (`groupBy`, no
+`groupAggFiltering` filters on totals, no `groupFilter`) runs the full pass and keeps, for every
+group it draws, its rows in data order with their places in `roots`, a `ColumnTotals` over
+them and, for an open group of the last level, its drawn order and sort modes
+(`RowModel.grouped`). The next pushes (`moveGrouped`) find each changed row in its groups by
+its old values (`TransactionService` now keeps the old copies for grouped grids too), test the
+filters again and put it into the groups of its new values; only the groups it left, joined or
+stayed in change: rows by `rebuild`, drawn rows by binary search (`findSorted` /
+`placeSorted`, now shared with `moveChanged`), totals through `ColumnTotals.update` and a new
+`resize` that moves only uncounted slots, so a total moves by the difference where exact and is
+added up again from the kept numbers in data order otherwise. A group whose first row changed
+takes that row's value as its key and is placed again among its siblings as the stable full
+sort places it. The footer reuses the flat `ColumnTotals`; the pass numbers the rows itself
+(the generic loop was most of what was left). It falls back to the full pass when a group would
+appear or empty, when a row moves between subgroups of a closed group that `groupCache` still
+remembers (one might empty), when a sort mode might change, for a deleted changed row, and on
+the first push after anything else. A seeded test pushes 300 times (30 seeds: one or two levels,
+open, closed and partly open groups, total rows, filters, deleted rows, sorts by the pushed and
+other columns) into a grid and a twin that works every row out after each push, and compares
+rows, levels, row numbers, every group's key, label, count, rows, totals and `avgCounts`, the
+footer and the group cache, numbers by `Object.is` (pushes into fields nothing reads keep the
+light path of round 5, rounded, and are compared to 9 digits); mutations of five steps fail it
+and two targeted tests hold the remaining guards (one caught a wrong subgroup id). Bench
+(Chromium, 1M rows, grouped by region, every group open, sorted by price, 20 prices a frame,
+new case in `apps/e2e/bench`): median call 1,344 → 43.8 / 43.1 ms in two runs, p95 1,519 →
+58 / 56 ms; the flat cases unchanged. **Cap.** `totalsCacheSize` (default 2^24 numbers, 128
+MB, far above a million rows with a few aggregate columns) caps the kept numbers of both caches;
+above it the push adds up the rows as before. Both caches are dropped on any pass that does not
+use them (tree data, a grouped full pass, new data), not only when the flat path next runs.
+**Names on cut.** A cut pasted into another linked sheet rewrites the source grid's own `names`
+too: `SheetLinks.namesOf(model)` (new) reaches a linked grid's names through the workbook, and
+an entry in the target grid's undo step puts them back (its texts follow later server inserts
+like the other kept formulas). Rejected: rewriting the source names from the source grid on its
+next refresh (the cut and the paste would be two undo steps in two grids); Kahan sums for
+groups (rounds differently from the full pass, as in 93); keeping groups across opening and
+closing (the full pass owns that state). Not done: a push that empties or creates a group still
+runs the full pass; a cut and paste inside one sheet still moves only the pasted formulas.
+
+Done (114): the Angular adapter's tests compile the components of `packages/angular/test/aot`
+with `ngc` (full AOT, the `@angular/compiler-cli` of the package) in a Vitest global setup,
+into `test/aot/dist`, and `test/signals.test.ts` imports the compiled file: a cell component
+whose five inputs are all `input()` (one aliased, two with `numberAttribute` /
+`booleanAttribute`, one `input.required`). Three tests: the class carries `ɵcmp` and
+`reflectComponentType` reports every input as a signal input; the inputs are set, aliases and
+transforms included; on the same component element, inputs a new `ngCell` leaves out return to
+their initial values and come back when set again, while the required one keeps its last value.
+The reset code of 95 already handled signal inputs (read through the signal), so no change was
+needed there; disabling that read fails the third test. An input with a `transform` is reset
+through `setInput`, so it gets the transform of its initial value, as documented. Rejected: the
+Analog Vite plugin (a new dependency, and an AOT compile in Vite's dev mode, not the `ngc` an
+app's build runs); compiling every adapter test AOT (the JIT tests define their components
+inline beside the tests, which keeps them readable); the compiler's JIT transform
+(`angularJitApplicationTransform`), which the item ruled out by asking for AOT. Costs about ten
+seconds per run of the Angular tests (11 tests, 5 files).
+
+Done (115): Portuguese (Brazil), Italian, Dutch, Polish, Russian, Turkish, Indonesian and Thai,
+each its own entry point (`gridnova/locales/pt-BR`, exported as `ptBR` because an identifier
+cannot hold the hyphen; `it`, `nl`, `pl`, `ru`, `tr`, `id`, `th`) in the build, the package
+exports and the Storybook language menu. The key-set test covers all fifteen (62 tests; a code
+with a region is the locale itself). Counted texts in Polish and Russian put the number after a
+colon or in brackets, since `{count}` cannot choose between their plural forms; Turkish
+sentences never hang a suffix on a placeholder. API.md marks the eight as awaiting a
+native-speaker review. Keys other round 7 groups add are not in these files yet: they are
+filled in at the merge.

@@ -3,7 +3,7 @@
  * with the own deflate (`../deflate`) and embedded TrueType fonts subset to the glyphs
  * drawn (`./subset`); text is cut with an ellipsis to fit its cell rather than wrapped.
  */
-import type { CellFormat, PdfFontData } from '../../types';
+import type { CellFormat, PdfFontData, RichTextRun } from '../../types';
 import { toArgb } from '../xlsx';
 import { zlib } from '../deflate';
 import { helveticaWidth, toWinAnsi } from './helvetica';
@@ -241,6 +241,30 @@ function textString(s: string): string {
   return hex + '>';
 }
 
+/** How a link cell looks without a format of its own. */
+const LINK_LOOK: CellFormat = { color: '#0563c1', underline: true };
+
+/**
+ * A URI action's address as a PDF string: ASCII only (`URL` encodes the rest), with the
+ * characters that end or escape a string escaped.
+ */
+function uriString(url: string): string {
+  let href = url;
+  try {
+    href = new URL(url).href;
+  } catch {
+    // checked as safe before: keep it as it is
+  }
+  href = href.replace(/[^\x20-\x7e]/gu, (c) => {
+    try {
+      return encodeURIComponent(c);
+    } catch {
+      return ''; // half of a surrogate pair
+    }
+  });
+  return `(${href.replace(/[\\()]/g, (c) => `\\${c}`)})`;
+}
+
 /** Collects numbered objects and writes the file with its cross-reference table. */
 class PdfDocument {
   private readonly objects: Array<Array<string | Uint8Array> | undefined> = [];
@@ -435,6 +459,78 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
       ? `q ${color ? `${color} rg ${color} RG ` : '0 G '}${out}Q\n`
       : out;
   };
+  /**
+   * The runs of a rich text cell on one line: each in its own font, size, color and lines
+   * (its look over the cell's format `f`), cut with an ellipsis in the run that does not fit.
+   */
+  const cellRuns = (
+    list: RichTextRun[],
+    bold: boolean,
+    x: number,
+    w: number,
+    yBottom: number,
+    align: 'left' | 'right' | 'center',
+    indent: number,
+    f?: CellFormat,
+  ) => {
+    const inner = w - 2 * padX - indent;
+    const pieces: Array<{
+      text: string;
+      width: number;
+      size: number;
+      look: CellFormat;
+      strike: boolean;
+      face: ReturnType<typeof face>;
+    }> = [];
+    let used = 0;
+    for (const r of list) {
+      const look: CellFormat = {
+        ...f,
+        bold: r.bold || f?.bold,
+        italic: r.italic || f?.italic,
+        underline: r.underline || f?.underline,
+        color: r.color ?? f?.color,
+        fontFamily: r.fontFamily ?? f?.fontFamily,
+        fontSize: r.fontSize ?? f?.fontSize,
+      };
+      const fc = face(look, bold || !!look.bold);
+      const size = look.fontSize ? Math.min(look.fontSize, rowH * 0.8) : fs;
+      const whole = fc.font.width(r.text, size);
+      const text = used + whole <= inner ? r.text : fitText(fc.font, r.text, size, inner - used);
+      if (text) {
+        const width = text === r.text ? whole : fc.font.width(text, size);
+        pieces.push({ text, width, size, look, strike: !!r.strike, face: fc });
+        used += width;
+      }
+      if (text !== r.text) break;
+    }
+    if (!pieces.length) return '';
+    let tx =
+      align === 'right'
+        ? x + w - padX - used
+        : align === 'center'
+          ? x + (w - used) / 2
+          : x + padX + indent;
+    const big = Math.max(...pieces.map((p) => p.size));
+    // one baseline for the line, set by its largest run
+    const ty = yBottom + rowH / 2 - big * 0.35;
+    let out = '';
+    for (const p of pieces) {
+      const { font, name, fake } = p.face;
+      const color = pdfColor(p.look.color);
+      let s = text(font, name, fake, p.size, p.text, tx, ty, !!p.look.italic);
+      const line = (dy: number) =>
+        `${num(p.size * 0.06)} w ${num(tx)} ${num(ty + dy)} m ${num(tx + p.width)} ${num(ty + dy)} l S\n`;
+      if (p.look.underline) s += line(-p.size * 0.12);
+      if (p.strike) s += line(p.size * 0.3);
+      out +=
+        color || p.look.underline || p.strike
+          ? `q ${color ? `${color} rg ${color} RG ` : '0 G '}${s}Q\n`
+          : s;
+      tx += p.width;
+    }
+    return out;
+  };
   /** A cell's fill and own borders (`setCellFormat`), over its box. */
   const cellLook = (f: CellFormat | undefined, x: number, y: number, w: number, h: number) => {
     if (!f) return '';
@@ -486,7 +582,10 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
   }
   const pageCount = pages.length + placed.length;
 
+  // link cells: the box of each on its page, made a link annotation below
+  const links: Array<Array<{ x: number; y: number; w: number; h: number; url: string }>> = [];
   const contents = pages.map((rows, pageIndex) => {
+    const pageLinks: (typeof links)[number] = (links[pageIndex] = []);
     let s = '0.6 G 0.5 w\n';
     let y = top;
     if (pageIndex === 0 && layout.title) {
@@ -533,7 +632,9 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
         if (c.rowSpan || cell.spanned)
           while (pos + n < rows.length && table.rows[rows[pos + n]].cells[k]?.spanned) n++;
         const bottom = y - (n - 1) * rowH;
-        const f = c.format;
+        // a link without a color of its own is blue and underlined, as in a browser
+        const f = c.link ? { ...LINK_LOOK, ...c.format } : c.format;
+        if (c.link) pageLinks.push({ x: colX[k], y: bottom, w: colW[k], h: n * rowH, url: c.link });
         if (f?.background)
           s += cellLook({ background: f.background }, colX[k], bottom, colW[k], n * rowH);
         s += `${num(colX[k])} ${num(bottom)} ${num(colW[k])} ${num(n * rowH)} re S\n`;
@@ -541,7 +642,9 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
         const indent = c.indent ? c.indent * PX_TO_PT : 0;
         const mid = y - ((n - 1) * rowH) / 2;
         const align = f?.align ?? table.columns[k].align;
-        s += cellText(c.text, bold || !!f?.bold, colX[k], colW[k], mid, align, indent, f);
+        s += c.runs?.length
+          ? cellRuns(c.runs, bold, colX[k], colW[k], mid, align, indent, f)
+          : cellText(c.text, bold || !!f?.bold, colX[k], colW[k], mid, align, indent, f);
       });
       if (r.kind === 'total')
         s += `q 0 G 1 w ${num(margin)} ${num(y + rowH)} m ${num(margin + contentW)} ${num(y + rowH)} l S Q\n`;
@@ -569,13 +672,22 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
         ` /F${i + 3} ${f instanceof EmbeddedFont ? writeEmbedded(doc, f) : doc.add((f as StandardFont).object())} 0 R`,
     )
     .join('');
-  const page = (content: string, xobjects = '') =>
+  const page = (content: string, xobjects = '', annots = '') =>
     doc.add(
       `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${num(pageW)} ${num(pageH)}] ` +
+        annots +
         `/Resources << /Font << /F1 ${fontIds[0]} 0 R /F2 ${fontIds[1]} 0 R${families} >>${xobjects} >> ` +
         `/Contents ${doc.stream('', content)} 0 R >>`,
     );
-  const kids = contents.map((c) => page(c));
+  const kids = contents.map((c, k) => {
+    const ids = (links[k] ?? []).map((l) =>
+      doc.add(
+        `<< /Type /Annot /Subtype /Link /Rect [${[l.x, l.y, l.x + l.w, l.y + l.h].map(num).join(' ')}] ` +
+          `/Border [0 0 0] /A << /S /URI /URI ${uriString(l.url)} >> >>`,
+      ),
+    );
+    return page(c, '', ids.length ? `/Annots [${ids.map((id) => `${id} 0 R`).join(' ')}] ` : '');
+  });
   // image XObjects, then their pages
   const imageIds = (layout.images ?? []).map((img) =>
     doc.stream(

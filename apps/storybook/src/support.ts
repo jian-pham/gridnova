@@ -15,6 +15,14 @@ import {
 } from 'gridnova';
 import * as de from 'gridnova/locales/de';
 import * as es from 'gridnova/locales/es';
+import * as id from 'gridnova/locales/id';
+import * as itLocale from 'gridnova/locales/it';
+import * as nl from 'gridnova/locales/nl';
+import * as pl from 'gridnova/locales/pl';
+import * as ptBR from 'gridnova/locales/pt-BR';
+import * as ru from 'gridnova/locales/ru';
+import * as th from 'gridnova/locales/th';
+import * as tr from 'gridnova/locales/tr';
 import * as fr from 'gridnova/locales/fr';
 import * as ja from 'gridnova/locales/ja';
 import * as ko from 'gridnova/locales/ko';
@@ -98,6 +106,14 @@ export const LOCALES: Record<string, { text?: LocaleText; locale: string; name: 
   fr: { text: fr.fr, locale: fr.locale, name: 'Français' },
   de: { text: de.de, locale: de.locale, name: 'Deutsch' },
   es: { text: es.es, locale: es.locale, name: 'Español' },
+  'pt-BR': { text: ptBR.ptBR, locale: ptBR.locale, name: 'Português (Brasil)' },
+  it: { text: itLocale.it, locale: itLocale.locale, name: 'Italiano' },
+  nl: { text: nl.nl, locale: nl.locale, name: 'Nederlands' },
+  pl: { text: pl.pl, locale: pl.locale, name: 'Polski' },
+  ru: { text: ru.ru, locale: ru.locale, name: 'Русский' },
+  tr: { text: tr.tr, locale: tr.locale, name: 'Türkçe' },
+  id: { text: id.id, locale: id.locale, name: 'Bahasa Indonesia' },
+  th: { text: th.th, locale: th.locale, name: 'ไทย' },
 };
 
 /**

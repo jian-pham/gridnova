@@ -2,7 +2,8 @@
 import type { ExportOptions } from '../types';
 import type { Grid } from './Grid';
 import type { GridCore } from '../core/GridCore';
-import { buildWorkbook, sheetNames, XLSX_MIME } from '../export/xlsx';
+import { sheetNames, XLSX_MIME } from '../export/xlsx';
+import { registeredModule } from '../core/modules';
 import type { SheetLayout } from '../export/excelFormula';
 import type { WorkbookFormulaLinks } from '../services/ExportService';
 import { downloadBlob } from '../ui/elements';
@@ -24,6 +25,10 @@ const optionsOf = (s: WorkbookSheet, i: number): ExportOptions => ({
 /** The grid's core, for its exporter (the class keeps it private to apps). */
 const coreOf = (grid: Grid<any>): GridCore<any> =>
   (grid as unknown as { core: GridCore<any> }).core;
+
+/** The Excel module's workbook writer, of the first sheet's grid; throws without the module. */
+const writerOf = (sheets: WorkbookSheet[]) =>
+  (sheets.length ? coreOf(sheets[0].grid).need('excel') : registeredModule('excel')).buildWorkbook;
 
 /**
  * The sheets of the file to each other, for formulas that read another sheet (`Sheet2!B3`):
@@ -51,13 +56,15 @@ function linksOf(sheets: WorkbookSheet[]): WorkbookFormulaLinks {
  */
 export function getWorkbookBytes(sheets: WorkbookSheet[]): Uint8Array {
   const links = linksOf(sheets);
-  return buildWorkbook(sheets.map((s, i) => coreOf(s.grid).exporter.sheet(optionsOf(s, i), links)));
+  return writerOf(sheets)(
+    sheets.map((s, i) => coreOf(s.grid).exporter.sheet(optionsOf(s, i), links)),
+  );
 }
 
 /** `getWorkbookBytes`, with the pictures of each sheet's `includeImages` loaded and placed. */
 export async function getWorkbookBytesAsync(sheets: WorkbookSheet[]): Promise<Uint8Array> {
   const links = linksOf(sheets);
-  return buildWorkbook(
+  return writerOf(sheets)(
     await Promise.all(
       sheets.map((s, i) => coreOf(s.grid).exporter.sheetAsync(optionsOf(s, i), links)),
     ),

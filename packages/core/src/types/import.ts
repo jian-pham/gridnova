@@ -36,8 +36,24 @@ export interface ImportOptions {
   formulas?: boolean;
   /** .xlsx: merged ranges of the data become merged cells (`mergeCells`). Default false. */
   merges?: boolean;
+  /**
+   * .xlsx: text cells formatted in part (runs of rich text) keep their runs in columns with
+   * `richText: true`; other columns get the text. Default false.
+   */
+  richText?: boolean;
   /** .xlsx: the frozen rows and columns of the sheet become freeze panes. Default false. */
   freeze?: boolean;
+  /**
+   * .xlsx: a protected sheet protects the grid (`protectSheet`, with the file's flags and
+   * password hash), and its unlocked cells get `locked: false` in their format. Default false.
+   */
+  protection?: boolean;
+  /**
+   * .xlsx: cells that link to an outside address (http, https, mailto) keep the link: a
+   * `renderer: 'link'` column gets the address, a `formulas` column a `HYPERLINK` formula
+   * with the cell's text as its label. Other columns keep the text. Default false.
+   */
+  hyperlinks?: boolean;
   /**
    * How many lines at the top of the file are headers (with `header` not false). Default 1.
    * Over several lines (header groups), the last line names the columns and the lines above
@@ -55,8 +71,8 @@ export interface ImportOptions {
   names?: boolean;
   /**
    * .xlsx: `'full'` reads everything the reader can: notes, `includeCellFormats: 'full'`,
-   * `formulas`, `merges`, `freeze`, `names` and `headerRows: 'auto'`. Options given
-   * beside it win.
+   * `formulas`, `merges`, `freeze`, `names`, `protection`, `hyperlinks`, `richText` and
+   * `headerRows: 'auto'`. Options given beside it win.
    */
   xlsx?: 'full';
 }

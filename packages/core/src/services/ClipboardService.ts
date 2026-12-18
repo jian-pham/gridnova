@@ -1,16 +1,12 @@
-import type { CellFormat, RowNode } from '../types';
+import type { CellFormat, RichTextRun, RowNode } from '../types';
 import type { Column, ColumnModel } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { toEventChanges, type CellUpdate } from './EditService';
 import { parseDelimited, toDelimited } from '../export/delimited';
 import { toDate, toDateInputValue, toSerial } from '../utils/value';
+import { cleanRuns, isRichText, plainValue, richValue } from '../utils/richText';
 import { rewriteReferences } from '../formula/formula';
-import {
-  matchesText,
-  parseClipboardHtml,
-  toClipboardHtml,
-  type ClipboardHtmlCell,
-} from '../export/clipboardHtml';
+import { matchesText, type ClipboardHtml, type ClipboardHtmlCell } from '../export/clipboardHtml';
 import { columnNumFmt } from './ExportService';
 
 /**
@@ -164,15 +160,27 @@ export class ClipboardService<T> {
   async copySelection(cut: boolean): Promise<string> {
     const { g } = this;
     if (!g.selection.range) return '';
+    if (cut && this.cutRefused()) return '';
     const range = { ...g.selection.range };
     const text = this.getSelectionText();
-    const html = this.getSelectionHtml();
+    const html = this.copyHtml();
     const copied = this.captureFormulas(text, cut);
     await this.write(text, html);
     this.copied = copied;
     if (cut) g.edits.clearRange();
     g.events.emit('copy', { range, text, cut });
     return text;
+  }
+
+  /**
+   * A cut over a locked cell of a protected sheet is refused whole, as Excel refuses it: the
+   * cells would be copied but not cleared. True (and the user told) when refused.
+   */
+  cutRefused(): boolean {
+    const { g } = this;
+    const locked = g.selection.range && g.protection.firstBlocked(g.selection.range);
+    if (locked) g.protection.refuse('cut', locked.node, locked.col);
+    return !!locked;
   }
 
   /** Pastes the system clipboard (or the grid's last copy) at the selection. */
@@ -188,7 +196,7 @@ export class ClipboardService<T> {
    * when it cannot be read.
    */
   async readRich(): Promise<{ text: string; html: string | null } | null> {
-    if (this.wantsFormats()) {
+    if (this.wantsFormats() || this.wantsMerges()) {
       try {
         const items = navigator.clipboard?.read ? await navigator.clipboard.read() : null;
         const item = items?.find((i) => i.types.includes('text/plain'));
@@ -222,6 +230,11 @@ export class ClipboardService<T> {
     return !!this.g.opts.pasteFormats;
   }
 
+  /** True when a paste takes the merged areas of the clipboard's HTML (`pasteMerges`). */
+  wantsMerges(): boolean {
+    return !!this.g.opts.pasteMerges;
+  }
+
   /** True when a copy / paste event should go to the grid. */
   isActive(): boolean {
     const { g } = this;
@@ -240,7 +253,7 @@ export class ClipboardService<T> {
       return col.format(v, this.g.cellParams(node, col, -1), this.g.opts.locale);
     if (col.type === 'date') return toDateInputValue(v);
     if (col.labelled) return col.labelOf(v, node.group ? undefined : node.data);
-    return String(v);
+    return String(plainValue(v));
   }
 
   /** The selected range as tab-separated text. */
@@ -273,6 +286,7 @@ export class ClipboardService<T> {
    */
   getSelectionHtml(): string {
     const { g } = this;
+    const { toClipboardHtml } = g.need('clipboardHtml');
     const r = g.selection.range;
     if (!r) return '';
     const dataCols = (from: number, to: number) => {
@@ -313,6 +327,11 @@ export class ClipboardService<T> {
     return toClipboardHtml(out);
   }
 
+  /** The HTML a copy puts next to the text: none without the rich clipboard module. */
+  copyHtml(): string | null {
+    return this.g.modules.has('clipboardHtml') ? this.getSelectionHtml() : null;
+  }
+
   /**
    * A copied cell: its text, its format, and its number for Excel (`x:num`). The column's
    * number format and the number go along only without a `formatter` (whose text Excel would
@@ -329,6 +348,9 @@ export class ClipboardService<T> {
       if (code) format.numberFormat = code;
     }
     const cell: ClipboardHtmlCell = { text, format };
+    const v0 = col.valueOf(node);
+    // rich text goes along as its runs, where the cell draws them
+    if (isRichText(v0) && !col.def.formatter && !col.labelled) cell.runs = cleanRuns(v0);
     if (plain || own?.numberFormat) {
       const v = col.valueOf(node);
       if (col.type === 'number' && typeof v === 'number' && Number.isFinite(v)) cell.num = v;
@@ -342,24 +364,44 @@ export class ClipboardService<T> {
 
   /**
    * Pastes tab-separated text at the selection. A single value fills the whole range. With
-   * `html` (the clipboard's HTML) and `pasteFormats` on, the cells also take the formats the
-   * HTML gives them, when its cells hold the same texts.
+   * `html` (the clipboard's HTML) whose cells hold the same texts: with `pasteFormats` the
+   * cells also take the formats the HTML gives them (and columns with `richText` the runs of
+   * cells formatted in part), with `pasteMerges` its merged areas become merged cells.
    */
   paste(text: string, html: string | null = null): void {
     const { g } = this;
     const r = g.selection.range;
     if (!r) return;
     const parsed = parseDelimited(text);
-    const read = html && this.wantsFormats() ? parseClipboardHtml(html) : null;
-    const formats = read && matchesText(read, parsed) ? read.formats : null;
-    const ask: { range: typeof r; data: string[][]; formats: (CellFormat | null)[][] | null } = {
+    const withFormats = this.wantsFormats();
+    const read =
+      html && (withFormats || this.wantsMerges()) && g.modules.has('clipboardHtml')
+        ? g.need('clipboardHtml').parseClipboardHtml(html)
+        : null;
+    const matched = read && matchesText(read, parsed) ? read : null;
+    const formats = withFormats && matched ? matched.formats : null;
+    const richText =
+      withFormats && matched
+        ? richTextOf(matched, parsed, g.need('clipboardHtml').alignRuns)
+        : null;
+    const merges = this.wantsMerges() && matched?.merges.length ? matched.merges : null;
+    const ask: {
+      range: typeof r;
+      data: string[][];
+      formats: (CellFormat | null)[][] | null;
+      richText: (RichTextRun[] | null)[][] | null;
+      merges: ClipboardHtml['merges'] | null;
+    } = {
       range: { ...r },
       data: parsed,
       formats,
+      richText,
+      merges,
     };
     if (!g.events.ask('beforePaste', ask)) return;
     const data = ask.data;
     const pastedFormats = ask.formats;
+    const pastedRuns = ask.richText;
     const dataCols: number[] = [];
     for (let c = r.startCol; c < g.columns.displayed.length; c++) {
       if (g.columns.displayed[c].isData) dataCols.push(c);
@@ -369,60 +411,118 @@ export class ClipboardService<T> {
     const targetCols = single
       ? dataCols.filter((c) => c <= r.endCol)
       : dataCols.slice(0, Math.max(...data.map((d) => d.length)));
+    // a table's merged areas, over the cells it goes to (not when one value fills a range)
+    const areas = !single && targetCols.length ? (ask.merges ?? []) : [];
 
     // the grid's own copy, or one made in another sheet of its workbook, unchanged by a
     // beforePaste handler: formulas go in as formulas
     const source = data === parsed ? this.formulaSource(text) : null;
     const own = source?.copied ?? null;
-    const items: CellUpdate<T>[] = [];
-    const formatted: Array<{ rowId: string; colId: string; format: CellFormat | null }> = [];
-    // a cut from another sheet of the workbook: where each cut cell goes, in sheet places
-    const moves: Parameters<GridCore<T>['sheetSvc']['pasteCut']>[1] = [];
     let lastRow = r.startRow;
-    for (let i = 0; i < rowCount; i++) {
-      const rowIndex = r.startRow + i;
-      const node = g.display.rows[rowIndex];
-      if (!node) break;
-      lastRow = rowIndex;
-      targetCols.forEach((ci, j) => {
-        const cellText = single ? data[0][0] : data[i]?.[j];
-        const col = g.columns.displayed[ci];
-        if (cellText === undefined || !g.isEditable(node, col, rowIndex)) return;
-        const from = own?.cells[single ? 0 : i]?.[single ? 0 : j];
-        const value =
-          from?.formula && col.def.formulas
-            ? own!.cut
-              ? source!.cut(from.formula)
-              : g.columns.moveFormula(from.formula, from.at, g.columns.sheetPlace(col, node.data))
-            : col.parse(cellText, node.data);
-        items.push({ node, col, value });
-        // formats replace the cell's, as a paste from Excel does: a cell without one clears it
-        if (pastedFormats)
-          formatted.push({
-            rowId: String(node.id),
-            colId: col.colId,
-            format: (single ? pastedFormats[0]?.[0] : pastedFormats[i]?.[j]) ?? null,
-          });
-        if (own?.cut && source!.model && from?.cell && (!single || (i === 0 && j === 0))) {
-          const was = source!.model.sheetPlace(from.cell.col, from.cell.row);
-          const now = g.columns.sheetPlace(col, node.data);
-          if (was && now) moves.push({ from: was, to: now });
+    let changes: ReturnType<typeof g.edits.apply> = [];
+    let formattedAny = false;
+    const run = () => {
+      const items: CellUpdate<T>[] = [];
+      const formatted: Array<{ rowId: string; colId: string; format: CellFormat | null }> = [];
+      // a cut from another sheet of the workbook: where each cut cell goes, in sheet places
+      const moves: Parameters<GridCore<T>['sheetSvc']['pasteCut']>[1] = [];
+      for (let i = 0; i < rowCount; i++) {
+        const rowIndex = r.startRow + i;
+        const node = g.display.rows[rowIndex];
+        if (!node) break;
+        lastRow = rowIndex;
+        targetCols.forEach((ci, j) => {
+          const cellText = single ? data[0][0] : data[i]?.[j];
+          const col = g.columns.displayed[ci];
+          if (cellText === undefined || !g.isEditable(node, col, rowIndex)) return;
+          const from = own?.cells[single ? 0 : i]?.[single ? 0 : j];
+          let value =
+            from?.formula && col.def.formulas
+              ? own!.cut
+                ? source!.cut(from.formula)
+                : g.columns.moveFormula(from.formula, from.at, g.columns.sheetPlace(col, node.data))
+              : col.parse(cellText, node.data);
+          // a cell formatted in part keeps its runs in a column that keeps rich text
+          const runs = col.def.richText
+            ? single
+              ? pastedRuns?.[0]?.[0]
+              : pastedRuns?.[i]?.[j]
+            : null;
+          if (runs && typeof value === 'string' && runs.map((x) => x.text).join('') === value)
+            value = richValue(runs);
+          items.push({ node, col, value });
+          // formats replace the cell's, as a paste from Excel does: a cell without one clears
+          // it. HTML says nothing of locking: the cell stays as locked as it was
+          if (pastedFormats && g.protection.allows('allowFormatCells')) {
+            const format = (single ? pastedFormats[0]?.[0] : pastedFormats[i]?.[j]) ?? null;
+            const unlocked = g.protection.isLocked(node, col.colId) ? null : { locked: false };
+            formatted.push({
+              rowId: String(node.id),
+              colId: col.colId,
+              format: unlocked ? { ...format, ...unlocked } : format,
+            });
+          }
+          if (own?.cut && source!.model && from?.cell && (!single || (i === 0 && j === 0))) {
+            const was = source!.model.sheetPlace(from.cell.col, from.cell.row);
+            const now = g.columns.sheetPlace(col, node.data);
+            if (was && now) moves.push({ from: was, to: now });
+          }
+        });
+      }
+      formattedAny = formatted.length > 0;
+      // values and formats are one undo step
+      const write = () => {
+        if (!formatted.length) return (changes = g.edits.apply(items, 'paste')).length > 0;
+        g.history.batch(() => {
+          changes = g.edits.apply(items, 'paste');
+          g.formats.replace(formatted, 'paste');
+        });
+        return true;
+      };
+      if (moves.length) g.sheetSvc.pasteCut(source!.model!, moves, write);
+      else write();
+    };
+    if (ask.merges && !single && targetCols.length) {
+      // the cells pasted over lose their merged areas and take the table's, as in Excel; the
+      // values, formats and areas are one undo step
+      const last = Math.min(r.startRow + rowCount, g.display.rows.length) - 1;
+      g.history.batch(() => {
+        g.sheetSvc.unmerge({
+          startRow: r.startRow,
+          endRow: last,
+          startCol: targetCols[0],
+          endCol: targetCols[targetCols.length - 1],
+        });
+        run();
+        for (const a of areas) {
+          if (a.row >= rowCount || a.col >= targetCols.length) continue;
+          const rowIndex = r.startRow + a.row;
+          const node = g.display.rows[rowIndex];
+          const col = g.columns.displayed[targetCols[a.col]];
+          if (!node || !col || !g.isEditable(node, col, rowIndex)) continue;
+          const area = {
+            startRow: rowIndex,
+            endRow: Math.min(rowIndex + a.rowSpan - 1, last),
+            startCol: targetCols[a.col],
+            endCol: targetCols[Math.min(a.col + a.colSpan - 1, targetCols.length - 1)],
+          };
+          if (area.endCol - area.startCol > a.colSpan - 1) continue; // other columns between
+          g.sheetSvc.merge(area);
         }
       });
+      g.edits.emitHistory();
+    } else {
+      run();
+      if (formattedAny) g.edits.emitHistory();
     }
-    let changes: ReturnType<typeof g.edits.apply> = [];
-    // values and formats are one undo step
-    const write = () => {
-      if (!formatted.length) return (changes = g.edits.apply(items, 'paste')).length > 0;
-      g.history.batch(() => {
-        changes = g.edits.apply(items, 'paste');
-        g.formats.replace(formatted, 'paste');
-      });
-      return true;
-    };
-    if (moves.length) g.sheetSvc.pasteCut(source!.model!, moves, write);
-    else write();
-    if (formatted.length) g.edits.emitHistory();
+    // locked cells of a protected sheet were skipped: say so
+    const locked = g.protection.firstBlocked({
+      startRow: r.startRow,
+      endRow: r.startRow + rowCount - 1,
+      startCol: targetCols[0] ?? r.startCol,
+      endCol: targetCols[targetCols.length - 1] ?? r.startCol,
+    });
+    if (locked) g.protection.refuse('paste', locked.node, locked.col);
     // a cut is pasted once with its formulas; pasting it again pastes the text
     if (own?.cut) lastCopy = null;
     if (!single && targetCols.length) {
@@ -473,6 +573,27 @@ export class ClipboardService<T> {
         )}`,
     };
   }
+}
+
+/**
+ * The runs of the pasted cells formatted in part, laid over the cells' texts as the
+ * tab-separated text has them; null when no cell has any.
+ */
+function richTextOf(
+  html: ClipboardHtml,
+  data: string[][],
+  alignRuns: typeof import('../export/clipboardHtml').alignRuns,
+): (RichTextRun[] | null)[][] | null {
+  let any = false;
+  const out = data.map((line, r) =>
+    line.map((text, c) => {
+      const pieces = html.runs[r]?.[c];
+      const runs = pieces ? alignRuns(text, pieces) : null;
+      if (runs) any = true;
+      return runs;
+    }),
+  );
+  return any ? out : null;
 }
 
 /** True where the clipboard API takes several types in one item (`ClipboardItem`). */

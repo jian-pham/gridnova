@@ -38,6 +38,46 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./lite": {
+      "types": "./dist/lite.d.ts",
+      "import": "./dist/lite.js"
+    },
+    "./modules": {
+      "types": "./dist/modules.d.ts",
+      "import": "./dist/modules.js"
+    },
+    "./modules/excel": {
+      "types": "./dist/modules/excel.d.ts",
+      "import": "./dist/modules/excel.js"
+    },
+    "./modules/pdf": {
+      "types": "./dist/modules/pdf.d.ts",
+      "import": "./dist/modules/pdf.js"
+    },
+    "./modules/word": {
+      "types": "./dist/modules/word.d.ts",
+      "import": "./dist/modules/word.js"
+    },
+    "./modules/charts": {
+      "types": "./dist/modules/charts.d.ts",
+      "import": "./dist/modules/charts.js"
+    },
+    "./modules/pivot": {
+      "types": "./dist/modules/pivot.d.ts",
+      "import": "./dist/modules/pivot.js"
+    },
+    "./modules/formulas": {
+      "types": "./dist/modules/formulas.d.ts",
+      "import": "./dist/modules/formulas.js"
+    },
+    "./modules/clipboard-html": {
+      "types": "./dist/modules/clipboard-html.d.ts",
+      "import": "./dist/modules/clipboard-html.js"
+    },
+    "./modules/ai": {
+      "types": "./dist/modules/ai.d.ts",
+      "import": "./dist/modules/ai.js"
+    },
     "./locales/vi": {
       "import": {
         "types": "./dist/locales/vi.d.ts",
@@ -108,6 +148,96 @@
         "default": "./dist/locales/es.cjs"
       }
     },
+    "./adapters": {
+      "import": {
+        "types": "./dist/adapters.d.ts",
+        "default": "./dist/adapters.js"
+      },
+      "require": {
+        "types": "./dist/adapters.d.cts",
+        "default": "./dist/adapters.cjs"
+      }
+    },
+    "./locales/pt-BR": {
+      "import": {
+        "types": "./dist/locales/pt-BR.d.ts",
+        "default": "./dist/locales/pt-BR.js"
+      },
+      "require": {
+        "types": "./dist/locales/pt-BR.d.cts",
+        "default": "./dist/locales/pt-BR.cjs"
+      }
+    },
+    "./locales/it": {
+      "import": {
+        "types": "./dist/locales/it.d.ts",
+        "default": "./dist/locales/it.js"
+      },
+      "require": {
+        "types": "./dist/locales/it.d.cts",
+        "default": "./dist/locales/it.cjs"
+      }
+    },
+    "./locales/nl": {
+      "import": {
+        "types": "./dist/locales/nl.d.ts",
+        "default": "./dist/locales/nl.js"
+      },
+      "require": {
+        "types": "./dist/locales/nl.d.cts",
+        "default": "./dist/locales/nl.cjs"
+      }
+    },
+    "./locales/pl": {
+      "import": {
+        "types": "./dist/locales/pl.d.ts",
+        "default": "./dist/locales/pl.js"
+      },
+      "require": {
+        "types": "./dist/locales/pl.d.cts",
+        "default": "./dist/locales/pl.cjs"
+      }
+    },
+    "./locales/ru": {
+      "import": {
+        "types": "./dist/locales/ru.d.ts",
+        "default": "./dist/locales/ru.js"
+      },
+      "require": {
+        "types": "./dist/locales/ru.d.cts",
+        "default": "./dist/locales/ru.cjs"
+      }
+    },
+    "./locales/tr": {
+      "import": {
+        "types": "./dist/locales/tr.d.ts",
+        "default": "./dist/locales/tr.js"
+      },
+      "require": {
+        "types": "./dist/locales/tr.d.cts",
+        "default": "./dist/locales/tr.cjs"
+      }
+    },
+    "./locales/id": {
+      "import": {
+        "types": "./dist/locales/id.d.ts",
+        "default": "./dist/locales/id.js"
+      },
+      "require": {
+        "types": "./dist/locales/id.d.cts",
+        "default": "./dist/locales/id.cjs"
+      }
+    },
+    "./locales/th": {
+      "import": {
+        "types": "./dist/locales/th.d.ts",
+        "default": "./dist/locales/th.js"
+      },
+      "require": {
+        "types": "./dist/locales/th.d.cts",
+        "default": "./dist/locales/th.cjs"
+      }
+    },
     "./style.css": "./dist/gridnova.css",
     "./gridnova.css": "./dist/gridnova.css",
     "./themes/ledger.css": "./dist/themes/ledger.css",
@@ -118,7 +248,11 @@
   "unpkg": "./dist/gridnova.global.js",
   "jsdelivr": "./dist/gridnova.global.js",
   "sideEffects": [
-    "*.css"
+    "*.css",
+    "./dist/index.js",
+    "./dist/index.cjs",
+    "./dist/gridnova.global.js",
+    "./src/index.ts"
   ],
   "files": [
     "dist",
@@ -126,9 +260,10 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsup && node scripts/copy-css.mjs",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsup && node scripts/copy-css.mjs",
     "dev": "tsup --watch",
-    "test": "vitest run",
+    "test": "vitest run && node scripts/check-size.mjs",
+    "size": "node scripts/check-size.mjs",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "bench": "vitest run --config vitest.bench.config.ts",
@@ -136,5 +271,8 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

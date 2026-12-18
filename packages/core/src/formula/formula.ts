@@ -12,7 +12,9 @@ import {
   truthy,
   withSerialDates,
 } from './values';
-import { FUNCTIONS, LAZY_FUNCTIONS, type LazyContext } from './functions';
+import { FUNCTIONS, LAZY_FUNCTIONS } from './library';
+import type { LazyContext } from './functions';
+import { Lambda, LAMBDA_FUNCTIONS, REFERENCE_FUNCTIONS } from './lambda';
 import { columnLetter, MAX_COLUMNS, parseAddress, type CellAddress } from './a1';
 
 export { FormulaError, isErrorCode } from './values';
@@ -34,7 +36,9 @@ export type { FormulaErrorCode } from './values';
  * - cell addresses `B3`, `$B$3`, ranges `B1:C10`, whole columns `B:B`
  * - cells of another sheet of a workbook: `Sheet2!B3`, `'Q1 sales'!A1:C4`
  * - named ranges and constants (`defineName`): `SUM(Prices)`, `total * TaxRate`
- * - function calls, names in any case: `ROUND(total, 2)`
+ * - function calls, names in any case: `ROUND(total, 2)`; an argument may be left out
+ *   (`TAKE(A1:C9,,2)`); a call of what a call gives: `LAMBDA(x, x * 2)(5)`
+ * - array constants: `{1,2;3,4}` (rows split by `;`)
  *
  * Arithmetic and comparisons on ranges work cell by cell (`B1:B3 * C1:C3`), as in Excel's
  * dynamic arrays; a result with more than one cell spills into the cells below and to the right.
@@ -43,11 +47,14 @@ export type { FormulaErrorCode } from './values';
 export type FormulaFunction = (...args: any[]) => any;
 
 export type Node =
+  /** A value; rows of values for an array constant `{1,2;3,4}`, undefined for a left-out argument. */
   | { t: 'lit'; v: any }
   | { t: 'ref'; name: string; bracket: boolean }
   | { t: 'cell'; name: string; at: CellAddress; sheet?: string }
   | { t: 'range'; from: CellAddress; to: CellAddress; sheet?: string }
   | { t: 'call'; name: string; args: Node[] }
+  /** A call of the function a tree gives: `LAMBDA(x, x * 2)(5)`. */
+  | { t: 'apply'; fn: Node; args: Node[] }
   | { t: 'un'; op: string; a: Node }
   | { t: 'pct'; a: Node }
   | { t: 'bin'; op: string; a: Node; b: Node }
@@ -84,6 +91,10 @@ const OPS = [
   '(',
   ')',
   ',',
+  // array constants: {1,2;3,4}
+  '{',
+  '}',
+  ';',
 ];
 const IDENT = /[\p{L}_$][\p{L}\p{N}_$.]*/uy;
 const NUMBER = /(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
@@ -289,6 +300,44 @@ export function parseFormula(src: string): Node {
     if (!to || from.row < 0 !== to.row < 0) return fail();
     return sheet === undefined ? { t: 'range', from, to } : { t: 'range', from, to, sheet };
   };
+  /** `(a, b, …)` after a function name; an argument may be left out, as in `TAKE(A1:C9,,2)`. */
+  const argumentList = (): Node[] => {
+    expect('(');
+    const args: Node[] = [];
+    const one = (): Node => (isOp(',', ')') ? { t: 'lit', v: undefined } : logicalOr());
+    if (!isOp(')')) {
+      args.push(one());
+      while (isOp(',')) {
+        p++;
+        args.push(one());
+      }
+    }
+    expect(')');
+    return args;
+  };
+  /** `{1,2;3,4}`: rows split by `;`, values by `,`; numbers, text, TRUE / FALSE only. */
+  const arrayConstant = (): Node => {
+    const rows: any[][] = [[]];
+    for (;;) {
+      const tok = tokens[p++];
+      let v: any;
+      if (tok.k === 'op' && (tok.v === '-' || tok.v === '+') && peek().k === 'num') {
+        v = Number(tokens[p++].v) * (tok.v === '-' ? -1 : 1);
+      } else if (tok.k === 'num') v = Number(tok.v);
+      else if (tok.k === 'str') v = tok.v;
+      else if (tok.k === 'id' && /^(TRUE|FALSE)$/i.test(tok.v)) v = tok.v.toUpperCase() === 'TRUE';
+      else return fail();
+      rows[rows.length - 1].push(v);
+      if (isOp(',')) p++;
+      else if (isOp(';')) {
+        p++;
+        rows.push([]);
+      } else break;
+    }
+    expect('}');
+    if (rows.some((r) => r.length !== rows[0].length)) fail();
+    return { t: 'lit', v: rows };
+  };
   const primary = (): Node => {
     const tok = tokens[p++];
     switch (tok.k) {
@@ -313,17 +362,10 @@ export function parseFormula(src: string): Node {
       case 'id': {
         const upper = tok.v.toUpperCase();
         if (isOp('(')) {
-          p++;
-          const args: Node[] = [];
-          if (!isOp(')')) {
-            args.push(logicalOr());
-            while (isOp(',')) {
-              p++;
-              args.push(logicalOr());
-            }
-          }
-          expect(')');
-          return { t: 'call', name: upper, args };
+          let call: Node = { t: 'call', name: upper, args: argumentList() };
+          // a call of what a call gives: LAMBDA(x, x + 1)(5)
+          while (isOp('(')) call = { t: 'apply', fn: call, args: argumentList() };
+          return call;
         }
         if (isOp(':')) {
           const from = parseAddress(tok.v, true);
@@ -341,6 +383,7 @@ export function parseFormula(src: string): Node {
           expect(')');
           return e;
         }
+        if (tok.v === '{') return arrayConstant();
         return fail();
       default:
         return fail();
@@ -359,7 +402,10 @@ function readsCells(n: Node): boolean {
     case 'range':
       return true;
     case 'call':
-      return n.args.some(readsCells);
+      // INDIRECT and OFFSET read cells known only when they run
+      return n.name === 'INDIRECT' || n.name === 'OFFSET' || n.args.some(readsCells);
+    case 'apply':
+      return readsCells(n.fn) || n.args.some(readsCells);
     case 'un':
     case 'pct':
       return readsCells(n.a);
@@ -372,20 +418,55 @@ function readsCells(n: Node): boolean {
 }
 
 /** Functions whose result is a range of values: their result spills over the cells around. */
-const ARRAY_FUNCTIONS = new Set(['TRANSPOSE', 'UNIQUE', 'SORT', 'FILTER', 'SEQUENCE']);
+export const ARRAY_FUNCTIONS = new Set([
+  'TRANSPOSE',
+  'UNIQUE',
+  'SORT',
+  'FILTER',
+  'SEQUENCE',
+  // round 7
+  'TAKE',
+  'DROP',
+  'CHOOSEROWS',
+  'CHOOSECOLS',
+  'VSTACK',
+  'HSTACK',
+  'TOCOL',
+  'TOROW',
+  'WRAPROWS',
+  'WRAPCOLS',
+  'TEXTSPLIT',
+  'MAP',
+  'SCAN',
+  'BYROW',
+  'BYCOL',
+  'MAKEARRAY',
+  'INDIRECT',
+  'OFFSET',
+]);
+
+/** Functions whose result is whatever their arguments or lambda give: maybe a range. */
+const PASSING_FUNCTIONS = new Set(['LET', 'LAMBDA', 'REDUCE']);
 
 /** True when a tree may give more than one value (a range, an array function): it may spill. */
-function mayGiveArray(n: Node): boolean {
+function mayGiveArray(n: Node, known: (name: string) => boolean): boolean {
   switch (n.t) {
+    case 'lit':
+      return Array.isArray(n.v);
     case 'range':
       return true;
+    case 'apply':
+      return true;
     case 'call':
-      return ARRAY_FUNCTIONS.has(n.name);
+      if (ARRAY_FUNCTIONS.has(n.name)) return true;
+      if (PASSING_FUNCTIONS.has(n.name)) return n.args.some((a) => mayGiveArray(a, known));
+      // a name holding a LAMBDA, called as a function
+      return !known(n.name);
     case 'un':
     case 'pct':
-      return mayGiveArray(n.a);
+      return mayGiveArray(n.a, known);
     case 'bin':
-      return mayGiveArray(n.a) || mayGiveArray(n.b);
+      return mayGiveArray(n.a, known) || mayGiveArray(n.b, known);
     default:
       return false;
   }
@@ -450,13 +531,20 @@ export class FormulaEngine {
   sharedNames?: () => ReadonlyMap<string, string> | undefined;
   /** Names being worked out right now, to catch a name that uses itself. */
   private activeNames = new Set<string>();
+  /** Names bound by the `LET` / `LAMBDA` being worked out, innermost first. */
+  private bound: Bound | null = null;
+
+  /** Whether a function name is one the grid has (else it may be a name holding a LAMBDA). */
+  private readonly known = (name: string): boolean =>
+    name in LAZY_FUNCTIONS || this.functions.has(name);
 
   compile(src: string): Node {
     let tree = this.cache.get(src);
     if (!tree) {
       try {
         tree = parseFormula(src);
-        if (!this.usesCells && (readsCells(tree) || mayGiveArray(tree))) this.usesCells = true;
+        if (!this.usesCells && (readsCells(tree) || mayGiveArray(tree, this.known)))
+          this.usesCells = true;
       } catch (e) {
         tree = e instanceof FormulaError ? e : new FormulaError('#ERROR!');
       }
@@ -489,6 +577,9 @@ export class FormulaEngine {
    * spilling; otherwise such a result gives its first value.
    */
   evaluate(src: string, scope: FormulaScope, keepArray = false): any {
+    // another cell worked out while a LET runs does not see its names
+    const outer = this.bound;
+    this.bound = null;
     return withSerialDates(this.serialDates, () => {
       try {
         let v = this.run(this.compile(src), scope);
@@ -500,6 +591,8 @@ export class FormulaEngine {
       } catch (e) {
         if (e instanceof FormulaError) return e.code;
         return '#VALUE!'; // a custom function threw, or a chain of cells too deep
+      } finally {
+        this.bound = outer;
       }
     });
   }
@@ -507,10 +600,14 @@ export class FormulaEngine {
   private run(n: Node, scope: FormulaScope): any {
     switch (n.t) {
       case 'lit':
-        return n.v;
+        return Array.isArray(n.v) ? n.v.map((r: any[]) => [...r]) : n.v;
       case 'err':
         throw new FormulaError(n.code);
       case 'ref':
+        if (this.bound && !n.bracket) {
+          const v = lookup(this.bound, n.name.toUpperCase());
+          if (v !== UNBOUND) return v;
+        }
         if (!n.bracket && !scope.defines?.(n.name)) {
           const formula = this.nameFormula(n.name);
           if (formula !== undefined) return this.runName(n.name.toUpperCase(), formula, scope);
@@ -544,7 +641,128 @@ export class FormulaEngine {
         return lift2(this.run(n.a, scope), this.run(n.b, scope), (a, b) => this.binary(n.op, a, b));
       case 'call':
         return this.call(n, scope);
+      case 'apply':
+        return this.invoke(
+          this.run(n.fn, scope),
+          n.args.map((a) => this.value(a, scope)),
+          scope,
+        );
     }
+  }
+
+  /** Works out a tree, an error kept as a `FormulaError` value (an argument of a LAMBDA). */
+  private value(n: Node, scope: FormulaScope): any {
+    try {
+      return this.run(n, scope);
+    } catch (e) {
+      if (e instanceof FormulaError) return e;
+      throw e;
+    }
+  }
+
+  /** Calls a LAMBDA: its body with its parameters bound, inside the names it was made in. */
+  private invoke(fn: unknown, args: any[], scope: FormulaScope): any {
+    if (!(fn instanceof Lambda) || fn.params.length !== args.length)
+      throw new FormulaError('#VALUE!');
+    const names = new Map<string, any>();
+    fn.params.forEach((p, i) => names.set(p, args[i]));
+    const outer = this.bound;
+    this.bound = { names, parent: fn.scope as Bound | null };
+    try {
+      return this.run(fn.body, scope);
+    } finally {
+      this.bound = outer;
+    }
+  }
+
+  /**
+   * The cells a tree stands for (an address, a range, a name holding one, `INDIRECT`,
+   * `OFFSET`), or null when it is a value. `text` reads addresses as addresses even where a
+   * field is spelled the same (the text of `INDIRECT`).
+   */
+  private reference(n: Node, scope: FormulaScope, text = false): FormulaReference | null {
+    switch (n.t) {
+      case 'cell':
+        if (!text && n.sheet === undefined && scope.has?.(n.name)) return null;
+        return n.sheet === undefined ? { from: n.at } : { sheet: n.sheet, from: n.at };
+      case 'range':
+        return n.sheet === undefined
+          ? { from: n.from, to: n.to }
+          : { sheet: n.sheet, from: n.from, to: n.to };
+      case 'ref': {
+        if (n.bracket || (this.bound && lookup(this.bound, n.name.toUpperCase()) !== UNBOUND))
+          return null;
+        if (!text && scope.defines?.(n.name)) return null;
+        const formula = this.nameFormula(n.name);
+        if (formula === undefined) return null;
+        const key = n.name.toUpperCase();
+        if (this.activeNames.has(key)) throw new FormulaError('#CYCLE!');
+        this.activeNames.add(key);
+        const outer = this.bound;
+        this.bound = null;
+        try {
+          return this.reference(this.compile(formula), scope);
+        } finally {
+          this.bound = outer;
+          this.activeNames.delete(key);
+        }
+      }
+      case 'call': {
+        if (!(n.name in REFERENCE_FUNCTIONS) || this.functions.has(n.name)) return null;
+        return REFERENCE_FUNCTIONS[n.name](this.context(n, scope));
+      }
+      default:
+        return null;
+    }
+  }
+
+  /** The value of the cells of a reference. */
+  private read(ref: FormulaReference, scope: FormulaScope): any {
+    if (!ref.to) {
+      if (!scope.cell) throw new FormulaError('#REF!');
+      return ref.sheet === undefined
+        ? scope.cell(ref.from.col, ref.from.row)
+        : scope.cell(ref.from.col, ref.from.row, ref.sheet);
+    }
+    if (!scope.range) throw new FormulaError('#REF!');
+    return ref.sheet === undefined
+      ? scope.range(ref.from, ref.to)
+      : scope.range(ref.from, ref.to, ref.sheet);
+  }
+
+  /** What a function that works out its own arguments (`IF`, `LET`, `OFFSET`…) gets. */
+  private context(n: Extract<Node, { t: 'call' }>, scope: FormulaScope): LazyContext {
+    return {
+      count: n.args.length,
+      arg: (i) => (i < n.args.length ? this.run(n.args[i], scope) : null),
+      value: (i) => (i < n.args.length ? this.value(n.args[i], scope) : null),
+      node: (i) => n.args[i],
+      here: () => scope.here?.() ?? null,
+      withNames: (names, fn) => {
+        const outer = this.bound;
+        this.bound = { names, parent: outer };
+        try {
+          return fn();
+        } finally {
+          this.bound = outer;
+        }
+      },
+      closure: (params, body) => new Lambda(params, body, this.bound),
+      invoke: (fn, args) => this.invoke(fn, args, scope),
+      reference: (i) => (i < n.args.length ? this.reference(n.args[i], scope) : null),
+      parseReference: (src) => {
+        let tree: Node;
+        try {
+          tree = parseFormula(src.trim());
+        } catch {
+          return null;
+        }
+        return tree.t === 'cell' || tree.t === 'range' || tree.t === 'ref'
+          ? this.reference(tree, scope, true)
+          : null;
+      },
+      read: (ref) => this.read(ref, scope),
+    };
   }
 
   /** Works out a named range or constant where it is used. */
@@ -604,18 +822,40 @@ export class FormulaEngine {
   }
 
   private call(n: Extract<Node, { t: 'call' }>, scope: FormulaScope): any {
-    const lazy = LAZY_FUNCTIONS[n.name];
-    if (lazy) {
-      const ctx: LazyContext = {
-        count: n.args.length,
-        arg: (i) => (i < n.args.length ? this.run(n.args[i], scope) : null),
-        node: (i) => n.args[i],
-        here: () => scope.here?.() ?? null,
-      };
-      return lazy(ctx);
+    // a LAMBDA bound by LET, called by its name
+    if (this.bound) {
+      const v = lookup(this.bound, n.name);
+      if (v instanceof Lambda)
+        return this.invoke(
+          v,
+          n.args.map((a) => this.value(a, scope)),
+          scope,
+        );
     }
+    const lazy = LAZY_FUNCTIONS[n.name];
+    // a function an app registered before LET, OFFSET… were built in keeps working
+    if (lazy && !(n.name in LAMBDA_FUNCTIONS && this.functions.has(n.name)))
+      return lazy(this.context(n, scope));
     const fn = this.functions.get(n.name);
-    if (!fn) throw new FormulaError('#NAME?');
+    if (!fn) {
+      // a name holding a LAMBDA, called as a function: =Tax(B2)
+      const formula = this.nameFormula(n.name);
+      if (formula === undefined) throw new FormulaError('#NAME?');
+      const outer = this.bound;
+      this.bound = null;
+      let lambda: unknown;
+      try {
+        lambda = this.runName(n.name, formula, scope);
+      } finally {
+        this.bound = outer;
+      }
+      if (!(lambda instanceof Lambda)) throw new FormulaError('#NAME?');
+      return this.invoke(
+        lambda,
+        n.args.map((a) => this.value(a, scope)),
+        scope,
+      );
+    }
     const args = n.args.map((a) => this.run(a, scope));
     // a value standing for an error stops the call, except inside ranges (functions decide)
     for (const a of args) check(a);
@@ -636,9 +876,27 @@ function addFraction(d: Date, days: number): Date {
   return days === whole ? moved : new Date(moved.getTime() + (days - whole) * DAY);
 }
 
-/** A result as a cell shows it: errors as their code, a number too large as `#NUM!`. */
+/** Names bound by a `LET` or a `LAMBDA` call, inside the ones around it. */
+interface Bound {
+  names: Map<string, any>;
+  parent: Bound | null;
+}
+
+const UNBOUND = Symbol('unbound');
+
+/** The value bound to an upper-case name, innermost first, or `UNBOUND`. */
+function lookup(b: Bound | null, name: string): any {
+  for (; b; b = b.parent) if (b.names.has(name)) return b.names.get(name);
+  return UNBOUND;
+}
+
+/**
+ * A result as a cell shows it: errors as their code, a number too large as `#NUM!`, a
+ * LAMBDA that was not called as `#CALC!` (as in Excel).
+ */
 function settle(v: any): any {
   if (v instanceof FormulaError) return v.code;
+  if (v instanceof Lambda) return '#CALC!';
   if (typeof v === 'number' && !Number.isFinite(v)) return '#NUM!';
   return v;
 }

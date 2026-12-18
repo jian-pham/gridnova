@@ -17,6 +17,9 @@ export const zh: LocaleText = {
   ruleInOptions: '{column}必须是列表中的值',
   asyncValidationFailed: '无法校验{column}',
   asyncValidationTimedOut: '校验{column}超时',
+  saveRequestFailed: '无法保存该行（{status}）',
+  saveNetworkFailed: '无法连接服务器以保存该行',
+  saveNotApplied: '未保存：服务器未应用这些更改',
   filterPlaceholder: '筛选…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -254,6 +257,7 @@ export const zh: LocaleText = {
   responsiveDetailLabel: '隐藏的列',
   formLookupNoResults: '没有匹配项',
   formLookupNoMatch: '请从建议中选择一项',
+  formChecking: '正在检查…',
   columnGroupExpand: '展开 {group}',
   columnGroupCollapse: '折叠 {group}',
   chartArea: '面积图',
@@ -406,6 +410,9 @@ export const zh: LocaleText = {
   ratingValue: '{value} / {max} 星',
   imageBroken: '图片无法显示',
   avatarLabel: '头像',
+  protectedCell: '此单元格受保护。若要更改，请取消工作表保护。',
+  menuLockCells: '锁定',
+  linkOpenHint: '按 Ctrl 并单击或按 Ctrl+Enter 打开链接',
 };
 
 /** For the `locale` option: numbers and dates as written in mainland China. */

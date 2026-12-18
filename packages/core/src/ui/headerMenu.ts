@@ -136,7 +136,7 @@ export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
   const filters: MenuItem[] = [];
   if (g.filterMenu.enabled(col))
     filters.push({ id: 'filter', label: t('menuFilter'), action: () => g.filterMenu.open(col) });
-  if (g.opts.filterBuilder && col.isData)
+  if (g.opts.filterBuilder && col.isData && g.protection.allows('allowFilter'))
     filters.push({
       id: 'filterBuilder',
       label: t('menuFilterBuilder'),
@@ -148,19 +148,22 @@ export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
   if (col.isData) {
     menu.add(pinItems(g, [col], t));
     menu.add(moveItems(g, col, t));
-    menu.add([
-      ...(col.def.resizable === false
-        ? []
-        : [
-            {
-              id: 'columnWidth',
-              label: t('menuColumnWidth'),
-              action: () => void g.widthDialog.open(col.colId),
-            },
-          ]),
-      { id: 'autosize', label: t('menuAutosize'), action: () => g.cols.autoSize([col.colId]) },
-      { id: 'autosizeAll', label: t('menuAutosizeAll'), action: () => g.cols.autoSize() },
-    ]);
+    // a protected sheet sizes and hides columns only with `allowFormatColumns`
+    const format = g.protection.allows('allowFormatColumns');
+    if (format)
+      menu.add([
+        ...(col.def.resizable === false
+          ? []
+          : [
+              {
+                id: 'columnWidth',
+                label: t('menuColumnWidth'),
+                action: () => void g.widthDialog.open(col.colId),
+              },
+            ]),
+        { id: 'autosize', label: t('menuAutosize'), action: () => g.cols.autoSize([col.colId]) },
+        { id: 'autosizeAll', label: t('menuAutosizeAll'), action: () => g.cols.autoSize() },
+      ]);
     if (col.def.ai)
       menu.add([
         { id: 'aiRefill', label: t('menuAiRefill'), action: () => g.ai.refill(col.colId) },
@@ -187,7 +190,7 @@ export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
       ]);
     }
 
-    menu.add([hideItem(g, [col], t('menuHide')), columnsItem(g, t)]);
+    if (format) menu.add([hideItem(g, [col], t('menuHide')), columnsItem(g, t)]);
   }
   return menu.items;
 }
@@ -204,11 +207,13 @@ export function headerGroupMenuItems<T>(g: GridCore<T>, group: ColumnDef<T>): Me
   if (!cols.length) return [];
   const shown = cols.filter((c) => !c.hidden).map((c) => c.colId);
   menu.add(pinItems(g, cols, t));
-  menu.add([
-    { id: 'autosize', label: t('menuAutosizeGroup'), action: () => g.cols.autoSize(shown) },
-    { id: 'autosizeAll', label: t('menuAutosizeAll'), action: () => g.cols.autoSize() },
-  ]);
-  menu.add([hideItem(g, cols, t('menuHideGroup')), columnsItem(g, t)]);
+  if (g.protection.allows('allowFormatColumns')) {
+    menu.add([
+      { id: 'autosize', label: t('menuAutosizeGroup'), action: () => g.cols.autoSize(shown) },
+      { id: 'autosizeAll', label: t('menuAutosizeAll'), action: () => g.cols.autoSize() },
+    ]);
+    menu.add([hideItem(g, cols, t('menuHideGroup')), columnsItem(g, t)]);
+  }
   return menu.items;
 }
 

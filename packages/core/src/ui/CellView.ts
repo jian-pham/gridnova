@@ -4,6 +4,7 @@ import type {
   CellStyle,
   MountedContent,
   PresenceUser,
+  RichText,
   RowNode,
 } from '../types';
 import type { Column } from '../model/ColumnModel';
@@ -17,6 +18,8 @@ import { el } from './elements';
 import { formatWithCode } from '../formula/textformat';
 import { addIcon } from './icons';
 import { applyFormat } from '../services/FormatService';
+import { cellLink, linkable, type CellLink } from '../export/links';
+import { cleanRuns, hasLook, isRichText } from '../utils/richText';
 
 const STATUS_TEXT = { added: 'I', changed: 'U', deleted: 'D', normal: '' } as const;
 const ROW_ACTION_TEXT = {
@@ -208,6 +211,11 @@ export function cellContent<T>(
 ): boolean {
   const col = params.column;
   const own = col.def.renderer;
+  const link = !params.node.group ? linkOf(g, params) : null;
+  if (link) {
+    target.appendChild(linkElement(g, link, own === 'link' ? link.label : null, params));
+    return false;
+  }
   const editor = typeof col.def.editor === 'string' ? col.def.editor : undefined;
   // without a renderer of their own, the multi select shows chips, the rating stars
   const name =
@@ -223,6 +231,11 @@ export function cellContent<T>(
     target.appendChild(checkbox(g, !!params.value, 'gn-bool', col.header));
     return false;
   }
+  // rich text: its runs, unless the column turns values into text of its own
+  if (isRichText(params.value) && !col.def.formatter && !col.labelled && !params.node.group) {
+    appendRuns(target, params.value);
+    return false;
+  }
   // a cell's own number format (from an Excel import) before the column's
   const code = params.node.group ? undefined : g.formats.of(params.node, col.colId)?.numberFormat;
   const text = code === undefined ? null : formatWithCode(params.value, code, col.type);
@@ -230,6 +243,66 @@ export function cellContent<T>(
     document.createTextNode(text ?? col.format(params.value, params, g.opts.locale)),
   );
   return false;
+}
+
+/**
+ * The link a cell shows, when it may show one: a `renderer: 'link'` column, or a formula
+ * column (with no renderer of its own) whose cell is a HYPERLINK call.
+ */
+function linkOf<T>(g: GridCore<T>, params: CellParams<T>): CellLink | null {
+  if (!linkable(g, params.column)) return null;
+  return cellLink(g.columns, params.column, params.row, params.value);
+}
+
+/**
+ * A link in a cell. It takes no tab stop (the grid moves focus by cell); a click selects the
+ * cell, Ctrl+click or Ctrl+Enter opens it (`beforeLinkOpen`). `label` null: the cell's
+ * formatted value, as other cells show it.
+ */
+function linkElement<T>(
+  g: GridCore<T>,
+  link: CellLink,
+  label: string | null,
+  params: CellParams<T>,
+): HTMLAnchorElement {
+  const a = document.createElement('a');
+  a.className = 'gn-link';
+  a.href = link.url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.tabIndex = -1;
+  a.draggable = false; // a press starts a range drag, not a link drag
+  a.title = `${link.url}\n${g.text('linkOpenHint')}`;
+  a.textContent =
+    label ??
+    (isErrorCode(params.value)
+      ? String(params.value)
+      : params.column.format(params.value, params, g.opts.locale) || link.url);
+  return a;
+}
+
+/**
+ * The runs of a rich text value: plain runs as text nodes, the others as spans whose look is
+ * set through the CSSOM (`element.style`), which a strict Content Security Policy allows. The
+ * text is never parsed as HTML, and only checked looks (`runLook`) are set.
+ */
+export function appendRuns(target: HTMLElement, value: RichText): void {
+  for (const run of cleanRuns(value)) {
+    if (!hasLook(run)) {
+      target.appendChild(document.createTextNode(run.text));
+      continue;
+    }
+    const span = el('span', 'gn-run', target);
+    span.textContent = run.text;
+    const s = span.style;
+    if (run.bold) s.fontWeight = '700';
+    if (run.italic) s.fontStyle = 'italic';
+    const lines = [run.underline && 'underline', run.strike && 'line-through'].filter(Boolean);
+    if (lines.length) s.textDecorationLine = lines.join(' ');
+    if (run.color) s.color = run.color;
+    if (run.fontFamily) s.fontFamily = `"${run.fontFamily}"`;
+    if (run.fontSize) s.fontSize = `${run.fontSize}pt`;
+  }
 }
 
 /** Other people on this cell (outline and name) or on its row (tint), from `setPresence`. */

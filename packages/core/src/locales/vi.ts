@@ -20,6 +20,9 @@ export const vi: LocaleText = {
   ruleInOptions: '{column} phải là một trong các giá trị của danh sách',
   asyncValidationFailed: 'Không kiểm tra được {column}',
   asyncValidationTimedOut: 'Kiểm tra {column} mất quá nhiều thời gian',
+  saveRequestFailed: 'Không lưu được dòng ({status})',
+  saveNetworkFailed: 'Không kết nối được máy chủ để lưu dòng',
+  saveNotApplied: 'Chưa lưu: máy chủ không áp dụng các thay đổi',
   filterPlaceholder: 'Lọc…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -258,6 +261,7 @@ export const vi: LocaleText = {
   responsiveDetailLabel: 'Các cột bị ẩn',
   formLookupNoResults: 'Không có kết quả phù hợp',
   formLookupNoMatch: 'Hãy chọn một trong các gợi ý',
+  formChecking: 'Đang kiểm tra…',
   columnGroupExpand: 'Mở rộng {group}',
   columnGroupCollapse: 'Thu gọn {group}',
   chartArea: 'Vùng',
@@ -410,6 +414,9 @@ export const vi: LocaleText = {
   ratingValue: '{value} trên {max} sao',
   imageBroken: 'Không hiển thị được ảnh',
   avatarLabel: 'Ảnh đại diện',
+  protectedCell: 'Ô đang được bảo vệ. Bỏ bảo vệ trang tính để sửa.',
+  menuLockCells: 'Khóa ô',
+  linkOpenHint: 'Ctrl+nhấp hoặc Ctrl+Enter để mở liên kết',
 };
 
 /** For the `locale` option: numbers and dates as written in Vietnam. */

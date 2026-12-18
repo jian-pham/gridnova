@@ -4,32 +4,29 @@ import type {
   ImportOptions,
   ImportResult,
   MergeArea,
+  RichTextRun,
   RowNode,
 } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { CellUpdate } from './EditService';
 import { parseDelimited } from '../export/delimited';
-import {
-  readXlsxSheet,
-  type ImportCell,
-  type XlsxReadName,
-  type XlsxReadSheet,
-} from '../import/readXlsx';
-import {
-  fromExcelFormula,
-  fromExcelName,
-  importedPlaces,
-  type FromExcelContext,
-  type ImportedSheetPlaces,
-} from '../import/fromExcelFormula';
+import type { ImportCell, XlsxReadName, XlsxReadSheet } from '../import/readXlsx';
+import type { FromExcelContext, ImportedSheetPlaces } from '../import/fromExcelFormula';
 import { BUILTIN_FUNCTIONS, isValidName } from '../formula/formula';
-import { LAZY_FUNCTIONS } from '../formula/functions';
+import { LAZY_FUNCTIONS } from '../formula/library';
 import { isSame, toDateInputValue } from '../utils/value';
+import { safeUrl } from '../utils/url';
+import { richValue } from '../utils/richText';
 
 /** What a sheet of a file brings besides its cells, by place in its table of cells. */
 export type ImportMeta = Pick<XlsxReadSheet, 'notes' | 'formats'> &
-  Partial<Pick<XlsxReadSheet, 'name' | 'formulas' | 'merges' | 'freeze' | 'names'>> & {
+  Partial<
+    Pick<
+      XlsxReadSheet,
+      'name' | 'formulas' | 'merges' | 'freeze' | 'names' | 'protection' | 'links' | 'richText'
+    >
+  > & {
     /** The merged ranges of the sheet, to find header rows over several lines (`'auto'`). */
     headerMerges?: XlsxReadSheet['merges'];
   };
@@ -61,6 +58,9 @@ export function resolveImportOptions(o: ImportOptions): ImportOptions {
     merges: true,
     freeze: true,
     names: true,
+    protection: true,
+    hyperlinks: true,
+    richText: true,
     headerRows: 'auto',
     ...o,
   };
@@ -95,13 +95,16 @@ export class ImportService<T> {
     const name = (file.name ?? '').toLowerCase();
     const zipped = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK"
     if (zipped || name.endsWith('.xlsx'))
-      return readXlsxSheet(bytes, {
+      return this.g.need('excel').readXlsxSheet(bytes, {
         sheet,
         formats: o.includeCellFormats === 'full' ? 'full' : 'basic',
         formulas: !!o.formulas,
         merges: !!o.merges || o.headerRows === 'auto',
+        richText: !!o.richText,
         freeze: !!o.freeze,
         names: !!o.names,
+        protection: !!o.protection,
+        hyperlinks: !!o.hyperlinks,
       });
     let text = new TextDecoder('utf-8').decode(bytes);
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
@@ -187,11 +190,17 @@ export class ImportService<T> {
       options,
       result,
     );
-    const body = table.slice(headerLines);
+    const body = meta.links
+      ? withLinks(table, meta.links, cols, headerLines)
+      : table.slice(headerLines);
 
     const rows: T[] = [];
     // the place in `table` each row came from, for its notes and formats
     const lineOf = new Map<T, number>();
+    // rich text by place in `table`, for the columns that keep it
+    const rich = new Map<string, RichTextRun[]>();
+    if (cols.some((c) => c?.def.richText))
+      for (const x of meta.richText ?? []) rich.set(`${x.row}:${x.col}`, x.runs);
     for (const [k, line] of body.entries()) {
       if (line.every((v) => v === null || v === '')) {
         result.skipped++;
@@ -200,7 +209,13 @@ export class ImportService<T> {
       const row = {} as T;
       lineOf.set(row, headerLines + k);
       cols.forEach((col, i) => {
-        if (col) col.setValue(row, this.convert(col, line[i] ?? null));
+        if (!col) return;
+        const value = this.convert(col, line[i] ?? null);
+        const runs = rich.size ? rich.get(`${headerLines + k}:${i}`) : undefined;
+        // runs whose text is the value the column made of the cell (a text column)
+        if (runs && col.def.richText && typeof value === 'string' && value === line[i])
+          col.setValue(row, richValue(runs));
+        else col.setValue(row, value);
       });
       rows.push(row);
     }
@@ -281,6 +296,8 @@ export class ImportService<T> {
     } else land();
     if (landed.size && (meta.notes.length || meta.formats.length))
       this.applyMeta(meta, landed, cols);
+    // the sheet's protection last: the import itself is not refused, and stays undoable
+    if (meta.protection) g.protection.protect(meta.protection, false);
     if (result.added || result.updated)
       result.errors = g.edits.validateAll({ onlyChanged: true, focus: false }).length;
     g.events.emit('imported', { ...result, unmatched: [...result.unmatched] });
@@ -332,7 +349,7 @@ export class ImportService<T> {
       const node = landed.get(i);
       return node ? (index.get(node.data) ?? -1) : -1;
     });
-    return importedPlaces(
+    return this.g.need('excel').importedPlaces(
       cols.map((c) => (c ? model.sheetColumns.indexOf(c) : -1)),
       rows,
     );
@@ -374,6 +391,7 @@ export class ImportService<T> {
     const done = new Map<string, { name: string; formula: string }>();
     const known = new Set(shared);
     const ctx = this.context(places, ownName, other, known);
+    const { fromExcelName } = g.need('excel');
     let todo = names.filter((n) => isValidName(n.name) && !g.columns.isFieldName(n.name));
     for (let progress = true; progress && todo.length;) {
       progress = false;
@@ -421,6 +439,7 @@ export class ImportService<T> {
   ): void {
     const { g } = this;
     const ctx = this.context(places, ownName, other, names);
+    const { fromExcelFormula } = g.need('excel');
     const items: CellUpdate<T>[] = [];
     for (const f of formulas) {
       const node = landed.get(f.row);
@@ -595,16 +614,61 @@ export class ImportService<T> {
   }
 }
 
+/**
+ * The body lines of `table` with the file's links in their cells: the address in a
+ * `renderer: 'link'` column, a `HYPERLINK` formula (the cell's text as its label) in a
+ * `formulas` column. Elsewhere the cell keeps its text. Unsafe addresses are left out.
+ */
+function withLinks<T>(
+  table: ImportCell[][],
+  links: NonNullable<XlsxReadSheet['links']>,
+  cols: Array<Column<T> | undefined>,
+  headerLines: number,
+): ImportCell[][] {
+  const body = table.slice(headerLines);
+  const copied = new Set<number>();
+  const quote = (s: string) => `"${s.replace(/"/g, '""')}"`;
+  for (const l of links) {
+    const r = l.row - headerLines;
+    const col = cols[l.col];
+    const url = safeUrl(l.url);
+    if (r < 0 || r >= body.length || !col || !url) continue;
+    const link = col.def.renderer === 'link';
+    if (!link && !col.def.formulas) continue;
+    if (!copied.has(r)) {
+      body[r] = [...body[r]];
+      copied.add(r);
+    }
+    const text = body[r][l.col];
+    const label = text === null || text === undefined || text === '' ? url : String(text);
+    body[r][l.col] = link
+      ? url
+      : label === url
+        ? `=HYPERLINK(${quote(url)})`
+        : `=HYPERLINK(${quote(url)},${quote(label)})`;
+  }
+  return body;
+}
+
 /** The parts of a read sheet that the options ask for. */
 function metaOf(sheet: Partial<XlsxReadSheet>, o: ImportOptions): ImportMeta {
   return {
     name: sheet.name,
     notes: o.includeNotes ? (sheet.notes ?? []) : [],
-    formats: o.includeCellFormats ? (sheet.formats ?? []) : [],
+    formats: o.includeCellFormats
+      ? (sheet.formats ?? [])
+      : o.protection
+        ? (sheet.formats ?? []).flatMap((f) =>
+            f.format.locked === false ? [{ ...f, format: { locked: false } }] : [],
+          )
+        : [],
     ...(o.formulas && sheet.formulas ? { formulas: sheet.formulas } : {}),
     ...(o.merges && sheet.merges ? { merges: sheet.merges } : {}),
     ...(o.freeze && sheet.freeze ? { freeze: sheet.freeze } : {}),
     ...(o.names && sheet.names ? { names: sheet.names } : {}),
+    ...(o.protection && sheet.protection ? { protection: sheet.protection } : {}),
+    ...(o.hyperlinks && sheet.links?.length ? { links: sheet.links } : {}),
+    ...(o.richText && sheet.richText ? { richText: sheet.richText } : {}),
     ...(o.headerRows === 'auto' && sheet.merges ? { headerMerges: sheet.merges } : {}),
   };
 }

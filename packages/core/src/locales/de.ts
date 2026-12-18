@@ -17,6 +17,9 @@ export const de: LocaleText = {
   ruleInOptions: '{column} muss einer der Werte aus der Liste sein',
   asyncValidationFailed: '{column} konnte nicht geprüft werden',
   asyncValidationTimedOut: 'Die Prüfung von {column} hat zu lange gedauert',
+  saveRequestFailed: 'Die Zeile konnte nicht gespeichert werden ({status})',
+  saveNetworkFailed: 'Der Server war zum Speichern der Zeile nicht erreichbar',
+  saveNotApplied: 'Nicht gespeichert: Der Server hat die Änderungen nicht übernommen',
   filterPlaceholder: 'Filtern…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -255,6 +258,7 @@ export const de: LocaleText = {
   responsiveDetailLabel: 'Ausgeblendete Spalten',
   formLookupNoResults: 'Keine Treffer',
   formLookupNoMatch: 'Wählen Sie einen der Vorschläge',
+  formChecking: 'Wird geprüft…',
   columnGroupExpand: '{group} aufklappen',
   columnGroupCollapse: '{group} zuklappen',
   chartArea: 'Fläche',
@@ -408,6 +412,9 @@ export const de: LocaleText = {
   ratingValue: '{value} von {max} Sternen',
   imageBroken: 'Bild nicht verfügbar',
   avatarLabel: 'Avatar',
+  protectedCell: 'Die Zelle ist geschützt. Heben Sie den Blattschutz auf, um sie zu ändern.',
+  menuLockCells: 'Gesperrt',
+  linkOpenHint: 'Strg+Klick oder Strg+Eingabe öffnet den Link',
 };
 
 /** For the `locale` option: numbers and dates as written in Germany. */

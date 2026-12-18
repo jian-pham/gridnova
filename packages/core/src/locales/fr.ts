@@ -17,6 +17,9 @@ export const fr: LocaleText = {
   ruleInOptions: '{column} doit être une des valeurs de la liste',
   asyncValidationFailed: 'Impossible de vérifier {column}',
   asyncValidationTimedOut: 'La vérification de {column} a pris trop de temps',
+  saveRequestFailed: "Impossible d'enregistrer la ligne ({status})",
+  saveNetworkFailed: 'Impossible de joindre le serveur pour enregistrer la ligne',
+  saveNotApplied: "Non enregistré : le serveur n'a pas appliqué les modifications",
   filterPlaceholder: 'Filtrer…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -255,6 +258,7 @@ export const fr: LocaleText = {
   responsiveDetailLabel: 'Colonnes masquées',
   formLookupNoResults: 'Aucun résultat',
   formLookupNoMatch: 'Choisissez l’une des suggestions',
+  formChecking: 'Vérification…',
   columnGroupExpand: 'Développer {group}',
   columnGroupCollapse: 'Réduire {group}',
   chartArea: 'Aires',
@@ -409,6 +413,9 @@ export const fr: LocaleText = {
   ratingValue: '{value} sur {max} étoiles',
   imageBroken: 'Image indisponible',
   avatarLabel: 'Avatar',
+  protectedCell: 'La cellule est protégée. Ôtez la protection de la feuille pour la modifier.',
+  menuLockCells: 'Verrouillée',
+  linkOpenHint: 'Ctrl+clic ou Ctrl+Entrée pour ouvrir le lien',
 };
 
 /** For the `locale` option: numbers and dates as written in France. */
