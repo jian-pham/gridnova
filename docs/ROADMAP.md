@@ -718,3 +718,103 @@ definitions (53), not as shipping an MCP server.
   one, and a browser grid cannot be a stdio server); one tool per grid method (60+ tools
   overwhelm a model's choice; these cover reading and shaping the view); edits on by
   default (an agent changing data should be the app's explicit choice).
+
+---
+
+# Round 4: polish of what is built
+
+After round 3 the feature list matches the commercial grids; what is left are the known gaps
+those rounds wrote down. Built on `feat/round-4-gaps`, in parallel groups (each in its own
+worktree and branch), merged into it and then into `master`. The rules above still apply:
+every new behaviour is opt-in unless an item says it fixes a bug.
+
+## Status (round 4)
+
+| #   | Item                                                          | Group | Status  |
+| --- | ------------------------------------------------------------- | ----- | ------- |
+| 54  | Fill and paste shift relative A1 references                   | A     | planned |
+| 55  | Undo for inserting / deleting columns and merging             | A     | planned |
+| 56  | Insert rows from the cell menu; merged areas in the state     | A     | planned |
+| 57  | `applyTransaction` redraws only the rows it changed           | B     | planned |
+| 58  | Firefox: RTL resize handle, cell menu offset                  | B     | planned |
+| 59  | `print()` under a strict CSP                                  | B     | planned |
+| 60  | Live-region announcements for sort, filter and grouping       | C     | planned |
+| 61  | Column group headers for assistive technology                 | C     | planned |
+| 62  | Keyboard column resize                                        | C     | planned |
+| 63  | `forced-colors` styles                                        | C     | planned |
+| 64  | Excel export writes formulas                                  | D     | planned |
+| 65  | Excel export writes conditional formats as Excel rules        | D     | planned |
+| 66  | Excel import reads number formats, fonts, fills and borders   | D     | planned |
+| 67  | Pivot `showAs`: % of parent, difference from, rank            | E     | planned |
+| 68  | Charts: keyboard access to marks; cross-filter on pivot charts | E     | planned |
+
+Left for people, as in round 3: screen-reader testing and an audited VPAT; a native-speaker
+review of the translations; pushing, CI on GitHub and publishing to npm.
+
+## 54. Fill and paste shift relative references
+
+Dragging the fill handle down from `=B1*C1` gives `=B1*C1` again; Excel gives `=B2*C2`.
+Fill, copy-paste inside the grid and the fill-down shortcut move the relative parts of A1
+references by the offset between source and target cell; `$` parts stay. A reference moved off
+the sheet becomes `#REF!`. Field-name formulas (`=qty*price`) are relative to the row already
+and do not change. Paste from outside the grid (text from Excel) is taken as it is.
+
+## 55. Undo for structure changes
+
+Inserting or deleting a column and merging / unmerging cells become undo steps, together with
+the formulas the insert or delete rewrote, so one Ctrl+Z puts the sheet back exactly. The
+rewritten formulas count as edits (cells marked changed) only if they are cell values, not
+column `formula`s.
+
+## 56. Rows from the menu; merges in the state
+
+"Insert row above / below" and "Delete row" in the cell menu of spreadsheet mode (undoable,
+tracked as I/D). Merged areas are kept by row id and column id (not display position) and saved
+in `getState` / `persistState` as a `merges` part.
+
+## 57. `applyTransaction` redraws only changed rows
+
+Each call redrew the header and every row in view, so under fast pushes a cell element was
+replaced between the two clicks of a double click. Rows that only changed values are updated
+in place (as `viewportSource` does); adds, removes and moves still lay out again. Bench the
+1M-row push case before and after.
+
+## 58. Firefox fixes
+
+In right to left the column resize handle does not get the mouse (marked `test.fail`); the cell
+menu opens 3 px low inside a transformed page. Fix both and remove the `test.fail`.
+
+## 59. `print()` under a strict CSP
+
+`print()` writes a `<style>` into its frame, which `style-src 'self'` blocks. Use a stylesheet
+the frame can load, or a nonce from the `cspNonce` option, and add the case to the CSP test.
+
+## 60–63. Accessibility gaps 2–5 of ACCESSIBILITY.md
+
+- **60:** a polite live region announces "Sorted by Amount, descending", "3 filters, 120 of
+  4,000 rows", "Grouped by Region"; texts in `localeText` for all eight languages.
+- **61:** multi-level column group headers are exposed with `aria-colspan` and a row of their
+  own, so a screen reader names the group of a cell.
+- **62:** Alt+Left / Alt+Right on a focused header resize the column (Shift for larger steps),
+  announced; configurable through `keyBindings`.
+- **63:** `@media (forced-colors: active)` keeps focus, selection, range, borders and icons
+  visible with system colors.
+Update ACCESSIBILITY.md and re-run axe.
+
+## 64–66. Excel round trip
+
+- **64:** cells holding a formula are written as `<f>` with the cached result, A1 references
+  mapped to the exported columns and rows (field-name formulas translated to A1 when every
+  field is exported, else the value only). Column `formula`s optional (`formulas: 'values' |
+  'cells'`).
+- **65:** rule-based conditional formats (comparisons, color scales, data bars) become Excel
+  conditional formatting; function rules stay static styles as today.
+- **66:** `readXlsx` reads number formats, fonts, fills, borders and theme colors into
+  `cellFormats` and column formats.
+
+## 67–68. Pivot and charts
+
+- **67:** `showAs: 'percentOfParentRow' | 'percentOfParentColumn' | { differenceFrom } |
+  'rank'`.
+- **68:** chart marks reachable by keyboard (arrows between marks, Enter cross-filters), and
+  `crossFilter` on pivot charts (a category filters every row field it is made of).
