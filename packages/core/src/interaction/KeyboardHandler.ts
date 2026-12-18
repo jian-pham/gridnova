@@ -252,6 +252,13 @@ export class KeyboardHandler<T> {
         g.editing.start(f.rowIndex, f.colIndex);
         return;
       }
+      case 'fillDown':
+      case 'fillRight':
+        // Ctrl+D / Ctrl+R stay the browser's outside spreadsheet mode
+        if (!g.opts.spreadsheet || !g.selection.range) return;
+        e.preventDefault();
+        g.edits.fillAlong(action === 'fillDown' ? 'down' : 'right');
+        return;
       case 'smartPaste': {
         if (!g.smartPaste.enabled) return;
         // Ctrl+Shift+V is also the browser's paste: its paste event brings the text without

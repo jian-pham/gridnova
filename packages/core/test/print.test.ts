@@ -82,4 +82,95 @@ describe('printing', () => {
     expect(document.querySelector('iframe[aria-hidden]')).toBeNull();
     vi.useRealTimers();
   });
+
+  it('holds no inline style attribute: tree indents are classes in its stylesheet', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    grid = createGrid<Row>(host, {
+      columns: [{ field: 'name' }, { field: 'qty', type: 'number' }],
+      rowData: [
+        {
+          id: 1,
+          name: 'Root',
+          city: '',
+          qty: 1,
+          children: [{ id: 2, name: 'Leaf', city: '', qty: 2 }],
+        },
+      ] as unknown as Row[],
+      getRowId: (r: Row) => r.id,
+      treeData: { childrenField: 'children', defaultExpanded: true },
+    } as never);
+    const html = grid.getPrintHtml();
+    expect(html).not.toContain('style=');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const leaf = [...doc.querySelectorAll('td')].find((td) => td.textContent === 'Leaf')!;
+    const cls = [...leaf.classList].find((c) => c.startsWith('i-'))!;
+    expect(cls).toBeTruthy();
+    expect(doc.querySelector('style')!.textContent).toContain(`.${cls} { padding-left:`);
+  });
+
+  it('styles the frame without a <style> element where stylesheets can be constructed', () => {
+    vi.useFakeTimers();
+    grid = make();
+    let frame: HTMLIFrameElement | undefined;
+    const append = document.body.appendChild.bind(document.body);
+    vi.spyOn(document.body, 'appendChild').mockImplementation(<N extends Node>(node: N): N => {
+      append(node);
+      if (node instanceof HTMLIFrameElement && node.contentWindow) {
+        frame = node;
+        const win = node.contentWindow as Window & { CSSStyleSheet: unknown };
+        node.contentWindow.print = () => {};
+        node.contentWindow.focus = () => {};
+        // jsdom has no constructable stylesheets: a stand-in that keeps the text
+        win.CSSStyleSheet = class {
+          text = '';
+          replaceSync(css: string) {
+            this.text = css;
+          }
+        };
+        Object.defineProperty(node.contentDocument!, 'adoptedStyleSheets', {
+          value: [],
+          writable: true,
+          configurable: true,
+        });
+      }
+      return node;
+    });
+    void grid.print({ title: 'Orders' });
+    const doc = frame!.contentDocument! as Document & {
+      adoptedStyleSheets: Array<{ text: string }>;
+    };
+    expect(doc.querySelector('style')).toBeNull();
+    expect(doc.adoptedStyleSheets).toHaveLength(1);
+    expect(doc.adoptedStyleSheets[0].text).toContain('thead { display: table-header-group; }');
+    expect(doc.querySelector('h1')!.textContent).toBe('Orders');
+    vi.useRealTimers();
+  });
+
+  it('gives the fallback <style> the cspNonce', () => {
+    vi.useFakeTimers();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    grid = createGrid<Row>(host, {
+      columns: [{ field: 'name' }],
+      rowData: [{ id: 1, name: 'Ann', city: '', qty: 1 }],
+      cspNonce: 'n0nce',
+    });
+    let frame: HTMLIFrameElement | undefined;
+    const append = document.body.appendChild.bind(document.body);
+    vi.spyOn(document.body, 'appendChild').mockImplementation(<N extends Node>(node: N): N => {
+      append(node);
+      if (node instanceof HTMLIFrameElement && node.contentWindow) {
+        frame = node;
+        node.contentWindow.print = () => {};
+        node.contentWindow.focus = () => {};
+      }
+      return node;
+    });
+    void grid.print();
+    const style = frame!.contentDocument!.querySelector('style')!;
+    expect(style.nonce).toBe('n0nce');
+    expect(style.textContent).toContain('@page');
+    vi.useRealTimers();
+  });
 });

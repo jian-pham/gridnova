@@ -78,6 +78,7 @@ export {
   BUILTIN_FUNCTIONS,
   isErrorCode,
   rewriteReferences,
+  shiftReferences,
   formatReference,
   isValidName,
 } from './formula/formula';
@@ -103,6 +104,15 @@ export { readXlsx, readXlsxSheet, readXlsxSheetNames } from './import/readXlsx';
 export type { ImportCell, XlsxReadOptions, XlsxReadSheet } from './import/readXlsx';
 export { loadImages, fetchImage } from './export/images';
 export type { ImageLoader } from './export/images';
-export type { XlsxSheet, XlsxColumn, XlsxCell, XlsxImage } from './export/xlsx';
+export type {
+  XlsxSheet,
+  XlsxColumn,
+  XlsxCell,
+  XlsxFormulaCell,
+  XlsxImage,
+  XlsxConditionalFormat,
+  XlsxConditionalRule,
+  XlsxCellIsOperator,
+} from './export/xlsx';
 
 export * from './types';

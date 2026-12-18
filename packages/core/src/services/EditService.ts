@@ -77,9 +77,11 @@ export class EditService<T> {
    * Fill handle: writes the values of `source` into `target`, the cells right next to it
    * (below, above, right or left), continuing series (see `fillValues`). One undo step.
    * Group rows, non-data columns and read-only cells are skipped.
+   * Typed formulas are repeated with their relative references moved, as in Excel.
+   * `copy` repeats the source without series (Ctrl+D, Ctrl+R).
    * Returns the changes, or null when a `beforeFill` handler cancelled.
    */
-  fill(source: CellRange, target: CellRange, invert = false): CellChange[] | null {
+  fill(source: CellRange, target: CellRange, invert = false, copy = false): CellChange[] | null {
     const { g } = this;
     const ask = { source: { ...source }, target: { ...target }, invert };
     if (!g.events.ask('beforeFill', ask)) return null;
@@ -103,36 +105,94 @@ export class EditService<T> {
       const col = cols[c];
       if (g.isEditable(node, col, r)) items.push({ node, col, value });
     };
-    if (vertical) {
-      const src = dataRows(source.startRow, source.endRow);
-      const dst = dataRows(target.startRow, target.endRow, true);
-      for (const c of dataCols(source.startCol, source.endCol)) {
-        const col = cols[c];
+    /**
+     * One line of the fill (a column going down or up, a row going right or left): a series
+     * from its values, or, when a cell holds a typed formula (or `copy`), the source repeated
+     * with each formula's relative references moved to the cell it lands in.
+     */
+    const line = (src: Array<[number, number]>, dst: Array<[number, number]>) => {
+      const formulas = src.map(([r, c]) => {
+        const raw = cols[c].getRaw(rows[r].data);
+        return cols[c].isFormulaText(raw) ? raw : null;
+      });
+      if (!copy && !formulas.some((f) => f !== null)) {
         const values = fillValues(
-          src.map((r) => col.getValue(rows[r].data)),
+          src.map(([r, c]) => cols[c].getValue(rows[r].data)),
           dst.length,
           backwards,
           ask.invert,
         );
-        dst.forEach((r, i) => put(r, c, values[i]));
+        dst.forEach(([r, c], i) => put(r, c, values[i]));
+        return;
+      }
+      const n = src.length;
+      dst.forEach(([r, c], i) => {
+        // walking away from the source: forwards from its start, backwards from its end
+        const k = backwards ? (((n - 1 - i) % n) + n) % n : i % n;
+        const [sr, sc] = src[k];
+        const formula = formulas[k];
+        put(
+          r,
+          c,
+          formula !== null && cols[c].def.formulas
+            ? g.columns.moveFormula(
+                formula,
+                g.columns.sheetPlace(cols[sc], rows[sr].data),
+                g.columns.sheetPlace(cols[c], rows[r].data),
+              )
+            : cols[sc].getValue(rows[sr].data),
+        );
+      });
+    };
+    if (vertical) {
+      const src = dataRows(source.startRow, source.endRow);
+      const dst = dataRows(target.startRow, target.endRow, true);
+      for (const c of dataCols(source.startCol, source.endCol)) {
+        line(
+          src.map((r) => [r, c]),
+          dst.map((r) => [r, c]),
+        );
       }
     } else {
       const src = dataCols(source.startCol, source.endCol);
       const dst = dataCols(target.startCol, target.endCol, true);
       for (const r of dataRows(source.startRow, source.endRow)) {
-        const data = rows[r].data;
-        const values = fillValues(
-          src.map((c) => cols[c].getValue(data)),
-          dst.length,
-          backwards,
-          ask.invert,
+        line(
+          src.map((c) => [r, c]),
+          dst.map((c) => [r, c]),
         );
-        dst.forEach((c, i) => put(r, c, values[i]));
       }
     }
     const changes = this.apply(items, 'fill');
     g.events.emit('fill', { source, target, changes: toEventChanges(changes) });
     return changes;
+  }
+
+  /**
+   * Excel's Fill Down (Ctrl+D) and Fill Right (Ctrl+R): copies the first row (column) of the
+   * selected range into the rest of it, or with one row (column) selected the cells above it
+   * (left of it). Typed formulas move their relative references. False when there is nothing
+   * to copy.
+   */
+  fillAlong(direction: 'down' | 'right'): boolean {
+    const r = this.g.selection.range;
+    if (!r) return false;
+    const down = direction === 'down';
+    const first = down ? r.startRow : r.startCol;
+    const last = down ? r.endRow : r.endCol;
+    let src: CellRange;
+    let dst: CellRange;
+    if (first === last) {
+      if (first === 0) return false;
+      src = down
+        ? { ...r, startRow: first - 1, endRow: first - 1 }
+        : { ...r, startCol: first - 1, endCol: first - 1 };
+      dst = r;
+    } else {
+      src = down ? { ...r, endRow: first } : { ...r, endCol: first };
+      dst = down ? { ...r, startRow: first + 1 } : { ...r, startCol: first + 1 };
+    }
+    return this.fill(src, dst, false, true) !== null;
   }
 
   /**
@@ -145,7 +205,8 @@ export class EditService<T> {
     const { g } = this;
     let pending: CellValueChange<T>[] = [];
     for (const { node, col, value } of items) {
-      const oldValue = col.getValue(node.data);
+      // a typed formula is kept as its text, so undo puts the formula back, not its result
+      const oldValue = col.getStored(node.data);
       if (!isSame(oldValue, value))
         pending.push({ node, colId: col.colId, oldValue, newValue: value });
     }
@@ -379,6 +440,17 @@ export class EditService<T> {
 
   private replay(entry: HistoryEntry, undo: boolean): void {
     const { g } = this;
+    if (entry.kind === 'batch') {
+      const list = undo ? [...entry.entries].reverse() : entry.entries;
+      for (const e of list) this.replay(e, undo);
+      return;
+    }
+    if (entry.kind === 'sheet') {
+      if (undo) entry.undo();
+      else entry.redo();
+      this.emitHistory();
+      return;
+    }
     if (entry.kind === 'view') {
       g.query.set(undo ? entry.before : entry.after);
       this.emitHistory();

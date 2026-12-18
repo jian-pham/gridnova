@@ -1,6 +1,7 @@
 import type { PinSide } from './common';
 import type { AdvancedFilter, FilterModel, SortItem } from './filter';
 import type { PivotConfig } from './pivot';
+import type { MergeArea } from './options';
 
 /** One column in a saved state. Missing fields keep the column as it is. */
 export interface ColumnStateItem {
@@ -43,6 +44,11 @@ export interface GridState {
   /** The current page, from 0 (`pagination: true`). */
   page?: number;
   pageSize?: number;
+  /**
+   * Merged areas, by the ids of their rows and columns. Present when there are any or in
+   * spreadsheet mode (where users merge), so restoring an empty list unmerges.
+   */
+  merges?: MergeArea[];
 }
 
 export type GridStatePart = keyof GridState;
@@ -53,7 +59,7 @@ export interface StatePersistOptions {
   key: string;
   /**
    * Parts to keep. Default: pivot, columns, columnGroups, sort, filter, quickFilter,
-   * advancedFilter, groupBy, expanded, details, pageSize.
+   * advancedFilter, groupBy, expanded, details, pageSize, merges.
    */
   parts?: GridStatePart[];
   /** Default `localStorage`. Any object with `getItem` / `setItem`, e.g. `sessionStorage`. */

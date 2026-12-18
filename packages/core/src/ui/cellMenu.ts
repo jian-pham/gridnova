@@ -30,7 +30,7 @@ export function cellMenuItems<T>(
     });
   }
   if (sheetOptions(g.opts.spreadsheet)?.cellMenu) {
-    const sheet = sheetItems(g, col, rowIndex);
+    const sheet = sheetItems(g, node, col, rowIndex);
     if (items.length && sheet.length) items.push('separator');
     items.push(...sheet);
   }
@@ -38,10 +38,15 @@ export function cellMenuItems<T>(
 }
 
 /**
- * Spreadsheet mode: insert and delete columns, merge and unmerge the selected cells, freeze
- * panes at the cell. Changing the sheet needs `editable`; freezing does not.
+ * Spreadsheet mode: insert and delete columns and rows, merge and unmerge the selected cells,
+ * freeze panes at the cell. Changing the sheet needs `editable`; freezing does not.
  */
-function sheetItems<T>(g: GridCore<T>, col: Column<T>, rowIndex: number): MenuItem[] {
+function sheetItems<T>(
+  g: GridCore<T>,
+  node: RowNode<T>,
+  col: Column<T>,
+  rowIndex: number,
+): MenuItem[] {
   const items: MenuItem[] = [];
   const svc = g.sheetSvc;
   if (g.opts.editable) {
@@ -70,6 +75,31 @@ function sheetItems<T>(g: GridCore<T>, col: Column<T>, rowIndex: number): MenuIt
       startCol: colIndex,
       endCol: colIndex,
     };
+    if (rowIndex >= 0 && !g.server.active) {
+      // the rows of the selected range when the cell is in it, else the cell's row
+      const inRange = rowIndex >= range.startRow && rowIndex <= range.endRow;
+      const rows = inRange
+        ? g.display.rows.slice(range.startRow, range.endRow + 1).filter((n) => !n.group)
+        : [node];
+      items.push(
+        {
+          id: 'insertRowAbove',
+          label: g.text('menuInsertRowAbove'),
+          action: () => svc.insertRow(node.id, 'above'),
+        },
+        {
+          id: 'insertRowBelow',
+          label: g.text('menuInsertRowBelow'),
+          action: () => svc.insertRow(node.id, 'below'),
+        },
+        {
+          id: 'deleteRow',
+          label: g.text('menuDeleteRow'),
+          action: () => svc.removeRows(rows),
+        },
+        'separator',
+      );
+    }
     const merged = svc
       .boxes()
       .some(

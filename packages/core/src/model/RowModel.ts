@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   AdvancedFilter,
+  AggregateContext,
   AggregateFn,
   ChangeSet,
   FilterModel,
@@ -17,6 +18,23 @@ import { computeAggregates } from './aggregate';
 import { matches, matchesAdvanced, pruneAdvanced } from './filter';
 import { cloneRow, compareValues, isBlank, valuesEqual } from '../utils/value';
 import { sortNodes } from './sort';
+
+/** What a custom aggregate is told about the grand total: no group. */
+const grandContext = (): AggregateContext => ({ groupColIds: [], groupKeys: [] });
+
+/** What a custom aggregate is told about a group at `depth`: its columns and their values. */
+function groupContext<T>(
+  groupCols: Column<T>[],
+  depth: number,
+  nodes: RowNode<T>[],
+): AggregateContext {
+  const cols = groupCols.slice(0, depth + 1);
+  const first = nodes[0]?.data;
+  return {
+    groupColIds: cols.map((c) => c.colId),
+    groupKeys: cols.map((c) => (first === undefined ? undefined : c.read(first))),
+  };
+}
 
 export interface PipelineInput<T> {
   columns: ColumnModel<T>;
@@ -477,7 +495,8 @@ export class RowModel<T = RowData> {
   /** Sets a value and updates the row state. Returns the previous value. */
   setValue(node: RowNode<T>, col: Column<T>, value: any): any {
     this.version++;
-    const old = col.getValue(node.data);
+    // a typed formula compares as its text: writing its result over it is a change
+    const old = col.getStored(node.data);
     if (valuesEqual(old, value)) return old;
     if (node.state === 'normal') {
       node.original = cloneRow(node.data);
@@ -744,7 +763,8 @@ export class RowModel<T = RowData> {
           totals = { ...last.totals };
         else {
           totals = {};
-          if (aggCols.length) computeAggregates(aggCols, totalSource, input.aggregates, totals);
+          if (aggCols.length)
+            computeAggregates(aggCols, totalSource, input.aggregates, totals, grandContext);
           this.lastTotals = {
             key: totalsKey,
             cols: aggCols,
@@ -759,7 +779,13 @@ export class RowModel<T = RowData> {
       totals = {};
       const aggCols = columns.all.filter((c) => c.def.aggregate);
       if (aggCols.length)
-        computeAggregates(aggCols, totalSource ?? leaves, input.aggregates, totals);
+        computeAggregates(
+          aggCols,
+          totalSource ?? leaves,
+          input.aggregates,
+          totals,
+          this.tree ? undefined : grandContext,
+        );
     }
     const grand = input.grandTotalRow;
     const withGrand = grand === 'top' || grand === 'bottom';
@@ -812,7 +838,9 @@ export class RowModel<T = RowData> {
         if (!nodes.length) continue;
         const aggregates: Record<string, any> = {};
         const leafCount = aggCols.length
-          ? computeAggregates(aggCols, nodes, input.aggregates, aggregates)
+          ? computeAggregates(aggCols, nodes, input.aggregates, aggregates, () =>
+              groupContext(groupCols, depth, nodes),
+            )
           : nodes.reduce((k, n) => k + (n.state === 'deleted' ? 0 : 1), 0);
         const ok =
           conds.every(({ col: c, cond }) => {
@@ -884,7 +912,9 @@ export class RowModel<T = RowData> {
         g.level = depth;
         const aggregatesOut: Record<string, any> = {};
         const liveCount = aggCols.length
-          ? computeAggregates(aggCols, b.nodes, input.aggregates, aggregatesOut)
+          ? computeAggregates(aggCols, b.nodes, input.aggregates, aggregatesOut, () =>
+              groupContext(groupCols, depth, b.nodes),
+            )
           : b.nodes.reduce((k, n) => k + (n.state === 'deleted' ? 0 : 1), 0);
         const label = isBlank(b.key) ? '(blank)' : col.format(b.key, { value: b.key } as any);
         g.group = {

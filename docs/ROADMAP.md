@@ -718,3 +718,284 @@ definitions (53), not as shipping an MCP server.
   one, and a browser grid cannot be a stdio server); one tool per grid method (60+ tools
   overwhelm a model's choice; these cover reading and shaping the view); edits on by
   default (an agent changing data should be the app's explicit choice).
+
+---
+
+# Round 4: polish of what is built
+
+After round 3 the feature list matches the commercial grids; what is left are the known gaps
+those rounds wrote down. Built on `feat/round-4-gaps`, in parallel groups (each in its own
+worktree and branch), merged into it and then into `master`. The rules above still apply:
+every new behaviour is opt-in unless an item says it fixes a bug.
+
+## Status (round 4)
+
+| #   | Item                                                           | Group | Status |
+| --- | -------------------------------------------------------------- | ----- | ------ |
+| 54  | Fill and paste shift relative A1 references                    | A     | done   |
+| 55  | Undo for inserting / deleting columns and merging              | A     | done   |
+| 56  | Insert rows from the cell menu; merged areas in the state      | A     | done   |
+| 57  | `applyTransaction` redraws only the rows it changed            | B     | done   |
+| 58  | Firefox: RTL resize handle, cell menu offset                   | B     | done   |
+| 59  | `print()` under a strict CSP                                   | B     | done   |
+| 60  | Live-region announcements for sort, filter and grouping        | C     | done   |
+| 61  | Column group headers for assistive technology                  | C     | done   |
+| 62  | Keyboard column resize                                         | C     | done   |
+| 63  | `forced-colors` styles                                         | C     | done   |
+| 64  | Excel export writes formulas                                   | D     | done   |
+| 65  | Excel export writes conditional formats as Excel rules         | D     | done   |
+| 66  | Excel import reads number formats, fonts, fills and borders    | D     | done   |
+| 67  | Pivot `showAs`: % of parent, difference from, rank             | E     | done   |
+| 68  | Charts: keyboard access to marks; cross-filter on pivot charts | E     | done   |
+
+Left for people, as in round 3: screen-reader testing and an audited VPAT; a native-speaker
+review of the translations; pushing, CI on GitHub and publishing to npm.
+
+## 54. Fill and paste shift relative references
+
+Dragging the fill handle down from `=B1*C1` gives `=B1*C1` again; Excel gives `=B2*C2`.
+Fill, copy-paste inside the grid and the fill-down shortcut move the relative parts of A1
+references by the offset between source and target cell; `$` parts stay. A reference moved off
+the sheet becomes `#REF!`. Field-name formulas (`=qty*price`) are relative to the row already
+and do not change. Paste from outside the grid (text from Excel) is taken as it is.
+
+Done: `shiftReferences` (exported) moves references through the tokens, so names, functions,
+quoted text and fields that look like addresses stay. The offset is counted in sheet rows and
+columns (data order, definition order), the coordinates formulas read, so a fill after sorting
+still points each formula at its own row. `#REF!` in a formula now reads as that error (it gave
+`#ERROR!`, also after deleting a column). Copy keeps the range's formulas beside the text and a
+paste of the same text uses them; other text is parsed as before. A cut moves its formulas
+unchanged and pastes once, as in Excel. There was no fill-down shortcut: `fillDown()` /
+`fillRight()` were added, bound to Ctrl+D / Ctrl+R in spreadsheet mode only (other grids leave
+the keys to the browser). Rejected: formulas on the system clipboard (other apps would get
+addresses that mean nothing to them). Found on the way and fixed first: undo wrote a typed
+formula's result back instead of the formula. Not done: pasting formulas from one grid of a
+workbook into another (the other grid takes the text).
+
+## 55. Undo for structure changes
+
+Inserting or deleting a column and merging / unmerging cells become undo steps, together with
+the formulas the insert or delete rewrote, so one Ctrl+Z puts the sheet back exactly. The
+rewritten formulas count as edits (cells marked changed) only if they are cell values, not
+column `formula`s.
+
+Done: `History.batch` makes what a change pushes one entry, and a `sheet` entry replays a
+snapshot of the column tree, pins and hidden columns, merged areas and the grid's and the
+workbook's names. The rewritten cells of the grid go through `rows.setValue` (marked changed,
+unmarked by undo); those of linked sheets are restored untracked, each sheet keeping its own
+change tracking. Undo restores the shape before writing old formulas back; redo the other way
+round. Merged areas had to move to ids for this (an undo after a sort would have put an area
+back over other cells), so that part of 56 came here. Also fixed: the grid's `names` option was
+not rewritten (only the engine's copy). Rejected: whole-row snapshots (undo would also revert
+edits made to other cells of those rows in between). Not done: column widths and a moved column
+order are not kept through an insert or its undo (as before).
+
+## 56. Rows from the menu; merges in the state
+
+"Insert row above / below" and "Delete row" in the cell menu of spreadsheet mode (undoable,
+tracked as I/D). Merged areas are kept by row id and column id (not display position) and saved
+in `getState` / `persistState` as a `merges` part.
+
+Done: `grid.insertRow(rowId, side, data?)` and the menu add through `addRows` (I); Delete row
+deletes the selected range's rows, or the cell's, through `deleteRows` (D). References follow
+their rows, as in Excel, remapped by row identity before and after: rows after an inserted row
+move on; a removed new row gives `#REF!`; rows marked deleted keep their number until saved. An
+insert inside a merged area widens it. `spreadsheet.newRow` gives the new row's object. Merged
+areas keep `rowIds` / `colIds`; one whose rows a sort parts or turns around is not drawn until
+they are back; areas given by spans are read against the display when their anchor first
+shows. The `merges` state part appears only when there are areas or in spreadsheet mode, so
+other grids' saved state is unchanged. Browser tests now cover freeze panes, merged cells and a
+filled formula. Not done: a menu on the row numbers, inserting several rows at once, and
+reference rewriting for `addRows` / `deleteRows` called from code.
+
+## 57. `applyTransaction` redraws only changed rows
+
+Each call redrew the header and every row in view, so under fast pushes a cell element was
+replaced between the two clicks of a double click. Rows that only changed values are updated
+in place (as `viewportSource` does); adds, removes and moves still lay out again. Bench the
+1M-row push case before and after.
+
+Done: `viewportSource` did not update in place either: it rebuilt the changed rows' elements.
+Now a changed row's cells are drawn afresh and written into the elements already there (classes,
+attributes, CSSOM styles, children; a running flash keeps its start), so no element under the
+pointer is replaced; the header is not touched. The row pipeline is skipped when no sort, column
+filter or grouping reads a written field (plain fields only; no quick or advanced filter, tree,
+pivot, sheet formulas): totals move by the difference. Otherwise the rows are worked out again and
+drawn in place when none moved, laid out again when one did. `applyRemoteChanges` and the
+viewport feed take the same path. Rows with merged cells, `autoHeight` or `rowStyle` are still
+rebuilt, and mounted framework cells get a new element. A new e2e test double-clicks Price cells
+with pushes every 50 ms: it timed out before (the element never stayed) and passes in the three
+browsers. Bench (`pnpm --filter gridnova-e2e bench`, 20 prices a frame at 1M rows): a push took
+54 ms unsorted and 156 ms sorted by another column, now 3.6 and 3.0 ms, and builds 0 rows instead
+of 56; sorted by the pushed column it still sorts the million rows (360–460 ms, noise of a busy
+machine). Rejected: diffing the new row's HTML against the old (a string per cell, and listeners
+on cell content would be lost); skipping the pipeline only when nothing is sorted (a sort on a
+column the push does not write is the common live-price case).
+
+## 58. Firefox fixes
+
+In right to left the column resize handle does not get the mouse (marked `test.fail`); the cell
+menu opens 3 px low inside a transformed page. Fix both and remove the `test.fail`.
+
+Done: neither was a Firefox bug alone. **Resize handle:** it sat 3 px outside the header cell,
+which clips it, so its box was centred on the cell's edge; Firefox rounds the mouse to whole
+pixels and gives the mirrored cell's edge pixel to the header pane, so a press on the handle's
+centre missed. In right to left the handle now lies inside the cell (`left: 0`); the `test.fail`
+is gone and the test also checks the handle is inside. **Menu offset:** `placeFixed` measured
+where `left: 0; top: 0` lands on the pop-up itself, while its opening animation
+(`translateY(-3px)`) was moving it, so every pop-up opened inside a transformed ancestor ended
+3 px low once the animation finished — in all three browsers; the test measured mid-animation,
+where Chromium and WebKit looked right. It now measures an empty probe in the same parent. The
+test waits for the animation and allows under 2 px in every browser. Rejected: a geometry
+fallback in the header's mousedown (a second hit test for one CSS cause); turning the animation
+off while measuring (it restarts the animation and leaves other transforms in place). Verified
+in Chromium, Firefox and WebKit.
+
+## 59. `print()` under a strict CSP
+
+`print()` writes a `<style>` into its frame, which `style-src 'self'` blocks. Use a stylesheet
+the frame can load, or a nonce from the `cspNonce` option, and add the case to the CSP test.
+
+Done: the frame's stylesheet is a constructed `CSSStyleSheet` (made in the frame's window and
+adopted by its document), which `style-src 'self'` does not refuse; the page lost its `style`
+attributes too (tree and group indents are `i-N` classes in the stylesheet). Where a browser has
+no constructable stylesheets, a `<style>` gets the new grid option `cspNonce` (there was no such
+option before; default none). `getPrintHtml()` still returns the page with its `<style>`. The
+CSP page gained a `print` step that checks the frame's header cells are styled and nothing in it
+has a `style` attribute: it failed with the old code (`th` transparent) and passes in Chromium,
+Firefox and WebKit. Rejected: a stylesheet file the frame links (the core ships one CSS file for
+the grid; a second file would have to be served next to it and found at run time); a nonce only
+(every app would have to set one, though modern browsers need none). Not done: a nonce-only
+fallback is not browser-tested (all three test browsers construct stylesheets).
+
+## 60–63. Accessibility gaps 2–5 of ACCESSIBILITY.md
+
+- **60:** a polite live region announces "Sorted by Amount, descending", "3 filters, 120 of
+  4,000 rows", "Grouped by Region"; texts in `localeText` for all eight languages.
+- **61:** multi-level column group headers are exposed with `aria-colspan` and a row of their
+  own, so a screen reader names the group of a cell.
+- **62:** Alt+Left / Alt+Right on a focused header resize the column (Shift for larger steps),
+  announced; configurable through `keyBindings`.
+- **63:** `@media (forced-colors: active)` keeps focus, selection, range, borders and icons
+  visible with system colors.
+  Update ACCESSIBILITY.md and re-run axe.
+
+Done:
+
+- **60:** `ui/Announcer.ts`, a polite, atomic live region beside the grid (in the root, outside
+  `.gn-scroller`, whose `grid` role may own rows only), fed by the `sortChanged`,
+  `filterChanged` and `groupByChanged` events, so API calls and the toolbar are read too.
+  Messages wait 300 ms and only the last of a burst is read (typing in the filter row); the same
+  text twice gets a no-break space so it is read again. The quick filter and the advanced filter
+  count as one filter each; with a `dataSource` only the number of filters is read, the rows not
+  being known yet. Twelve `announce*` texts in all eight languages; the rows reuse
+  `statusRows` / `statusRowsFiltered`. On by default (bug-fix level accessibility, nothing
+  visible), `announcements: false` turns it off. Rejected: `role="status"` (a second status
+  region next to the saving chip, same politeness), announcing from the header and filter row
+  views (would miss API calls).
+- **61:** the header is a `rowgroup` with a `row` per group level, the column headers and the
+  filter row; each pane has its own row elements with the same `aria-rowindex`, as body rows
+  do, and only the rows it has cells for. Group cells are `columnheader`s with
+  `aria-colindex` / `aria-colspan` over their columns in that pane. The rows are size-less
+  static boxes, so the cells stay placed in the pane and nothing moves. Body, pinned and footer
+  `aria-rowindex` count the header rows (the same numbers as before without groups or a filter
+  row). This also closes the "filter row shares the header row" gap. Rejected: `aria-rowspan`
+  for a column under fewer group levels (uneven support; it sits in the column header row
+  only), `aria-owns` to make one DOM row per header row across panes (fragile when panes
+  change).
+- **62:** Alt+→ / Alt+← on a column header, 10 px a step, 50 px with Shift, within `minWidth` /
+  `maxWidth`, through `setWidth` (so `columnResized` fires and the state keeps it), read out
+  ("Amount, 140 pixels wide"). Right to left the arrows swap (the far edge is on the left).
+  New key actions `widenColumn` / `narrowColumn`, header only (the cells keep Alt+arrows).
+  Alt+← is prevented on every header cell, being the browser's Back. Not done: resizing a group
+  (its cell takes the keys and does nothing). Rejected: four actions for the two step sizes.
+- **63:** an `@media (forced-colors: active)` block at the end of `gridnova.css`: system
+  colours for the focus ring (a box shadow, dropped in forced colours), the focused cell and
+  range outline, selection and range fills, selected headers, checked boxes and their marks,
+  icons (masks painted with `background-color`, which became Canvas: white on white in the
+  emulation), corner marks, grid lines, focused menu items, the calendar's selected day and
+  progress bars. A browser test checks it with Playwright's `forcedColors` emulation, which
+  works in all three engines. Rejected: `forced-color-adjust: none` on the whole grid (would
+  keep the colours the user asked to replace).
+- axe (`a11y.spec.ts`) now runs in Chromium, Firefox and WebKit (72 tests, no violations); the
+  story audits are marked slow in Firefox, where axe takes several times longer. New checks:
+  column groups over pinned columns with the filter row, the keyboard resize with its
+  announcement, forced colours. ACCESSIBILITY.md: 1.3.1, 1.4.11, 4.1.3 and 503.2 now supported;
+  2.1.1 and 2.5.7 still partial (group panel, fill handle and row drag are pointer only). Left
+  open, needing people: screen-reader testing and the audited VPAT.
+
+## 64–66. Excel round trip
+
+- **64:** cells holding a formula are written as `<f>` with the cached result, A1 references
+  mapped to the exported columns and rows (field-name formulas translated to A1 when every
+  field is exported, else the value only). Column `formula`s optional (`formulas: 'values' |
+  'cells'`).
+  Done: `formulas: 'cells' | 'columns' | 'values'` (default `'cells'`). Typed formulas become
+  `<f>` with the grid's result cached and `fullCalcOnLoad` set; the tree is re-emitted (not the
+  text patched) so `==`, `!=`, `AND` / `OR` words, right-to-left `^` and field names come out
+  as Excel reads them, and newer functions get their `_xlfn.` prefix. Ranges translate only
+  when their rows stay side by side in the file; `exportWorkbook` resolves `Sheet2!` through
+  the linked grids to the sheet's name in the file. Functions Excel lacks or reads differently
+  (`COALESCE`, `ERROR.TYPE`, `ROW()` / `COLUMN()`, registered ones), named ranges and
+  spilling results keep their value. Not done: named ranges as Excel defined names, spill
+  (dynamic array) formulas, `SUBTOTAL` formulas on group rows.
+  **A default that changed, by the owner's decision:** the default is `'cells'`, not the
+  old output, so an export of typed formulas now holds formulas. Accepted because the cached
+  result keeps the same numbers in any reader, and a sheet of values was the gap being closed;
+  `formulas: 'values'` gives the old file byte for byte.
+- **65:** rule-based conditional formats (comparisons, color scales, data bars) become Excel
+  conditional formatting; function rules stay static styles as today.
+  Done: opt-in `conditionalFormats: 'rules'` (default `'styles'`, the old output). Comparisons,
+  between, blank, text tests, row formulas Excel can read, color scales and `renderer: 'bar'`
+  data bars become `<conditionalFormatting>` with `dxf` styles over the data cells (group rows
+  left out), rules reversed so the grid's last rule wins as in the grid. A column with a rule
+  Excel cannot hold (`when`, `stop` before another rule, `in`, `and` / `or`) stays static as a
+  whole: mixing static and Excel rules in one column would change which look wins. The grid
+  has no top / bottom rules, so none are written. Not done: in Excel a rule's look wins over
+  the user's own cell format (the grid does it the other way round).
+- **66:** `readXlsx` reads number formats, fonts, fills, borders and theme colors into
+  `cellFormats` and column formats.
+  Done: opt-in `includeCellFormats: 'full'` / `readXlsxSheet(bytes, { formats: 'full' })` (`true`
+  and the default read what they read before). Theme colors come from the workbook's theme part
+  with Excel's tint rule, indexed colors from the legacy palette (or the file's own); fonts,
+  solid fills, borders (as CSS borders) and number format codes go into `CellFormat`, which
+  gained `numberFormat` and `borderTop` / `Right` / `Bottom` / `Left`: the grid draws them,
+  and the Excel export writes them back, so a file round-trips. Column and row styles
+  (`<col style>`, `customFormat` rows) apply to the cells without their own, and
+  `columnFormats` lists them. Not done: font names and sizes, pattern and gradient fills, the
+  new parts in print, PDF and Word.
+
+## 67–68. Pivot and charts
+
+- **67:** `showAs: 'percentOfParentRow' | 'percentOfParentColumn' | { differenceFrom } |
+'rank'`.
+- **68:** chart marks reachable by keyboard (arrows between marks, Enter cross-filters), and
+  `crossFilter` on pivot charts (a category filters every row field it is made of).
+
+Done:
+
+- **67:** `percentOfParentRow`, `percentOfParentColumn`, `{ differenceFrom, item, percent }`
+  and `'rank'` / `{ rank, field }`. Decisions, following Excel: a cell compares with the cell
+  of the base item, the other fields the same; `previous` / `next` are the items under the
+  same parent in the pivot's order; the base item's own cells, missing combinations and
+  totals over the compared field are blank, while subtotals of outer fields compare as cells
+  do. Ranks are `RANK`'s (ties share, the next is skipped), along the last row field by
+  default. Like the existing shares they read every pivoted row, not what a filter leaves.
+  To know which group a subtotal is, custom aggregate functions now get a third argument
+  `{ groupColIds, groupKeys }` (built only for them, so the built-in fast path is the same).
+  Rejected: guessing the level from the rows (a group with one child has the same rows as
+  the child); precomputed subtotal rows in the pivot (the grid's grouping, sort and filter
+  would no longer drive them). The side panel picker and the query assistant know the new
+  modes. Not done: with a `dataSource` they are dropped like the other `showAs` (the
+  server would have to work them out); the picker's difference is always from the previous
+  item of the last row field (other fields and items from code only).
+- **68:** the plot is one Tab stop (`role="group"`); arrows move along a series (Left /
+  Right) or across the series of a category (Up / Down), the mark is outlined and its
+  tooltip read out by a polite live region, Enter / Space cross-filters. Rejected:
+  `aria-activedescendant` on SVG marks (they sit inside the chart's `role="img"`, so
+  assistive technology does not expose them) and a Tab stop per mark. Pivot charts take
+  `crossFilter`: an `in` filter on each row field of the category, other filters kept; with
+  an explicit `pivot`, date-interval row fields are not grid columns and are skipped. e2e in
+  Chromium, Firefox and WebKit, axe on the focused chart. Not done: screen-reader testing of
+  the announcements (left for people, as the rest of ACCESSIBILITY.md); the heatmap's Up /
+  Down move across series (its columns), not down its rows.

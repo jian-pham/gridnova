@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { AggregateFn, AggregateName, RowData, RowNode } from '../types';
+import type { AggregateContext, AggregateFn, AggregateName, RowData, RowNode } from '../types';
 import type { Column } from './ColumnModel';
 import { toNumber } from '../utils/value';
 
@@ -30,13 +30,15 @@ export const avgCounts = new WeakMap<object, Record<string, { n: number }>>();
 /**
  * Fills `out[colId]` for every aggregate column over the rows that are not deleted.
  * Built-in aggregates run in one loop without building arrays; custom ones get the
- * usual `(values, rows)`. Returns the number of live rows.
+ * usual `(values, rows, context)`; `context` is asked only for them. Returns the number of
+ * live rows.
  */
 export function computeAggregates<T>(
   cols: Column<T>[],
   nodes: RowNode<T>[],
   registry: Record<string, AggregateFn<any>> = aggregates,
   out: Record<string, any> = {},
+  context?: () => AggregateContext,
 ): number {
   let live: T[] | null = null;
   let counts: Record<string, { n: number }> | null = null;
@@ -59,6 +61,7 @@ export function computeAggregates<T>(
       live.map((r) => c.getValue(r)),
       live,
       registry,
+      context?.(),
     );
   }
   const k = fast.length;
@@ -105,9 +108,11 @@ export function runAggregate<T = RowData>(
   values: any[],
   rows: T[],
   registry: Record<string, AggregateFn<any>> = aggregates,
+  context?: AggregateContext,
 ): any {
   const fn = typeof agg === 'function' ? agg : (registry[agg] as AggregateFn<T> | undefined);
-  return fn ? fn(values, rows) : undefined;
+  if (!fn) return undefined;
+  return context ? fn(values, rows, context) : fn(values, rows);
 }
 
 /** Rounds away float noise that repeated `+=` leaves behind (0.1 + 0.2 → 0.3). */

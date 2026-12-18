@@ -46,6 +46,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `listView`                                                  | `{ renderer, breakpoint, rowHeight }`                                                          |                                    | Rows as cards drawn by `renderer`, below `breakpoint` px or always. See [List view](#list-view).                                                                                                                                                                                                                              |
 | `pinnedTopRowData` / `pinnedBottomRowData`                  | `T[]`                                                                                          |                                    | Rows that stay under the header / above the footer: not sorted, filtered, paged or edited.                                                                                                                                                                                                                                    |
 | `ariaLabel`                                                 | `string`                                                                                       |                                    | Accessible name of the grid.                                                                                                                                                                                                                                                                                                  |
+| `announcements`                                             | `boolean`                                                                                      | `true`                             | A polite live region reads sort, filter and grouping changes and keyboard column resizes out to screen readers. See [Accessibility](#accessibility).                                                                                                                                                                          |
 | `editable`                                                  | `boolean`                                                                                      | `false`                            | Grid-wide default for `column.editable`.                                                                                                                                                                                                                                                                                      |
 | `editType`                                                  | `'cell' \| 'row'`                                                                              | `'cell'`                           | What Enter, F2, typing and double click open: one cell's editor, or editors in every editable cell of the row, saved together as one undo step. See [Full-row editing](#full-row-editing).                                                                                                                                    |
 | `rowEditActions`                                            | `boolean`                                                                                      | `false`                            | Adds a column pinned right with an Edit button on each editable row, and Save / Cancel on the row being edited. Works with either `editType`.                                                                                                                                                                                 |
@@ -154,7 +155,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `filterMenu`                                 | `boolean`                                                                                                                                                                           | `false` hides the column's filter button and popup. `filter: false` hides them too.                                                                                                                                                                                                                                                      |
 | `filterValues`                               | `unknown[]`                                                                                                                                                                         | Values for the filter popup's list. With `dataSource` the list shows only when this is set.                                                                                                                                                                                                                                              |
 | `comparator`                                 | `(a, b, rowA, rowB) => number`                                                                                                                                                      |                                                                                                                                                                                                                                                                                                                                          |
-| `aggregate`                                  | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| string \| (values, rows) => any`                                                                                                    | Footer and group rows. A string can name a registered aggregate.                                                                                                                                                                                                                                                                         |
+| `aggregate`                                  | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| string \| (values, rows, context?) => any`                                                                                          | Footer and group rows. A string can name a registered aggregate. A function's `context` names the group: `{ groupColIds, groupKeys }`, both empty for the footer.                                                                                                                                                                        |
 | `tree`                                       | `boolean`                                                                                                                                                                           | Puts the tree and group toggle in this column.                                                                                                                                                                                                                                                                                           |
 | `numberFormat` / `dateFormat`                | `Intl` options                                                                                                                                                                      | Default formatting. `numberFormat` also sets the Excel format.                                                                                                                                                                                                                                                                           |
 | `cellClass` / `headerClass`                  | `string \| (params) => string`                                                                                                                                                      |                                                                                                                                                                                                                                                                                                                                          |
@@ -197,7 +198,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Extending:** `use(plugin)`, `registerEditor(name, factory)`, `registerRenderer(name, fn)`, `registerAggregate(name, fn)`, `registerFunction(name, fn)`, `evaluateFormula(formula, row)` (see [Formulas](#formulas)), `registerPreset(name, columnDef)`, `addHook('cell' | 'header', fn)` (returns a remover), `registerShortcut(keys, handler, { inEditors })` (returns a remover; see [Keyboard](#keyboard)), `elements` (`root`, `scroller`, `header`, `body`, `footer`). See [Extending](#extending).
 
-**Editing:** `startEditing(row?, col?)`, `stopEditing(cancel?)`, `isEditing`, `startRowEdit(id, colId?)`, `stopRowEdit(cancel?)` (false when the row is invalid and stays open), `isRowEditing` (see [Full-row editing](#full-row-editing)), `undo()`, `redo()`, `canUndo`, `canRedo`, `clearRange()`, `pasteText(tsv)`, `getSelectionText()`, `copySelection(cut?)` (copies the selected range to the system clipboard, as Ctrl+C; for a cell context menu), `pasteFromClipboard()` (the browser may ask the user first; when it refuses, or on plain http, the grid pastes its own last copy).
+**Editing:** `startEditing(row?, col?)`, `stopEditing(cancel?)`, `isEditing`, `startRowEdit(id, colId?)`, `stopRowEdit(cancel?)` (false when the row is invalid and stays open), `isRowEditing` (see [Full-row editing](#full-row-editing)), `undo()`, `redo()`, `canUndo`, `canRedo`, `clearRange()`, `fillDown()`, `fillRight()` (Excel's Fill Down / Right of the selected range; see [Cell addresses](#cell-addresses)), `pasteText(tsv)`, `getSelectionText()`, `copySelection(cut?)` (copies the selected range to the system clipboard, as Ctrl+C; for a cell context menu), `pasteFromClipboard()` (the browser may ask the user first; when it refuses, or on plain http, the grid pastes its own last copy).
 
 **Hidden rows:** `hideRows(ids)`, `showRows(ids?)` (all without ids), `getHiddenRows()`, `isRowHidden(id)`. See [Data types and hidden rows](#data-types-and-hidden-rows).
 
@@ -235,7 +236,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Selection:** `getRangeSummary(range?)` → `{ cells, count, numbers, sum, avg, min, max }`, `getSelectedRows()`, `getSelectedNodes()`, `selectRows(ids, selected?)`, `selectAll()`, `deselectAll()`, `getFocusedCell()`, `setFocusedCell(row, col)`, `getSelectedRange()`, `setSelectedRange(range)`.
 
-**Export:** `getCsv(opts)`, `exportCsv(opts)`, `getExcelBytes(opts)`, `getExcelBytesAsync(opts)`, `exportExcel(opts)`, `getExcelSheet(opts)`, `getExcelSheetAsync(opts)`. The options are `fileName`, `sheetName`, `onlySelected`, `formatted`, `includeGroupRows`, `includeHiddenRows`, `columns`, `separator`, and for Excel `includeNotes`, `includeCellFormats`, `includeCellStyles`, `includeDropdowns`, `freezePinnedColumns`, `includeImages` and `loadImage`. Several grids in one file: `exportWorkbook` (see [Excel export](#excel-export)).
+**Export:** `getCsv(opts)`, `exportCsv(opts)`, `getExcelBytes(opts)`, `getExcelBytesAsync(opts)`, `exportExcel(opts)`, `getExcelSheet(opts)`, `getExcelSheetAsync(opts)`. The options are `fileName`, `sheetName`, `onlySelected`, `formatted`, `includeGroupRows`, `includeHiddenRows`, `columns`, `separator`, and for Excel `includeNotes`, `includeCellFormats`, `includeCellStyles`, `includeDropdowns`, `freezePinnedColumns`, `includeImages`, `loadImage`, `formulas` and `conditionalFormats`. Several grids in one file: `exportWorkbook` (see [Excel export](#excel-export)).
 
 **Print:** `print({ title, orientation, fontSize, onlySelected, columns, includeGroupRows })` prints every page of rows with the header repeated on each printed page; `getPrintHtml(opts)` returns that page. See [Printing](#printing).
 
@@ -748,7 +749,7 @@ grid.on('pageChanged', (e) => console.log(e.page, e.pageCount, e.rowCount));
 
 ## Saving the state
 
-`getState()` returns what the user changed, as plain JSON: column order, widths, visibility and pinning, sort, filters, quick filter, advanced filter, grouping, open groups and tree rows, selected rows, focused cell and scroll position. `setState(state)` applies it back in one render; only the parts it is given change, and unknown column ids are skipped.
+`getState()` returns what the user changed, as plain JSON: column order, widths, visibility and pinning, sort, filters, quick filter, advanced filter, grouping, open groups and tree rows, selected rows, focused cell, scroll position and merged cells. `setState(state)` applies it back in one render; only the parts it is given change, and unknown column ids are skipped.
 
 ```ts
 // keep it in localStorage: restored when the grid is created, saved as the user works
@@ -781,8 +782,9 @@ createGrid(el, {
 | `page`           | The current page, from 0.                                                                                |
 | `pageSize`       | Rows per page.                                                                                           |
 | `scroll`         | `{ top, left }` in pixels.                                                                               |
+| `merges`         | Merged areas by ids, as `getMergedCells()`; only when there are any, or in spreadsheet mode.             |
 
-`persistState` keeps `columns`, `columnGroups`, `sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, `expanded` and `pageSize` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
+`persistState` keeps `columns`, `columnGroups`, `sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, `expanded`, `pageSize` and `merges` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
 
 ## Transactions
 
@@ -809,6 +811,7 @@ const result = grid.applyTransaction(
   - A row the user added has no saved state: every field that differs from the server's is a conflict.
 - `remove` takes a row out even when the user changed it, with the rows under it in a tree. Undo forgets what it had for those rows.
 - Sorting, filters, groups, totals and pivot follow the new data. Cells already marked invalid are checked again.
+- An update that only changes values is drawn in place: the header is left alone and the changed rows' cells are written into the elements already on the page, so a cell under the pointer stays the same element (a double click during fast pushes opens the editor). When the written fields are not read by any sort, column filter or grouping (and there is no quick filter, advanced filter, tree data or pivot) the rows are not worked out again at all, and the footer and group totals move by the difference; otherwise they are, and the rows are drawn in place when none moved, or laid out again when one did. Adds and removes lay out again. `applyRemoteChanges` and `viewportSource` pushes are drawn the same way.
 - Cells flash (see [Cell flash](#cell-flash)) as `flashChanges` and the columns' `flash` say; `{ flash: true }` or `false` decides for this call.
 - With a `dataSource` only `update` applies, to the rows loaded; `add` and `remove` are ignored (call `refreshServerRows()`).
 - An open editor is committed first, as with `setRowData`.
@@ -1292,36 +1295,43 @@ Ctrl is Cmd on a Mac (either works everywhere).
 
 Up on the first row moves the keyboard into the header, onto the column's header. The grid keeps the focus on its grid element (the scroller), as for cells: `aria-activedescendant` points at the header cell, which gets the class `gn-header-focused`.
 
-| Keys (in the header)  | Action                                                                     |
-| --------------------- | -------------------------------------------------------------------------- |
-| Left / Right          | The next header on the same row (a group's cell counts once)               |
-| Up / Down             | The group above / the row below; Down from a column's header to the rows   |
-| Home / End            | The first / last column                                                    |
-| Enter                 | Sort (Shift+Enter adds to the sort); on a collapsible group, open or close |
-| Space                 | The select-all checkbox                                                    |
-| Alt+Down              | The column's filter popup                                                  |
-| Shift+F10 or Menu key | The header (or header group) menu                                          |
-| Escape / Tab          | Back to the rows (Tab then moves as it does there)                         |
+| Keys (in the header)  | Action                                                                                                                                                                                                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Left / Right          | The next header on the same row (a group's cell counts once)                                                                                                                                                            |
+| Up / Down             | The group above / the row below; Down from a column's header to the rows                                                                                                                                                |
+| Home / End            | The first / last column                                                                                                                                                                                                 |
+| Enter                 | Sort (Shift+Enter adds to the sort); on a collapsible group, open or close                                                                                                                                              |
+| Space                 | The select-all checkbox                                                                                                                                                                                                 |
+| Alt+Down              | The column's filter popup                                                                                                                                                                                               |
+| Alt+Right / Alt+Left  | Widen / narrow the column by 10 px (with Shift 50 px), within `minWidth` and `maxWidth`; read out ("Amount, 140 pixels wide"). Right to left the arrows swap. Not on a group's cell or a column with `resizable: false` |
+| Shift+F10 or Menu key | The header (or header group) menu                                                                                                                                                                                       |
+| Escape / Tab          | Back to the rows (Tab then moves as it does there)                                                                                                                                                                      |
 
 Down lands on the first row in view (below sticky group rows), in the same column. A click, or any move of the cell focus, leaves the header.
+
+A keyboard resize is the same as a drag: `columnResized` fires and the width is kept by `getState`. Its keys are the actions `widenColumn` and `narrowColumn` (see below); Shift with either key is the larger step. Alt+Left is the browser's Back, so the grid keeps it on any header cell.
 
 ### Custom keyboard shortcuts
 
 The command keys are named actions. `keyBindings` moves them to other keys or turns them off; the ones left out keep their keys. Moving keys (arrows, Tab, Home / End, PageUp / PageDown), Enter, Escape and Space are not actions.
 
-| Action       | Default keys           | Does                                         |
-| ------------ | ---------------------- | -------------------------------------------- |
-| `undo`       | `Mod+Z`                | Undo                                         |
-| `redo`       | `Mod+Y`, `Mod+Shift+Z` | Redo                                         |
-| `selectAll`  | `Mod+A`                | Select every cell (with range selection)     |
-| `find`       | `Mod+F`                | Open the find bar (with `findBar`)           |
-| `replace`    | `Mod+H`                | Open find and replace                        |
-| `copy`       | `Mod+C`                | Copy the range                               |
-| `cut`        | `Mod+X`                | Cut the range                                |
-| `paste`      | `Mod+V`                | Paste at the range                           |
-| `smartPaste` | `Mod+Shift+V`          | Smart paste (with the `smartPaste` option)   |
-| `clear`      | `Delete`, `Backspace`  | Clear the range                              |
-| `edit`       | `F2`                   | Edit the focused cell (Enter and typing too) |
+| Action         | Default keys                             | Does                                                          |
+| -------------- | ---------------------------------------- | ------------------------------------------------------------- |
+| `undo`         | `Mod+Z`                                  | Undo                                                          |
+| `redo`         | `Mod+Y`, `Mod+Shift+Z`                   | Redo                                                          |
+| `selectAll`    | `Mod+A`                                  | Select every cell (with range selection)                      |
+| `find`         | `Mod+F`                                  | Open the find bar (with `findBar`)                            |
+| `replace`      | `Mod+H`                                  | Open find and replace                                         |
+| `copy`         | `Mod+C`                                  | Copy the range                                                |
+| `cut`          | `Mod+X`                                  | Cut the range                                                 |
+| `paste`        | `Mod+V`                                  | Paste at the range                                            |
+| `smartPaste`   | `Mod+Shift+V`                            | Smart paste (with the `smartPaste` option)                    |
+| `clear`        | `Delete`, `Backspace`                    | Clear the range                                               |
+| `edit`         | `F2`                                     | Edit the focused cell (Enter and typing too)                  |
+| `widenColumn`  | `Alt+ArrowRight`, `Alt+Shift+ArrowRight` | On a column header: widen the column (mirrored right to left) |
+| `narrowColumn` | `Alt+ArrowLeft`, `Alt+Shift+ArrowLeft`   | On a column header: narrow the column                         |
+| `fillDown`     | `Mod+D`                                  | Fill down (in spreadsheet mode only)                          |
+| `fillRight`    | `Mod+R`                                  | Fill right (in spreadsheet mode only)                         |
 
 ```ts
 const grid = createGrid(el, {
@@ -1776,23 +1786,28 @@ exportWorkbook(
 
 `exportExcel` and `exportWorkbook` return a promise: without `includeImages` the download has started before they return, as before; with it, once the pictures are loaded.
 
-| Export option         | Default |                                                                                                                                                                                                                                                |
-| --------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `includeNotes`        | `true`  | Cell notes as Excel notes (shown on hover in Excel).                                                                                                                                                                                           |
-| `includeCellFormats`  | `true`  | Cell formats as cell styles: bold, italic, underline, text color, fill, alignment. The column's number or date format stays.                                                                                                                   |
-| `includeCellStyles`   | `false` | What code gives cells: `conditionalFormats` (styles, color scales, the built-in `gn-cf-*` classes), `cellStyle` and the built-in classes in `cellClass`, as cell styles. In the grid's order: rules, then the user's format, then `cellStyle`. |
-| `includeDropdowns`    | `false` | A dropdown of the option labels on columns with a fixed `options` list (`type: 'select'`, `editor: 'select'` or `'combo'`). A combo column also takes other text.                                                                              |
-| `freezePinnedColumns` | `false` | Freezes the columns pinned left, beside the frozen header rows.                                                                                                                                                                                |
-| `includeImages`       | `false` | Pictures of `renderer: 'image'` columns in their cells, sized by the column's `image.width` / `image.height` or the row height. Only the async functions and the downloads place them.                                                         |
-| `loadImage`           | `fetch` | `(src) => Promise<Uint8Array \| ArrayBuffer \| Blob \| null>`: gets a picture's bytes, e.g. with headers, from a cache, or for other sites without CORS.                                                                                       |
+| Export option         | Default    |                                                                                                                                                                                                                                                |
+| --------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `includeNotes`        | `true`     | Cell notes as Excel notes (shown on hover in Excel).                                                                                                                                                                                           |
+| `includeCellFormats`  | `true`     | Cell formats as cell styles: bold, italic, underline, text color, fill, alignment. The column's number or date format stays.                                                                                                                   |
+| `includeCellStyles`   | `false`    | What code gives cells: `conditionalFormats` (styles, color scales, the built-in `gn-cf-*` classes), `cellStyle` and the built-in classes in `cellClass`, as cell styles. In the grid's order: rules, then the user's format, then `cellStyle`. |
+| `conditionalFormats`  | `'styles'` | `'rules'` writes the columns' `conditionalFormats` Excel can work out as Excel conditional formatting, and `renderer: 'bar'` columns as data bars, so a value changed in Excel gets its new look. See below.                                   |
+| `includeDropdowns`    | `false`    | A dropdown of the option labels on columns with a fixed `options` list (`type: 'select'`, `editor: 'select'` or `'combo'`). A combo column also takes other text.                                                                              |
+| `freezePinnedColumns` | `false`    | Freezes the columns pinned left, beside the frozen header rows.                                                                                                                                                                                |
+| `includeImages`       | `false`    | Pictures of `renderer: 'image'` columns in their cells, sized by the column's `image.width` / `image.height` or the row height. Only the async functions and the downloads place them.                                                         |
+| `formulas`            | `'cells'`  | Which formulas go in as Excel formulas: `'cells'` those typed into `formulas` columns, `'columns'` also each column `formula` (in every cell of the column), `'values'` results only. See below.                                               |
+| `loadImage`           | `fetch`    | `(src) => Promise<Uint8Array \| ArrayBuffer \| Blob \| null>`: gets a picture's bytes, e.g. with headers, from a cache, or for other sites without CORS.                                                                                       |
 
 - Sheet names lose the characters Excel does not allow (`[]*?/\:`), are cut to 31 characters and made unique (`Orders`, `Orders (2)`). Without `sheetName` a sheet is `Sheet1`, `Sheet2`, ...
 - The sheets share one style part, so the same format is written once.
 - Header groups are merged across their columns; a column header outside a group (or under fewer groups) is merged down over the header rows, as the grid draws it.
 - Row spans (`rowSpan`) and [merged cells](#merge-cells) are written as Excel merges, as the grid shows them: an area stops at a group row, at its pinned side's edge and where the exported `columns` leave the grid's order. The cells it covers are written blank, without notes, formats or pictures. An area over cells already merged is left out, as Excel refuses overlapping merges.
 - Colors go into the file when they are `#rgb`, `#rrggbb` or `rgb()`; other CSS colors (names, `hsl()`, variables) are left out of the file. The menu's colors are all hex.
-- With `includeCellStyles`, only what Excel cells hold goes in: text and fill colors Excel can read (above), bold, italic, underline and alignment. Other classes in `cellClass`, borders, fonts and sizes are left out. Rules are worked out once, at export: the file holds their result, not Excel conditional formatting, so a value changed in Excel keeps its old color.
+- With `includeCellStyles`, only what Excel cells hold goes in: text and fill colors Excel can read (above), bold, italic, underline and alignment. Other classes in `cellClass`, borders, fonts and sizes are left out. Rules are worked out once, at export: the file holds their result, so a value changed in Excel keeps its old color, unless `conditionalFormats: 'rules'` writes them as Excel rules.
+- With `conditionalFormats: 'rules'`, a column's rules become Excel conditional formatting over its data cells (group and total rows left out): comparisons and `between` on numbers and dates (dates by day for `equals`), `blank` / `notBlank`, text `contains`, `notContains`, `startsWith`, `endsWith`, `equals` (case ignored, as in the grid), row `formula`s Excel can read (see `formulas` above), color scales, and data bars for `renderer: 'bar'`. A comparison Excel would pass on an empty cell (Excel reads it as 0) is written as a formula that skips empty cells. The look is bold, italic, underline, text and fill colors; conditional formatting cannot align. The grid's last rule gets Excel's first priority, so it wins where rules disagree, as in the grid; in Excel a rule's look also wins over the cell's own format, where in the grid the user's format wins. A column with a rule Excel cannot hold (`when`, `stop` before another rule, `in`, `and` / `or` conditions, a formula with a function Excel lacks) is written as a whole as static styles of `includeCellStyles`.
 - A dropdown list is written in its rule when it is short (255 characters, no comma or quote in an item); longer lists go to a hidden sheet `Lists` (`Lists (2)` if that name is taken). The dropdown covers the column from the first data row down, so new rows typed in Excel get it too. Lists that depend on the row (`options` functions, `lookup`) and multi-select columns get none.
+- Formulas are written with their result, which Excel shows until it works them out again (the file asks for that on opening). Addresses point to where the cells went in the file: past the header rows, to the exported columns and to the rows as sorted, filtered and grouped (`=B1*C1` in the first data row under two header rows becomes `B3*C3`, or `A3*B3` when column A is not exported). Field names become the cell of the row (`=qty*price` → `B5*C5`), `AND` / `OR` words become functions, `==` / `!=` become `=` / `<>`. With `exportWorkbook`, `Sheet2!B3` points to that grid's sheet by its name in the file.
+- A formula keeps only its value when Excel could not work it out the same way: a cell, column or sheet that is not in the file; a range whose rows are not side by side in the file (sorting or grouping split them); a named range; a function Excel lacks or reads differently (`COALESCE`, `ERROR.TYPE`, `ROW()`, `COLUMN()`, the ones you register); a result that spills. Formulas are not written with `formatted`, in pivot mode, from a server data source, or in columns that show labels or a `formatter`'s text. Operators on ranges inside a function (`SUM(B1:B3*C1:C3)`) are written as one-cell array formulas, which every Excel version reads alike.
 - Pictures are PNG, JPEG or GIF; others (SVG, WebP), and pictures that do not load, keep their address as text. One address is loaded once, and one picture file is shared by every cell and sheet that shows it. Rows with a picture grow to fit it.
 
 ## Importing files
@@ -1812,18 +1827,18 @@ const result = await grid.importFile(file, {
 - `beforeImport` (cancelable) can change `rows` before they go in; `imported` reports the result.
 - `importRows(table)` takes rows of cells you parsed yourself. The `.xlsx` reader has no dependencies and is exported as `readXlsx(bytes, { sheet? })`.
 
-| Import option (`.xlsx`) | Default |                                                                                                                                                 |
-| ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sheet`                 | `0`     | The sheet to read: its name (case ignored) or its place from 0. A sheet that is not there rejects the promise.                                  |
-| `includeNotes`          | `false` | The file's notes (Excel comments) become [cell notes](#cell-notes) of the rows added or updated.                                                |
-| `includeCellFormats`    | `false` | The file's cell styles become [cell formats](#cell-formats): bold, italic, underline, text and fill colors given as RGB, left / center / right. |
+| Import option (`.xlsx`) | Default |                                                                                                                                                                                                                                                                                                                                |
+| ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sheet`                 | `0`     | The sheet to read: its name (case ignored) or its place from 0. A sheet that is not there rejects the promise.                                                                                                                                                                                                                 |
+| `includeNotes`          | `false` | The file's notes (Excel comments) become [cell notes](#cell-notes) of the rows added or updated.                                                                                                                                                                                                                               |
+| `includeCellFormats`    | `false` | The file's cell styles become [cell formats](#cell-formats): bold, italic, underline, text and fill colors given as RGB, left / center / right. `'full'` also reads theme and indexed colors (with their tint), number formats and borders, and gives cells the style of their row or column when they have none of their own. |
 
-- Notes and formats go on with the source `api`, as one undo step each after the import's own. Theme colors, number formats, borders and fonts are not read. With a `beforeRowsAdd` handler that changes the list of rows, the added rows get none.
-- `readXlsxSheetNames(bytes)` lists the sheets (hidden ones too); `readXlsxSheet(bytes, { sheet? })` returns `{ name, cells, notes, formats }`, with notes and formats by place in `cells`.
+- Notes and formats go on with the source `api`, as one undo step each after the import's own. Font names and sizes, fill patterns other than solid, gradients and diagonal borders are not read; the short date format (built-in 14) is left to the column's date format. With a `beforeRowsAdd` handler that changes the list of rows, the added rows get none.
+- `readXlsxSheetNames(bytes)` lists the sheets (hidden ones too); `readXlsxSheet(bytes, { sheet? })` returns `{ name, cells, notes, formats }`, with notes and formats by place in `cells`; `readXlsxSheet(bytes, { formats: 'full' })` reads formats as `includeCellFormats: 'full'` does and adds `columnFormats`, the styles of whole columns.
 
 ## Printing
 
-`grid.print()` prints the displayed rows of every page through a hidden frame, so the page itself does not change. Column headers (with header groups) repeat at the top of each printed page; group rows and the totals row are included and numbers stay right-aligned.
+`grid.print()` prints the displayed rows of every page through a hidden frame, so the page itself does not change. It works under a strict Content Security Policy (see [Content Security Policy](#content-security-policy)). Column headers (with header groups) repeat at the top of each printed page; group rows and the totals row are included and numbers stay right-aligned.
 
 ```ts
 await grid.print({ title: 'Orders, May', orientation: 'landscape', fontSize: 10 });
@@ -2001,16 +2016,20 @@ grid.setGroupBy(['orderDate:year', 'orderDate:month']);
 - With a `dataSource` the name is sent as it is (`groupBy: ['orderDate:month']`); `serverPivot` understands it.
 - The side panel's Pivot tab has a picker on the chips of date fields.
 
-### Showing values as shares and running totals
+### Showing values as shares, running totals, differences and ranks
 
 `showAs` on a value shows it another way:
 
-| `showAs`          | Each cell shows                                                                                             |
-| ----------------- | ----------------------------------------------------------------------------------------------------------- |
-| `percentOfTotal`  | its share of the value's grand total                                                                        |
-| `percentOfRow`    | its share of the row's total (over every `columns` value)                                                   |
-| `percentOfColumn` | its share of the column's total (over every pivot row)                                                      |
-| `runningTotal`    | the sum of this cell and the cells above it, in the pivot's own row order, starting again in each row group |
+| `showAs`                              | Each cell shows                                                                                                  |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `percentOfTotal`                      | its share of the value's grand total                                                                             |
+| `percentOfRow`                        | its share of the row's total (over every `columns` value)                                                        |
+| `percentOfColumn`                     | its share of the column's total (over every pivot row)                                                           |
+| `runningTotal`                        | the sum of this cell and the cells above it, in the pivot's own row order, starting again in each row group      |
+| `percentOfParentRow`                  | its share of its parent row group's total (of the grand total for the outermost rows): Excel's "% of Parent Row" |
+| `percentOfParentColumn`               | its share of its parent column's total in the same row; with one column field, of the row's Total                |
+| `{ differenceFrom, item?, percent? }` | `value − base` (or `(value − base) / base` with `percent`), the base being the cell of another item of a field   |
+| `'rank'` / `{ rank, field? }`         | its rank among the items of a field, the other fields the same; `'rank'` is `{ rank: 'descending' }` (largest 1) |
 
 ```ts
 values: ['amount', { field: 'amount', showAs: 'percentOfTotal', header: 'Share' }],
@@ -2020,6 +2039,38 @@ values: ['amount', { field: 'amount', showAs: 'percentOfTotal', header: 'Share' 
 - Subtotals and the footer are shares too, worked out from their rows (a region's share of the total, 100 % in the footer). A running total's subtotal is the group's total, where its running total ends.
 - Totals are those of every row pivoted (after `filter`), not only of the pivot rows a filter leaves on screen. A running total follows the order the pivot built its rows in; sorting the grid moves the rows, not the sums.
 - The side panel has a "show as" picker on each value.
+
+`differenceFrom` names a row or column field of the pivot (as in `rows` / `columns`, or its column id).
+`item` is `'previous'` (the default) or `'next'` among that field's items under the same parent, or one
+value of the field (a `Date` for date fields), as Excel's "Difference From" and "% Difference From":
+
+```ts
+// change since the previous year, and growth in percent
+columns: ['orderDate:year'],
+values: [
+  { field: 'amount', showAs: { differenceFrom: 'orderDate:year' }, header: 'Change' },
+  { field: 'amount', showAs: { differenceFrom: 'orderDate:year', percent: true }, header: 'Growth' },
+  { field: 'amount', showAs: { differenceFrom: 'region', item: 'North' }, header: 'vs North' },
+],
+```
+
+- The other fields stay the same: Hanoi in 2025 is compared with Hanoi in 2024. Cells with nothing to
+  compare with (the first item for `previous`, the base item itself, a combination the rows do not
+  have, a base of 0 for `percent`) are blank.
+- Totals over the field are blank (the Total column for a column field; the grand total, and the
+  subtotals of groups the field is inside of, for a row field). Subtotals of outer fields compare as
+  cells do: with `differenceFrom: 'region'`, the South subtotal minus the North subtotal.
+- `rank` ranks along `field` (default the last row field, or the last column field without rows):
+  each city among the cities of its region, each year among the years with `field: 'year'`. Equal
+  values share a rank and the next one is skipped (1, 2, 2, 4) as Excel's `RANK`; blanks are not
+  ranked; totals over the field are blank.
+- Parent shares, differences and ranks read cells at other places of the pivot, so they too use every
+  row pivoted, not what a filter on the pivot leaves. Parents are the pivot's own row fields: when the
+  grid is grouped by other fields, a group's parent is worked out from the keys its rows share.
+- Formats: percents for shares and percent differences, whole numbers for ranks, the field's format for
+  differences, unless the value sets `numberFormat`.
+- The picker offers the parent shares, a rank, and a difference (or percent difference) from the
+  previous item of the last row field; a `differenceFrom` set in code keeps its field and item there.
 
 ### Calculated values
 
@@ -2091,6 +2142,7 @@ const dataSource = {
 - `colorScale` colors the background from the first color (lowest) to the last (highest), through the middle one when there are three. The range is the column's over the rows that pass the filters, unless `min` / `max` are set. Cells redraw when an edit changes that range.
 - Built-in classes: `gn-cf-good`, `gn-cf-bad`, `gn-cf-warn`, `gn-cf-strong`, themed for light and dark.
 - A [cell format](#cell-formats) the user set wins over conditional formats.
+- `exportExcel({ conditionalFormats: 'rules' })` writes the rules as Excel conditional formatting; see [Excel export](#excel-export).
 
 ## Cell notes
 
@@ -2143,7 +2195,7 @@ grid.setCellFormat({ startRow: 0, endRow: 4, startCol: 1, endCol: 2 }, { align: 
 grid.on('cellFormatChanged', (e) => api.saveFormats(grid.getCellFormats()));
 ```
 
-`CellFormat` is `{ bold?, italic?, underline?, color?, background?, align? }` (`align`: `left`, `center`, `right`; colors are CSS colors).
+`CellFormat` is `{ bold?, italic?, underline?, color?, background?, align?, numberFormat?, borderTop?, borderRight?, borderBottom?, borderLeft? }` (`align`: `left`, `center`, `right`; colors are CSS colors). `numberFormat` is an Excel number format code (`#,##0.00`, `0%`, `d mmm yyyy`): the cell shows its number or date through it instead of the column's format (colors such as `[Red]`, padding `_)` and fill `*` are left out of the text). Borders are CSS borders (`1px solid #000`). The menu sets neither; an Excel import with `includeCellFormats: 'full'` does, and the Excel export writes them back.
 
 | Option           | Type                                                          | Default |                                                                                                                                                                                        |
 | ---------------- | ------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2244,7 +2296,9 @@ const bytes = await grid.getPdfBytesAsync({ charts: [chart] });
 
 In Excel the charts are pictures, not Excel charts: they do not follow edits made in Excel. The sync calls (`getExcelBytes`, `getPdfBytes`) cannot draw them and leave them out. PNG and PDF need a canvas, so they work in a browser, not in Node.
 
-**Cross-filter.** With `crossFilter: true`, a click on a bar, slice, point, box or heatmap cell filters the grid to that category's value (an `in` filter on the range's first, text column); a click on the same category clears it, on another one moves it. The other categories' marks are dimmed. The chart keeps the rows it was opened on, so it still shows every category while the grid is filtered; clearing the filter elsewhere ends the highlight. Pivot charts and ranges without a text column do not cross-filter, and the marks are not keyboard targets yet.
+**Cross-filter.** With `crossFilter: true`, a click on a bar, slice, point, box or heatmap cell filters the grid to that category's value (an `in` filter on the range's first, text column); a click on the same category clears it, on another one moves it. The other categories' marks are dimmed. The chart keeps the rows it was opened on, so it still shows every category while the grid is filtered; clearing the filter elsewhere ends the highlight. Ranges without a text column do not cross-filter; for pivot charts see [Pivot charts](#pivot-charts).
+
+**Keyboard.** The plot is one Tab stop (`role="group"`, labelled by `chartMarks`, or `chartMarksFilter` when it cross-filters). On it the arrow keys move between the marks: Left / Right along a series (the next category), Up / Down across the series of one category; marks without a series (pie slices, tiles, waterfall steps, bins, boxes) go in drawing order with any arrow; Home and End go to the first and last. The focused mark is outlined (`.gn-chart-focus`) and its tooltip is read out by a polite live region (`.gn-chart-live`), since the SVG is one image to assistive technology. With `crossFilter`, Enter or Space on a category's mark filters as a click does and says so (`chartFiltered`, `chartUnfiltered`). The outline is left out of `toSvg`, `toPng` and the exports. The keys stay in the chart: they do not reach the grid.
 
 **Second value axis.** A series with `axis: 'secondary'` is drawn against its own scale at the right, for a measure of another size next to the first (revenue and margin):
 
@@ -2274,7 +2328,14 @@ pivotChartData(grid.computePivot(config)); // the same numbers, for your own cha
 
 It takes the options of `openChart` except `range`; its type buttons default to bar, stacked, line, area and pie.
 
-Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme, assigned in order. Texts are the `chart…` keys of `localeText` (type names, `chartTypes` for the button group's label, `chartClose`, the format panel's labels, `chartOther`, `chartTotal`, `chartIncrease`, `chartDecrease`, and the tooltip templates `chartBin` and `chartBox`). Each mark has a tooltip with its value; the SVG's `aria-label` lists every series.
+**Cross-filter.** A category of a pivot chart is a pivot row, made of every row field (`North / Hanoi`). With `crossFilter: true`, a click (or Enter) on its mark sets an `in` filter on each of those fields; the same category again clears them, another one moves them, and filters on other columns stay. In pivot mode that filters the pivot's rows, and its subtotals and footer add up the rows left, as with any filter on a pivot; with `pivot`, it filters the grid's own rows on the row fields that are columns of the grid, and a date interval field (`orderDate:month`), which is not one, is left out. The chart works its pivot out from every row, so it keeps showing every category.
+
+```ts
+grid.setPivot({ rows: ['region', 'city'], values: ['amount'] });
+grid.openPivotChart({ crossFilter: true }); // a click on "North / Hanoi" filters region and city
+```
+
+Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme, assigned in order. Texts are the `chart…` keys of `localeText` (type names, `chartTypes` for the button group's label, `chartClose`, the format panel's labels, `chartOther`, `chartTotal`, `chartIncrease`, `chartDecrease`, and the tooltip templates `chartBin` and `chartBox`, and for the keyboard `chartMarks`, `chartMarksFilter`, `chartFiltered`, `chartUnfiltered`). Each mark has a tooltip with its value; the SVG's `aria-label` lists every series.
 
 ## Pinned rows
 
@@ -2320,7 +2381,7 @@ Formulas are read by the grid's own parser and never run as JavaScript, so it is
 - **Operators:** `+ - * / ^`, `&` to join text, and `= <> < > <= >=` (text compares without case), and the words `AND` / `OR` (`qty > 10 AND status = "late"`). A date plus a number moves it by days; a date minus a date gives days.
 - **Functions:** about 200, listed below. Names may be in any case.
 
-A formula that fails shows an error code, styled with `.gn-cell-formula-error`: `#ERROR!` (bad syntax), `#NAME?` (unknown name or function), `#VALUE!` (text where a number is needed), `#DIV/0!`, `#NUM!` (a number out of range), `#N/A` (a lookup found nothing), `#REF!` (an address past the last column), `#CYCLE!` (a formula that uses itself, directly or through other cells). Blank values count as 0 in sums.
+A formula that fails shows an error code, styled with `.gn-cell-formula-error`: `#ERROR!` (bad syntax), `#NAME?` (unknown name or function), `#VALUE!` (text where a number is needed), `#DIV/0!`, `#NUM!` (a number out of range), `#N/A` (a lookup found nothing), `#REF!` (an address past the last column, a deleted column, or a copy moved off the sheet), `#CYCLE!` (a formula that uses itself, directly or through other cells). Blank values count as 0 in sums.
 
 Add your own functions:
 
@@ -2343,9 +2404,10 @@ Formulas may also read other rows, the way a spreadsheet does: `=B3 * C3`, `=SUM
 - A column or field of the row wins over an address with the same spelling: with a field `ab1`, `ab1` is that field.
 - When a cell changes, every formula is worked out again (results are cached until the data changes again), and the rows in view, the footer and the open charts are redrawn. Change rows in place outside the grid? Call `refreshCells()`.
 - `ROW()` and `COLUMN()` without an argument give the formula's own row and column.
+- **Copying a formula** moves its references, as in Excel. The fill handle, Fill Down / Fill Right (`grid.fillDown()`, `grid.fillRight()`; Ctrl+D / Ctrl+R in spreadsheet mode) and pasting the grid's own copy write a typed formula into each target cell with the relative parts of its addresses moved by the distance from the source cell: `=B1*C1` filled one row down is `=B2*C2`; `$` parts stay (`=$B$1*C1` → `=$B$1*C2`). The distance is counted in sheet rows and columns (data order, definition order), so it is the same after sorting. A reference moved above row 1 or left of column A becomes `#REF!`, which the formula then gives. References to other sheets (`Rates!A1`) move too; names, field names (`=qty*price`) and text in quotes are kept. A cut moves the formula unchanged and pastes once. Text pasted from outside the grid (or changed by a `beforePaste` handler) is taken as it is. A formula going into a column without `formulas` writes its result instead; a fill with no formula in its source still continues series. `shiftReferences(formula, rows, cols)` is exported for apps that copy formulas themselves.
 - A range in a cell shows its first value; functions that return ranges (`UNIQUE`, `SORT`, `FILTER`, `SEQUENCE`, `TRANSPOSE`, `INDEX` with row or column 0) are meant to feed other functions: `=COUNTA(UNIQUE(A1:A50))`.
 
-Pivot mode, the server row model and Excel export do not use addresses: the pivot has no sheet, and an export writes the worked-out values, not formulas.
+Pivot mode and the server row model do not use addresses: the pivot has no sheet. Excel export writes formulas with the addresses of the exported cells; see [Excel export](#excel-export).
 
 ### Function reference
 
@@ -2404,21 +2466,31 @@ Every part defaults to on; switch the mode or a part at any time with `setOption
 In spreadsheet mode with `editable`, right-clicking a cell offers **Insert column left**, **Insert column right** and **Delete column** (turn the sheet items off with `spreadsheet: { cellMenu: false }`). From code: `grid.insertColumn(colId, 'left' | 'right', def?)` and `grid.removeColumn(colId)`.
 
 - A new column gets a field no column or row uses yet (`col1`, `col2`…), is editable, takes formulas and is headed by its field. `spreadsheet.newColumn: (field) => Partial<ColumnDef>` changes that; `def` overrides both.
-- The columns after it move one letter on, and cell references in formulas follow, as in Excel: `=C1*D1` becomes `=D1*E1`. Deleting a column turns references to it into `#REF!` and shrinks ranges across it (`SUM(A1:C1)` → `SUM(A1:B1)`). This rewrites typed formulas (`formulas` columns) in the row data of this grid and of linked workbook sheets, and the grid's `names`; `formula` column definitions are not rewritten.
-- The rewritten formulas are written to the row objects directly: they are not edits, so they are not in `getChanges()` and cannot be undone. Inserting or deleting a column cannot be undone either.
+- The columns after it move one letter on, and cell references in formulas follow, as in Excel: `=C1*D1` becomes `=D1*E1`. Deleting a column turns references to it into `#REF!` and shrinks ranges across it (`SUM(A1:C1)` → `SUM(A1:B1)`). This rewrites typed formulas (`formulas` columns) in the row data of this grid and of linked workbook sheets (also `ThisSheet!A1` references inside this grid), the grid's `names` and the workbook's names; `formula` column definitions are not rewritten.
+- Inserting or deleting a column is **one undo step** with everything it rewrote: Ctrl+Z puts back the columns (with their pins and hidden state), the formulas, the names and the merged areas as they were. The rewritten formulas of this grid are edits: their rows are marked changed (`getChanges()`), and undo unmarks them. Those of linked sheets are written to their row objects without marking (each sheet keeps its own change tracking); undo puts them back too.
+- A merged area across the place of an inserted column takes it in, as in Excel; deleting a column takes it out of the areas over it.
 - A deleted column's values stay in the row objects. Pins, hidden columns and frozen columns are kept.
 - Events: `columnInserted` (`{ colId, field, index }`), `columnRemoved` (`{ colId, field }`), then `columnsChanged`.
 
-Rows are not inserted from this menu.
+### Insert and delete rows
+
+In spreadsheet mode with `editable` (not with a data source), the cell menu also offers **Insert row above**, **Insert row below** and **Delete row**. From code: `grid.insertRow(rowId, 'above' | 'below', data?)` → the new row node, or null.
+
+- The new row is an added row (`I` in `getChanges()`), as `addRows` makes, placed next to the row in data order (among its siblings in a tree). Its object is `data`, else `spreadsheet.newRow()`, else `{}`; give `newRow` when `getRowId` reads an id from the row.
+- Rows after it move one number on, and references follow, as in Excel: inserting above row 2 turns `=B2` into `=B3` and `=SUM(D1:D3)` into `=SUM(D1:D4)`, in this grid, linked sheets and names, as for columns. A merged area across the place takes the new row in.
+- **Delete row** deletes the rows of the selected range when the cell is in it, else the cell's row, as `deleteRows`: saved rows are marked `D` and keep their row number until saved, so references to them stay; new rows go at once, references to them become `#REF!` and those after them move up.
+- Each is one undo step with the formulas it rewrote. `addRows` and `deleteRows` from code do not rewrite references.
+- Texts: `menuInsertRowAbove`, `menuInsertRowBelow`, `menuDeleteRow` in `localeText`.
 
 ### Merge cells
 
-`mergeCells: [{ rowId, colId, rowSpan, colSpan }]` merges areas into one box; in spreadsheet mode with `editable` users select a range and choose **Merge cells** or **Unmerge cells** from the cell menu. From code: `grid.mergeCells(range?)`, `grid.unmergeCells(range?)` (default: the selected range), `grid.getMergedCells()`, `grid.setMergedCells(list)`. The event is `mergedCellsChanged`.
+`mergeCells: [{ rowId, colId, rowSpan, colSpan }]` (or `[{ rowIds, colIds }]`) merges areas into one box; in spreadsheet mode with `editable` users select a range and choose **Merge cells** or **Unmerge cells** from the cell menu. From code: `grid.mergeCells(range?)`, `grid.unmergeCells(range?)` (default: the selected range), `grid.getMergedCells()`, `grid.setMergedCells(list)`. The event is `mergedCellsChanged`.
 
 - The box shows, edits and validates the value of its top-left cell. The covered cells are not drawn, are read-only (paste, fill and Delete skip them) and copy as blank, as Excel keeps only the top-left value on screen; their data is not cleared.
 - A selection that touches a box grows to hold all of it; arrows step over it.
-- An area is anchored at a row id and a column id and covers rows and columns **in display order**: after sorting or moving columns it covers the rows and columns now next to its anchor (Excel refuses to sort merged ranges; the grid does not). It stops at the edge of its pinned side and at group rows. Merging a range across a pinned edge, or with group rows, is refused (`false`).
-- Areas are not saved in `getState`; keep `getMergedCells()` if you need them.
+- An area is kept by the **ids of its rows and columns** (`rowIds`, `colIds` in `getMergedCells()`; `rowId` / `colId` are the first of them, `rowSpan` / `colSpan` their counts). It is drawn over those of its rows and columns that show, when they are next to each other in their order on one pinned side: a filtered-out row leaves the rest merged; a sort that parts its rows or turns them around hides the area until they are back (Excel refuses to sort merged ranges; the grid does not). An area given by `rowSpan` / `colSpan` only takes the rows and columns next to its anchor in display order when the anchor first shows, stopping at the edge of its pinned side and at group rows. Merging a range across a pinned edge, or with group rows, is refused (`false`).
+- Merging and unmerging (menu, `mergeCells`, `unmergeCells`) are undo steps; `setMergedCells` and the option are not.
+- Areas are saved as the `merges` part of `getState` (and of `persistState` by default), by row and column ids; `setState({ merges })` replaces them.
 - Excel export writes them as merged cells. CSV, print, PDF and Word do not merge.
 
 ### Freeze panes
@@ -2482,7 +2554,7 @@ book.exportExcel('book'); // one .xlsx, a sheet per grid
 
 `linkSheets({ Orders: gridA, Rates: gridB })` links grids made elsewhere (no tabs) and returns the same linking object (`link`, `unlink`, `rename`, `defineName`, `dispose`). A reference to a sheet that is not linked gives `#REF!`. The tab texts are `workbookTabs`, `workbookAddSheet`, `workbookRenameSheet` and `workbookSheetName` (`Sheet{n}`), passed as `localeText` in the workbook options.
 
-Limits: sheets stay separate grids (each with its own options, undo history and change tracking); Excel export writes formula results, not formulas; `rewriteReferences(formula, fn)` is exported for apps that store formulas elsewhere.
+Limits: sheets stay separate grids (each with its own options, undo history and change tracking); `rewriteReferences(formula, fn)` is exported for apps that store formulas elsewhere.
 
 ## Sparklines and data bars
 
@@ -2608,17 +2680,19 @@ The mouse keeps its own behaviour; pens work like fingers.
 The grid follows the ARIA grid pattern:
 
 - The scroller inside the root (`.gn-scroller`, `api.elements.scroller`) is the `grid` (a `treegrid` with tree data or grouping) and the Tab stop; it holds only the header, the rows and the footer. Toolbars, the group panel, the pager, the status bar and pop-ups sit beside it in the root. `root.focus()` passes the focus to it. Give it a name with `ariaLabel`.
-- Only rows in view exist in the page, so the grid states its full size (`aria-rowcount`, `aria-colcount`) and each row and cell its place (`aria-rowindex`, `aria-colindex`). Row 1 is the header row; the totals row is the last row.
+- Only rows in view exist in the page, so the grid states its full size (`aria-rowcount`, `aria-colcount`) and each row and cell its place (`aria-rowindex`, `aria-colindex`). The header (`rowgroup`) has a row per column group level, then the column headers, then the filter row (`filterRow`), so with no groups and no filter row the first data row is row 2; the totals row is the last row.
+- Column group headers are `columnheader`s in their own rows, with `aria-colindex` and `aria-colspan` over their columns, so a screen reader names a cell's groups with its column. A group split by pinning has a header in each pane, each spanning its own columns. The filter row's cells are `gridcell`s with the `aria-colindex` of their column.
 - The keyboard focus stays on the grid; `aria-activedescendant` points at the focused cell, so screen readers read each cell as the arrows move.
 - Selected cells and rows carry `aria-selected`. Sorted columns carry `aria-sort`. Tree and group rows carry `aria-level` and `aria-expanded`.
 - Pinned columns split a row over three elements, each a `row` with the same `aria-rowindex`; the `aria-colindex` of each cell keeps the column order.
 - Check boxes, progress bars and cell editors are named after their column (the selection column's boxes "Select row" and "Select all rows"). Expand arrows are hidden; the row or cell carries `aria-expanded`.
+- A polite live region beside the grid (`.gn-live`, visually hidden) reads out what a change did, which screen readers cannot hear from `aria-sort` or `aria-rowcount`: "Sorted by Amount, descending" (several columns joined by ", then "), "3 filters, 120 of 4,000 rows" (the quick filter and the advanced filter count as one each; with a `dataSource` only the number of filters), "Grouped by Region", and "Amount, 140 pixels wide" after a keyboard resize. Changes that come in a burst (typing in the filter row) are read once, 300 ms after the last. Texts are in `localeText` (`announce*`, and `statusRows` / `statusRowsFiltered` for the rows). On by default; `announcements: false` turns it off.
 - The default themes keep text at 4.5:1 or more. Escape hides a tooltip.
-- A browser test runs axe-core (WCAG 2.2 A and AA rules) over every story and the pop-ups. The conformance report, a self-assessment in the VPAT layout, is [ACCESSIBILITY.md](ACCESSIBILITY.md); it has not been tested with screen readers.
+- A browser test runs axe-core (WCAG 2.2 A and AA rules) over every story and the pop-ups, in Chromium, Firefox and WebKit, and checks forced-colors mode with each browser's emulation (see [Forced colors](#forced-colors-windows-high-contrast)). The conformance report, a self-assessment in the VPAT layout, is [ACCESSIBILITY.md](ACCESSIBILITY.md); it has not been tested with screen readers.
 
 ## Content Security Policy
 
-The grid runs under a policy without `'unsafe-inline'`: it sets styles through the CSSOM (`element.style`), which `style-src` allows, and never writes a `style` attribute or adds a `<style>` element. A browser test serves a page with this policy and drives the grid through grouping, sticky rows, menus, the filter popup, editors, charts, the find bar, the side panel, notes, formats, the pivot, the filter builder, the row form, tooltips, spreadsheet mode, merged cells, frozen panes, details, sparklines and the list view, and fails on any refusal:
+The grid runs under a policy without `'unsafe-inline'`: it sets styles through the CSSOM (`element.style`), which `style-src` allows, and never writes a `style` attribute or adds a `<style>` element. A browser test serves a page with this policy and drives the grid through grouping, sticky rows, menus, the filter popup, editors, charts, the find bar, the side panel, notes, formats, the pivot, the filter builder, the row form, tooltips, spreadsheet mode, merged cells, frozen panes, details, sparklines, the list view and `print()`, and fails on any refusal:
 
 ```
 default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:;
@@ -2629,7 +2703,7 @@ font-src 'self' data:; object-src 'none'; base-uri 'none'
 - The framework adapters size the element they mount in with the class `gn-host` (and the Angular element `gn-grid`) from that file, not a style attribute, so server-rendered markup passes too. A `style` you pass to an adapter is yours.
 - The CDN build of the custom element (`gridnova-element.global.js`) adds the CSS as a `<style>`, with the nonce of the `<script>` that loaded it (`<script src="…" nonce="…">`). Or link the CSS with `data-gridnova` and it adds nothing.
 - Cell renderers and `{ html }` you return are yours: a `style="…"` in them is refused like any other.
-- Not yet: `print()` writes its page (a `<style>` and `style` attributes) into a frame, which takes the page's policy, so it prints unstyled under this policy. `getPrintHtml()` and the PDF export are not affected.
+- `print()` writes its page into a frame, which takes the page's policy. The page has no `style` attributes (tree and group indents are classes), and its stylesheet is a constructed one (`CSSStyleSheet` adopted by the frame), which the policy does not refuse. A browser without constructable stylesheets (older than Chrome 73, Firefox 101, Safari 16.4) gets a `<style>` instead: pass the page's nonce as the grid option `cspNonce` and allow it in `style-src 'nonce-…'`. `getPrintHtml()` returns the page with its `<style>`, for printing your own way.
 
 ## Translations
 
@@ -2704,6 +2778,18 @@ What changed, none of it visible in the API:
 
 Building the million rows took 0.7 s and `createGrid` 0.9 s. A frame that redraws every row in view (fling, jump) costs about 8 ms of the 16.7 ms budget; the row at the top of the view was missing in 1 frame of 300 in those two cases. Headless Chromium paints without a GPU, so paint and compositing are not in these numbers, and a slower machine or a 120 Hz display has less room. Firefox and Safari were not measured.
 
+### Server pushes in a browser
+
+The same bench also pushes 20 new prices of rows in view with `applyTransaction` once a frame, for 120 frames, at 1,000,000 rows, and counts the row elements each push builds. Same laptop, before and after updates were drawn in place (the machine was busy with other work, so take the numbers as a ratio, not absolutes):
+
+| Case                               | Median call before | Median call after | Median frame before | Median frame after | Rows built / push before | after |
+| ---------------------------------- | -----------------: | ----------------: | ------------------: | -----------------: | -----------------------: | ----: |
+| Unsorted                           |              54 ms |            3.6 ms |               50 ms |            16.7 ms |                       56 |     0 |
+| Sorted by a column the push leaves |             156 ms |            3.0 ms |              167 ms |            16.7 ms |                       56 |     0 |
+| Sorted by the pushed column        |             360 ms |            456 ms |              367 ms |             467 ms |                       56 |    56 |
+
+Sorted by the pushed column, rows move, so the million rows are sorted again on each push, as before; the difference between the two runs there is noise of the busy machine (a second pair of runs gave 444 and 462 ms).
+
 ## Theming
 
 Built-in variants: `gn-theme-dark`, `gn-theme-striped` and `gn-theme-borderless`. Combine them in `theme`, separated by spaces. Override the CSS variables on `.gn-root` (or your own class passed as `theme`):
@@ -2726,6 +2812,10 @@ The focused cell and a range of several cells each have one outline, drawn over 
 ```
 
 The range outline has the fill handle (a small square) on its last cell. The cell where the range started (the active cell) stays unfilled, as in Excel and AG Grid. To fill the whole range instead, set `--gn-range-active-bg: var(--gn-accent-soft)`.
+
+### Forced colors (Windows High Contrast)
+
+In a forced-colors mode the browser replaces every colour with a few system colours and drops box shadows, which would hide what the theme draws with a tint, a shadow or a masked background. Under `@media (forced-colors: active)` the stylesheet draws them again in system colours: the focus ring round the grid, the focused cell and the range outline (2px `Highlight`), selected rows, range cells and the headers of selected columns (filled with `Highlight`, text in `HighlightText`), checked boxes (a `Highlight` box with a `HighlightText` mark), grid lines (`GrayText`), icons (sort, filter, chevrons, menu marks: `CanvasText`), the corner marks of changed and invalid cells, focused menu items, the calendar's selected day and progress bars. It applies on its own, in every theme; your own CSS for these parts can use the same media query. A browser test checks it with the forced-colors emulation of Chromium, Firefox and WebKit.
 
 ### Styling the parts
 

@@ -13,7 +13,7 @@ import {
   withSerialDates,
 } from './values';
 import { FUNCTIONS, LAZY_FUNCTIONS, type LazyContext } from './functions';
-import { columnLetter, parseAddress, type CellAddress } from './a1';
+import { columnLetter, MAX_COLUMNS, parseAddress, type CellAddress } from './a1';
 
 export { FormulaError, isErrorCode } from './values';
 export type { FormulaErrorCode } from './values';
@@ -51,11 +51,13 @@ export type Node =
   | { t: 'un'; op: string; a: Node }
   | { t: 'pct'; a: Node }
   | { t: 'bin'; op: string; a: Node; b: Node }
-  | { t: 'logic'; op: 'AND' | 'OR'; a: Node; b: Node };
+  | { t: 'logic'; op: 'AND' | 'OR'; a: Node; b: Node }
+  /** `#REF!` written where a reference was deleted or moved off the sheet. */
+  | { t: 'err'; code: '#REF!' };
 
 interface Token {
   /** `sheet` is a sheet name with its `!` (`Sheet2!`, `'Q1 sales'!`), before an address. */
-  k: 'num' | 'str' | 'id' | 'br' | 'op' | 'sheet' | 'end';
+  k: 'num' | 'str' | 'id' | 'br' | 'op' | 'sheet' | 'err' | 'end';
   v: string;
   /** Where the token starts and ends in the source, for `rewriteReferences`. */
   s: number;
@@ -147,6 +149,12 @@ function tokenize(src: string): Token[] {
       if (src[i] !== '!' || !name) fail();
       i++;
       out.push({ k: 'sheet', v: name, s: from, e: i });
+      continue;
+    }
+    if (c === '#' && src.startsWith('#REF!', i)) {
+      // a reference that no longer exists (a deleted column, a fill off the sheet)
+      out.push({ k: 'err', v: '#REF!', s: i, e: i + 5 });
+      i += 5;
       continue;
     }
     if (c === '[') {
@@ -290,6 +298,8 @@ export function parseFormula(src: string): Node {
         return { t: 'lit', v: tok.v };
       case 'br':
         return { t: 'ref', name: tok.v, bracket: true };
+      case 'err':
+        return { t: 'err', code: '#REF!' };
       case 'sheet': {
         const at = tokens[p++];
         if (at?.k !== 'id') return fail();
@@ -498,6 +508,8 @@ export class FormulaEngine {
     switch (n.t) {
       case 'lit':
         return n.v;
+      case 'err':
+        throw new FormulaError(n.code);
       case 'ref':
         if (!n.bracket && !scope.defines?.(n.name)) {
           const formula = this.nameFormula(n.name);
@@ -748,6 +760,38 @@ export function rewriteReferences(
     i = end;
   }
   return last ? out + src.slice(last) : src;
+}
+
+/**
+ * Moves the relative parts of a formula's cell references by `rows` and `cols`, as Excel does
+ * when a formula is copied or filled: `B1*$C$1` one row down is `B2*$C$1`. Parts marked with
+ * `$` stay. A reference moved off the sheet (above row 1, left of column A, past column XFD)
+ * becomes `#REF!`. References to other sheets move too; names, functions, text and field
+ * names (`isName`, as for `rewriteReferences`) are kept as written.
+ */
+export function shiftReferences(
+  src: string,
+  rows: number,
+  cols: number,
+  isName?: (name: string) => boolean,
+): string {
+  if (!rows && !cols) return src;
+  const move = (a: CellAddress): CellAddress | null => {
+    const col = a.absCol ? a.col : a.col + cols;
+    const row = a.row < 0 || a.absRow ? a.row : a.row + rows;
+    if (col < 0 || col >= MAX_COLUMNS || (a.row >= 0 && row < 0)) return null;
+    return { ...a, col, row };
+  };
+  return rewriteReferences(
+    src,
+    (ref) => {
+      const from = move(ref.from);
+      const to = ref.to ? move(ref.to) : undefined;
+      if (!from || (ref.to && !to)) return '#REF!';
+      return to ? { ...ref, from, to } : { ...ref, from };
+    },
+    isName,
+  );
 }
 
 /** The text of a reference: `Sheet2!$B$3:C4`, sheet names quoted when they need it. */

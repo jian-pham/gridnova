@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { toDate, toSerial } from '../utils/value';
 /**
  * The format codes of the TEXT function: a practical subset of the spreadsheet ones.
  *
@@ -224,4 +225,27 @@ export function formatText(value: any, code: string): string {
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
   const s = value == null ? '' : String(value);
   return code.includes('@') ? code.replace(/@/g, s).replace(/"/g, '') : s;
+}
+
+/**
+ * A cell value through an Excel number format code, as a cell with its own `numberFormat`
+ * shows it: numbers, dates, and date text in a date column. Null for other values, which keep
+ * the column's format. Colors and locale tags (`[Red]`, `[$-409]`), padding (`_)`) and fill
+ * (`* `) of the code only place text in Excel: they are left out.
+ */
+export function formatWithCode(value: unknown, code: string, type?: string): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  const bare = code
+    .replace(/\[(h+|m+|s+)\]/gi, '$1')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/_./g, ' ')
+    .replace(/\*./g, '');
+  let v: unknown = value;
+  if (type === 'date' && typeof v === 'string') v = toDate(v) ?? v;
+  if (v instanceof Date) {
+    if (Number.isNaN(v.getTime())) return null;
+    return formatText(isDateFormat(bare) ? v : toSerial(v), bare);
+  }
+  if (typeof v === 'number' && Number.isFinite(v)) return formatText(v, bare);
+  return null;
 }

@@ -218,3 +218,26 @@ describe('group header menu', () => {
     expect(menu()).toBeNull();
   });
 });
+
+describe('placing pop-ups inside a transformed page', () => {
+  it('measures where (0, 0) lands with a probe, not with the opening menu', async () => {
+    const { placeFixed } = await import('../src/ui/elements');
+    const wrap = document.createElement('div');
+    document.body.appendChild(wrap);
+    const menu = document.createElement('div');
+    wrap.appendChild(menu);
+    // the page is moved by a transform (40, 120); the menu's opening animation lifts it 3 px
+    const rect = (x: number, y: number) => ({ x, y, left: x, top: y }) as DOMRect;
+    const spy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return this === menu ? rect(40, 117) : rect(40, 120);
+      });
+    placeFixed(menu, 100, 200);
+    spy.mockRestore();
+    expect(menu.style.left).toBe('60px');
+    expect(menu.style.top).toBe('80px');
+    expect(wrap.children.length).toBe(1); // the probe is gone
+    wrap.remove();
+  });
+});

@@ -22,10 +22,11 @@ export interface ImportOptions {
   includeNotes?: boolean;
   /**
    * .xlsx: the file's cell styles become cell formats of the rows added or updated: bold,
-   * italic, underline, RGB text and fill colors, alignment. Number formats and theme colors
-   * are not read. Default false.
+   * italic, underline, RGB text and fill colors, alignment. `'full'` also reads theme and
+   * indexed colors (with their tint), number formats (`numberFormat`), borders, and the styles
+   * of whole columns and rows for the cells without one. Default false.
    */
-  includeCellFormats?: boolean;
+  includeCellFormats?: boolean | 'full';
 }
 
 /** What an import did. Rows are tracked as changes (I / U / D), so `save()` sends them. */

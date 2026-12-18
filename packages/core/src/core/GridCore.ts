@@ -26,6 +26,7 @@ import type { GridPlugin } from './plugin';
 import { Frame } from '../ui/Frame';
 import { BodyView } from '../ui/BodyView';
 import { HeaderView } from '../ui/HeaderView';
+import { Announcer } from '../ui/Announcer';
 import { FooterView } from '../ui/FooterView';
 import { Renderer } from '../ui/Renderer';
 import { CellEditing } from '../editing/CellEditing';
@@ -180,6 +181,8 @@ export class GridCore<T = RowData> {
   /** The keyboard in the header (↑ from the first row). */
   readonly headerKeys: HeaderKeyboard<T>;
   readonly statusBar: StatusBar<T>;
+  /** The polite live region that reads sort, filter, grouping and resize changes out. */
+  readonly announcer: Announcer<T>;
   readonly side: SidePanel<T>;
   /** Row dragging, also across grids. */
   rowDrag!: RowDragHandler<T>;
@@ -257,6 +260,7 @@ export class GridCore<T = RowData> {
     this.stickyRows = new StickyGroupRows(this);
     this.headerKeys = new HeaderKeyboard(this);
     this.statusBar = new StatusBar(this);
+    this.announcer = new Announcer(this);
     this.side = new SidePanel(this);
     this.tooltip = new Tooltip(this);
     this.server = new ServerRows(this);
@@ -283,6 +287,7 @@ export class GridCore<T = RowData> {
     this.frame.root.prepend(this.toolbar.el);
     this.frame.root.appendChild(this.pager.el);
     this.frame.root.appendChild(this.statusBar.el);
+    this.frame.root.appendChild(this.announcer.el);
     this.frame.root.appendChild(this.side.el);
     this.form = new RowForm(this);
     this.menu = new Menu(this);
@@ -301,6 +306,7 @@ export class GridCore<T = RowData> {
     this.rows.configure(this.opts.getRowId, this.opts.treeData);
     this.sheetSvc.setup();
     this.cols.setup();
+    this.announcer.setup();
     this.rows.setData(this.opts.dataSource ? [] : (this.opts.rowData ?? []));
     this.cols.inferTypes();
     if (this.opts.pivot) this.pivot.set(this.opts.pivot, false);
@@ -567,6 +573,7 @@ export class GridCore<T = RowData> {
     this.mounts.disposeAll();
     this.renderer.dispose();
     this.statusBar.dispose();
+    this.announcer.dispose();
     this.toolbar.dispose();
     this.query.dispose();
     this.ai.dispose();

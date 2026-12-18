@@ -1,0 +1,140 @@
+import { expect, test, type Locator } from '@playwright/test';
+import { box, center, drag, header, openStory, watchErrors } from './support';
+
+/** A cell by row id and column id, wherever it is drawn (body or frozen band). */
+function at(grid: Locator, rowId: string | number, colId: string): Locator {
+  return grid.locator(`.gn-row[data-row-id="${rowId}"] .gn-cell[data-col-id="${colId}"]`);
+}
+
+async function scrollGrid(grid: Locator, to: { top?: number; left?: number }): Promise<void> {
+  await grid.evaluate((root, to) => {
+    const s = root.querySelector<HTMLElement>('.gn-scroller')!;
+    if (to.top !== undefined) s.scrollTop = to.top;
+    if (to.left !== undefined) s.scrollLeft = to.left;
+  }, to);
+  await grid
+    .page()
+    .evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
+/** The formula bar's text for the focused cell. */
+function formulaBar(grid: Locator): Locator {
+  return grid.locator('.gn-sheet-formula input, input.gn-sheet-formula').first();
+}
+
+let errors: string[] = [];
+test.beforeEach(({ page }) => {
+  errors = watchErrors(page);
+});
+test.afterEach(() => {
+  expect(errors).toEqual([]);
+});
+
+test.describe('freeze panes', () => {
+  test('frozen rows stay under the header and frozen columns stay left while the rest scrolls', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, 'spreadsheet--freeze-panes', { rows: 2, columns: 1 });
+    const frozen = at(grid, 1, 'account');
+    await expect(frozen).toBeVisible();
+    const before = await box(frozen);
+    const headerBottom = (await box(header(grid, 'Account'))).y;
+    expect(before.y).toBeGreaterThan(headerBottom);
+
+    await scrollGrid(grid, { top: 2000 });
+    // the first rows are still where they were; a scrolled row is gone from the top
+    const after = await box(frozen);
+    expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+    await expect(at(grid, 2, 'account')).toBeVisible();
+    const scrolledRow = grid.locator('.gn-body .gn-row[data-row-id="3"]');
+    await expect(scrolledRow).toHaveCount(0);
+    // the band is on top of the scrolled rows, and a scrolled row shows just below it
+    const band = await box(at(grid, 2, 'account'));
+    const rowAt = (y: number) =>
+      page.evaluate(
+        ([x, y]) =>
+          document.elementFromPoint(x, y)?.closest<HTMLElement>('.gn-row')?.dataset.rowId ?? null,
+        [band.x + band.width / 2, y],
+      );
+    expect(await rowAt(band.y + band.height / 2)).toBe('2');
+    expect(Number(await rowAt(band.y + band.height + 3))).toBeGreaterThan(2);
+
+    // the frozen column stays while the center scrolls sideways
+    const account = await box(at(grid, 1, 'account'));
+    await scrollGrid(grid, { left: 600 });
+    expect(Math.abs((await box(at(grid, 1, 'account'))).x - account.x)).toBeLessThan(1);
+  });
+});
+
+test.describe('merged cells', () => {
+  test('a merged area is drawn as one box over its columns; merging is undone by Ctrl+Z', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, 'spreadsheet--merge-cells', { merged: true });
+    const title = at(grid, 'title', 'label');
+    // one row high: drawn as a cell spanning columns
+    await expect(title).toHaveAttribute('aria-colspan', '6');
+    const first = await box(header(grid, 'Label'));
+    const last = await box(header(grid, 'Total'));
+    const tb = await box(title);
+    // the title runs from Label to Total
+    expect(Math.abs(tb.x - first.x)).toBeLessThan(2);
+    expect(Math.abs(tb.x + tb.width - (last.x + last.width))).toBeLessThan(2);
+    await expect(at(grid, 'title', 'h1')).toHaveCount(0);
+
+    // select East Q1..Q2 and merge them from the cell menu
+    await drag(
+      page,
+      center(await box(at(grid, 'East', 'h1'))),
+      center(await box(at(grid, 'East', 'h2'))),
+    );
+    await at(grid, 'East', 'h1').click({ button: 'right' });
+    await page.locator('.gn-menu-item[data-id="mergeCells"]').click();
+    const merged = at(grid, 'East', 'h1');
+    await expect(merged).toHaveAttribute('aria-colspan', '2');
+    await expect(at(grid, 'East', 'h2')).toHaveCount(0);
+    const q1 = await box(header(grid, 'Q1'));
+    const q2 = await box(header(grid, 'Q2'));
+    expect(Math.abs((await box(merged)).width - (q1.width + q2.width))).toBeLessThan(2);
+
+    await grid
+      .locator('.gn-body')
+      .first()
+      .click({ position: { x: 5, y: 5 } });
+    await at(grid, 'West', 'label').click();
+    await page.keyboard.press('Control+z');
+    await expect(at(grid, 'East', 'h2')).toBeVisible();
+    await expect(at(grid, 'East', 'h1')).not.toHaveAttribute('aria-colspan', '2');
+  });
+});
+
+test.describe('formulas copied with the fill handle', () => {
+  test('relative references move to each row; Ctrl+Z puts the cells back', async ({ page }) => {
+    const grid = await openStory(page, 'spreadsheet--freeze-panes', { rows: 0, columns: 0 });
+    // Feb of row 1 becomes =B2*2 (Jan of row 2, doubled)
+    const source = at(grid, 1, 'feb');
+    await source.dblclick();
+    const editor = grid.locator('.gn-editor input, input.gn-editor').first();
+    await editor.fill('=B2*2');
+    await editor.press('Enter');
+    const jan = async (id: number) =>
+      Number((await at(grid, id, 'jan').textContent())!.replace(/\D/g, ''));
+    const feb = async (id: number) =>
+      Number((await at(grid, id, 'feb').textContent())!.replace(/\D/g, ''));
+    await expect.poll(() => feb(1)).toBe((await jan(2)) * 2);
+    const old = [await feb(2), await feb(3)];
+
+    await source.click();
+    const knob = grid.locator('.gn-range-handle');
+    await expect(knob).toBeVisible();
+    await drag(page, center(await box(knob)), center(await box(at(grid, 3, 'feb'))));
+    await expect.poll(() => feb(2)).toBe((await jan(3)) * 2);
+    await expect.poll(() => feb(3)).toBe((await jan(4)) * 2);
+    await at(grid, 3, 'feb').click();
+    await expect(formulaBar(grid)).toHaveValue('=B4*2');
+
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => feb(2)).toBe(old[0]);
+    await expect.poll(() => feb(3)).toBe(old[1]);
+  });
+});

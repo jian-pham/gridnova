@@ -15,10 +15,21 @@ export const DEFAULT_KEY_BINDINGS: Readonly<Record<KeyAction, readonly KeyCombo[
   edit: ['F2'],
   // with the `smartPaste` option only
   smartPaste: ['Mod+Shift+V'],
+  // on a column header (Shift: a larger step); right to left mirrors the arrows
+  widenColumn: ['Alt+ArrowRight', 'Alt+Shift+ArrowRight'],
+  narrowColumn: ['Alt+ArrowLeft', 'Alt+Shift+ArrowLeft'],
+  // in spreadsheet mode only, as in Excel
+  fillDown: ['Mod+D'],
+  fillRight: ['Mod+R'],
 };
 
-/** Every action, in the order a key is tried against them. */
-export const KEY_ACTIONS = Object.keys(DEFAULT_KEY_BINDINGS) as KeyAction[];
+/** The actions of a column header; the cells do not take their keys. */
+const HEADER_ACTIONS: ReadonlySet<KeyAction> = new Set(['widenColumn', 'narrowColumn']);
+
+/** Every cell action, in the order a key is tried against them. */
+export const KEY_ACTIONS = (Object.keys(DEFAULT_KEY_BINDINGS) as KeyAction[]).filter(
+  (a) => !HEADER_ACTIONS.has(a),
+);
 
 /** A parsed `KeyCombo`. */
 export interface ParsedCombo {

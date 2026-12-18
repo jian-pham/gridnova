@@ -277,6 +277,12 @@ export interface GridOptions<T = RowData> {
   /** Accessible name of the grid, read by screen readers ("Orders"). */
   ariaLabel?: string;
   /**
+   * A polite live region reads sort, filter and grouping changes and keyboard column resizes
+   * out to screen readers ("Sorted by Amount, descending"). Default true; false silences it.
+   * See [Accessibility](#accessibility).
+   */
+  announcements?: boolean;
+  /**
    * A bar under the grid with the row count and, for a selected range, its count, sum and
    * average, as in a spreadsheet. Default false.
    */
@@ -388,8 +394,9 @@ export interface GridOptions<T = RowData> {
    */
   dateSerials?: boolean;
   /**
-   * Cells merged into one box, as Excel's Merge Cells: each area is anchored at a row id and a
-   * column id and covers `rowSpan` rows and `colSpan` columns in display order. The box
+   * Cells merged into one box, as Excel's Merge Cells: each area covers the rows and columns
+   * of `rowIds` / `colIds`, or `rowSpan` rows and `colSpan` columns from its anchor (`rowId`,
+   * `colId`) in display order, read once when the anchor shows. The box
    * shows, edits and validates the value of its first cell. Users merge and unmerge from the
    * cell menu in spreadsheet mode; `mergeCells` / `unmergeCells` do it from code.
    */
@@ -405,6 +412,12 @@ export interface GridOptions<T = RowData> {
    * `left` columns at the right edge, text and arrow keys right to left. Default false.
    */
   rtl?: boolean;
+  /**
+   * The page's Content Security Policy nonce. The grid sets no inline style the policy refuses;
+   * this is only given to the `<style>` of the `print()` frame in a browser without
+   * constructable stylesheets (which need no nonce).
+   */
+  cspNonce?: string;
   /**
    * Grids whose columns stay lined up with this one's, both ways: horizontal scroll, column
    * widths, order, visibility and pinning follow each other for the columns they share by
@@ -793,6 +806,28 @@ export interface ExportOptions {
    * of the rows shown. Default false.
    */
   includeHiddenRows?: boolean;
+  /**
+   * Excel: which formulas go into the file as formulas, with their result as the value shown
+   * until Excel works them out (on opening). `'cells'`: formulas typed into `formulas`
+   * columns; `'columns'`: also each column `formula`, in every cell of the column; `'values'`:
+   * results only, as before. Cell addresses point to where the cells went in the file, field
+   * names to the cell of the row. A formula Excel cannot work out the same way (a cell, column
+   * or sheet not in the file, a range whose rows are not side by side there, a named range,
+   * a function Excel lacks or a result that spills) keeps its value. Not with `formatted`.
+   * Default `'cells'`.
+   */
+  formulas?: 'cells' | 'columns' | 'values';
+  /**
+   * Excel: how columns' `conditionalFormats` go in. `'styles'`: with `includeCellStyles`, each
+   * cell gets the look the rules gave it at export, as before. `'rules'`: rules Excel can
+   * work out itself become Excel conditional formatting on the column's data cells, so a
+   * value changed in Excel gets its new look: tests on the value (comparisons, between,
+   * blank, text contains / starts / ends / equals), row formulas Excel can read, color
+   * scales, and `renderer: 'bar'` data bars. A column with a rule that cannot be written
+   * (a `when` function, `stop` before another rule, `in`, `and` / `or` conditions) keeps the
+   * static styles of `includeCellStyles`. Default `'styles'`.
+   */
+  conditionalFormats?: 'styles' | 'rules';
 }
 
 /** The parts of spreadsheet mode (`spreadsheet` option); each defaults to true. */
@@ -815,6 +850,11 @@ export interface SpreadsheetOptions {
    * Default: an editable text column that takes formulas, headed by its field.
    */
   newColumn?: (field: string) => Partial<ColumnDef>;
+  /**
+   * The row object of a row the user inserts (Insert row above / below in the cell menu).
+   * Default: an empty object, so give one with an id when `getRowId` reads it.
+   */
+  newRow?: () => RowData;
 }
 
 /** One merged area (`mergeCells`). */
@@ -827,6 +867,13 @@ export interface MergeArea {
   rowSpan: number;
   /** Columns covered, counting the first; at least 1. */
   colSpan: number;
+  /**
+   * Ids of the rows covered, in order (`rowId` first). Given, they define the area and
+   * `rowSpan` is ignored; `getMergedCells` and the state always give them.
+   */
+  rowIds?: Array<string | number>;
+  /** Ids of the columns covered, in order (`colId` first); as `rowIds` for `colSpan`. */
+  colIds?: string[];
 }
 
 /** Frozen rows and columns (`freeze`). */

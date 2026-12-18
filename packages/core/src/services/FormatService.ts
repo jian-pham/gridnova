@@ -147,6 +147,15 @@ export class FormatService<T> {
   }
 }
 
+/** The parts of a format that are text of their own: a number format and borders. */
+const TEXT_PARTS = [
+  'numberFormat',
+  'borderTop',
+  'borderRight',
+  'borderBottom',
+  'borderLeft',
+] as const;
+
 /** Keeps only the parts that say something; null when nothing is left. */
 export function normalize(f: CellFormatPatch | null | undefined): CellFormat | null {
   if (!f) return null;
@@ -157,6 +166,10 @@ export function normalize(f: CellFormatPatch | null | undefined): CellFormat | n
   if (typeof f.color === 'string' && f.color) out.color = f.color;
   if (typeof f.background === 'string' && f.background) out.background = f.background;
   if (f.align && ALIGNS.has(f.align)) out.align = f.align;
+  for (const k of TEXT_PARTS) {
+    const v = f[k];
+    if (typeof v === 'string' && v) out[k] = v;
+  }
   return Object.keys(out).length ? out : null;
 }
 
@@ -175,4 +188,8 @@ export function applyFormat(cell: HTMLElement, f: CellFormat): void {
   if (f.underline) s.textDecoration = 'underline';
   if (f.color) s.color = f.color;
   if (f.background) s.backgroundColor = f.background;
+  if (f.borderTop) s.borderTop = f.borderTop;
+  if (f.borderRight) s.borderRight = f.borderRight;
+  if (f.borderBottom) s.borderBottom = f.borderBottom;
+  if (f.borderLeft) s.borderLeft = f.borderLeft;
 }

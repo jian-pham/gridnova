@@ -179,7 +179,7 @@ describe('inserting and deleting columns', () => {
     const data = grid.getRowData();
     expect(data[0].total).toBe('=#REF!*B1');
     expect(data[1].total).toBe('=SUM(A2:B2)');
-    expect(grid.getValue(1, 'total')).toBe('#ERROR!');
+    expect(grid.getValue(1, 'total')).toBe('#REF!');
   });
 
   it('offers insert, delete, merge and freeze in the cell menu', () => {
@@ -209,7 +209,16 @@ describe('merged cells', () => {
     const grid = make();
     const h = hosts[0];
     expect(grid.mergeCells({ startRow: 0, endRow: 1, startCol: 1, endCol: 2 })).toBe(true);
-    expect(grid.getMergedCells()).toEqual([{ rowId: '1', colId: 'item', rowSpan: 2, colSpan: 2 }]);
+    expect(grid.getMergedCells()).toEqual([
+      {
+        rowId: '1',
+        colId: 'item',
+        rowSpan: 2,
+        colSpan: 2,
+        rowIds: ['1', '2'],
+        colIds: ['item', 'qty'],
+      },
+    ]);
     const anchor = h.querySelector<HTMLElement>(
       '.gn-row[data-row-id="1"] .gn-cell[data-col-id="item"]',
     )!;

@@ -290,6 +290,19 @@
   mask: var(--gn-icon-empty) center / contain no-repeat;
 }
 
+/* the live region of sort, filter and grouping announcements: read, not seen */
+.gn-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 .gn-status-chip {
   position: absolute;
   right: 12px;
@@ -3664,10 +3677,18 @@ gn-grid {
   text-align: left;
 }
 
-/* a column ends at its left edge, so that is where it is resized from */
+/*
+ * A column ends at its left edge, so that is where it is resized from. The handle lies wholly
+ * inside the cell: the cell clips what sticks out, and Firefox gives the mouse on the cell's
+ * mirrored edge pixel to the header pane, so a handle centred on the edge missed the press.
+ */
 .gn-rtl .gn-resize {
   right: auto;
-  left: -3px;
+  left: 0;
+}
+
+.gn-rtl .gn-resize::after {
+  left: 0;
 }
 
 .gn-rtl .gn-side,
@@ -4403,6 +4424,28 @@ gn-grid {
 
 .gn-chart-dim {
   opacity: 0.25;
+}
+
+/* the keyboard: the plot is one Tab stop, the arrow keys outline one mark at a time */
+.gn-chart-plot:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: -2px;
+}
+
+.gn-chart-svg .gn-chart-focus {
+  stroke: var(--gn-fg);
+  stroke-width: 2.5px;
+  opacity: 1;
+}
+
+/* read out, not shown */
+.gn-chart-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -6134,4 +6177,169 @@ a.gn-file-name:hover {
 .gn-ai-error {
   color: color-mix(in srgb, var(--gn-invalid) 60%, var(--gn-fg));
   font-style: italic;
+}
+
+/* =============================================================== forced colors */
+
+/*
+ * Windows High Contrast and other forced-colour modes replace every colour with a few system
+ * colours and drop box shadows, so what the theme draws with a tint, a shadow or a masked
+ * background would vanish: the focus ring, the selection, the range, check marks and icons.
+ * Here they are drawn again in system colours (which forced colours keep): Highlight for
+ * focus, selection and checked boxes, CanvasText for icons and lines.
+ */
+@media (forced-colors: active) {
+  /* icons are masks painted with background-color, which would become the Canvas colour */
+  .gn-overlay::before,
+  .gn-group-expand::before,
+  .gn-sort::before,
+  .gn-toggle::before,
+  .gn-menu-check::before,
+  .gn-menu-parent::after,
+  .gn-filter-btn::before,
+  .gn-select::after,
+  .gn-cal-title::after,
+  .gn-cal-nav::before,
+  .gn-editor-treeselect::after,
+  .gn-tree-toggle::before,
+  .gn-file-icon {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  /* the ring round the focused grid is a box shadow */
+  .gn-root:has(> .gn-scroller:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+
+  /* the focused cell, the range and the header cell the keyboard is on */
+  .gn-root {
+    --gn-focus-border: 2px solid Highlight;
+    --gn-range-border: 2px solid Highlight;
+    --gn-focus-border-blur: GrayText;
+  }
+
+  .gn-header-focused {
+    outline: 2px solid Highlight;
+  }
+
+  .gn-root:not(:focus-within) .gn-header-focused {
+    outline-color: GrayText;
+  }
+
+  /* selected rows, range cells and the headers of selected columns: a tint, so a fill */
+  .gn-row-selected,
+  .gn-cell-range,
+  .gn-cell-merged.gn-cell-range,
+  .gn-row-selected .gn-cell-merged,
+  .gn-header-active {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .gn-cell-range-active {
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .gn-header-partial {
+    background: Canvas;
+    color: CanvasText;
+    text-decoration: underline;
+  }
+
+  .gn-range-handle,
+  .gn-drop-marker,
+  .gn-resize:hover::after,
+  .gn-header-resizing .gn-resize::after {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .gn-header-cell:hover .gn-resize::after,
+  .gn-filtered .gn-header-label::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  /* grid lines are pale by design; here they are lines */
+  .gn-cell,
+  .gn-header-cell,
+  .gn-filter-cell,
+  .gn-footer-cell {
+    border-color: GrayText;
+  }
+
+  /* check boxes: a box in the text colour, filled and marked when checked */
+  .gn-checkbox,
+  .gn-tree-check,
+  :where(.gn-root:not(.gn-native-controls)) :where(input[type='checkbox'], input[type='radio']) {
+    border-color: CanvasText;
+  }
+
+  .gn-checkbox.gn-checked,
+  .gn-checkbox.gn-indeterminate,
+  .gn-tree-check.gn-on,
+  .gn-tree-check.gn-mixed,
+  :where(.gn-root:not(.gn-native-controls))
+    :where(input[type='checkbox'], input[type='radio']):where(:checked, :indeterminate) {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .gn-checkbox.gn-checked::after,
+  .gn-checkbox.gn-indeterminate::after,
+  .gn-tree-check.gn-on::after,
+  .gn-tree-check.gn-mixed::after,
+  :where(.gn-root:not(.gn-native-controls))
+    :where(input[type='checkbox']):where(:checked, :indeterminate)::after,
+  :where(.gn-root:not(.gn-native-controls)) :where(input[type='radio']):where(:checked)::after {
+    forced-color-adjust: none;
+    background: HighlightText;
+  }
+
+  /* corner marks of changed and invalid cells are half-transparent borders */
+  .gn-cell-changed::before,
+  .gn-cell-invalid::before {
+    forced-color-adjust: none;
+    border-top-color: CanvasText;
+    border-left-color: transparent;
+  }
+
+  /* an invalid cell's underline is a box shadow */
+  .gn-cell-invalid {
+    outline: 1px dashed CanvasText;
+    outline-offset: -3px;
+  }
+
+  /* menus, the calendar and progress bars mark their state with a fill */
+  .gn-menu-item:focus,
+  .gn-menu-item:hover,
+  .gn-cal-selected,
+  .gn-cal-selected:hover {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .gn-cal-active {
+    outline-color: Highlight;
+  }
+
+  .gn-progress-track {
+    border: 1px solid CanvasText;
+  }
+
+  .gn-progress-fill {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  /* buttons and inputs that show focus with a shadow */
+  .gn-btn:focus-visible,
+  .gn-filter-input:focus,
+  .gn-input:focus {
+    outline: 2px solid Highlight;
+  }
 }

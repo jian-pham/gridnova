@@ -3,7 +3,9 @@
  * SVG. The panel, the layout of title, legend and plot, and export live in RangeChart.ts.
  *
  * Every mark of a category carries `data-i` (the category's index), so the panel can find it
- * for cross-filtering; a mark without it (a histogram bin, "Other") is not a category.
+ * for cross-filtering; a mark without it (a histogram bin, "Other") is not a category. Marks of
+ * one of several series also carry `data-s` (the series' index), for the arrow keys. A mark
+ * is anything with a `<title>`: the keyboard visits those and reads the title out.
  */
 import {
   type Area,
@@ -133,8 +135,9 @@ const fillText = (s: string, vars: Record<string, string>) =>
   s.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
 const short = (s: string, n = 12) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-function markOf<E extends Element>(e: E, i: number): E {
+function markOf<E extends Element>(e: E, i: number, series?: number): E {
   e.setAttribute('data-i', String(i));
+  if (series !== undefined) e.setAttribute('data-s', String(series));
   return e;
 }
 
@@ -463,7 +466,7 @@ const cartesian: ChartKind = {
           },
           root,
         );
-        markOf(bar, i);
+        markOf(bar, i, si);
         tip(bar, tipText(si, i));
         if (format.dataLabels) {
           if (stacked) {
@@ -533,7 +536,7 @@ const cartesian: ChartKind = {
           },
           root,
         );
-        markOf(dot, i);
+        markOf(dot, i, si);
         tip(dot, tipText(si, i));
         if (format.dataLabels) dataLabel(root, xAt(i), y(v) - 10, labelText(si, i));
       });
@@ -595,7 +598,7 @@ const scatter: ChartKind = {
           },
           root,
         );
-        markOf(dot, i);
+        markOf(dot, i, si);
         tip(dot, `${categories[i]} · ${xName}: ${fmt.format(xi)}, ${s.name}: ${fmt.format(v)}`);
         if (format.dataLabels) dataLabel(root, x(xi), y(v) - 11, fmt.format(v));
       });
@@ -928,7 +931,7 @@ const heatmap: ChartKind = {
           },
           root,
         );
-        markOf(cell, i);
+        markOf(cell, i, k);
         tip(cell, `${c} · ${s.name}: ${v === null ? '–' : fmt.format(v)}`);
         if (v !== null && (format.dataLabels ?? true) && cw > 30 && ch > 14)
           dataLabel(
@@ -1017,7 +1020,7 @@ const radar: ChartKind = {
           { cx: x, cy: y, r: 3.5, class: 'gn-chart-dot', style: fill(color) },
           root,
         );
-        markOf(dot, i);
+        markOf(dot, i, si);
         tip(dot, `${categories[i]} · ${s.name}: ${fmt.format(v)}`);
         if (format.dataLabels) dataLabel(root, x, y - 10, fmt.format(v));
       });

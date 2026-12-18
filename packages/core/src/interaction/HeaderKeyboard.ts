@@ -2,6 +2,11 @@ import type { GridCore } from '../core/GridCore';
 import type { Column } from '../model/ColumnModel';
 import type { ColumnDef } from '../types';
 import { resolveHeaderGroupMenu, resolveHeaderMenu } from '../ui/headerMenu';
+import { keysOf, matchesAny } from './keys';
+
+/** Pixels a keyboard resize step moves the column edge; Shift moves it further. */
+export const RESIZE_STEP = 10;
+export const RESIZE_STEP_LARGE = 50;
 
 /** A header cell the keyboard is on: a column, and a group level or the column's own header. */
 export interface HeaderFocus {
@@ -17,7 +22,8 @@ let seq = 0;
  * along the headers, ↑ ↓ between a column and its groups, ↓ from a column's header goes back to
  * the rows. Enter sorts (Shift+Enter adds to the sort), or opens and closes a collapsible
  * group; Space toggles the select-all checkbox; Alt+↓ opens the filter popup; Shift+F10 or the
- * menu key the header menu; Escape goes back to the rows. The root keeps the focus, as for cells:
+ * menu key the header menu; Alt+→ / Alt+← widen and narrow the column (`widenColumn`,
+ * `narrowColumn`; Shift for a larger step); Escape goes back to the rows. The root keeps the focus, as for cells:
  * `aria-activedescendant` points at the header cell.
  */
 export class HeaderKeyboard<T> {
@@ -71,6 +77,12 @@ export class HeaderKeyboard<T> {
       e.preventDefault();
       return true;
     };
+    const resize = this.resizeDirection(e);
+    if (resize) {
+      // on a group's cell too: Alt+← is the browser's Back, which must not leave the page
+      if (leaf) this.resize(col, resize, e.shiftKey);
+      return handled();
+    }
     switch (key) {
       case 'ArrowLeft':
       case 'ArrowRight': {
@@ -131,6 +143,30 @@ export class HeaderKeyboard<T> {
         return handled();
     }
     return false;
+  }
+
+  /** 1 to widen, -1 to narrow, 0 when the key is neither. Mirrored arrows in right to left. */
+  private resizeDirection(e: KeyboardEvent): 1 | -1 | 0 {
+    const { g } = this;
+    const keys = g.opts.keyBindings;
+    let dir: 1 | -1 | 0 = matchesAny(e, keysOf(keys, 'widenColumn'))
+      ? 1
+      : matchesAny(e, keysOf(keys, 'narrowColumn'))
+        ? -1
+        : 0;
+    // the column's far edge is on its left: ← moves it outwards
+    if (dir && g.rtl && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) dir = dir > 0 ? -1 : 1;
+    return dir;
+  }
+
+  /** Moves the column's far edge by a step, within its min and max width, and says the width. */
+  private resize(col: Column<T>, dir: 1 | -1, large: boolean): void {
+    const { g } = this;
+    if (col.def.resizable === false) return;
+    const step = large ? RESIZE_STEP_LARGE : RESIZE_STEP;
+    g.editing.commitQuietly();
+    g.cols.setWidth(col.colId, col.width + dir * step);
+    g.announcer.announce(g.announcer.widthText(col.colId, col.width));
   }
 
   private move(to: HeaderFocus): void {

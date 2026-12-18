@@ -1,6 +1,18 @@
 import type { RowNode } from '../types';
 import type { GridCore } from '../core/GridCore';
 
+/** True when two lists of displayed rows show the same rows in the same order. */
+function sameRows<T>(a: RowNode<T>[], b: RowNode<T>[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    // group rows may be built again: the same group at the same place is the same row
+    if (x !== y && !(x.group && y.group && x.id === y.id && x.total === y.total)) return false;
+  }
+  return true;
+}
+
 /**
  * Decides how much to redraw:
  * - `refresh`: recompute rows (filter, sort, group) and redraw everything
@@ -79,6 +91,38 @@ export class Renderer<T> {
     this.g.stickyRows.invalidate();
     this.g.footer.render();
     this.paint();
+  }
+
+  /**
+   * Redraws the rows of the given nodes (or all rows in view) where they stand, keeping the
+   * row and cell elements, and the footer. Used for values pushed from outside
+   * (`applyTransaction`, `viewportSource`): rows do not move and an open editor stays.
+   */
+  updateRows(nodes: Iterable<RowNode<T>> | 'all'): void {
+    // an open editor's own cell is left alone, so the editor stays open
+    this.g.body.updateNodes(nodes);
+    this.g.stickyRows.invalidate();
+    this.g.footer.render();
+    this.paint();
+  }
+
+  /**
+   * Works the rows out again (sort, filter, groups, totals). When every row stays where it
+   * was, updates the given nodes in place (`updateRows`) and returns true; otherwise
+   * redraws as `refresh` does and returns false.
+   */
+  recomputeInPlace(nodes: Iterable<RowNode<T>> | 'all'): boolean {
+    const { g } = this;
+    if (g.destroyed) return false;
+    const before = g.display.rows;
+    g.body.snapshot();
+    g.view.compute();
+    if (!sameRows(before, g.display.rows)) {
+      this.redraw();
+      return false;
+    }
+    this.updateRows(nodes);
+    return true;
   }
 
   paint(): void {
