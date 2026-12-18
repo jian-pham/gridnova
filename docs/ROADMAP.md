@@ -1425,6 +1425,29 @@ outside a list.
 - **97:** progress for a server-wide AI fill (`fillServer` may report `{ done, total }`; a
   bar in the column header).
 
+Done:
+
+- **96:** `serverPivot(rows, params, registry, { cache, version })` with a `new PivotCache({ size })`:
+  one pivot per query, keyed by a stable text of the request's `pivot`, `filter`, `quickFilter`
+  and `advancedFilter` (object keys in order), least recently used dropped past `size`
+  (default 20). Blocks, sorts and group levels are cut from it, and the last 64 of those are
+  kept too. A new `version` drops everything, as does `clear()`; the rows are not watched. Sort
+  is not in the key: the model does not depend on it, so a new sort reuses the pivot. Date
+  keys: the real fault was the time zone, not the label (labels already read ISO text): a
+  `Date` key goes over JSON as the instant of the server's midnight, which a browser west of
+  the server reads as the day before (`Dec 2024` for January). `serverPivot` now writes keys of
+  timeline intervals (year, quarter, month, week, day) as their day (`'2026-01-01'`) in rows,
+  `pivotKeys` and column ids; the grid turns row keys of those fields back into dates as they
+  come (sorting, export and labels see dates), and sends group and drill-down keys back as the
+  exact text that came (kept per date), so a server of one's own that sends instants still
+  matches. A test runs the server in Asia/Ho_Chi_Minh and the grid in America/Los_Angeles.
+  Rejected: caching by default (the rows are not watched, so a default cache would serve stale
+  pivots); keying by the `rows` array's identity (a filtered array is new on every request);
+  reviving `pivotKeys` into dates (column ids must stay the server's text; labels already
+  parse it). Not done: plain date fields without an interval still travel as instants (the
+  server cannot tell them from other values); the cache holds the source rows through its
+  pivots, so its size is the app's memory call.
+
 ## 98–100. Pointer, undo and sheets (group G)
 
 - **98:** WCAG 2.5.7: a row's "Move up / Move down" in the row menu and a column's "Width…"

@@ -2252,10 +2252,32 @@ grid.setPivot({
 | `drillDown`    | a `getRows` request with `pivotDrillDown` when a cell is drilled into                              | the source rows behind the cell                                              |
 
 - Cells, group rows (the subtotals at each `groupKeys` level) and `totals` carry the numbers as shown, under the same column ids as without `pivotSupport`. The grid formats them as it does in memory (percents for shares, whole numbers for ranks).
-- `serverPivot` answers all of it with the grid's own pivot code, so a Node server gets the same numbers as the browser would: it builds the whole pivot for each request (shares and differences read other places of it) and gives a group level the subtotals the grid's grouping would. An SQL version must follow [the same rules](#showing-values-as-shares-running-totals-differences-and-ranks): totals over every pivoted row, running totals restarting in each row group, calculated values from the totals of their inputs.
+- `serverPivot` answers all of it with the grid's own pivot code, so a Node server gets the same numbers as the browser would: it builds the whole pivot for each request (shares and differences read other places of it; see [Caching the pivot](#caching-the-pivot)) and gives a group level the subtotals the grid's grouping would. An SQL version must follow [the same rules](#showing-values-as-shares-running-totals-differences-and-ranks): totals over every pivoted row, running totals restarting in each row group, calculated values from the totals of their inputs.
 - A calculated value given as a function is never sent (it is code in the browser): it is left out with the warning, even with `calculate` support. Without the flag for a feature, its values are left out as before.
 - Drill-down (`pivotDrillDown` on, and `drillDown` support) asks `getRows` with `params.pivot` and `params.pivotDrillDown`: `{ colId, valueIndex, rowKeys, columnKeys }` (`rowKeys` shorter for a subtotal, empty for the grand total; `columnKeys` null for a Total column). Answer with the source rows, sorted and filtered by `sort` and `filter` (the dialog grid's own, over the grid's columns), as a plain request. The built-in dialog shows them as a server grid, loading as it scrolls; its title counts the rows once `rowCount` comes. A `pivotDrillDown` function gets `rows: []` and a `dataSource` that asks for them. `getPivotCellRows` stays null with a data source.
-- `serverPivotDrillDown(rows, params)` answers a drill-down from rows in memory (`serverPivot` calls it for such requests). Keys that went through JSON are text; it compares them as the pivot's ids do, so dates match their ISO text.
+- `serverPivotDrillDown(rows, params)` answers a drill-down from rows in memory (`serverPivot` calls it for such requests). Keys that went through JSON are text; it compares them as the pivot's ids do, dates of an interval by their day.
+
+### Caching the pivot
+
+`serverPivot` builds the whole pivot for a request. A grid asks for blocks as it scrolls and for each group it opens, so without a cache one view builds the same pivot many times. Pass a `PivotCache` to keep it between requests:
+
+```ts
+import { PivotCache, serverPivot } from 'gridnova';
+const cache = new PivotCache({ size: 20 }); // queries kept, least recently used dropped first
+let version = 0; // bump it when the rows change
+const dataSource = {
+  getRows: async (p) =>
+    p.pivot ? serverPivot(await query(p.filter), p, undefined, { cache, version }) : plainRows(p),
+};
+```
+
+- A query is the request's `pivot`, `filter`, `quickFilter` and `advancedFilter`, written with the keys in order, so the same query is found whatever order its parts come in. Its blocks, sorts and group levels are cut from the one pivot (the last 64 levels and sorts are kept too).
+- The rows are not watched. A new `version` (any string or number) drops every pivot kept; `cache.clear()` does the same without one. `cache.size` says how many queries it holds.
+- The cache keeps the pivots, and through them the rows they were built from: size it for the memory you have. Use one cache per set of rows and aggregate registry; drill-down requests are not cached.
+
+### Date keys
+
+Keys of date intervals that cut the timeline (`'orderDate:year'`, `quarter`, `month`, `week`, `day`) are dates, which JSON writes as the instant of the server's midnight: a browser west of the server would read the day before. `serverPivot` sends them as their day instead (`'2026-01-01'`), in `pivotKeys`, in the rows and in the column ids (`pivot:0:2026-01-01`). The grid knows which pivot fields are date intervals and turns their text back into dates as the rows come, so labels show `Jan 2026` and `Q1 2026` in the browser's time zone, and sorting and export see dates. Group keys and drill-down keys go back to the server as the text that came, so a server that sends ISO instants of its own still finds them. A server of your own should send days too.
 
 ## Conditional formats
 
