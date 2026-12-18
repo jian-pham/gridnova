@@ -161,6 +161,25 @@ test.describe('selection cursors', () => {
   });
 });
 
+/**
+ * Sends a copy or paste event as the browser does, with `text` on its clipboard (paste);
+ * returns the text on the clipboard after it. The data is set on the event itself: Firefox gives
+ * a synthetic event a data object of its own and ignores the one passed.
+ */
+function clipboard(grid: Locator, type: 'copy' | 'paste', text = ''): Promise<string> {
+  return grid.page().evaluate(
+    ([type, text]) => {
+      const data = new DataTransfer();
+      if (text) data.setData('text/plain', text);
+      const e = new ClipboardEvent(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'clipboardData', { value: data });
+      document.dispatchEvent(e);
+      return data.getData('text/plain');
+    },
+    [type, text],
+  );
+}
+
 test.describe('row numbers', () => {
   test('the row number menu inserts as many rows as are selected and hides rows', async ({
     page,
@@ -187,5 +206,33 @@ test.describe('row numbers', () => {
     await rowNo(5).click({ button: 'right' });
     await page.locator('.gn-menu-item[data-id="showRows"]').click();
     await expect(at(grid, 4, 'item')).toBeVisible();
+  });
+});
+
+test.describe('workbook copy and paste', () => {
+  test('a formula copied in one sheet moves its references when pasted in another', async ({
+    page,
+  }) => {
+    await openStory(page, 'spreadsheet--workbook');
+    const sheet = () => page.locator('.gn-root:visible');
+    await page.getByRole('button', { name: 'Show Rates' }).click();
+    const rates = sheet();
+    await at(rates, 2, 'value').dblclick();
+    const editor = rates.locator('.gn-editor input, input.gn-editor').first();
+    await editor.fill('=B1*2');
+    await editor.press('Enter');
+    await at(rates, 2, 'value').click();
+    const text = await clipboard(rates, 'copy');
+    expect(text.trim()).not.toBe('');
+
+    await page.getByRole('button', { name: 'Show Orders' }).click();
+    const orders = sheet();
+    const qty = async (id: number) => Number((await at(orders, id, 'qty').textContent())!.trim());
+    const first = await qty(2);
+    await at(orders, 3, 'qty').click();
+    await clipboard(orders, 'paste', text);
+    // Rates!B2 one column right and one row down is C2 of Orders: row 2's Qty, doubled
+    await expect(formulaBar(orders)).toHaveValue('=C2*2');
+    await expect.poll(() => qty(3)).toBe(first * 2);
   });
 });
