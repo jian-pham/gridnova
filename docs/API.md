@@ -95,6 +95,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `rowStyle`                                                  | `(node) => style`                                                                              |                                    | Inline styles for a row.                                                                                                                                                                                                                                                                                                      |
 | `locale`                                                    | `string`                                                                                       | browser                            | Used by the default number and date formatting.                                                                                                                                                                                                                                                                               |
 | `enableRangeSelection` / `enableClipboard`                  | `boolean`                                                                                      | `true`                             |                                                                                                                                                                                                                                                                                                                               |
+| `pasteFormats`                                              | `boolean`                                                                                      | `false`                            | A paste takes the cell formats the copying app put in its HTML (Excel, LibreOffice Calc, Google Sheets, another grid). See [Clipboard](#clipboard).                                                                                                                                                                           |
 | `keyBindings`                                               | `Partial<Record<KeyAction, string \| string[] \| null>>`                                       |                                    | Moves the grid's own key actions to other keys (`'Mod+Shift+F'`, several in an array) or turns them off (`null`). `Mod` is Ctrl, or Cmd on a Mac. See [Keyboard](#keyboard).                                                                                                                                                  |
 | `fillHandle`                                                | `boolean`                                                                                      | `true`                             | The small square on the range (shown when some column is editable). Drag it down, up, right or left to copy the range or continue its series: numbers and dates with a constant step, text ending in a number (`Item 1` → `Item 2`). Hold Ctrl to switch between copy and series. One undo step; read-only cells are skipped. |
 | `tooltipDelay`                                              | `number`                                                                                       | `500`                              | Milliseconds of hover before a tooltip shows. See [Tooltips](#tooltips).                                                                                                                                                                                                                                                      |
@@ -200,7 +201,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Extending:** `use(plugin)`, `registerEditor(name, factory)`, `registerRenderer(name, fn)`, `registerAggregate(name, fn)`, `registerFunction(name, fn)`, `evaluateFormula(formula, row)` (see [Formulas](#formulas)), `registerPreset(name, columnDef)`, `addHook('cell' | 'header', fn)` (returns a remover), `registerShortcut(keys, handler, { inEditors })` (returns a remover; see [Keyboard](#keyboard)), `elements` (`root`, `scroller`, `header`, `body`, `footer`). See [Extending](#extending).
 
-**Editing:** `startEditing(row?, col?)`, `stopEditing(cancel?)`, `isEditing`, `startRowEdit(id, colId?)`, `stopRowEdit(cancel?)` (false when the row is invalid and stays open), `isRowEditing` (see [Full-row editing](#full-row-editing)), `undo()`, `redo()`, `canUndo`, `canRedo`, `clearRange()`, `fillDown()`, `fillRight()` (Excel's Fill Down / Right of the selected range; see [Cell addresses](#cell-addresses)), `fillSeries(direction?)` (the fill handle's series over the selected range: its leading rows that hold values continue into the rest; `'right'` from its leading columns; false when there is nothing to fill), `pasteText(tsv)`, `getSelectionText()`, `copySelection(cut?)` (copies the selected range to the system clipboard, as Ctrl+C; for a cell context menu), `pasteFromClipboard()` (the browser may ask the user first; when it refuses, or on plain http, the grid pastes its own last copy).
+**Editing:** `startEditing(row?, col?)`, `stopEditing(cancel?)`, `isEditing`, `startRowEdit(id, colId?)`, `stopRowEdit(cancel?)` (false when the row is invalid and stays open), `isRowEditing` (see [Full-row editing](#full-row-editing)), `undo()`, `redo()`, `canUndo`, `canRedo`, `clearRange()`, `fillDown()`, `fillRight()` (Excel's Fill Down / Right of the selected range; see [Cell addresses](#cell-addresses)), `fillSeries(direction?)` (the fill handle's series over the selected range: its leading rows that hold values continue into the rest; `'right'` from its leading columns; false when there is nothing to fill), `pasteText(tsv, html?)` (with the clipboard's HTML, the formats too; see [Clipboard](#clipboard)), `getSelectionText()`, `getSelectionHtml()` (the HTML table a copy puts beside the text), `copySelection(cut?)` (copies the selected range to the system clipboard, as Ctrl+C; for a cell context menu), `pasteFromClipboard()` (the browser may ask the user first; when it refuses, or on plain http, the grid pastes its own last copy).
 
 **Hidden rows:** `hideRows(ids)`, `showRows(ids?)` (all without ids), `getHiddenRows()`, `isRowHidden(id)`. See [Data types and hidden rows](#data-types-and-hidden-rows).
 
@@ -276,7 +277,7 @@ The `before…` events run before the grid does something. Call `e.cancel()` to 
 | ----------------------- | ---------------------------------------------------------- | ------------------------------------------------------ |
 | `beforeCellValueChange` | `changes: { node, colId, oldValue, newValue }[]`, `source` | `newValue` of each change; remove entries to skip them |
 | `beforeEdit`            | cell params (`value`, `row`, `node`, `column`, `rowIndex`) |                                                        |
-| `beforePaste`           | `range`, `data: string[][]`                                | `data`                                                 |
+| `beforePaste`           | `range`, `data: string[][]`, `formats`                     | `data`, `formats` (null: values only)                  |
 | `beforeFill`            | `source`, `target` (ranges), `invert` (Ctrl held)          | `invert`                                               |
 | `beforeRowsAdd`         | `rows`                                                     | `rows`                                                 |
 | `beforeRowsDelete`      | `nodes`                                                    |                                                        |
@@ -2399,15 +2400,41 @@ grid.on('cellFormatChanged', (e) => api.saveFormats(grid.getCellFormats()));
 | `getCellFormat(rowId, colId)`  | `CellFormat \| null` |                                                                                                                                                                                                                                |
 | `getCellFormats()`             | `CellFormatEntry[]`  | Every format of the rows the grid has.                                                                                                                                                                                         |
 
-| Event               | Payload                                                                                    |                                                                   |
-| ------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| `cellFormatChanged` | `changes: { rowId, colId, oldFormat, format }[]`, `source` (`edit`, `api`, `undo`, `redo`) | Once per operation. `format` is null when the cell has none left. |
+| Event               | Payload                                                                                             |                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `cellFormatChanged` | `changes: { rowId, colId, oldFormat, format }[]`, `source` (`edit`, `api`, `paste`, `undo`, `redo`) | Once per operation. `format` is null when the cell has none left. |
 
 - Ctrl+B / I / U turn the style on for the whole range, or off when the focused cell already has it (as Excel does).
 - Precedence: the column's `align` and `conditionalFormats` < the cell format < the column's `cellStyle` (code has the last word). Formats are drawn as inline styles (alignment as the `gn-align-*` class) and the cell gets `gn-cell-formatted`.
 - Like notes, formats belong to the row id and column id, are undoable, do not mark rows changed, are not sent by `save()` and are not part of `getState()`. `setRowData` keeps those of rows still there, and `commitChanges` drops those of deleted rows.
-- Group, pinned and pivot rows cannot be formatted. Copy, paste and the fill handle move values only, not formats.
+- Group, pinned and pivot rows cannot be formatted. Copy puts the formats on the clipboard as HTML, and a paste takes them with `pasteFormats` (see [Clipboard](#clipboard)); the fill handle moves values only.
 - `exportExcel` and `exportWorkbook` write formats as cell styles. See [Excel export](#excel-export).
+
+## Clipboard
+
+Ctrl+C / Ctrl+X put the selected range on the clipboard as tab-separated text, the format Excel and Google Sheets read, and beside it as an HTML table that carries the cells' formats. Ctrl+V pastes the text; with `pasteFormats` it also takes the formats of the HTML the copying app wrote.
+
+```ts
+const grid = createGrid(el, {
+  userFormatting: true,
+  pasteFormats: true, // off by default
+});
+grid.on('beforePaste', (e) => {
+  if (e.formats && !confirm('Paste the formats too?')) e.formats = null; // values only
+});
+```
+
+**Copy.** The HTML is the table Excel itself puts on the clipboard: bold, italic, underline, text and fill colors, alignment, borders, font name and size as inline CSS; number formats as `mso-number-format` (the cell's `numberFormat`, else the column's `numberFormat` or ISO dates for a column without a `formatter`); numbers and dates as `x:num` (dates as serial numbers), so Excel stores the number, not the text; merged areas as `colspan` / `rowspan`. Excel, LibreOffice Calc and Google Sheets paste the formats; an app that reads text gets the same text as before. `copySelection()` writes both through the clipboard API (`ClipboardItem`) where the browser has it, else the text. Formulas stay off the system clipboard (a grid of the same page still pastes them, see [Cell addresses](#cell-addresses)).
+
+**Paste.** With `pasteFormats: true` (default false), a paste reads the clipboard's `text/html` from Excel, LibreOffice Calc, Google Sheets, a web page or another grid, and when its cells hold the same texts as the plain text (white space aside) each pasted cell gets the format of its source cell. Otherwise, or with the option off, a paste is the text as before.
+
+- Values always come from the text; the HTML only gives formats. A cell without a format in the source loses its own, as a paste from Excel does (`Paste all`). Values and formats are one undo step; `cellFormatChanged` reports `source: 'paste'`.
+- Read: `font-weight`, `font-style`, `text-decoration`, `color`, `background` / `background-color` / `bgcolor`, `text-align` (and `align="center"`), `border*` (Excel's `.5pt` / `1pt` / `1.5pt` as thin / medium / thick), `font-family` (the first named font), `font-size` (pt or px), `<b>` / `<i>` / `<u>` / `<font>` round the whole text, Excel's style classes (`.xl65`), `mso-number-format` (also `Standard`, `Percent`, `Short Date`…), Calc's `sdnum` and Sheets' `data-sheets-numberformat`. The source's normal cell style (Excel's Calibri 11, Calc's Liberation Sans, Sheets' Arial 10 and its gray grid lines) is not a format. A number's right alignment is the app's default, not a format.
+- `beforePaste` gets `formats` beside `data`: the formats laid out as `data` (null for a cell without one), or null when there are none. Change it, or set it to null for values only.
+- `pasteFromClipboard()` reads the HTML through `navigator.clipboard.read()` when `pasteFormats` is on, else `readText()` as before. `pasteText(text, html)` pastes both from code.
+- Merged areas in the pasted HTML are not merged in the grid; the covered cells get the area's format.
+
+Safety: the HTML is parsed with `DOMParser`, which runs no script and loads nothing (no images, links or styles), and is never put into the page. Only the text, the properties above and the attributes named are read; colors must be colors (hex, `rgb()`, `hsl()`, names), font names letters and digits, number formats short and without markup; `url()`, `expression()` and anything else are dropped. Formats are drawn through the CSSOM like any cell format, so the [Content Security Policy](#content-security-policy) still holds.
 
 ## Right to left
 

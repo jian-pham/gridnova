@@ -762,7 +762,7 @@ export class ExportService<T> {
       columns: cols.map((c) => ({
         header: c.header,
         width: c.width,
-        numFmt: c.type === 'number' ? excelNumFmt(c) : c.type === 'date' ? 'yyyy-mm-dd' : undefined,
+        numFmt: columnNumFmt(c),
       })),
       headerRows: header,
       rows,
@@ -1380,6 +1380,14 @@ function printCss(f: CellFormat): string {
 
 function withExt(name: string, ext: string): string {
   return name.toLowerCase().endsWith(`.${ext}`) ? name : `${name}.${ext}`;
+}
+
+/**
+ * The Excel number format of a column's cells: its `numberFormat` for numbers, ISO for dates.
+ * Also used for the copied HTML (`mso-number-format`).
+ */
+export function columnNumFmt(c: Column<any>): string | undefined {
+  return c.type === 'number' ? excelNumFmt(c) : c.type === 'date' ? 'yyyy-mm-dd' : undefined;
 }
 
 /** Excel number format matching the column's `numberFormat`. */

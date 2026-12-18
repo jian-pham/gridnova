@@ -23,7 +23,8 @@ export class ClipboardHandler<T> {
       // the whole range; a copied empty cell is '\r\n' or '\n', not ''
       if (!text) return;
       e.preventDefault();
-      g.clipboard.paste(text);
+      const html = g.clipboard.wantsFormats() ? e.clipboardData?.getData('text/html') : null;
+      g.clipboard.paste(text, html || null);
     });
   }
 
@@ -38,8 +39,11 @@ export class ClipboardHandler<T> {
     e.preventDefault();
     const range = { ...g.selection.range! };
     const text = g.clipboard.getSelectionText();
+    // the formats go along as HTML; apps that read the text see the text as before
+    const html = g.clipboard.getSelectionHtml();
     e.clipboardData?.setData('text/plain', text);
-    g.clipboard.remember(text, cut);
+    e.clipboardData?.setData('text/html', html);
+    g.clipboard.remember(text, cut, html);
     if (cut) g.edits.clearRange();
     g.events.emit('copy', { range, text, cut });
   }

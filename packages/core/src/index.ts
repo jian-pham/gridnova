@@ -91,6 +91,8 @@ export type { FormulaFunction, FormulaErrorCode, FormulaReference } from './form
 // utilities
 export { parseFilterText } from './model/filter';
 export { parseDelimited, toDelimited } from './export/delimited';
+export { parseClipboardHtml, toClipboardHtml } from './export/clipboardHtml';
+export type { ClipboardHtml, ClipboardHtmlCell } from './export/clipboardHtml';
 export { buildXlsx, buildWorkbook } from './export/xlsx';
 export { exportWorkbook, getWorkbookBytes, getWorkbookBytesAsync } from './api/workbook';
 export type { WorkbookSheet } from './api/workbook';
