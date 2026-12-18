@@ -4,6 +4,7 @@ import type {
   ImportOptions,
   ImportResult,
   MergeArea,
+  RichTextRun,
   RowNode,
 } from '../types';
 import type { Column } from '../model/ColumnModel';
@@ -26,10 +27,11 @@ import {
 import { BUILTIN_FUNCTIONS, isValidName } from '../formula/formula';
 import { LAZY_FUNCTIONS } from '../formula/functions';
 import { isSame, toDateInputValue } from '../utils/value';
+import { richValue } from '../utils/richText';
 
 /** What a sheet of a file brings besides its cells, by place in its table of cells. */
 export type ImportMeta = Pick<XlsxReadSheet, 'notes' | 'formats'> &
-  Partial<Pick<XlsxReadSheet, 'name' | 'formulas' | 'merges' | 'freeze' | 'names'>> & {
+  Partial<Pick<XlsxReadSheet, 'name' | 'formulas' | 'merges' | 'freeze' | 'names' | 'richText'>> & {
     /** The merged ranges of the sheet, to find header rows over several lines (`'auto'`). */
     headerMerges?: XlsxReadSheet['merges'];
   };
@@ -61,6 +63,7 @@ export function resolveImportOptions(o: ImportOptions): ImportOptions {
     merges: true,
     freeze: true,
     names: true,
+    richText: true,
     headerRows: 'auto',
     ...o,
   };
@@ -100,6 +103,7 @@ export class ImportService<T> {
         formats: o.includeCellFormats === 'full' ? 'full' : 'basic',
         formulas: !!o.formulas,
         merges: !!o.merges || o.headerRows === 'auto',
+        richText: !!o.richText,
         freeze: !!o.freeze,
         names: !!o.names,
       });
@@ -192,6 +196,10 @@ export class ImportService<T> {
     const rows: T[] = [];
     // the place in `table` each row came from, for its notes and formats
     const lineOf = new Map<T, number>();
+    // rich text by place in `table`, for the columns that keep it
+    const rich = new Map<string, RichTextRun[]>();
+    if (cols.some((c) => c?.def.richText))
+      for (const x of meta.richText ?? []) rich.set(`${x.row}:${x.col}`, x.runs);
     for (const [k, line] of body.entries()) {
       if (line.every((v) => v === null || v === '')) {
         result.skipped++;
@@ -200,7 +208,13 @@ export class ImportService<T> {
       const row = {} as T;
       lineOf.set(row, headerLines + k);
       cols.forEach((col, i) => {
-        if (col) col.setValue(row, this.convert(col, line[i] ?? null));
+        if (!col) return;
+        const value = this.convert(col, line[i] ?? null);
+        const runs = rich.size ? rich.get(`${headerLines + k}:${i}`) : undefined;
+        // runs whose text is the value the column made of the cell (a text column)
+        if (runs && col.def.richText && typeof value === 'string' && value === line[i])
+          col.setValue(row, richValue(runs));
+        else col.setValue(row, value);
       });
       rows.push(row);
     }
@@ -605,6 +619,7 @@ function metaOf(sheet: Partial<XlsxReadSheet>, o: ImportOptions): ImportMeta {
     ...(o.merges && sheet.merges ? { merges: sheet.merges } : {}),
     ...(o.freeze && sheet.freeze ? { freeze: sheet.freeze } : {}),
     ...(o.names && sheet.names ? { names: sheet.names } : {}),
+    ...(o.richText && sheet.richText ? { richText: sheet.richText } : {}),
     ...(o.headerRows === 'auto' && sheet.merges ? { headerMerges: sheet.merges } : {}),
   };
 }

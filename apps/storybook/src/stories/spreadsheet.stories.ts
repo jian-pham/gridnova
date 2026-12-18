@@ -27,7 +27,11 @@ function budget(): Row[] {
     const n = i + 1;
     return {
       id: n,
-      item,
+      // one item is rich text: part of it bold and italic
+      item:
+        item === 'Software'
+          ? { richText: [{ text: 'Soft' }, { text: 'ware', bold: true, italic: true }] }
+          : item,
       q1: 1000 + ((i * 370) % 900),
       q2: 1100 + ((i * 530) % 800),
       q3: 900 + ((i * 290) % 1000),
@@ -116,7 +120,7 @@ function budgetSheet(s: Scope, args: SheetArgs): Grid<Row> {
   const grid = s.grid<Row>({
     ...common(args),
     columns: [
-      { field: 'item', header: 'Item', width: 130 },
+      { field: 'item', header: 'Item', width: 130, richText: true },
       quarter('q1', 'Q1'),
       quarter('q2', 'Q2'),
       quarter('q3', 'Q3'),
@@ -324,7 +328,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
     }),
   },
   parameters: params(
-    'Formulas, cell references and spreadsheet chrome: column letters, row numbers, a name box and a formula bar. Cells with a note have a corner mark (hover); with notes, right-click a cell or Shift+F2 to add one. With userFormatting, Ctrl+B / I / U and the cell menu format the selection; the buttons call setCellFormat. Copy carries the formats as HTML (paste into Excel, Calc or Sheets); with pasteFormats a paste from them keeps bold, colors, borders and number formats. Pick a sheet in Controls.',
+    'Formulas, cell references and spreadsheet chrome: column letters, row numbers, a name box and a formula bar. Cells with a note have a corner mark (hover); with notes, right-click a cell or Shift+F2 to add one. With userFormatting, Ctrl+B / I / U and the cell menu format the selection; the buttons call setCellFormat. Copy carries the formats as HTML (paste into Excel, Calc or Sheets); with pasteFormats a paste from them keeps bold, colors, borders and number formats, and in Item (richText) a word bold or red inside a cell. Software in the budget is rich text: edit it and the bold part stays bold. Pick a sheet in Controls.',
     [
       { sheet: 'orders', sparkType: 'winloss' },
       {

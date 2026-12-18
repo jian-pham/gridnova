@@ -2,6 +2,7 @@
 import type { ColumnType, RowNode } from '../types';
 import type { Column } from './ColumnModel';
 import { isBlank, textCollator, toDate, toNumber } from '../utils/value';
+import { plainValue } from '../utils/richText';
 
 export interface Sorter<T> {
   col: Column<T>;
@@ -141,8 +142,8 @@ export function compareNodes<T>(
         return ba ? 1 : -1; // blanks last in both directions
       }
       const r = textCollator.compare(
-        typeof va === 'string' ? va : String(va),
-        typeof vb === 'string' ? vb : String(vb),
+        typeof va === 'string' ? va : String(plainValue(va)),
+        typeof vb === 'string' ? vb : String(plainValue(vb)),
       );
       if (r) return r * dir;
       continue;
@@ -292,7 +293,7 @@ function toKeys(
       idOf[i] = -1;
       continue;
     }
-    const t = typeof v === 'string' ? v : String(v);
+    const t = typeof v === 'string' ? v : String(plainValue(v));
     let id = ids.get(t);
     if (id === undefined) {
       id = texts.length;

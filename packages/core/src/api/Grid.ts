@@ -749,8 +749,8 @@ export class Grid<T = RowData> {
 
   /**
    * Pastes tab-separated text at the selection. A single value fills the whole range. `html`,
-   * the clipboard's HTML, gives the cells its formats when `pasteFormats` is on and its cells
-   * hold the same texts.
+   * the clipboard's HTML, when its cells hold the same texts, gives the cells its formats (and
+   * runs of rich text to columns with `richText`) when `pasteFormats` is on.
    */
   pasteText(text: string, html?: string | null): void {
     this.core.clipboard.paste(text, html ?? null);

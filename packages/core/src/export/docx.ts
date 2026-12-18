@@ -4,7 +4,7 @@
  * groups spanning their columns, group and total rows, cell formats) and a page-number
  * footer. The package is zipped with the own deflate.
  */
-import type { CellFormat } from '../types';
+import type { CellFormat, RichTextRun } from '../types';
 import { toArgb } from './xlsx';
 import { cssBorder, type PrintAlign, type PrintCell, type PrintTable } from './pdf/table';
 import { zip } from './zip';
@@ -63,18 +63,45 @@ function runs(text: string, rPr: string): string {
     .join('');
 }
 
-function runProps(bold: boolean, format?: CellFormat, size = format?.fontSize): string {
+function runProps(
+  bold: boolean,
+  format?: CellFormat,
+  size = format?.fontSize,
+  strike = false,
+): string {
   let p = '';
   const family = format?.fontFamily && esc(format.fontFamily);
   if (family)
     p += `<w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}" w:cs="${family}"/>`;
   if (bold || format?.bold) p += '<w:b/><w:bCs/>';
   if (format?.italic) p += '<w:i/><w:iCs/>';
+  if (strike) p += '<w:strike/>';
   const color = wordColor(format?.color);
   if (color) p += `<w:color w:val="${color}"/>`;
   if (size) p += `<w:sz w:val="${Math.round(size * 2)}"/><w:szCs w:val="${Math.round(size * 2)}"/>`;
   if (format?.underline) p += '<w:u w:val="single"/>';
   return p ? `<w:rPr>${p}</w:rPr>` : '';
+}
+
+/**
+ * The runs of a rich text cell: each run's look over the cell's format (`f`), as the grid
+ * draws it; plain runs take the cell's.
+ */
+function richRuns(list: RichTextRun[], bold: boolean, f?: CellFormat): string {
+  return list
+    .map((r) => {
+      const look: CellFormat = {
+        ...f,
+        bold: r.bold || f?.bold,
+        italic: r.italic || f?.italic,
+        underline: r.underline || f?.underline,
+        color: r.color ?? f?.color,
+        fontFamily: r.fontFamily ?? f?.fontFamily,
+        fontSize: r.fontSize ?? f?.fontSize,
+      };
+      return runs(r.text, runProps(bold, look, look.fontSize, !!r.strike));
+    })
+    .join('');
 }
 
 /** A cell's own borders (CSS borders of its format) as Word's, in the order Word wants. */
@@ -173,7 +200,15 @@ export function buildDocx(table: PrintTable, layout: DocxLayout = {}): Uint8Arra
         return cell(
           colW[k],
           1,
-          para(c.text ? runs(c.text, runProps(bold, f)) : '', align, c.indent),
+          para(
+            c.runs?.length
+              ? richRuns(c.runs, bold, f)
+              : c.text
+                ? runs(c.text, runProps(bold, f))
+                : '',
+            align,
+            c.indent,
+          ),
           fill,
           r.kind === 'total',
           f,

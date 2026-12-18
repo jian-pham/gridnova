@@ -1,4 +1,5 @@
-import type { CellFormat } from '../types';
+import type { CellFormat, RichTextRun } from '../types';
+import { cleanRuns, hasLook, RUN_KEYS, runLook, sameLook, type RunLook } from '../utils/richText';
 
 /**
  * Formatted copy and paste: the `text/html` a copy puts beside the tab-separated text, and the
@@ -17,6 +18,14 @@ export interface ClipboardHtmlCell {
   rowSpan?: number;
   /** Under a merged area whose first cell is in the copy: no `<td>` of its own. */
   covered?: boolean;
+  /** A rich text value's runs: written as spans, whose texts joined are `text`. */
+  runs?: RichTextRun[];
+}
+
+/** A piece of a pasted cell's text with the look the HTML gives it (`alignRuns` places it). */
+export interface ClipboardRun {
+  text: string;
+  look: RunLook;
 }
 
 /** What `parseClipboardHtml` reads. Rows and columns are those of the tab-separated text. */
@@ -27,6 +36,12 @@ export interface ClipboardHtml {
   formats: (CellFormat | null)[][];
   /** Merged areas (`colspan` / `rowspan`), by position in the copy. */
   merges: Array<{ row: number; col: number; rowSpan: number; colSpan: number }>;
+  /**
+   * The pieces of the cells formatted in part (`<b>` round a word, Excel's `<font class>`),
+   * null for a cell whose text has one look. Their texts are the HTML's: `alignRuns` lays
+   * them over the pasted text.
+   */
+  runs: (ClipboardRun[] | null)[][];
 }
 
 // ------------------------------------------------------------------ copy
@@ -60,6 +75,22 @@ function cellStyle(f: CellFormat | null | undefined): string {
   return out.join(';');
 }
 
+/** A run's look as inline CSS. */
+function runStyle(r: RichTextRun): string {
+  const out: string[] = [];
+  if (r.bold) out.push('font-weight:700');
+  if (r.italic) out.push('font-style:italic');
+  const lines = [r.underline && 'underline', r.strike && 'line-through'].filter(Boolean);
+  if (lines.length) out.push(`text-decoration:${lines.join(' ')}`);
+  if (r.color) out.push(`color:${cssValue(r.color)}`);
+  if (r.fontFamily) out.push(`font-family:${cssString(r.fontFamily)}`);
+  if (r.fontSize) out.push(`font-size:${r.fontSize}pt`);
+  return out.join(';');
+}
+
+const BR = '<br style="mso-data-placement:same-cell">';
+const cellHtml = (s: string) => esc(s).replace(/\r\n?|\n/g, BR);
+
 /**
  * A copied range as an HTML table, the form Excel itself puts on the clipboard: formats as
  * inline CSS, number formats as `mso-number-format`, numbers as `x:num`, merged areas as
@@ -77,7 +108,17 @@ export function toClipboardHtml(rows: ClipboardHtmlCell[][]): string {
       const style = cellStyle(c.format);
       if (style) attrs += ` style="${esc(style)}"`;
       if (c.num !== undefined && Number.isFinite(c.num)) attrs += ` x:num="${c.num}"`;
-      const text = esc(c.text).replace(/\r\n?|\n/g, '<br style="mso-data-placement:same-cell">');
+      const runs = c.runs ? cleanRuns({ richText: c.runs }) : [];
+      // rich text: a span per run with a look of its own, as Excel, Calc and Sheets read it
+      const text = runs.length
+        ? runs
+            .map((r) =>
+              hasLook(r)
+                ? `<span style="${esc(runStyle(r))}">${cellHtml(r.text)}</span>`
+                : cellHtml(r.text),
+            )
+            .join('')
+        : cellHtml(c.text);
       body += `<td${attrs}>${text}</td>`;
     }
     body += '</tr>';
@@ -412,6 +453,107 @@ function textOf(node: Node): string {
   return out;
 }
 
+/** The look a run may hold, from the declarations of the elements round its text. */
+function toRunLook(d: Decls): RunLook {
+  const f = toFormat(d);
+  return runLook({
+    bold: f.bold,
+    italic: f.italic,
+    underline: f.underline,
+    strike: /line-through/i.test(d.get('text-decoration') ?? ''),
+    color: f.color,
+    fontFamily: f.fontFamily,
+    fontSize: f.fontSize,
+  });
+}
+
+const DECORATION = ['text-decoration', 'text-decoration-line'];
+
+/**
+ * A cell's text as pieces with the look of the elements inside the cell round them (`<b>`,
+ * `<s>`, `<font class>`, a styled span): the cell's own style is not in them. Lines are
+ * added up (`<u><s>` is both), as CSS draws them.
+ */
+function piecesOf(td: Element, rules: Rules): ClipboardRun[] {
+  const out: ClipboardRun[] = [];
+  const walk = (node: Node, decls: Decls) => {
+    for (const child of Array.from(node.childNodes)) {
+      if (child.nodeType === 3) {
+        const text = child.nodeValue ?? '';
+        if (text) out.push({ text, look: toRunLook(decls) });
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+      const el = child as Element;
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'br') out.push({ text: '\n', look: toRunLook(decls) });
+      if (tag === 'br' || tag === 'style' || tag === 'script' || tag === 'template') continue;
+      const lines = DECORATION.map((k) => decls.get(k) ?? '').join(' ');
+      const own: Decls = new Map(decls);
+      for (const k of DECORATION) own.delete(k);
+      for (const cls of Array.from(el.classList)) {
+        const d = rules.classes.get(cls.toLowerCase());
+        if (d) for (const [k, v] of d) own.set(k, v);
+      }
+      if (tag === 's' || tag === 'strike' || tag === 'del')
+        own.set('text-decoration', 'line-through');
+      wrapperDecls(el, own);
+      const mine = DECORATION.map((k) => own.get(k) ?? '').join(' ');
+      for (const k of DECORATION) own.delete(k);
+      const all = `${lines} ${mine}`.replace(/\bnone\b/g, '').trim();
+      if (all) own.set('text-decoration', all);
+      walk(el, own);
+    }
+  };
+  walk(td, new Map());
+  return out;
+}
+
+const isSpace = (ch: string) => /[\s\u00a0]/.test(ch);
+
+/**
+ * Lays the pieces of a pasted cell (`ClipboardHtml.runs`) over the text the cell got (from
+ * the tab-separated text): the same characters in the same order, white space matched as a
+ * whole run of it (the HTML may break or indent its lines). Runs of the cell's text, or null
+ * when the texts differ or every character has one look.
+ */
+export function alignRuns(text: string, pieces: ClipboardRun[]): RichTextRun[] | null {
+  const looks: (RunLook | undefined)[] = new Array(text.length);
+  let p = 0;
+  let inSpace = false;
+  for (const piece of pieces) {
+    for (const ch of piece.text) {
+      if (isSpace(ch)) {
+        // a run of white space in the HTML is a run of it in the text, or nothing
+        if (inSpace) continue;
+        inSpace = true;
+        while (p < text.length && isSpace(text[p])) looks[p++] = piece.look;
+        continue;
+      }
+      inSpace = false;
+      if (text.startsWith(ch, p)) {
+        for (let i = 0; i < ch.length; i++) looks[p++] = piece.look;
+        continue;
+      }
+      // white space the HTML left out (or a line break written as a space)
+      while (p < text.length && isSpace(text[p])) looks[p++] = piece.look;
+      if (!text.startsWith(ch, p)) return null;
+      for (let i = 0; i < ch.length; i++) looks[p++] = piece.look;
+    }
+  }
+  // what is left of the text is white space the HTML trimmed
+  for (let i = p; i < text.length; i++) if (!isSpace(text[i])) return null;
+  const runs: RichTextRun[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const look = looks[i] ?? looks[i - 1] ?? looks.find((l) => l) ?? {};
+    const prev = runs[runs.length - 1];
+    if (prev && sameLook(prev, look)) prev.text += text[i];
+    else runs.push({ text: text[i], ...look });
+  }
+  if (runs.length < 2 || !runs.some(hasLook)) return null;
+  return runs;
+}
+
 /** The attribute a style attribute is renamed to before parsing (see `inert`). */
 const STYLE = 'data-gn-style';
 
@@ -482,6 +624,7 @@ export function parseClipboardHtml(html: string): ClipboardHtml | null {
 
   const texts: string[][] = [];
   const formats: (CellFormat | null)[][] = [];
+  const runs: (ClipboardRun[] | null)[][] = [];
   const merges: ClipboardHtml['merges'] = [];
   const taken: boolean[][] = [];
   // rows of the table itself, not of a table inside one of its cells
@@ -525,6 +668,20 @@ export function parseClipboardHtml(html: string): ClipboardHtml | null {
       for (const k of FORMAT_KEYS) if (f[k] !== undefined && f[k] === base[k]) delete f[k];
       const code = numberFormatOf(td, decls);
       if (code) f.numberFormat = code;
+      // formatted in part: the pieces' looks, without what the cell or the source's normal
+      // style already says
+      const pieces = piecesOf(td, rules).map((x) => {
+        const look: RunLook = { ...x.look };
+        for (const k of RUN_KEYS) {
+          const v = look[k];
+          if (v === undefined) continue;
+          const same = k !== 'strike' && (v === f[k] || v === base[k]);
+          if (same) delete look[k];
+        }
+        return { text: x.text, look };
+      });
+      const visible = pieces.filter((x) => x.text.trim());
+      const parts = visible.some((x) => !sameLook(x.look, visible[0].look)) ? pieces : null;
       for (let i = 0; i < rowSpan; i++) {
         const rr = r + i;
         texts[rr] ??= [];
@@ -534,6 +691,7 @@ export function parseClipboardHtml(html: string): ClipboardHtml | null {
           taken[rr][c + j] = true;
           texts[rr][c + j] = i || j ? '' : text;
           formats[rr][c + j] = Object.keys(f).length ? { ...f } : null;
+          (runs[rr] ??= [])[c + j] = i || j ? null : parts;
         }
       }
       if (colSpan > 1 || rowSpan > 1) merges.push({ row: r, col: c, rowSpan, colSpan });
@@ -546,8 +704,9 @@ export function parseClipboardHtml(html: string): ClipboardHtml | null {
     for (let c = 0; c < width; c++) {
       texts[r][c] ??= '';
       formats[r][c] ??= null;
+      (runs[r] ??= [])[c] ??= null;
     }
-  return { texts, formats, merges };
+  return { texts, formats, merges, runs };
 }
 
 /**

@@ -3,7 +3,7 @@
  * with the own deflate (`../deflate`) and embedded TrueType fonts subset to the glyphs
  * drawn (`./subset`); text is cut with an ellipsis to fit its cell rather than wrapped.
  */
-import type { CellFormat, PdfFontData } from '../../types';
+import type { CellFormat, PdfFontData, RichTextRun } from '../../types';
 import { toArgb } from '../xlsx';
 import { zlib } from '../deflate';
 import { helveticaWidth, toWinAnsi } from './helvetica';
@@ -435,6 +435,78 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
       ? `q ${color ? `${color} rg ${color} RG ` : '0 G '}${out}Q\n`
       : out;
   };
+  /**
+   * The runs of a rich text cell on one line: each in its own font, size, color and lines
+   * (its look over the cell's format `f`), cut with an ellipsis in the run that does not fit.
+   */
+  const cellRuns = (
+    list: RichTextRun[],
+    bold: boolean,
+    x: number,
+    w: number,
+    yBottom: number,
+    align: 'left' | 'right' | 'center',
+    indent: number,
+    f?: CellFormat,
+  ) => {
+    const inner = w - 2 * padX - indent;
+    const pieces: Array<{
+      text: string;
+      width: number;
+      size: number;
+      look: CellFormat;
+      strike: boolean;
+      face: ReturnType<typeof face>;
+    }> = [];
+    let used = 0;
+    for (const r of list) {
+      const look: CellFormat = {
+        ...f,
+        bold: r.bold || f?.bold,
+        italic: r.italic || f?.italic,
+        underline: r.underline || f?.underline,
+        color: r.color ?? f?.color,
+        fontFamily: r.fontFamily ?? f?.fontFamily,
+        fontSize: r.fontSize ?? f?.fontSize,
+      };
+      const fc = face(look, bold || !!look.bold);
+      const size = look.fontSize ? Math.min(look.fontSize, rowH * 0.8) : fs;
+      const whole = fc.font.width(r.text, size);
+      const text = used + whole <= inner ? r.text : fitText(fc.font, r.text, size, inner - used);
+      if (text) {
+        const width = text === r.text ? whole : fc.font.width(text, size);
+        pieces.push({ text, width, size, look, strike: !!r.strike, face: fc });
+        used += width;
+      }
+      if (text !== r.text) break;
+    }
+    if (!pieces.length) return '';
+    let tx =
+      align === 'right'
+        ? x + w - padX - used
+        : align === 'center'
+          ? x + (w - used) / 2
+          : x + padX + indent;
+    const big = Math.max(...pieces.map((p) => p.size));
+    // one baseline for the line, set by its largest run
+    const ty = yBottom + rowH / 2 - big * 0.35;
+    let out = '';
+    for (const p of pieces) {
+      const { font, name, fake } = p.face;
+      const color = pdfColor(p.look.color);
+      let s = text(font, name, fake, p.size, p.text, tx, ty, !!p.look.italic);
+      const line = (dy: number) =>
+        `${num(p.size * 0.06)} w ${num(tx)} ${num(ty + dy)} m ${num(tx + p.width)} ${num(ty + dy)} l S\n`;
+      if (p.look.underline) s += line(-p.size * 0.12);
+      if (p.strike) s += line(p.size * 0.3);
+      out +=
+        color || p.look.underline || p.strike
+          ? `q ${color ? `${color} rg ${color} RG ` : '0 G '}${s}Q\n`
+          : s;
+      tx += p.width;
+    }
+    return out;
+  };
   /** A cell's fill and own borders (`setCellFormat`), over its box. */
   const cellLook = (f: CellFormat | undefined, x: number, y: number, w: number, h: number) => {
     if (!f) return '';
@@ -541,7 +613,9 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
         const indent = c.indent ? c.indent * PX_TO_PT : 0;
         const mid = y - ((n - 1) * rowH) / 2;
         const align = f?.align ?? table.columns[k].align;
-        s += cellText(c.text, bold || !!f?.bold, colX[k], colW[k], mid, align, indent, f);
+        s += c.runs?.length
+          ? cellRuns(c.runs, bold, colX[k], colW[k], mid, align, indent, f)
+          : cellText(c.text, bold || !!f?.bold, colX[k], colW[k], mid, align, indent, f);
       });
       if (r.kind === 'total')
         s += `q 0 G 1 w ${num(margin)} ${num(y + rowH)} m ${num(margin + contentW)} ${num(y + rowH)} l S Q\n`;
