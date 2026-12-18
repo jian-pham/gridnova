@@ -929,7 +929,7 @@ Done:
 - **64:** cells holding a formula are written as `<f>` with the cached result, A1 references
   mapped to the exported columns and rows (field-name formulas translated to A1 when every
   field is exported, else the value only). Column `formula`s optional (`formulas: 'values' |
-  'cells'`).
+'cells'`).
   Done: `formulas: 'cells' | 'columns' | 'values'` (default `'cells'`). Typed formulas become
   `<f>` with the grid's result cached and `fullCalcOnLoad` set; the tree is re-emitted (not the
   text patched) so `==`, `!=`, `AND` / `OR` words, right-to-left `^` and field names come out
