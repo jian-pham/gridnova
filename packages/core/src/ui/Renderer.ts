@@ -118,10 +118,37 @@ export class Renderer<T> {
     g.body.snapshot();
     g.view.compute();
     if (!sameRows(before, g.display.rows)) {
-      this.redraw();
+      if (!this.moveRows(nodes)) this.redraw();
       return false;
     }
     this.updateRows(nodes);
+    return true;
+  }
+
+  /**
+   * Rows moved (or came and went) but the columns did not change: the rows that stay in view
+   * keep their elements (`BodyView.moveRows`), the header is left alone. False when that
+   * cannot be done; nothing was drawn then.
+   */
+  private moveRows(nodes: Iterable<RowNode<T>> | 'all'): boolean {
+    const { g } = this;
+    const { frame, body, columns } = g;
+    if (!body.canMove) return false;
+    const widths = (): string => columns.displayed.map((c) => c.width).join(',');
+    const before = widths();
+    const displayed = columns.displayed;
+    // a column came, went or changed width (`responsive`, a scrollbar): every row is built
+    if (frame.layout() || columns.displayed !== displayed || widths() !== before) {
+      this.redraw();
+      return true;
+    }
+    body.moveRows(nodes);
+    g.stickyRows.invalidate();
+    g.pinned.render();
+    g.footer.render();
+    g.pager.render();
+    this.paint();
+    frame.updateOverlay();
     return true;
   }
 

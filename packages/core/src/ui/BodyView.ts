@@ -266,6 +266,95 @@ export class BodyView<T> {
   }
 
   /**
+   * True when rows that moved can keep their elements (`moveRows`): no merged cells (their
+   * runs follow the rows), no `autoHeight` (heights are measured on built rows), no frozen
+   * rows (they live in their own band) and no row in full-row editing.
+   */
+  get canMove(): boolean {
+    const { g } = this;
+    return (
+      !this.mergeRuns().size && !g.heights.auto && !g.sheetSvc.frozenRows && !g.editing.rowSession
+    );
+  }
+
+  /** Rows kept by `moveRows` at a new place: `animateRows` slides them there. */
+  private moved: Array<[number, RowView<T>]> = [];
+
+  /**
+   * After the rows were worked out again and some moved (a push into a sorted column): a
+   * rendered row whose node is still in view keeps its elements, put at its new place (its
+   * position, index attributes and classes, every cell drawn afresh into its element, so
+   * mounted framework content is offered the new value); a row that stays at its place is
+   * updated as `updateNodes` does. Rows leaving the view are removed and `render` builds the
+   * ones coming in. Call only when `canMove`.
+   */
+  moveRows(nodes: Iterable<RowNode<T>> | 'all'): void {
+    const { g } = this;
+    const rows = g.display.rows;
+    const [r0, r1] = g.frame.visibleRowRange();
+    const where = new Map<RowNode<T>, [number, RowView<T>]>();
+    for (const [idx, view] of this.rendered)
+      if (view.version === this.version) where.set(view.node, [idx, view]);
+    const kept = new Map<number, RowView<T>>();
+    const from = new Map<RowView<T>, number>();
+    for (let i = r0; i < r1; i++) {
+      const hit = where.get(rows[i]);
+      if (!hit) continue;
+      kept.set(i, hit[1]);
+      from.set(hit[1], hit[0]);
+    }
+    for (const [idx, view] of this.rendered) if (!from.has(view)) this.removeRow(idx);
+    this.rendered = kept;
+    const set = nodes === 'all' ? null : new Set(nodes);
+    const open = g.editing.current;
+    for (const [idx, view] of kept) {
+      const n = view.node;
+      const old = from.get(view)!;
+      if (!sameSpans(view.spans, this.colSpans(idx))) {
+        this.removeRow(idx);
+        continue;
+      }
+      if (old === idx && set && !set.has(n) && !n.group && !n.children?.length) continue;
+      if (old !== idx) {
+        const aria = String(this.ariaIndex(idx));
+        for (const p of PANES) {
+          const row = view.rows[p];
+          if (!row) continue;
+          row.classList.toggle('gn-row-odd', idx % 2 === 1);
+          row.classList.toggle('gn-row-even', idx % 2 === 0);
+          row.classList.toggle('gn-row-hover', idx === this.hoverIndex);
+          row.dataset.r = String(idx);
+          row.setAttribute('aria-rowindex', aria);
+          this.place(row, idx, p);
+        }
+        this.moved.push([idx, view]);
+      }
+      const dataClass = this.dataClass(n);
+      if (dataClass.join(' ') !== view.dataClass.join(' ')) {
+        for (const p of PANES) {
+          const row = view.rows[p];
+          if (!row) continue;
+          if (view.dataClass.length) row.classList.remove(...view.dataClass);
+          if (dataClass.length) row.classList.add(...dataClass);
+        }
+        view.dataClass = dataClass;
+      }
+      if (old !== idx && view.style)
+        for (const p of PANES) {
+          // the position was written above: a style that set it wins again
+          const row = view.rows[p];
+          if (row) applyStyle(row, view.style);
+        }
+      if (g.opts.rowStyle || view.style) this.restyle(view, idx);
+      for (const [ci, cell] of view.cells) {
+        if (open && open.node === n && open.colIndex === ci) continue;
+        this.updateCell(view, idx, ci, cell);
+      }
+    }
+    this.render();
+  }
+
+  /**
    * Draws one cell afresh and writes it into the cell on the page. Mounted content there is
    * offered the new content (`MountedContent.update`) and stays when it takes it; otherwise
    * it is cleaned up and the new content mounted, in the same cell element. True when the
@@ -515,7 +604,8 @@ export class BodyView<T> {
     this.stackMerges();
     if (toMeasure.size) this.measure(toMeasure);
     this.placeDetails();
-    if (this.before) this.slide(created);
+    if (this.before) this.slide([...created, ...this.moved]);
+    this.moved = [];
   }
 
   // ------------------------------------------------------------ row animation
@@ -537,8 +627,9 @@ export class BodyView<T> {
   }
 
   /**
-   * Slides the rows that were in view before the change from their old place to the new one.
-   * Rows that come from outside the viewport (or are new) just appear.
+   * Slides the rows that were in view before the change from their old place to the new one
+   * (built again, or kept and moved by `moveRows`). Rows that come from outside the viewport
+   * (or are new) just appear.
    */
   private slide(created: Array<[number, RowView<T>]>): void {
     const before = this.before!;
@@ -942,16 +1033,22 @@ export class BodyView<T> {
     this.rendered.delete(idx);
   }
 
-  private createRow(index: number): RowView<T> {
+  /** A row's `aria-rowindex`: after the header rows, counting the rows of earlier pages. */
+  private ariaIndex(index: number): number {
     const { g } = this;
-    const node = g.display.rows[index];
-    // after the header rows, counting the rows of earlier pages
-    const ariaIndex =
+    return (
       g.frame.headerRows +
       1 +
       g.pinned.count('top') +
       index +
-      (g.opts.pagination ? g.state.page * g.state.pageSize : 0);
+      (g.opts.pagination ? g.state.page * g.state.pageSize : 0)
+    );
+  }
+
+  private createRow(index: number): RowView<T> {
+    const { g } = this;
+    const node = g.display.rows[index];
+    const ariaIndex = this.ariaIndex(index);
     const view: RowView<T> = {
       node,
       spans: this.colSpans(index),

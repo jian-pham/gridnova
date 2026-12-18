@@ -1439,6 +1439,24 @@ Chromium): 133 → 42 / 45 ms a call (two runs), p95 160 → 57 / 65 ms. Rejecte
 Neumaier compensation (rounds differently from the plain sum of the full pass); a correctly
 rounded sum in the full pass too (changes every float total a grid shows today).
 
+Done (94): when the rows worked out again after a push are not the rows drawn,
+`Renderer.recomputeInPlace` calls `BodyView.moveRows` instead of a full redraw: rendered rows
+are matched to the new rows in view by node; a kept row gets its new position, `data-r`,
+`aria-rowindex`, odd / even and hover classes, and every cell is drawn afresh into its element
+(`updateCell`, so mounted framework content is offered the new value); rows leaving the view
+are removed and `render` builds the ones coming in. The header, side panel and toolbar are left
+alone; a layout that changed a column (responsive columns, a scrollbar under `fitColumns`)
+still redraws everything. `animateRows` slides kept rows too (`slide` takes them beside the
+built ones). Merged cells, `autoHeight`, frozen rows and full-row editing keep the full
+redraw: their runs, measured heights, band and editors follow indexes. Tests: 5 in core (the
+same elements, a DOM equal to a full rebuild after the move, one row built for one coming in,
+the slide, mounted content updated in its cell, merges rebuilt); an e2e test moves the top row
+of a 2,000-row sorted grid to the bottom and checks no row in view was rebuilt and each sits at
+its index, in Chromium, Firefox and WebKit. Bench (1M rows, sorted by price, Chromium): rows
+built per push 56 → 0.3, a call 42 / 45 → 34 / 28 ms. Rejected: keeping rows by index and
+morphing every cell into whatever row now sits there (a row element would change identity,
+which is what the double-click fix of 57 relies on not happening).
+
 ## 96–97. Server (group F)
 
 - **96:** `serverPivot` caches its model per query (keyed by the request, invalidated by a
