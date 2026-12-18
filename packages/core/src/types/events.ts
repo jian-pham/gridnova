@@ -132,7 +132,17 @@ export interface GridEventPayloads<T = RowData> {
   beforeSave: { payload: SavePayload<T> };
   saveStart: { payload: SavePayload<T> };
   saveEnd: { result: SaveResult };
+  /**
+   * Cancelable. Before the row form opens (`openRowForm`, or an edit with `editType: 'form'`);
+   * `node` is null when adding a row, `colId` the field the keyboard goes to.
+   */
+  beforeRowForm: { node: RowNode<T> | null; colId?: string };
   rowFormOpen: { node: RowNode<T> | null };
+  /**
+   * The row form saved: `node` is the row written (the new one when adding), `isNew` true
+   * when the form added it. Fires before `rowFormClose`.
+   */
+  rowFormSaved: { node: RowNode<T>; row: T; isNew: boolean };
   /** `row` is the saved row, or null when the form was cancelled. */
   rowFormClose: { node: RowNode<T> | null; row: T | null };
 
@@ -297,6 +307,7 @@ export type CancelableEventName =
   | 'beforeRowsDelete'
   | 'beforeRowMove'
   | 'beforeSave'
+  | 'beforeRowForm'
   | 'beforeSort'
   | 'beforeFilter'
   | 'beforeColumnMove';
@@ -360,7 +371,9 @@ export const GRID_EVENTS = [
   'beforeSave',
   'saveStart',
   'saveEnd',
+  'beforeRowForm',
   'rowFormOpen',
+  'rowFormSaved',
   'rowFormClose',
   'selectionChanged',
   'rangeChanged',

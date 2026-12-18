@@ -83,6 +83,7 @@ export class CellEditing<T> {
       const r = rowIndex ?? f?.rowIndex;
       return r !== undefined && this.startRow(r, colIndex ?? f?.colIndex ?? -1, initialKey);
     }
+    if (g.opts.editType === 'form') return this.startForm(rowIndex, colIndex, initialKey);
     if ((this.session || this.row) && !this.stop()) return false;
     const r = rowIndex ?? f?.rowIndex;
     const c = colIndex ?? f?.colIndex;
@@ -129,6 +130,25 @@ export class CellEditing<T> {
     if (!editor.el.classList.contains('gn-editor-checkbox')) this.ring.show(editor.el);
     g.events.emit('editStart', { node, colId: col.colId });
     return true;
+  }
+
+  /**
+   * `editType: 'form'`: the row form on the cell's row, the keyboard in the cell's field (with
+   * the key typed, if any). Only where the cell itself could be edited, as for a cell editor.
+   */
+  private startForm(rowIndex?: number, colIndex?: number, initialKey?: string): boolean {
+    const { g } = this;
+    const f = g.selection.focus;
+    const r = rowIndex ?? f?.rowIndex;
+    const c = colIndex ?? f?.colIndex;
+    if (r === undefined || c === undefined) return false;
+    const node = g.display.rows[r];
+    const col = g.columns.displayed[c];
+    if (!node || !col || !g.isEditable(node, col, r)) return false;
+    if ((this.session || this.row) && !this.stop()) return false;
+    if (!f || f.rowIndex !== r || f.colIndex !== c) g.selection.set({ rowIndex: r, colIndex: c });
+    void g.form.open(node, { focus: col.colId }, initialKey);
+    return g.form.isOpen;
   }
 
   private onKey(e: KeyboardEvent, session: EditSession<T>): void {

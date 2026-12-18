@@ -255,6 +255,7 @@ export const ja: LocaleText = {
   responsiveDetailLabel: '非表示の列',
   formLookupNoResults: '一致する項目がありません',
   formLookupNoMatch: '候補から選択してください',
+  formChecking: '確認しています…',
   columnGroupExpand: '{group} を展開',
   columnGroupCollapse: '{group} を折りたたむ',
   chartArea: '面',

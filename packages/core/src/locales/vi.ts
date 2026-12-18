@@ -258,6 +258,7 @@ export const vi: LocaleText = {
   responsiveDetailLabel: 'Các cột bị ẩn',
   formLookupNoResults: 'Không có kết quả phù hợp',
   formLookupNoMatch: 'Hãy chọn một trong các gợi ý',
+  formChecking: 'Đang kiểm tra…',
   columnGroupExpand: 'Mở rộng {group}',
   columnGroupCollapse: 'Thu gọn {group}',
   chartArea: 'Vùng',

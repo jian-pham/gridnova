@@ -86,6 +86,17 @@ export class AsyncValidation<T> {
     this.start(node, col, value);
   }
 
+  /**
+   * Keeps an answer got elsewhere (the row form checks before it writes), so the check that
+   * follows the write uses it instead of asking again.
+   */
+  remember(node: RowNode<T>, col: Column<T>, value: any, message: string | null): void {
+    let answers = this.answers.get(node);
+    if (!answers) this.answers.set(node, (answers = new Map()));
+    const kept = (answers.get(col.colId) ?? []).filter((x) => !isSame(x.value, value));
+    answers.set(col.colId, [{ value, message }, ...kept].slice(0, KEPT_ANSWERS));
+  }
+
   /** Drops the running check of a cell, if any. */
   cancel(node: RowNode<T>, colId: string): void {
     const checks = this.running.get(node);

@@ -1830,6 +1830,38 @@ Safari on a Mac.
 - **110:** `form` options: field order, groups with titles, columns per row, fields shown
   only in the form; a narrow screen stacks them.
 
+Done (109): `editType: 'form'` opens the row form where a cell editor would open (Enter, F2,
+typing, a double click, `startEditing`; Enter on a check box cell too), on the cell's row with
+the keyboard in that cell's field and the typed key in it; a read-only cell opens nothing, and
+paste, fill and Delete still write cells. The form (still `ui/RowForm.ts`, with the new parts in
+`ui/rowFormEditor.ts`, `ui/rowFormChecks.ts` and `ui/rowFormLayout.ts`, so it can become a
+module) puts a column's own editor in its field when the column names one the form has no field
+of its own for (`textarea`, `multiselect`, `treeselect`, `datetime`, `daterange`, `rating`,
+`slider`, `file`, registered names, factories): built with the draft as its row, its pop-ups in
+the dialog (the grid's api with `elements.root` swapped for it), built again when its list
+follows another field. Save checks the draft as one row, then asks every `asyncValidator` whose
+value is not known to be valid, all at once, the form `aria-busy` with a "Checking…" status
+line, and stays open on a refusal, a failure or a timeout; answers are kept for the form's life
+and handed to the grid (`AsyncValidation.remember`) so the write does not ask again. One undo
+step either way; `beforeRowsAdd` refusing a new row resolves with null (the save threw and the
+form stayed open). Messages are tied to their fields by `aria-describedby`; Tab stays in the
+form (a modal dialog alone let it out to the browser). New: `beforeRowForm` (cancelable),
+`rowFormSaved`, Angular outputs for both, `openRowForm`'s `focus` and `layout`, the
+`formChecking` text in the eight languages; a form opened over another resolves the first with
+null (it never resolved). Unit tests 21 new; browser tests (`rowform.spec.ts`, Chromium, Firefox
+and WebKit): axe over the open form, typing, Tab, Enter, undo, Escape and the server check; the
+CSP page opens a form with a layout. **Changed for existing apps:** the form now waits for
+`asyncValidator` answers before it closes (it closed after the synchronous checks and marked the
+row later), and columns that name a special editor get it in the form (they got a text box,
+which wrote an array or a date-time as text); columns without an `editor`, including `select`,
+`combo`, `date` and lookups, keep the form's own fields. Rejected: every column through its cell
+editor (the date column would change from the date box to the calendar, and select columns from
+the form's drop-down to the cell's: a change of default); a non-modal dialog with a hand-made
+trap (the modal one makes the page inert for screen readers); asking the async checks field by
+field as the user types (one burst on save matches `save()` and does not query the server for
+half-typed values). Not done: Escape with an editor's list open (combo, multi-select) cancels
+the form, as it cancels the edit in a cell.
+
 ## 111–112. Data adapters (group F)
 
 - **111:** its own entry point (`gridnova/adapters`, nothing added to the main bundle):

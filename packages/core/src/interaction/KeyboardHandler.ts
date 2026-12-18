@@ -153,8 +153,8 @@ export class KeyboardHandler<T> {
         // the error row of lazy tree children: Enter tries again
         if (node.loading && node.parent?.childrenState === 'error')
           return g.treeLoader.load(node.parent);
-        // full-row editing opens the row, checkbox included
-        if (col.type === 'boolean' && editable && g.opts.editType !== 'row')
+        // full-row editing and the form open the row, checkbox included
+        if (col.type === 'boolean' && editable && (g.opts.editType ?? 'cell') === 'cell')
           return void toggleBool();
         if (!g.editing.start(f.rowIndex, f.colIndex)) go(step(e.shiftKey ? -1 : 1), f.colIndex);
         return;

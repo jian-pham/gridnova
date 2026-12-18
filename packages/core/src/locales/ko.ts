@@ -255,6 +255,7 @@ export const ko: LocaleText = {
   responsiveDetailLabel: '숨겨진 열',
   formLookupNoResults: '일치하는 항목이 없습니다',
   formLookupNoMatch: '제안 중 하나를 선택하세요',
+  formChecking: '확인하는 중…',
   columnGroupExpand: '{group} 펼치기',
   columnGroupCollapse: '{group} 접기',
   chartArea: '영역형',

@@ -558,7 +558,9 @@ export class Grid<T = RowData> {
 
   /**
    * Opens a dialog to edit a row (or add one, without `rowId`). Resolves with the saved row,
-   * or `null` when cancelled. Changes are tracked and undoable like cell edits.
+   * or `null` when cancelled (or refused by `beforeRowForm` / `beforeRowsAdd`). Saving waits
+   * for the `asyncValidator` answers and writes one undo step. `focus` names the field the
+   * keyboard starts in.
    */
   openRowForm(rowId?: string | number | null, options: RowFormOptions<T> = {}): Promise<T | null> {
     const node =
