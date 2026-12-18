@@ -22,8 +22,12 @@ const stories = existsSync(indexFile)
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 /** The violations axe finds in the grids and pop-ups on the page, one line each. */
-async function audit(page: Page, include = ['.gn-root']): Promise<string[]> {
-  let builder = new AxeBuilder({ page }).withTags(TAGS);
+async function audit(
+  page: Page,
+  include = ['.gn-root'],
+  disabled: string[] = [],
+): Promise<string[]> {
+  let builder = new AxeBuilder({ page }).withTags(TAGS).disableRules(disabled);
   for (const sel of include) builder = builder.include(sel);
   const { violations } = await builder.analyze();
   return violations.map(
@@ -230,4 +234,154 @@ test.describe('forced colors (Windows High Contrast)', () => {
       .poll(() => style('.gn-body .gn-row-selected', 'background-color'))
       .toBe(system.highlight);
   });
+});
+
+// The theme presets (gridnova/themes/*.css), light and dark. Every story once per preset in
+// Chromium (the colours are the same in every engine); the parts tests, which open each kind
+// of pop-up, in every browser.
+const PRESETS = ['ledger', 'paper', 'ticker'].flatMap((name) => [
+  `gn-theme-${name}`,
+  `gn-theme-${name} gn-theme-dark`,
+]);
+
+/**
+ * Stories that set light colours of their own (a colour scale from white, a light header from
+ * Controls): they fail on any dark surface, the built-in gn-theme-dark included.
+ */
+const LIGHT_ONLY = ['excel--excel-round-trip', 'more--theming'];
+
+test.describe('theme presets', () => {
+  for (const theme of PRESETS) {
+    test.describe(theme, () => {
+      for (const story of stories) {
+        test(`${story.title} / ${story.name}`, async ({ page, browserName }) => {
+          test.skip(browserName !== 'chromium', 'every story per preset in Chromium only');
+          test.skip(
+            theme.includes('gn-theme-dark') && LIGHT_ONLY.includes(story.id),
+            'the story sets light colours of its own',
+          );
+          await openStory(page, story.id, {}, { gridTheme: theme });
+          await expect(page.locator('.gn-root').first()).toHaveClass(
+            new RegExp(theme.replace(' ', '.*')),
+          );
+          await page.waitForTimeout(300);
+          expect(await audit(page)).toEqual([]);
+        });
+      }
+
+      // the parts, in three tests: one would pass Firefox's and WebKit's time limit
+      const panels = (page: Page) =>
+        openStory(
+          page,
+          'grid--playground',
+          {
+            toolbar: 'built-in',
+            statusBar: true,
+            sidePanel: true,
+            groupPanel: true,
+            pagination: true,
+            checkboxColumn: true,
+            pinnedColumns: true,
+            columnGroups: 'groups',
+          },
+          { gridTheme: theme },
+        );
+
+      test('toolbar, group panel, side panel, pager and status bar', async ({ page }) => {
+        test.slow();
+        const grid = await panels(page);
+        await expect(grid.locator('.gn-side-body')).toBeVisible();
+        await expect(grid.locator('.gn-toolbar')).toBeVisible();
+        await expect(grid.locator('.gn-pager')).toBeVisible();
+        await page.waitForTimeout(300);
+        expect(await audit(page)).toEqual([]);
+      });
+
+      test('filter builder dialog, filter popup and header menu', async ({ page }) => {
+        test.slow();
+        const grid = await panels(page);
+        await grid.locator('.gn-toolbar-button[data-id="filterBuilder"]').click();
+        await expect(grid.locator('.gn-filter-builder')).toBeVisible();
+        expect(await audit(page, ['.gn-filter-builder'])).toEqual([]);
+        await page.keyboard.press('Escape');
+
+        const head = grid.locator('.gn-header-leaf.gn-sortable').nth(2);
+        await head.hover();
+        await head.locator('.gn-filter-btn').click({ force: true });
+        await expect(grid.locator('.gn-filter-menu')).toBeVisible();
+        expect(await audit(page, ['.gn-filter-menu'])).toEqual([]);
+        await page.keyboard.press('Escape');
+        await head.click({ button: 'right' });
+        await expect(page.locator('.gn-menu').first()).toBeVisible();
+        expect(await audit(page, ['.gn-menu'])).toEqual([]);
+      });
+
+      test('editors, drop-down, calendar and chart', async ({ page }) => {
+        test.slow();
+        const editing = await openStory(page, 'editing--editing', {}, { gridTheme: theme });
+        const at = (col: string) =>
+          editing.locator(`.gn-body .gn-row[data-r="1"] .gn-cell[data-col-id="${col}"]`);
+        await at('customer').dblclick();
+        await expect(editing.locator('.gn-editor').first()).toBeVisible();
+        expect(await audit(page, ['.gn-editor'])).toEqual([]);
+        await page.keyboard.press('Escape');
+        await at('region').dblclick();
+        await expect(editing.locator('.gn-list').first()).toBeVisible();
+        // the list's empty first choice has no name in any theme (a core issue, not a colour)
+        expect(await audit(page, ['.gn-list'], ['aria-toggle-field-name'])).toEqual([]);
+        await page.keyboard.press('Escape');
+        await at('date').dblclick();
+        await expect(editing.locator('.gn-calendar').first()).toBeVisible();
+        expect(await audit(page, ['.gn-calendar'])).toEqual([]);
+        await page.keyboard.press('Escape');
+
+        // a chart: its axes, legend and toolbar
+        await openStory(page, 'spreadsheet--charts', {}, { gridTheme: theme });
+        await page.waitForTimeout(300);
+        expect(await audit(page, ['.gn-chart'])).toEqual([]);
+      });
+    });
+  }
+});
+
+test.describe('theme presets in forced colors', () => {
+  for (const theme of PRESETS.filter((t) => !t.includes('gn-theme-dark'))) {
+    test(`${theme}: outlines, range and grid lines keep system colours`, async ({ page }) => {
+      await page.emulateMedia({ forcedColors: 'active' });
+      const grid = await openStory(page, 'grid--playground', {}, { gridTheme: theme });
+      test.skip(
+        !(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)),
+        'this browser does not emulate forced colours',
+      );
+      const system = await page.evaluate(() => {
+        const probe = document.createElement('div');
+        document.body.appendChild(probe);
+        const of = (c: string) => {
+          probe.style.color = c;
+          return getComputedStyle(probe).color;
+        };
+        const out = { highlight: of('Highlight'), gray: of('GrayText') };
+        probe.remove();
+        return out;
+      });
+      const style = (sel: string, prop: string) =>
+        grid
+          .locator(sel)
+          .first()
+          .evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+      // the theme's own rules (no vertical lines, a shadow for a border) step aside
+      expect(await style('.gn-body .gn-cell', 'border-right-color')).toBe(system.gray);
+      expect(await grid.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe('solid');
+      expect(await grid.evaluate((el) => getComputedStyle(el).borderTopColor)).not.toBe(
+        'rgba(0, 0, 0, 0)',
+      );
+      await grid.locator('.gn-body .gn-row[data-r="1"] .gn-cell[data-c="3"]').click();
+      expect(await style('.gn-range-single', 'border-top-color')).toBe(system.highlight);
+      expect(await style('.gn-range-single', 'border-top-width')).toBe('2px');
+      await page.keyboard.press('Shift+ArrowDown');
+      expect(await style('.gn-cell-range:not(.gn-cell-range-active)', 'background-color')).toBe(
+        system.highlight,
+      );
+    });
+  }
 });

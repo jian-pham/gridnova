@@ -1,0 +1,164 @@
+/*
+ * gridnova theme "ticker": data-dense, for screens that show many rows at once. Small type,
+ * slim bars, uppercase headers, tabular figures, amber accent.
+ *
+ *   import 'gridnova/style.css';
+ *   import 'gridnova/themes/ticker.css';
+ *   createGrid(host, { theme: 'gn-theme-ticker', density: 'compact' });                // light
+ *   createGrid(host, { theme: 'gn-theme-ticker gn-theme-dark', density: 'compact' });  // dark
+ *
+ * Row and header heights are options, not CSS: pair the theme with `density: 'compact'` (or
+ * `rowHeight: 24, headerHeight: 28`); compact density also narrows the cell padding. Only
+ * variables, plus the rules variables cannot express (the header's case, tabular figures;
+ * each commented below).
+ */
+
+:is(.gn-root, .gn-chart-inline).gn-theme-ticker {
+  /* type */
+  --gn-font: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --gn-font-size: 12px;
+  --gn-header-font-size: 11px;
+  --gn-header-font-weight: 600;
+
+  /* surface */
+  --gn-bg: #ffffff;
+  --gn-bg-alt: #f6f7f8;
+  --gn-header-bg: #eef0f2;
+  --gn-footer-bg: #eef0f2;
+  --gn-pinned-bg: #fafbfc;
+  --gn-group-bg: #e7eaed;
+  --gn-hover: rgba(16, 24, 32, 0.04);
+
+  /* text */
+  --gn-fg: #14181c;
+  --gn-fg-muted: #4b525b;
+  --gn-fg-subtle: #555c66;
+  --gn-header-fg: #383e46;
+
+  /* lines */
+  --gn-border: #d4d8dd;
+  --gn-border-strong: #b9c0c8;
+  --gn-grid-line: #e2e5e9;
+  --gn-radius: 3px;
+  --gn-radius-sm: 2px;
+
+  /* accent */
+  --gn-accent: #a13f06;
+  --gn-accent-fg: #ffffff;
+  --gn-accent-soft: rgba(161, 63, 6, 0.1);
+  --gn-accent-ring: rgba(161, 63, 6, 0.3);
+  --gn-editor-ring: color-mix(in srgb, var(--gn-accent) 28%, var(--gn-bg));
+  --gn-selected: rgba(161, 63, 6, 0.07);
+
+  /* row states */
+  --gn-added: #127a3f;
+  --gn-added-bg: rgba(18, 122, 63, 0.07);
+  --gn-changed: #8a6100;
+  --gn-changed-bg: rgba(138, 97, 0, 0.08);
+  --gn-deleted: #c01c28;
+  --gn-deleted-bg: rgba(192, 28, 40, 0.06);
+  --gn-invalid: #c01c28;
+
+  /* depth */
+  --gn-pinned-shadow: rgba(16, 24, 32, 0.1);
+  --gn-shadow-lg: 0 10px 24px -8px rgba(16, 24, 32, 0.3), 0 0 0 1px rgba(16, 24, 32, 0.1);
+  --gn-backdrop: rgba(16, 24, 32, 0.35);
+  --gn-scrollbar: #b9c0c8;
+  --gn-tooltip-bg: #22272d;
+  --gn-tooltip-fg: #f6f7f8;
+
+  /* slimmer bars */
+  --gn-toolbar-height: 38px;
+  --gn-statusbar-height: 24px;
+  --gn-pager-height: 34px;
+  --gn-sheet-bar-height: 28px;
+  --gn-group-panel-height: 32px;
+
+  /* charts */
+  --gn-chart-1: #a13f06;
+  --gn-chart-2: #1f6fb2;
+  --gn-chart-3: #138a5a;
+  --gn-chart-4: #8a6100;
+  --gn-chart-5: #8e44ad;
+  --gn-chart-6: #0e8a9a;
+  --gn-chart-7: #c0392b;
+  --gn-chart-8: #5d6b7a;
+}
+
+:is(.gn-root, .gn-chart-inline).gn-theme-ticker.gn-theme-dark {
+  --gn-bg: #0e1114;
+  --gn-bg-alt: #12161a;
+  --gn-header-bg: #161b20;
+  --gn-footer-bg: #161b20;
+  --gn-pinned-bg: #0e1114;
+  --gn-group-bg: #1b2127;
+  --gn-hover: rgba(255, 255, 255, 0.04);
+  --gn-fg: #e3e7eb;
+  --gn-fg-muted: #9aa4ae;
+  --gn-fg-subtle: #8c96a1;
+  --gn-header-fg: #c5ccd3;
+  --gn-border: #242b32;
+  --gn-border-strong: #36404a;
+  --gn-grid-line: #1a2026;
+  --gn-accent: #f5a524;
+  --gn-accent-fg: #14100a;
+  --gn-accent-soft: rgba(245, 165, 36, 0.13);
+  --gn-accent-ring: rgba(245, 165, 36, 0.4);
+  --gn-editor-ring: color-mix(in srgb, var(--gn-accent) 40%, var(--gn-bg));
+  --gn-selected: rgba(245, 165, 36, 0.09);
+  --gn-added: #4cd68a;
+  --gn-added-bg: rgba(76, 214, 138, 0.08);
+  --gn-changed: #e6c35c;
+  --gn-changed-bg: rgba(230, 195, 92, 0.08);
+  --gn-deleted: #ff7b72;
+  --gn-deleted-bg: rgba(255, 123, 114, 0.08);
+  --gn-invalid: #ff7b72;
+  --gn-pinned-shadow: rgba(0, 0, 0, 0.5);
+  --gn-shadow-lg: 0 16px 40px -10px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --gn-backdrop: rgba(0, 0, 0, 0.6);
+  --gn-scrollbar: #36404a;
+  --gn-tooltip-bg: #e3e7eb;
+  --gn-tooltip-fg: #14181c;
+  --gn-chart-1: #f5a524;
+  --gn-chart-2: #5aa9e6;
+  --gn-chart-3: #3fc48a;
+  --gn-chart-4: #d9c04a;
+  --gn-chart-5: #b98ae0;
+  --gn-chart-6: #3cc4d4;
+  --gn-chart-7: #f0776a;
+  --gn-chart-8: #93a3b3;
+}
+
+/* headers in capitals, a little apart, so they read at 11px */
+.gn-theme-ticker .gn-header-leaf {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* figures line up in every column, not only right-aligned ones */
+.gn-theme-ticker .gn-cell {
+  font-variant-numeric: tabular-nums;
+}
+
+/* dense, but the check boxes of the filter list keep 24px apart (WCAG 2.2, 2.5.8) */
+.gn-theme-ticker .gn-fm-item {
+  min-height: 24px;
+}
+
+/* days of the months either side: told apart by the subtle text colour, not faded below 4.5:1 */
+.gn-theme-ticker .gn-cal-outside {
+  opacity: 1;
+}
+
+/* dialogs, their fields and buttons take the theme's square corners (their own are rounder) */
+.gn-theme-ticker .gn-dialog {
+  border-radius: var(--gn-radius);
+}
+
+.gn-theme-ticker .gn-form-actions {
+  border-radius: 0 0 var(--gn-radius) var(--gn-radius);
+}
+
+.gn-theme-ticker :is(.gn-input, .gn-btn) {
+  border-radius: var(--gn-radius-sm);
+}

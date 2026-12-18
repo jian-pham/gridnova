@@ -2874,7 +2874,7 @@ Sorted by the pushed column, rows move, so the million rows are sorted again on 
 
 ## Theming
 
-Built-in variants: `gn-theme-dark`, `gn-theme-striped` and `gn-theme-borderless`. Combine them in `theme`, separated by spaces. Override the CSS variables on `.gn-root` (or your own class passed as `theme`):
+Built-in variants: `gn-theme-dark`, `gn-theme-striped` and `gn-theme-borderless`; three complete themes are separate stylesheets (see [Theme presets](#theme-presets)). Combine them in `theme`, separated by spaces. Override the CSS variables on `.gn-root` (or your own class passed as `theme`):
 
 ```css
 .my-theme {
@@ -2894,6 +2894,37 @@ The focused cell and a range of several cells each have one outline, drawn over 
 ```
 
 The range outline has the fill handle (a small square) on its last cell. The cell where the range started (the active cell) stays unfilled, as in Excel and AG Grid. To fill the whole range instead, set `--gn-range-active-bg: var(--gn-accent-soft)`.
+
+### Theme presets
+
+Three complete themes ship beside the default, each a class plus its own stylesheet, so a page loads only the one it uses. Load it after `gridnova/style.css` and put its class in `theme`; add `gn-theme-dark` for its dark variant:
+
+```ts
+import 'gridnova/style.css';
+import 'gridnova/themes/ledger.css';
+
+createGrid(host, { theme: 'gn-theme-ledger', columns, rowData }); // light
+createGrid(host, { theme: 'gn-theme-ledger gn-theme-dark', columns, rowData }); // dark
+```
+
+| Class             | Stylesheet                   | Look                                                                                                                                                      |
+| ----------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gn-theme-ledger` | `gridnova/themes/ledger.css` | Neutral business: warm greys, ink-blue accent, square corners, a firmer line under the header, tabular figures in every cell.                             |
+| `gn-theme-paper`  | `gridnova/themes/paper.css`  | A surface lifted by its shadow instead of a border, no vertical lines (except in spreadsheet mode), 14px type, rounded corners, teal accent.              |
+| `gn-theme-ticker` | `gridnova/themes/ticker.css` | Data-dense: 12px type, uppercase 11px headers, slimmer toolbar, status bar and pager, tabular figures, amber accent (bright amber on near-black in dark). |
+
+Each sets every colour variable (surfaces, text, lines, accent, row states, shadows, tooltips) and the chart slots `--gn-chart-1` … `--gn-chart-8`, light and dark, so no default colour shows through in the header, cells, selection, menus, filter popup, editors, calendar, toolbar, side panel, charts, status bar or dialogs. Beyond variables a preset has only the few rules variables cannot express (paper's shadow in place of the border, ticker's uppercase headers, square dialog corners in ledger and ticker…), each scoped to its class: loading a preset changes no other grid. The striped and borderless variants combine with them (`'gn-theme-paper gn-theme-striped'`).
+
+Row and header heights are options, not CSS: give ticker `density: 'compact'` (or `rowHeight: 24, headerHeight: 28`), and paper looks best with `rowHeight: 40, headerHeight: 44`.
+
+Every preset, light and dark, passes axe (WCAG 2.2 AA, colour contrast included) in every Storybook story (in dark, all but the two that paint light colours of their own) and in each pop-up, and keeps the system colours of a [forced-colors mode](#forced-colors-windows-high-contrast). Text colours keep 4.5:1 on every surface and tint they sit on, and the chart colours 3:1 against the background. The Storybook toolbar's **Grid theme** lists them.
+
+**Starting your own theme from a preset.** Copy the preset's file (from `node_modules/gridnova/dist/themes/`) into your project, rename the class (`gn-theme-ledger` → `my-theme`) and change the values; load it instead of the preset. The variables are on `:is(.gn-root, .gn-chart-inline).my-theme`, which outranks the defaults whatever order the stylesheets load in, and a chart placed outside the grid takes them too. Two things to keep:
+
+- the dark variant is the same class plus `gn-theme-dark` (`.my-theme.gn-theme-dark`), so the toggle stays one class;
+- a theme that sets `--gn-focus-border` or `--gn-range-border` should set them inside `@media (forced-colors: none)`, as paper does: the stylesheet replaces them with `Highlight` outlines in a forced-colors mode, and a theme's more specific selector would otherwise win over that.
+
+To change a few values of a preset rather than copy it, override them after it: `.gn-theme-ledger { --gn-accent: #7c2d12; }` with a selector at least as specific as the preset's (`.gn-root.gn-theme-ledger`).
 
 ### Forced colors (Windows High Contrast)
 

@@ -1210,3 +1210,20 @@ A few complete themes beside the default, each a class on the root and its own e
 a Material-like one, a compact data-dense one, each with a dark variant. Every part (header,
 menus, editors, charts, toolbar, side panel) checked; axe contrast passes in each. A theme
 switcher in Storybook.
+
+Done: `gn-theme-ledger` (neutral business: warm greys, ink-blue accent, square corners),
+`gn-theme-paper` (a shadow in place of the border, no vertical lines outside spreadsheet mode,
+14px type, teal accent) and `gn-theme-ticker` (data-dense: 12px type, uppercase headers, slimmer
+bars, amber accent), each `gridnova/themes/<name>.css` (`src/styles/themes/`, copied to
+`dist/themes/` by the build, an `exports` entry each, checked by `check-packs`). Dark variant:
+the preset's class plus `gn-theme-dark`. Every colour variable and `--gn-chart-1..8` are set,
+light and dark; the few extra rules are scoped to the class, and paper's shadow, line and focus
+rules sit in `@media (forced-colors: none)` so the forced-colors outlines still win. Tests:
+`themes.test.ts` (scoping, completeness, 4.5:1 text and 3:1 chart colours on every surface);
+`a11y.spec` runs axe over every story per preset and variant in Chromium (two stories that paint
+light colours of their own are skipped in dark, as they fail with `gn-theme-dark` too), three
+parts tests per preset (bars and side panel; dialog, filter popup and menu; editor, drop-down,
+calendar and chart) and a forced-colors check per preset in all three browsers. Storybook's
+Grid theme toolbar lists the six. Found, not fixed (core, every theme): the drop-down's empty
+first choice has no accessible name, and the calendar fades the other months' days below 4.5:1
+(the presets restore their opacity).

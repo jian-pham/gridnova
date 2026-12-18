@@ -1,0 +1,149 @@
+/*
+ * gridnova theme "ledger": a quiet business look. Warm greys, ink-blue accent, square corners,
+ * tabular figures in every cell.
+ *
+ *   import 'gridnova/style.css';
+ *   import 'gridnova/themes/ledger.css';
+ *   createGrid(host, { theme: 'gn-theme-ledger' });                // light
+ *   createGrid(host, { theme: 'gn-theme-ledger gn-theme-dark' });  // dark
+ *
+ * Only variables, plus the few rules variables cannot express. Copy this file to start your
+ * own theme: rename the class, change the values.
+ */
+
+:is(.gn-root, .gn-chart-inline).gn-theme-ledger {
+  /* type */
+  --gn-font: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --gn-font-size: 13px;
+  --gn-header-font-size: 12px;
+  --gn-header-font-weight: 600;
+
+  /* surface */
+  --gn-bg: #ffffff;
+  --gn-bg-alt: #f7f7f5;
+  --gn-header-bg: #f1f1ee;
+  --gn-footer-bg: #f1f1ee;
+  --gn-pinned-bg: #fcfcfb;
+  --gn-group-bg: #ebebe7;
+  --gn-hover: rgba(28, 25, 23, 0.04);
+
+  /* text */
+  --gn-fg: #1f1e1c;
+  --gn-fg-muted: #55534e;
+  --gn-fg-subtle: #5f5c57;
+  --gn-header-fg: #3b3936;
+
+  /* lines */
+  --gn-border: #dcdbd6;
+  --gn-border-strong: #c4c2bb;
+  --gn-grid-line: #e8e7e3;
+  --gn-radius: 4px;
+  --gn-radius-sm: 3px;
+
+  /* accent */
+  --gn-accent: #1f5aa6;
+  --gn-accent-fg: #ffffff;
+  --gn-accent-soft: rgba(31, 90, 166, 0.09);
+  --gn-accent-ring: rgba(31, 90, 166, 0.3);
+  --gn-editor-ring: color-mix(in srgb, var(--gn-accent) 28%, var(--gn-bg));
+  --gn-selected: rgba(31, 90, 166, 0.07);
+
+  /* row states */
+  --gn-added: #15803d;
+  --gn-added-bg: rgba(21, 128, 61, 0.07);
+  --gn-changed: #b45309;
+  --gn-changed-bg: rgba(180, 83, 9, 0.07);
+  --gn-deleted: #b91c1c;
+  --gn-deleted-bg: rgba(185, 28, 28, 0.06);
+  --gn-invalid: #be123c;
+
+  /* depth */
+  --gn-pinned-shadow: rgba(28, 25, 23, 0.1);
+  --gn-shadow-lg: 0 12px 32px -10px rgba(28, 25, 23, 0.3), 0 0 0 1px rgba(28, 25, 23, 0.08);
+  --gn-backdrop: rgba(28, 25, 23, 0.32);
+  --gn-scrollbar: #c4c2bb;
+  --gn-tooltip-bg: #2b2a27;
+  --gn-tooltip-fg: #f7f7f5;
+
+  /* charts: muted, print-friendly hues */
+  --gn-chart-1: #1f5aa6;
+  --gn-chart-2: #c2622d;
+  --gn-chart-3: #2e8b6e;
+  --gn-chart-4: #a8831a;
+  --gn-chart-5: #7a5aa8;
+  --gn-chart-6: #3f8fb5;
+  --gn-chart-7: #a8486a;
+  --gn-chart-8: #6b7a3a;
+}
+
+:is(.gn-root, .gn-chart-inline).gn-theme-ledger.gn-theme-dark {
+  --gn-bg: #171716;
+  --gn-bg-alt: #1c1c1a;
+  --gn-header-bg: #21211f;
+  --gn-footer-bg: #21211f;
+  --gn-pinned-bg: #171716;
+  --gn-group-bg: #282825;
+  --gn-hover: rgba(255, 255, 255, 0.04);
+  --gn-fg: #ecebe7;
+  --gn-fg-muted: #aaa8a1;
+  --gn-fg-subtle: #9b9891;
+  --gn-header-fg: #d6d4ce;
+  --gn-border: #312f2c;
+  --gn-border-strong: #45433f;
+  --gn-grid-line: #262624;
+  --gn-accent: #7fa9e3;
+  --gn-accent-fg: #111110;
+  --gn-accent-soft: rgba(127, 169, 227, 0.14);
+  --gn-accent-ring: rgba(127, 169, 227, 0.4);
+  --gn-editor-ring: color-mix(in srgb, var(--gn-accent) 40%, var(--gn-bg));
+  --gn-selected: rgba(127, 169, 227, 0.1);
+  --gn-added: #63c98a;
+  --gn-added-bg: rgba(99, 201, 138, 0.08);
+  --gn-changed: #e5b25d;
+  --gn-changed-bg: rgba(229, 178, 93, 0.08);
+  --gn-deleted: #ef8a80;
+  --gn-deleted-bg: rgba(239, 138, 128, 0.08);
+  --gn-invalid: #f2849b;
+  --gn-pinned-shadow: rgba(0, 0, 0, 0.45);
+  --gn-shadow-lg: 0 20px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --gn-backdrop: rgba(0, 0, 0, 0.55);
+  --gn-scrollbar: #45433f;
+  --gn-tooltip-bg: #ecebe7;
+  --gn-tooltip-fg: #1f1e1c;
+  --gn-chart-1: #6f9fe0;
+  --gn-chart-2: #e08250;
+  --gn-chart-3: #4fb593;
+  --gn-chart-4: #d6b04a;
+  --gn-chart-5: #a68bd0;
+  --gn-chart-6: #62b1d6;
+  --gn-chart-7: #d27396;
+  --gn-chart-8: #9aab5e;
+}
+
+/* a firmer line under the header, as on a printed ledger */
+.gn-theme-ledger .gn-header-leaf {
+  border-bottom-color: var(--gn-border-strong);
+}
+
+/* figures line up in every column, not only right-aligned ones */
+.gn-theme-ledger .gn-cell {
+  font-variant-numeric: tabular-nums;
+}
+
+/* days of the months either side: told apart by the subtle text colour, not faded below 4.5:1 */
+.gn-theme-ledger .gn-cal-outside {
+  opacity: 1;
+}
+
+/* dialogs, their fields and buttons take the theme's square corners (their own are rounder) */
+.gn-theme-ledger .gn-dialog {
+  border-radius: var(--gn-radius);
+}
+
+.gn-theme-ledger .gn-form-actions {
+  border-radius: 0 0 var(--gn-radius) var(--gn-radius);
+}
+
+.gn-theme-ledger :is(.gn-input, .gn-btn) {
+  border-radius: var(--gn-radius-sm);
+}
