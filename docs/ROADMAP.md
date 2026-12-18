@@ -1075,6 +1075,16 @@ testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
   the next.
 - **71:** font names and sizes, pattern fills (as their foreground color) into cell formats;
   cell formats drawn in print, PDF and Word exports.
+  Done: `CellFormat` gains `fontFamily` and `fontSize` (points); the grid draws them, the
+  Excel export writes `<name>` / `<sz>`, and `'full'` reads them only when they differ from
+  the workbook's normal font, as for the text color, so a file does not set Calibri 11 on
+  every cell. Non-solid patterns become `background` from their `fgColor`. Print and PDF take
+  `includeCellFormats: true` (default false, so their output is unchanged); Word keeps its
+  default true and adds number formats, borders (`tcBorders`), fonts and sizes. Print writes
+  formats as classes of its stylesheet (the CSP rule of the print frame), values that are not
+  plain CSS left out; the PDF fills, colors, slants (a text matrix, as no oblique font is
+  embedded), underlines, sizes (capped by the row height) and strokes borders, but cannot draw
+  font names. Not done: gradient fills, diagonal borders, font names in the PDF.
 
 ## 72–73. Excel export (group B)
 

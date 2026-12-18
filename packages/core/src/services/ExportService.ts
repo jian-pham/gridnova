@@ -17,7 +17,8 @@ import { toDelimited } from '../export/delimited';
 import { buildDocx, DOCX_MIME, type DocxLayout } from '../export/docx';
 import { buildPdf, loadFonts, type PdfImage } from '../export/pdf/pdf';
 
-import type { PrintAlign, PrintRow, PrintTable } from '../export/pdf/table';
+import { cssBorder, type PrintAlign, type PrintRow, type PrintTable } from '../export/pdf/table';
+import { formatWithCode } from '../formula/textformat';
 import {
   buildXlsx,
   toArgb,
@@ -638,9 +639,18 @@ export class ExportService<T> {
             if (runs && runs.start[i] !== i) return { text: '', spanned: true };
             const rowSpan = runs ? runs.end[i] - i + 1 : 1;
             const v = c.valueOf(node);
-            const text =
-              c.type === 'boolean' && !c.def.formatter ? (v ? check : '') : this.format(c, v, node);
             const format = withFormats ? g.formats.of(node, c.colId) : undefined;
+            // a cell's own number format (from an Excel import) before the column's
+            const coded = format?.numberFormat
+              ? formatWithCode(v, format.numberFormat, c.type)
+              : null;
+            const text =
+              coded ??
+              (c.type === 'boolean' && !c.def.formatter
+                ? v
+                  ? check
+                  : ''
+                : this.format(c, v, node));
             return rowSpan > 1 || format
               ? {
                   text,
@@ -686,7 +696,17 @@ ${css}</style></head><body>${body}</body></html>`;
    * not `style` attributes, so the page holds no inline style a strict CSP would refuse.
    */
   private printPage(o: PrintOptions): { title: string; css: string; body: string } {
-    const t = this.printTable(o);
+    const t = this.printTable(o, '\u2713', o.includeCellFormats === true);
+    // cell formats as classes, one per distinct format, so the page holds no inline style
+    const looks = new Map<string, number>();
+    const lookClass = (f: CellFormat | undefined) => {
+      if (!f) return '';
+      const css = printCss(f);
+      if (!css) return '';
+      let n = looks.get(css);
+      if (n === undefined) looks.set(css, (n = looks.size));
+      return ` f-${n}`;
+    };
     const head = t.header
       .map(
         (row, level, all) =>
@@ -706,7 +726,7 @@ ${css}</style></head><body>${body}</body></html>`;
           .map((c, i) =>
             c.spanned
               ? ''
-              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}${indentClass(c.indent, indents)}">${html(c.text)}</td>`,
+              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}${indentClass(c.indent, indents)}${lookClass(c.format)}">${html(c.text)}</td>`,
           )
           .join('')}</tr>`,
     );
@@ -735,6 +755,7 @@ tr.group td { background: #f4f4f4; font-weight: 600; }
 tr.total td { font-weight: 700; border-top: 2px solid #000; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 ${[...indents].map((n) => `.i-${n} { padding-left: ${8 + n}px; }`).join('\n')}
+${[...looks].map(([css, n]) => `td.f-${n} { ${css} }`).join('\n')}
 `;
     return {
       title,
@@ -836,7 +857,7 @@ ${[...indents].map((n) => `.i-${n} { padding-left: ${8 + n}px; }`).join('\n')}
     const fonts = o.fonts ? loadFonts(o.fonts, o.subsetFonts !== false) : undefined;
     // a check mark only when the font has one; Helvetica (WinAnsi) does not
     const check = fonts?.regular.hasChar('\u2713') ? '\u2713' : this.g.text('yes');
-    return buildPdf(this.printTable(o, check), {
+    return buildPdf(this.printTable(o, check, o.includeCellFormats === true), {
       title: o.title,
       pageSize: o.pageSize,
       orientation: o.orientation,
@@ -924,6 +945,39 @@ function headerRows<T>(
     out.push(row.map(({ group: _, ...cell }) => cell));
   }
   return out;
+}
+
+/** A CSS value from a format, or undefined when it holds more than a value may (`;`, `<`, `{`). */
+const safeCss = (v: string | undefined) => (v && /^[#\w\s.,()%-]+$/.test(v) ? v.trim() : undefined);
+
+/**
+ * A cell format as the declarations of a print class: what the grid draws (fonts, colors,
+ * borders, alignment). Values that are not plain CSS values are left out.
+ */
+function printCss(f: CellFormat): string {
+  const out: string[] = [];
+  if (f.bold) out.push('font-weight: 700');
+  if (f.italic) out.push('font-style: italic');
+  if (f.underline) out.push('text-decoration: underline');
+  const color = safeCss(f.color);
+  if (color) out.push(`color: ${color}`);
+  const fill = safeCss(f.background);
+  if (fill) out.push(`background-color: ${fill}`);
+  if (f.align) out.push(`text-align: ${f.align}`);
+  const family = f.fontFamily?.replace(/[^\p{L}\p{N} _.-]/gu, '').trim();
+  if (family) out.push(`font-family: '${family}', sans-serif`);
+  if (f.fontSize && Number.isFinite(f.fontSize)) out.push(`font-size: ${f.fontSize}pt`);
+  const sides = [
+    ['top', f.borderTop],
+    ['right', f.borderRight],
+    ['bottom', f.borderBottom],
+    ['left', f.borderLeft],
+  ] as const;
+  for (const [side, css] of sides) {
+    const b = cssBorder(css);
+    if (b) out.push(`border-${side}: ${b.width}px ${b.style} ${b.color ?? '#000'}`);
+  }
+  return out.join('; ');
 }
 
 function withExt(name: string, ext: string): string {

@@ -363,8 +363,12 @@ function formatsOf(
     const v = e?.getAttribute('val');
     return !!e && v !== '0' && v !== 'false' && v !== 'none';
   };
-  // the workbook's normal text color is not a format of its own
+  // the workbook's normal text color, font and size are not formats of their own
   const plainColor = fonts[0] && color(first(fonts[0], 'color'));
+  const val = (e: Element | undefined, name: string) =>
+    (e && first(e, name)?.getAttribute('val')) || undefined;
+  const plainName = val(fonts[0], 'name');
+  const plainSize = Number(val(fonts[0], 'sz') ?? 11);
   list('cellXfs', 'xf').forEach((xf, i) => {
     const f: CellFormat = {};
     const font = fonts[Number(xf.getAttribute('fontId') ?? 0)];
@@ -374,11 +378,19 @@ function formatsOf(
       if (on(font, 'u')) f.underline = true;
       const c = color(first(font, 'color'));
       if (c && c !== plainColor) f.color = c;
+      if (full) {
+        const name = val(font, 'name');
+        if (name && name !== plainName) f.fontFamily = name;
+        const size = Number(val(font, 'sz'));
+        if (size > 0 && size !== plainSize) f.fontSize = size;
+      }
     }
     const pattern = fills[Number(xf.getAttribute('fillId') ?? 0)];
     const pf = pattern && first(pattern, 'patternFill');
-    if (pf?.getAttribute('patternType') === 'solid') {
-      const fill = color(first(pf, 'fgColor'));
+    const patternType = pf?.getAttribute('patternType') ?? 'none';
+    // a pattern (`full`) shows as its foreground color, the color of its dots or lines
+    if (patternType === 'solid' || (full && patternType !== 'none')) {
+      const fill = color(first(pf!, 'fgColor'));
       if (fill) f.background = fill;
     }
     const align = first(xf, 'alignment')?.getAttribute('horizontal');

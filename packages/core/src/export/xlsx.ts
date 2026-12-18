@@ -264,11 +264,12 @@ class Styles {
     const fill = toArgb(f?.background);
     const b = bold || !!f?.bold;
     let fontId = b ? 1 : 0;
-    if (f?.italic || f?.underline || color) {
+    if (f?.italic || f?.underline || color || f?.fontFamily || f?.fontSize) {
+      const size = f?.fontSize && f.fontSize > 0 ? Math.round(f.fontSize * 100) / 100 : 11;
       fontId = this.add(
         this.fonts,
-        `<font>${b ? '<b/>' : ''}${f?.italic ? '<i/>' : ''}${f?.underline ? '<u/>' : ''}<sz val="11"/>` +
-          `${color ? `<color rgb="${color}"/>` : ''}<name val="Calibri"/></font>`,
+        `<font>${b ? '<b/>' : ''}${f?.italic ? '<i/>' : ''}${f?.underline ? '<u/>' : ''}<sz val="${size}"/>` +
+          `${color ? `<color rgb="${color}"/>` : ''}<name val="${esc(f?.fontFamily || 'Calibri')}"/></font>`,
       );
     }
     const fillId = fill
