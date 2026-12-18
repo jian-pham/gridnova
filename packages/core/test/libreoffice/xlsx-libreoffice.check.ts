@@ -752,13 +752,18 @@ const CASES: Case[] = [
         series: { margin: { type: 'line', axis: 'secondary' } },
       })!;
       const area = grid.openChart({ type: 'area', range: all })!;
-      (area as { toCanvas: ExportChart['toCanvas'] }).toCanvas = picture.toCanvas;
+      const scatter = grid.openChart({ type: 'scatter', range: all })!;
+      const doughnut = grid.openChart({ type: 'doughnut', range: all })!;
+      const stacked = grid.openChart({ type: 'stackedBar', range: all })!;
+      // a kind Excel has no native chart for goes in as a picture
+      const radar = grid.openChart({ type: 'radar', range: all })!;
+      (radar as { toCanvas: ExportChart['toCanvas'] }).toCanvas = picture.toCanvas;
       return getWorkbookBytesAsync([
         {
           grid,
           sheetName: 'Charts',
           options: {
-            charts: [bar, line, pie, combo, area],
+            charts: [bar, line, pie, combo, area, scatter, doughnut, stacked, radar],
             chartFormat: 'native',
             includeImages: true,
             loadImage: async (src) => (src === 'a.png' ? PNG : null),
@@ -766,7 +771,37 @@ const CASES: Case[] = [
         },
       ]);
     },
-    keeps: { charts: ['barChart', 'lineChart', 'pieChart', 'barChart+lineChart'], pictures: 3 },
+    keeps: {
+      charts: [
+        'barChart',
+        'lineChart',
+        'pieChart',
+        'barChart+lineChart',
+        'areaChart',
+        'scatterChart',
+        'doughnutChart',
+        'barChart',
+      ],
+      pictures: 3,
+    },
+  },
+  {
+    // more slices than a pie draws: the rest is summed by SUMIF in the hidden Chart data sheet
+    name: 'pie with Other',
+    bytes: async () => {
+      const grid = make({
+        columns: [{ field: 'item' }, { field: 'qty', type: 'number' }],
+        rowData: Array.from({ length: 12 }, (_, i) => ({ item: `i${i + 1}`, qty: 12 - i })),
+      });
+      const pie = grid.openChart({
+        type: 'pie',
+        range: { startRow: 0, endRow: 11, startCol: 0, endCol: 1 },
+      })!;
+      return getWorkbookBytesAsync([
+        { grid, sheetName: 'Pie', options: { charts: [pie], chartFormat: 'native' } },
+      ]);
+    },
+    keeps: { charts: ['pieChart'], sheets: 2 },
   },
 ];
 
