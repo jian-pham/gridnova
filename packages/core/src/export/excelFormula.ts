@@ -201,6 +201,9 @@ function emit(n: Node, ctx: ExcelFormulaContext, outer: number, right: boolean):
     }
     case 'logic':
       return `${n.op}(${emit(n.a, ctx, 0, false)},${emit(n.b, ctx, 0, false)})`;
+    case 'err':
+      // a reference copied off the sheet: Excel writes the error the same way
+      return n.code;
     case 'un': {
       // Excel's minus binds tighter than ^: -(2^2) keeps its brackets
       const a = emit(n.a, ctx, 0, false);
