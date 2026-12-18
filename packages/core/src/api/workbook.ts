@@ -72,7 +72,8 @@ export async function exportWorkbook(
   sheets: WorkbookSheet[],
   options: { fileName?: string } = {},
 ): Promise<void> {
-  const images = sheets.some((s) => s.options?.includeImages);
+  // pictures (cells' or charts') load first; native charts need nothing loaded
+  const images = sheets.some((s) => s.options?.includeImages || s.options?.charts?.length);
   const bytes = images ? await getWorkbookBytesAsync(sheets) : getWorkbookBytes(sheets);
   const blob = new Blob([bytes as BlobPart], { type: XLSX_MIME });
   const name = options.fileName ?? 'export';

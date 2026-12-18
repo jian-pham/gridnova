@@ -1096,6 +1096,43 @@ testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
   DrawingML charts that follow edits in Excel; the other kinds stay pictures. Opt-in
   (`charts: 'native'`).
 
+Done (72): with the export writing formulas (`formulas` not `'values'`), the grid's `names` and
+a workbook's shared names become `<definedNames>`: each definition translated like a cell
+formula, with absolute references and the sheet's name in the file; a grid's names are local
+to its sheet, a workbook's are global unless the same text means other cells on each sheet
+(`A1`), then one per sheet. Names whose definition the file cannot hold (a field of the row,
+rows sorted apart, a cycle) or that Excel reads as R1C1 references are left out, and formulas
+using them keep their value, as before. Spilling formulas are written as Excel 365 stores
+them: `cm="1"` on the cell, `<f t="array" ref>` over the spilled range, `xl/metadata.xml` with
+the XLDAPR `fDynamic` block (content type and workbook relationship), `_xlfn.` /
+`_xlfn._xlws.` prefixes; the spilled cells hold the grid's values, which is also what Excel
+2019 reads (an array formula). A spill whose cells are not side by side in the file keeps its
+value. `SUBTOTAL` on group rows, total rows and the footer is opt-in (`subtotals: true`):
+writing it under the default would turn the totals of every grouped export into formulas, a
+default change the round's rules do not allow. Each total is checked against what Excel would
+compute from the cells written (collapsed groups, deleted rows, `count` against `COUNTA`, text
+read as numbers): where they differ the value stays. Inner groups go first so an outer range
+can run over their `SUBTOTAL`s, which Excel skips. Decision: names and spills ride on the
+existing default `formulas: 'cells'` (the shown values are the same; the formulas behind them
+were the gap), as `'values'` still gives the old file.
+
+Done (73): opt-in `chartFormat: 'native'` (`charts` already takes the list of charts, so the
+switch got its own option rather than `charts: 'native'`). Each range chart registers how to
+read its cells (rows, label and series columns, series options, format, theme colors); the
+export maps those to the file's cells and writes `xl/charts/chartN.xml` (numbered across the
+workbook), a `graphicFrame` in a `twoCellAnchor` of the sheet's drawing (shared with pictures,
+relationship ids after theirs), the drawing relationship and the content type override. Bar,
+line, pie and combo; per-series bar / line, a secondary axis as a second chart group with its
+own axes, title, colors, hidden series, legend, data labels, axis titles and range. Values are
+cached beside the references. Native charts need no canvas, so the sync exports write them;
+other kinds, series as areas, pivot charts, charts of another grid, rows not one run of the
+file in the chart's order, columns not exported and `formatted` stay pictures (async only).
+Validation: tests check element order against the 2006 chart schema, that every part parses
+as XML, every relationship target exists and every part has a content type. Not done: opening
+the files in LibreOffice or Excel (no `soffice` on the build machine); area, scatter,
+doughnut and the stacked kinds (they exist in the 2006 schema and are the obvious next step),
+pie's "Other" folding (the file shows every category).
+
 ## 74–77. Spreadsheet (group C)
 
 - **74:** copying in one grid of a workbook and pasting into another moves the formulas (sheet

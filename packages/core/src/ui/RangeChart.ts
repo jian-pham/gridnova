@@ -835,6 +835,23 @@ function openPanel<T>(
       draw();
     },
     getFormat: (): ChartFormat => structuredClone(format),
+    getSeries: () => seriesOptions,
+    getTitle: () => title.textContent ?? '',
+    /** The plot's size in pixels, as the picture exports draw it. */
+    getSize() {
+      const s = chartSvg();
+      return {
+        width: Number(s?.getAttribute('width')) || 480,
+        height: Number(s?.getAttribute('height')) || 240,
+      };
+    },
+    /** The theme's color of a series slot (`--gn-chart-N`), or undefined. */
+    slotColor(i: number): string | undefined {
+      const v = getComputedStyle(panel)
+        .getPropertyValue(`--gn-chart-${(i % SLOTS) + 1}`)
+        .trim();
+      return v || undefined;
+    },
     getData: () => source.data(),
     toSvg() {
       const s = chartSvg();
@@ -934,9 +951,55 @@ export function openRangeChart<T>(
     toCanvas: panel.toCanvas,
     close: panel.close,
   };
+  // what a native Excel chart of this one needs: its rows and columns, as drawn now
+  chartSources.set(handle, () => {
+    const rows = kept?.rows ?? rangeRows(g, range!);
+    const { label, values } = kept ?? rangeColumns(g, range!, rows);
+    const data = chartDataOf(g, rows, label, values);
+    return {
+      grid: g,
+      type: panel.type,
+      title: panel.getTitle(),
+      rows: rows.map((r) => r.node),
+      label,
+      values,
+      categories: data.categories,
+      series: panel.getSeries(),
+      format: panel.getFormat(),
+      size: panel.getSize(),
+      slotColor: panel.slotColor,
+    };
+  });
   panel.draw();
   return handle;
 }
+
+/** A range chart as an Excel chart needs it (see `chartSources`). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the grid of any row type
+export interface ChartSource<T = any> {
+  grid: GridCore<T>;
+  type: RangeChartType;
+  title: string;
+  /** The data rows charted, in order. */
+  rows: RowNode<T>[];
+  /** The column naming the categories, or null when they are numbered. */
+  label: Column<T> | null;
+  /** The series columns, hidden ones included (they keep their color slots). */
+  values: Column<T>[];
+  /** The category texts as the chart shows them. */
+  categories: string[];
+  series: Record<string, RangeChartSeriesOptions>;
+  format: ChartFormat;
+  size: { width: number; height: number };
+  slotColor(i: number): string | undefined;
+}
+
+/**
+ * The cells behind each open range chart, by its handle: the Excel export turns a chart into
+ * a native chart over the exported cells with it. Pivot charts have none (their values are
+ * not cells of the grid).
+ */
+export const chartSources = new WeakMap<object, () => ChartSource>();
 
 /**
  * Opens a chart of a pivot: of `options.pivot`, else of the grid's pivot mode (followed as it

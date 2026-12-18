@@ -206,7 +206,7 @@ describe('Excel export of formulas', () => {
     expect(formulas(sheetXml(orders.getExcelBytes())).D2).toBeUndefined();
   });
 
-  it('leaves out named ranges, functions Excel lacks and results that spill', () => {
+  it('leaves out functions Excel lacks; names go in as defined names', () => {
     const grid = make({
       columns: [
         { field: 'item' },
@@ -230,7 +230,10 @@ describe('Excel export of formulas', () => {
     });
     grid.defineName('Rate', '0.5');
     const f = formulas(sheetXml(grid.getExcelBytes()));
-    expect(f).toEqual({ D5: '_xlfn.CONCAT(A5,"-",_xlfn.TEXTJOIN(",",TRUE,B2:B3))' });
+    expect(f).toEqual({
+      D2: 'B2*Rate',
+      D5: '_xlfn.CONCAT(A5,"-",_xlfn.TEXTJOIN(",",TRUE,B2:B3))',
+    });
   });
 });
 
