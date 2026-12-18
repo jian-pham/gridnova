@@ -2,7 +2,32 @@ import type { CellFormat } from '../types/cells';
 import { zip, type ZipEntry } from './zip';
 import { toSerial } from '../utils/value';
 
-export type XlsxCell = string | number | boolean | Date | null | undefined;
+/**
+ * A cell holding a formula (without its `=`), as Excel writes it: `A2*B2`, `SUM(C2:C9)`,
+ * `'Other sheet'!B3`, newer functions with their `_xlfn.` prefix. `value` is the result shown
+ * until Excel works the formula out again (an error as its code, `#DIV/0!`). `array` makes it
+ * an array formula of its one cell, for operators on ranges in Excel before dynamic arrays.
+ */
+export interface XlsxFormulaCell {
+  formula: string;
+  value?: string | number | boolean | Date | null;
+  array?: boolean;
+}
+
+export type XlsxCell = string | number | boolean | Date | null | undefined | XlsxFormulaCell;
+
+/** Error values an Excel cell can hold: a formula result among them is written as an error. */
+const EXCEL_ERRORS = new Set([
+  '#NULL!',
+  '#DIV/0!',
+  '#VALUE!',
+  '#REF!',
+  '#NAME?',
+  '#NUM!',
+  '#N/A',
+  '#SPILL!',
+  '#CALC!',
+]);
 
 export interface XlsxColumn {
   header: string;
@@ -209,6 +234,8 @@ function sheetXml(
   notes: Array<{ ref: string; row: number; col: number; text: string }>;
   /** The sheet row (1-based) of the first data row. */
   first: number;
+  /** Whether a cell holds a formula. */
+  formulas: boolean;
 } {
   // number format id per column, for its numbers and dates
   const colFmt = sheet.columns.map((c) => (c.numFmt ? styles.numFmt(c.numFmt) : 0));
@@ -243,6 +270,7 @@ function sheetXml(
   const dateStyle: number[] = [];
   // the tallest picture of each row, in pixels, for the row's height
   const tall = new Map<number, number>();
+  let formulas = false;
   for (const p of pictures) tall.set(p.row, Math.max(tall.get(p.row) ?? 0, p.height));
   sheet.rows.forEach((row, i) => {
     const cells: string[] = [];
@@ -258,21 +286,35 @@ function sheetXml(
       ...(formats.size ? sheet.columns.map((_, c) => c + 1) : [0]),
     );
     for (let c = 0; c < width; c++) {
-      const v = row[c];
+      let v = row[c];
       const ref = `${names[c] ?? colName(c)}${r}`;
+      // a formula goes before the value it gave
+      let f = '';
+      if (v && typeof v === 'object' && !(v instanceof Date)) {
+        f = `<f${v.array ? ` t="array" ref="${ref}"` : ''}>${esc(v.formula)}</f>`;
+        v = v.value;
+        formulas = true;
+      }
       if (v === null || v === undefined || v === '') {
         const n = style(c, 0, b ? 2 : 0);
-        if (n) cells.push(`<c r="${ref}"${s(n)}/>`);
+        if (n || f) cells.push(f ? `<c r="${ref}"${s(n)}>${f}</c>` : `<c r="${ref}"${s(n)}/>`);
       } else if (typeof v === 'number' && Number.isFinite(v)) {
         cells.push(
-          `<c r="${ref}"${s(style(c, b ? 0 : colFmt[c], b ? 2 : (numStyle[c] ??= styles.cell(colFmt[c] ?? 0, false))))}><v>${v}</v></c>`,
+          `<c r="${ref}"${s(style(c, b ? 0 : colFmt[c], b ? 2 : (numStyle[c] ??= styles.cell(colFmt[c] ?? 0, false))))}>${f}<v>${v}</v></c>`,
         );
       } else if (typeof v === 'boolean') {
-        cells.push(`<c r="${ref}" t="b"${s(style(c, 0, b ? 2 : 0))}><v>${v ? 1 : 0}</v></c>`);
+        cells.push(`<c r="${ref}" t="b"${s(style(c, 0, b ? 2 : 0))}>${f}<v>${v ? 1 : 0}</v></c>`);
       } else if (v instanceof Date && !Number.isNaN(v.getTime())) {
         const fmt = colFmt[c] || 14;
         cells.push(
-          `<c r="${ref}"${s(style(c, fmt, (dateStyle[c] ??= styles.cell(fmt, false))))}><v>${toSerial(v)}</v></c>`,
+          `<c r="${ref}"${s(style(c, fmt, (dateStyle[c] ??= styles.cell(fmt, false))))}>${f}<v>${toSerial(v)}</v></c>`,
+        );
+      } else if (f) {
+        // a formula's text result is a plain string; an error code is an error value
+        const text = String(v);
+        const type = EXCEL_ERRORS.has(text) ? 'e' : 'str';
+        cells.push(
+          `<c r="${ref}" t="${type}"${s(style(c, 0, b ? 2 : 0))}>${f}<v>${esc(text)}</v></c>`,
         );
       } else {
         cells.push(
@@ -344,7 +386,7 @@ function sheetXml(
     // Excel draws notes from a legacy VML part; without it the comments are not shown
     (notes.length ? `<legacyDrawing r:id="rId2"/>` : '') +
     `</worksheet>`;
-  return { xml, notes, first };
+  return { xml, notes, first, formulas };
 }
 
 /** The comments part of a sheet's notes. */
@@ -502,10 +544,10 @@ function drawingXml(pictures: PlacedImage[], first: number): string {
 }
 
 /** Sheet names as Excel allows them: no `[]*?/\:`, at most 31 characters, unique. */
-function sheetNames(sheets: XlsxSheet[]): string[] {
+export function sheetNames(names: string[]): string[] {
   const used = new Set<string>();
-  return sheets.map((s, i) => {
-    const base = s.name.replace(/[[\]*?/\\:]/g, ' ').slice(0, 31) || `Sheet${i + 1}`;
+  return names.map((n, i) => {
+    const base = n.replace(/[[\]*?/\\:]/g, ' ').slice(0, 31) || `Sheet${i + 1}`;
     let name = base;
     for (let k = 2; used.has(name.toLowerCase()); k++) {
       const tail = ` (${k})`;
@@ -523,7 +565,7 @@ function sheetNames(sheets: XlsxSheet[]): string[] {
 export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
   if (!sheets.length) throw new Error('A workbook needs at least one sheet');
   const styles = new Styles();
-  const names = sheetNames(sheets);
+  const names = sheetNames(sheets.map((s) => s.name));
   // the hidden sheet of long dropdown lists, named apart from the others
   const used = new Set(names.map((n) => n.toLowerCase()));
   let listName = 'Lists';
@@ -534,6 +576,7 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
   const WORKSHEET = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
   // picture files, once each however many cells show them
   const media = new Map<Uint8Array, string>();
+  let formulas = false;
   const pictureTypes = new Set<PictureType>();
   sheets.forEach((sheet, i) => {
     const no = i + 1;
@@ -550,7 +593,8 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
       }
       pictures.push({ row: img.row, col: img.col, media: file, ...pictureBox(img, img.data) });
     }
-    const { xml, notes, first } = sheetXml(sheet, styles, lists, pictures);
+    const { xml, notes, first, formulas: withFormulas } = sheetXml(sheet, styles, lists, pictures);
+    formulas ||= withFormulas;
     parts.push({ name: `xl/worksheets/sheet${no}.xml`, data: xml });
     types.push(`<Override PartName="/xl/worksheets/sheet${no}.xml" ContentType="${WORKSHEET}"/>`);
     const rels: string[] = [];
@@ -637,7 +681,8 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
               `<sheet name="${esc(n)}" sheetId="${i + 1}"${i >= names.length ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`,
           )
           .join('') +
-        `</sheets></workbook>`,
+        // the cached results are the grid's: Excel works every formula out again on opening
+        `</sheets>${formulas ? '<calcPr fullCalcOnLoad="1"/>' : ''}</workbook>`,
     },
     {
       name: 'xl/_rels/workbook.xml.rels',

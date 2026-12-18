@@ -742,7 +742,7 @@ every new behaviour is opt-in unless an item says it fixes a bug.
 | 61  | Column group headers for assistive technology                 | C     | planned |
 | 62  | Keyboard column resize                                        | C     | planned |
 | 63  | `forced-colors` styles                                        | C     | planned |
-| 64  | Excel export writes formulas                                  | D     | planned |
+| 64  | Excel export writes formulas                                  | D     | done    |
 | 65  | Excel export writes conditional formats as Excel rules        | D     | planned |
 | 66  | Excel import reads number formats, fonts, fills and borders   | D     | planned |
 | 67  | Pivot `showAs`: % of parent, difference from, rank            | E     | planned |
@@ -807,6 +807,15 @@ Update ACCESSIBILITY.md and re-run axe.
   mapped to the exported columns and rows (field-name formulas translated to A1 when every
   field is exported, else the value only). Column `formula`s optional (`formulas: 'values' |
   'cells'`).
+  Done: `formulas: 'cells' | 'columns' | 'values'` (default `'cells'`). Typed formulas become
+  `<f>` with the grid's result cached and `fullCalcOnLoad` set; the tree is re-emitted (not the
+  text patched) so `==`, `!=`, `AND` / `OR` words, right-to-left `^` and field names come out
+  as Excel reads them, and newer functions get their `_xlfn.` prefix. Ranges translate only
+  when their rows stay side by side in the file; `exportWorkbook` resolves `Sheet2!` through
+  the linked grids to the sheet's name in the file. Functions Excel lacks or reads differently
+  (`COALESCE`, `ERROR.TYPE`, `ROW()` / `COLUMN()`, registered ones), named ranges and
+  spilling results keep their value. Not done: named ranges as Excel defined names, spill
+  (dynamic array) formulas, `SUBTOTAL` formulas on group rows.
 - **65:** rule-based conditional formats (comparisons, color scales, data bars) become Excel
   conditional formatting; function rules stay static styles as today.
 - **66:** `readXlsx` reads number formats, fonts, fills, borders and theme colors into

@@ -793,6 +793,17 @@ export interface ExportOptions {
    * of the rows shown. Default false.
    */
   includeHiddenRows?: boolean;
+  /**
+   * Excel: which formulas go into the file as formulas, with their result as the value shown
+   * until Excel works them out (on opening). `'cells'`: formulas typed into `formulas`
+   * columns; `'columns'`: also each column `formula`, in every cell of the column; `'values'`:
+   * results only, as before. Cell addresses point to where the cells went in the file, field
+   * names to the cell of the row. A formula Excel cannot work out the same way (a cell, column
+   * or sheet not in the file, a range whose rows are not side by side there, a named range,
+   * a function Excel lacks or a result that spills) keeps its value. Not with `formatted`.
+   * Default `'cells'`.
+   */
+  formulas?: 'cells' | 'columns' | 'values';
 }
 
 /** The parts of spreadsheet mode (`spreadsheet` option); each defaults to true. */

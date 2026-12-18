@@ -16,13 +16,37 @@ import { buildDocx, DOCX_MIME, type DocxLayout } from '../export/docx';
 import { buildPdf, loadFonts, type PdfImage } from '../export/pdf/pdf';
 
 import type { PrintAlign, PrintRow, PrintTable } from '../export/pdf/table';
-import { buildXlsx, toArgb, XLSX_MIME, type XlsxCell, type XlsxSheet } from '../export/xlsx';
+import {
+  buildXlsx,
+  toArgb,
+  XLSX_MIME,
+  type XlsxCell,
+  type XlsxFormulaCell,
+  type XlsxSheet,
+} from '../export/xlsx';
+import {
+  sheetLayout,
+  toExcelFormula,
+  type ExcelFormula,
+  type ExcelFormulaContext,
+  type SheetLayout,
+} from '../export/excelFormula';
+import type { ColumnModel } from '../model/ColumnModel';
+import { isErrorCode } from '../formula/formula';
 import { loadImages } from '../export/images';
 import { conditionalFormat, type ColorMix } from '../ui/conditional';
 import { srcOf } from '../ui/renderers/media';
 import { downloadBlob } from '../ui/elements';
-import { toDate, toDateInputValue } from '../utils/value';
+import { getPath, toDate, toDateInputValue } from '../utils/value';
 import { rowSpanRuns, type SpanRuns } from '../model/rowspan';
+
+/**
+ * The other sheets of a workbook export, for formulas that read them (`Sheet2!B3`): a linked
+ * sheet's name in the file and where its cells went, or null when it is not in the file.
+ */
+export type WorkbookFormulaLinks = (
+  model: ColumnModel<any>,
+) => { name: string; layout: SheetLayout } | null;
 
 /** CSV and Excel export of what is displayed. */
 export class ExportService<T> {
@@ -125,8 +149,8 @@ export class ExportService<T> {
   }
 
   /** `sheet`, with the pictures of `includeImages` loaded and `charts` placed under the rows. */
-  async sheetAsync(o: ExportOptions = {}): Promise<XlsxSheet> {
-    const plain = this.sheet(o);
+  async sheetAsync(o: ExportOptions = {}, book?: WorkbookFormulaLinks): Promise<XlsxSheet> {
+    const plain = this.sheet(o, book);
     const sheet = o.includeImages ? await loadImages(plain, o.loadImage) : plain;
     if (!o.charts?.length) return sheet;
     // each chart in a row of its own, after an empty row
@@ -147,8 +171,93 @@ export class ExportService<T> {
     return { ...sheet, rows, images };
   }
 
+  /**
+   * Where the sheet's cells (as formulas address them) go in the file `sheet(o)` writes: for
+   * the formulas of other sheets of a workbook that read this one.
+   */
+  formulaLayout(o: ExportOptions = {}): SheetLayout {
+    const cols = this.columns(o);
+    return this.layoutOf(cols, this.rows(o), headerRows(cols, true).length + 1);
+  }
+
+  private layoutOf(cols: Column<T>[], list: RowNode<T>[], first: number): SheetLayout {
+    const model = this.g.columns;
+    const { rows, index } = model.sheetRows();
+    const rowOut = new Array<number>(rows.length).fill(0);
+    list.forEach((n, i) => {
+      const k = n.group ? undefined : index.get(n.data);
+      if (k !== undefined) rowOut[k] = first + i;
+    });
+    return sheetLayout(
+      model.sheetColumns.map((c) => cols.indexOf(c)),
+      rowOut,
+    );
+  }
+
+  /**
+   * The formula of an exported data cell as Excel's, or null to write its value: formulas
+   * typed into `formulas` columns, and with `formulas: 'columns'` the column `formula`s.
+   * Null for the whole sheet when nothing can hold one (pivot, server rows, formatted text).
+   */
+  private formulaCells(
+    o: ExportOptions,
+    cols: Column<T>[],
+    list: RowNode<T>[],
+    first: number,
+    book: WorkbookFormulaLinks | undefined,
+  ): ((node: RowNode<T>, c: Column<T>, row: number) => ExcelFormula | null) | null {
+    const { g } = this;
+    const mode = o.formulas ?? 'cells';
+    if (mode === 'values' || o.formatted || g.pivot.active || g.server.active) return null;
+    const columns = mode === 'columns';
+    if (!cols.some((c) => c.def.formulas || (columns && c.computed))) return null;
+    const model = g.columns;
+    let own: SheetLayout | undefined;
+    const layout = () => (own ??= this.layoutOf(cols, list, first));
+    let node: RowNode<T> | undefined;
+    let column: Column<T> | undefined;
+    let row = 0;
+    const isField = (name: string) =>
+      !!model.columnOf(name, false) || getPath(node?.data, name) !== undefined;
+    const ctx: ExcelFormulaContext = {
+      name: (name, bracket) => {
+        // a named range or constant, unless a column or field of the row has the name
+        if (!bracket && !isField(name) && model.formulas.nameFormula(name) !== undefined)
+          return null;
+        const col = model.columnOf(name, bracket);
+        const at = col && col !== column ? cols.indexOf(col) : -1;
+        return at < 0 ? null : { col: at, row };
+      },
+      isName: isField,
+      sheet: (name) => {
+        if (name === undefined) return { layout: layout() };
+        const other = model.links?.resolve(name);
+        if (!other) return null;
+        if (book) return book(other);
+        return other === model ? { layout: layout() } : null;
+      },
+    };
+    return (n, c, r) => {
+      let src: string | undefined;
+      if (c.computed) {
+        if (columns) src = c.def.formula;
+      } else if (c.def.formulas) {
+        const raw = c.getRaw(n.data);
+        if (c.isFormulaText(raw)) src = raw.slice(1);
+      }
+      if (src === undefined) return null;
+      // the cell shows a label or formatted text: Excel would show the bare result
+      if (c.labelled || (c.def.formatter && !['number', 'date', 'boolean'].includes(c.type)))
+        return null;
+      node = n;
+      column = c;
+      row = r;
+      return toExcelFormula(src, ctx);
+    };
+  }
+
   /** The sheet `excel` writes, also for workbooks of several grids. */
-  sheet(o: ExportOptions = {}): XlsxSheet {
+  sheet(o: ExportOptions = {}, book?: WorkbookFormulaLinks): XlsxSheet {
     const { g } = this;
     const cols = this.columns(o);
     const formatted = o.formatted ?? false;
@@ -178,6 +287,21 @@ export class ExportService<T> {
     const list = this.rows(o);
     const spans = this.rowSpans(cols, list);
     const merges = this.mergeAreas(cols, list, spans);
+    const header = headerRows(cols, true);
+    // the file row of the first data row: after the header rows
+    const first = header.length + 1;
+    const formulaOf = this.formulaCells(o, cols, list, first, book);
+    const cell = (c: Column<T>, node: RowNode<T>): XlsxCell => {
+      const v = c.valueOf(node);
+      const fx = formulaOf?.(node, c, first + rows.length);
+      if (!fx) return value(c, v, node);
+      const out: XlsxFormulaCell = {
+        formula: fx.formula,
+        value: isErrorCode(v) ? v : (value(c, v, node) as XlsxFormulaCell['value']),
+      };
+      if (fx.array) out.array = true;
+      return out;
+    };
     // the cells a merged area covers, other than its first: blank, without notes or formats
     const covered = new Set<string>();
     for (const m of merges)
@@ -216,11 +340,7 @@ export class ExportService<T> {
           cols.map((c) => (c === tree ? groupText(node) : value(c, grp.aggregates[c.colId]))),
         );
       } else {
-        rows.push(
-          cols.map((c, col) =>
-            covered.has(`${i}:${col}`) ? null : value(c, c.valueOf(node), node),
-          ),
-        );
+        rows.push(cols.map((c, col) => (covered.has(`${i}:${col}`) ? null : cell(c, node))));
       }
     }
     if (g.showFooter && !o.onlySelected) {
@@ -260,7 +380,7 @@ export class ExportService<T> {
         width: c.width,
         numFmt: c.type === 'number' ? excelNumFmt(c) : c.type === 'date' ? 'yyyy-mm-dd' : undefined,
       })),
-      headerRows: headerRows(cols, true),
+      headerRows: header,
       rows,
       boldRows: bold,
       outline,
