@@ -730,25 +730,6 @@ every new behaviour is opt-in unless an item says it fixes a bug.
 
 ## Status (round 4)
 
-<<<<<<< HEAD
-| #   | Item                                                          | Group | Status  |
-| --- | ------------------------------------------------------------- | ----- | ------- |
-| 54  | Fill and paste shift relative A1 references                   | A     | planned |
-| 55  | Undo for inserting / deleting columns and merging             | A     | planned |
-| 56  | Insert rows from the cell menu; merged areas in the state     | A     | planned |
-| 57  | `applyTransaction` redraws only the rows it changed           | B     | planned |
-| 58  | Firefox: RTL resize handle, cell menu offset                  | B     | planned |
-| 59  | `print()` under a strict CSP                                  | B     | planned |
-| 60  | Live-region announcements for sort, filter and grouping       | C     | done    |
-| 61  | Column group headers for assistive technology                 | C     | done    |
-| 62  | Keyboard column resize                                        | C     | done    |
-| 63  | `forced-colors` styles                                        | C     | done    |
-| 64  | Excel export writes formulas                                  | D     | done    |
-| 65  | Excel export writes conditional formats as Excel rules        | D     | done    |
-| 66  | Excel import reads number formats, fonts, fills and borders   | D     | done    |
-| 67  | Pivot `showAs`: % of parent, difference from, rank            | E     | done    |
-| 68  | Charts: keyboard access to marks; cross-filter on pivot charts | E     | done    |
-=======
 | #   | Item                                                           | Group | Status  |
 | --- | -------------------------------------------------------------- | ----- | ------- |
 | 54  | Fill and paste shift relative A1 references                    | A     | planned |
@@ -757,16 +738,15 @@ every new behaviour is opt-in unless an item says it fixes a bug.
 | 57  | `applyTransaction` redraws only the rows it changed            | B     | done    |
 | 58  | Firefox: RTL resize handle, cell menu offset                   | B     | done    |
 | 59  | `print()` under a strict CSP                                   | B     | done    |
-| 60  | Live-region announcements for sort, filter and grouping        | C     | planned |
-| 61  | Column group headers for assistive technology                  | C     | planned |
-| 62  | Keyboard column resize                                         | C     | planned |
-| 63  | `forced-colors` styles                                         | C     | planned |
-| 64  | Excel export writes formulas                                   | D     | planned |
-| 65  | Excel export writes conditional formats as Excel rules         | D     | planned |
-| 66  | Excel import reads number formats, fonts, fills and borders    | D     | planned |
-| 67  | Pivot `showAs`: % of parent, difference from, rank             | E     | planned |
-| 68  | Charts: keyboard access to marks; cross-filter on pivot charts | E     | planned |
->>>>>>> feat/round-4-group-b
+| 60  | Live-region announcements for sort, filter and grouping        | C     | done    |
+| 61  | Column group headers for assistive technology                  | C     | done    |
+| 62  | Keyboard column resize                                         | C     | done    |
+| 63  | `forced-colors` styles                                         | C     | done    |
+| 64  | Excel export writes formulas                                   | D     | done    |
+| 65  | Excel export writes conditional formats as Excel rules         | D     | done    |
+| 66  | Excel import reads number formats, fonts, fills and borders    | D     | done    |
+| 67  | Pivot `showAs`: % of parent, difference from, rank             | E     | done    |
+| 68  | Charts: keyboard access to marks; cross-filter on pivot charts | E     | done    |
 
 Left for people, as in round 3: screen-reader testing and an audited VPAT; a native-speaker
 review of the translations; pushing, CI on GitHub and publishing to npm.
@@ -913,7 +893,6 @@ Done:
 - **64:** cells holding a formula are written as `<f>` with the cached result, A1 references
   mapped to the exported columns and rows (field-name formulas translated to A1 when every
   field is exported, else the value only). Column `formula`s optional (`formulas: 'values' |
-<<<<<<< HEAD
   'cells'`).
   Done: `formulas: 'cells' | 'columns' | 'values'` (default `'cells'`). Typed formulas become
   `<f>` with the grid's result cached and `fullCalcOnLoad` set; the tree is re-emitted (not the
@@ -924,9 +903,6 @@ Done:
   (`COALESCE`, `ERROR.TYPE`, `ROW()` / `COLUMN()`, registered ones), named ranges and
   spilling results keep their value. Not done: named ranges as Excel defined names, spill
   (dynamic array) formulas, `SUBTOTAL` formulas on group rows.
-=======
-'cells'`).
->>>>>>> feat/round-4-group-b
 - **65:** rule-based conditional formats (comparisons, color scales, data bars) become Excel
   conditional formatting; function rules stay static styles as today.
   Done: opt-in `conditionalFormats: 'rules'` (default `'styles'`, the old output). Comparisons,
