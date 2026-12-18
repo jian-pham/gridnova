@@ -166,6 +166,8 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
   @Output() childrenLoadError = new EventEmitter<GridEvents<T>['childrenLoadError']>();
   @Output() pageChanged = new EventEmitter<GridEvents<T>['pageChanged']>();
   @Output() stateChanged = new EventEmitter<GridEvents<T>['stateChanged']>();
+  @Output() aiColumnFilled = new EventEmitter<GridEvents<T>['aiColumnFilled']>();
+  @Output() smartPasted = new EventEmitter<GridEvents<T>['smartPasted']>();
 
   @ViewChild('host', { static: true }) private host!: ElementRef<HTMLDivElement>;
 
