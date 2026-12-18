@@ -34,7 +34,9 @@ import {
   type FormulaErrorCode,
   type Matrix,
 } from './values';
-import type { Node } from './formula';
+import type { FormulaReference, Node } from './formula';
+import { ARRAY_SHAPE_FUNCTIONS } from './arrays';
+import { LAMBDA_FUNCTIONS, type Lambda } from './lambda';
 
 type Fn = (...args: any[]) => any;
 
@@ -1013,46 +1015,6 @@ const TEXT: Record<string, Fn> = {
           ? dateNumber(x)
           : 0;
   },
-  TEXTBEFORE: (v, sep, nth = 1) => {
-    const s = text(v);
-    const d = text(sep);
-    let k = int(nth);
-    if (k === 0) fail('#VALUE!');
-    if (k > 0) {
-      let i = -1;
-      while (k--) {
-        i = s.indexOf(d, i + 1);
-        if (i < 0) fail('#N/A');
-      }
-      return s.slice(0, i);
-    }
-    let i = s.length + 1;
-    while (k++) {
-      i = s.lastIndexOf(d, i - 1);
-      if (i < 0) fail('#N/A');
-    }
-    return s.slice(0, i);
-  },
-  TEXTAFTER: (v, sep, nth = 1) => {
-    const s = text(v);
-    const d = text(sep);
-    let k = int(nth);
-    if (k === 0) fail('#VALUE!');
-    if (k > 0) {
-      let i = -1;
-      while (k--) {
-        i = s.indexOf(d, i + 1);
-        if (i < 0) fail('#N/A');
-      }
-      return s.slice(i + d.length);
-    }
-    let i = s.length + 1;
-    while (k++) {
-      i = s.lastIndexOf(d, i - 1);
-      if (i < 0) fail('#N/A');
-    }
-    return s.slice(i + d.length);
-  },
   /** Kept from 1.0: the first value that is not blank. */
   COALESCE: (...a) => a.flatMap(cells).find((v) => !isBlank(v)) ?? null,
 };
@@ -1364,6 +1326,8 @@ export const FUNCTIONS: Record<string, Fn> = {
   ...INFO,
   ...LOOKUP,
   ...FINANCE,
+  // arrays shaped and text split, in Excel 365's way (TAKE, VSTACK, TEXTSPLIT, TEXTBEFORE…)
+  ...ARRAY_SHAPE_FUNCTIONS,
 };
 
 // names kept for older spreadsheets and for 1.0
@@ -1396,6 +1360,20 @@ export interface LazyContext {
   /** The tree of argument `i`, for ROW / COLUMN. */
   node(i: number): Node | undefined;
   here(): { row: number; col: number } | null;
+  /** Works out argument `i`, an error kept as a `FormulaError` value (for `LET`). */
+  value(i: number): any;
+  /** Runs `fn` with `names` (upper case) bound for the arguments it works out (`LET`). */
+  withNames<R>(names: Map<string, any>, fn: () => R): R;
+  /** A `LAMBDA` over `body`, keeping the names bound where it is made. */
+  closure(params: string[], body: Node): Lambda;
+  /** Calls a lambda with worked-out arguments; `#VALUE!` for another value or count. */
+  invoke(fn: unknown, args: any[]): any;
+  /** The cells argument `i` stands for (an address, a range, a name, `OFFSET`…), or null. */
+  reference(i: number): FormulaReference | null;
+  /** A reference written as text (`"B3"`, `"Sheet2!A1:C4"`, a name), or null (`INDIRECT`). */
+  parseReference(text: string): FormulaReference | null;
+  /** The value of a cell, or the rows of values of a range. */
+  read(ref: FormulaReference): any;
 }
 
 /** Works out an argument, turning a failure into its error code. */
@@ -1431,6 +1409,32 @@ const ERROR_TYPES: FormulaErrorCode[] = [
   '#N/A',
 ];
 
+/** An array of more than one cell holding an error: IFERROR / IFNA then work cell by cell. */
+const isArrayWithErrors = (v: any): boolean =>
+  Array.isArray(v) &&
+  Array.isArray(v[0]) &&
+  (v.length > 1 || v[0].length > 1) &&
+  v.some((r: any[]) => r.some((x) => x instanceof FormulaError));
+
+/** The errors of an array that `which` picks, each replaced by the fallback (as Excel does). */
+function replaceErrors(m: Matrix, which: (e: FormulaErrorCode) => boolean, c: LazyContext): Matrix {
+  let fallback: any;
+  let got = false;
+  return m.map((r) =>
+    r.map((x) => {
+      if (!(x instanceof FormulaError) || !which(x.code)) return x;
+      if (!got) {
+        fallback = first(c.arg(1));
+        got = true;
+      }
+      return fallback;
+    }),
+  );
+}
+
+/** The cells the argument of ROW / COLUMN stands for otherwise (a name, INDIRECT, OFFSET). */
+const reference = (c: LazyContext): FormulaReference => c.reference(0) ?? fail('#VALUE!');
+
 export const LAZY_FUNCTIONS: Record<string, (ctx: LazyContext) => any> = {
   IF: (c) => (truthy(c.arg(0)) ? c.arg(1) : c.count > 2 ? c.arg(2) : false),
   IFS: (c) => {
@@ -1439,10 +1443,12 @@ export const LAZY_FUNCTIONS: Record<string, (ctx: LazyContext) => any> = {
   },
   IFERROR: (c) => {
     const r = attempt(c, 0);
+    if (isArrayWithErrors(r.value)) return replaceErrors(r.value, () => true, c);
     return r.error ? c.arg(1) : r.value;
   },
   IFNA: (c) => {
     const r = attempt(c, 0);
+    if (isArrayWithErrors(r.value)) return replaceErrors(r.value, (e) => e === '#N/A', c);
     if (r.error === '#N/A') return c.arg(1);
     if (r.error) fail(r.error);
     return r.value;
@@ -1475,6 +1481,7 @@ export const LAZY_FUNCTIONS: Record<string, (ctx: LazyContext) => any> = {
   'ERROR.TYPE': (c) => {
     const e = attempt(c, 0).error;
     if (!e) return fail('#N/A');
+    if (e === '#CALC!') return 14; // Excel's number for it
     const i = ERROR_TYPES.indexOf(e);
     return i < 0 ? 1 : i + 1;
   },
@@ -1482,7 +1489,7 @@ export const LAZY_FUNCTIONS: Record<string, (ctx: LazyContext) => any> = {
     const n = c.node(0);
     if (n?.t === 'cell') return n.at.row + 1;
     if (n?.t === 'range') return n.from.row < 0 ? 1 : n.from.row + 1;
-    if (n) return fail('#VALUE!');
+    if (n) return Math.max(0, reference(c).from.row) + 1;
     const here = c.here();
     return here ? here.row + 1 : fail('#REF!');
   },
@@ -1490,10 +1497,12 @@ export const LAZY_FUNCTIONS: Record<string, (ctx: LazyContext) => any> = {
     const n = c.node(0);
     if (n?.t === 'cell') return n.at.col + 1;
     if (n?.t === 'range') return n.from.col + 1;
-    if (n) return fail('#VALUE!');
+    if (n) return reference(c).from.col + 1;
     const here = c.here();
     return here ? here.col + 1 : fail('#REF!');
   },
+  // LET, LAMBDA and the functions that call one; INDIRECT and OFFSET
+  ...LAMBDA_FUNCTIONS,
 };
 
 /** Every function name a formula can call (lazy ones included), sorted. */

@@ -1856,6 +1856,50 @@ source, not `dist/`, so the check needs no build: the built files measure within
 - **108:** API.md lists every supported function by category; a test checks that the list,
   the engine and the Excel writer agree.
 
+Done (107): every function listed, in new files next to the engine: `formula/arrays.ts` (the
+array shaping functions, `TEXTSPLIT`, and `TEXTBEFORE` / `TEXTAFTER` with all six of Excel's
+arguments, replacing the three-argument versions) and `formula/lambda.ts` (`LET`, `LAMBDA`,
+the functions calling one, `INDIRECT`, `OFFSET`), merged into `FUNCTIONS` / `LAZY_FUNCTIONS`
+in one line each. The engine binds names in a chain of frames, so a `LAMBDA` keeps the `LET`
+names around it; it is called where it is written (`LAMBDA(x, x + 1)(5)`, a new `apply`
+node), through a `LET` name, or from a grid or workbook name (`=Tax(B2)`, recursion
+included). Errors reach a `LAMBDA` and a `LET` name as values, as in Excel. `INDIRECT` and
+`OFFSET` mark the engine as reading cells, so every change works them out again as it does
+for addresses (the grid has no finer dependency graph to track; this is the same recalculation
+Excel gives a volatile function). They also give references: `OFFSET(INDIRECT("B2"), 1, 0)`,
+`ROW(OFFSET(…))`. Also needed and added: array constants `{1,2;3,4}`, left-out arguments
+(`TAKE(A1:C9,,2)`), a `#CALC!` error for an empty array or an uncalled `LAMBDA` (ERROR.TYPE
+14), and `IFERROR` / `IFNA` cell by cell on arrays. Excel export: `_xlfn.` for the new
+functions, `_xlpm.` for `LET` names and `LAMBDA` parameters, spelled as where they are bound;
+a `LAMBDA` name is a defined name called by its name. `LET`, `LAMBDA`, `REDUCE` and a call of a
+`LAMBDA` name are written as dynamic-array formulas (only Excel 2021 / 365 has them, so an
+older Excel keeps the value). `INDIRECT` is written only with a constant A1 text, moved to
+where the cell went (`INDIRECT("A1")` → `INDIRECT("A2")` under a header row); `OFFSET` only
+where the rows and columns it can reach lie in the file as in the grid. Import reads the new
+functions back (dropping `_xlpm.`), but not `INDIRECT` / `OFFSET`, whose text and moves count
+in the file's cells. The LibreOffice check gets a `functions-round7` case: 22 formulas, all
+equal to the grid's in LibreOffice 26.8 (`LET`, the array functions, `TEXTSPLIT`, the new
+`TEXTBEFORE` arguments, `INDIRECT` with its moved text, `OFFSET`, array constants); LibreOffice
+has no `LAMBDA` (`Err:509`), so those are checked against Excel's documented examples only.
+Rejected: a dependency graph for `INDIRECT` (the grid recalculates whole sheets per data
+version; a graph would serve two functions), treating every `LET` as spilling (it would make
+every grid with a `LET` column cache per version; only a `LET` over an array does), writing
+`INDIRECT` text unchanged (it would read the wrong cells under the header row). Known
+differences from Excel: `INDIRECT` / `OFFSET` results are values, not references, beyond
+`OFFSET`, `ROW` and `COLUMN` (`CELL("address", OFFSET(…))` has no counterpart); whole-row
+text (`INDIRECT("2:2")`) is `#REF!`; optional `LAMBDA` parameters (`[x]`) and `ISOMITTED` are
+not supported; `TEXTBEFORE` with a negative instance counts delimiters found from the left.
+A function an app registered under a new name (`MAP`, `OFFSET`) keeps winning.
+
+Done (108): the Function reference table of API.md gains the groups Arrays and LET and LAMBDA
+and names `INDIRECT`, `OFFSET`, `TEXTSPLIT`; a line under it names the functions the Excel
+export does not write (`COALESCE`, `ROW`, `COLUMN`, `ERROR.TYPE`, `CEILING.PRECISE`,
+`FLOOR.PRECISE`). `test/function-list.test.ts` reads the table and checks that it holds every
+name of `functionNames()` and no other, each in one group; that the functions the writer does
+not write (`excelFunctionName`, new) are exactly the ones API.md names; and that the writer's
+`NATIVE` / `PREFIXED` lists hold no function the engine lacks. 220 names before this round, 241
+after (aliases included).
+
 ## 109–110. Edit form (group E)
 
 - **109:** `editType: 'form'` (and `openRowForm(rowId)` / `openRowForm()` for a new row): a

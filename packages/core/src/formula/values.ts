@@ -9,7 +9,16 @@ export class FormulaError extends Error {
 }
 
 export type FormulaErrorCode =
-  '#ERROR!' | '#NAME?' | '#VALUE!' | '#DIV/0!' | '#CYCLE!' | '#N/A' | '#NUM!' | '#REF!';
+  | '#ERROR!'
+  | '#NAME?'
+  | '#VALUE!'
+  | '#DIV/0!'
+  | '#CYCLE!'
+  | '#N/A'
+  | '#NUM!'
+  | '#REF!'
+  /** An empty array (`TAKE(A1:A3, 0)`) or a `LAMBDA` left uncalled in a cell, as in Excel. */
+  | '#CALC!';
 
 const CODES = new Set<string>([
   '#ERROR!',
@@ -20,6 +29,7 @@ const CODES = new Set<string>([
   '#N/A',
   '#NUM!',
   '#REF!',
+  '#CALC!',
 ]);
 
 /** True for the text a failed formula gives. */
