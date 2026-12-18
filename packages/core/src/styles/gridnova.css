@@ -3677,10 +3677,18 @@ gn-grid {
   text-align: left;
 }
 
-/* a column ends at its left edge, so that is where it is resized from */
+/*
+ * A column ends at its left edge, so that is where it is resized from. The handle lies wholly
+ * inside the cell: the cell clips what sticks out, and Firefox gives the mouse on the cell's
+ * mirrored edge pixel to the header pane, so a handle centred on the edge missed the press.
+ */
 .gn-rtl .gn-resize {
   right: auto;
-  left: -3px;
+  left: 0;
+}
+
+.gn-rtl .gn-resize::after {
+  left: 0;
 }
 
 .gn-rtl .gn-side,

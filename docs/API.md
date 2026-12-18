@@ -810,6 +810,7 @@ const result = grid.applyTransaction(
   - A row the user added has no saved state: every field that differs from the server's is a conflict.
 - `remove` takes a row out even when the user changed it, with the rows under it in a tree. Undo forgets what it had for those rows.
 - Sorting, filters, groups, totals and pivot follow the new data. Cells already marked invalid are checked again.
+- An update that only changes values is drawn in place: the header is left alone and the changed rows' cells are written into the elements already on the page, so a cell under the pointer stays the same element (a double click during fast pushes opens the editor). When the written fields are not read by any sort, column filter or grouping (and there is no quick filter, advanced filter, tree data or pivot) the rows are not worked out again at all, and the footer and group totals move by the difference; otherwise they are, and the rows are drawn in place when none moved, or laid out again when one did. Adds and removes lay out again. `applyRemoteChanges` and `viewportSource` pushes are drawn the same way.
 - Cells flash (see [Cell flash](#cell-flash)) as `flashChanges` and the columns' `flash` say; `{ flash: true }` or `false` decides for this call.
 - With a `dataSource` only `update` applies, to the rows loaded; `add` and `remove` are ignored (call `refreshServerRows()`).
 - An open editor is committed first, as with `setRowData`.
@@ -1834,7 +1835,7 @@ const result = await grid.importFile(file, {
 
 ## Printing
 
-`grid.print()` prints the displayed rows of every page through a hidden frame, so the page itself does not change. Column headers (with header groups) repeat at the top of each printed page; group rows and the totals row are included and numbers stay right-aligned.
+`grid.print()` prints the displayed rows of every page through a hidden frame, so the page itself does not change. It works under a strict Content Security Policy (see [Content Security Policy](#content-security-policy)). Column headers (with header groups) repeat at the top of each printed page; group rows and the totals row are included and numbers stay right-aligned.
 
 ```ts
 await grid.print({ title: 'Orders, May', orientation: 'landscape', fontSize: 10 });
@@ -2677,7 +2678,7 @@ The grid follows the ARIA grid pattern:
 
 ## Content Security Policy
 
-The grid runs under a policy without `'unsafe-inline'`: it sets styles through the CSSOM (`element.style`), which `style-src` allows, and never writes a `style` attribute or adds a `<style>` element. A browser test serves a page with this policy and drives the grid through grouping, sticky rows, menus, the filter popup, editors, charts, the find bar, the side panel, notes, formats, the pivot, the filter builder, the row form, tooltips, spreadsheet mode, merged cells, frozen panes, details, sparklines and the list view, and fails on any refusal:
+The grid runs under a policy without `'unsafe-inline'`: it sets styles through the CSSOM (`element.style`), which `style-src` allows, and never writes a `style` attribute or adds a `<style>` element. A browser test serves a page with this policy and drives the grid through grouping, sticky rows, menus, the filter popup, editors, charts, the find bar, the side panel, notes, formats, the pivot, the filter builder, the row form, tooltips, spreadsheet mode, merged cells, frozen panes, details, sparklines, the list view and `print()`, and fails on any refusal:
 
 ```
 default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:;
@@ -2688,7 +2689,7 @@ font-src 'self' data:; object-src 'none'; base-uri 'none'
 - The framework adapters size the element they mount in with the class `gn-host` (and the Angular element `gn-grid`) from that file, not a style attribute, so server-rendered markup passes too. A `style` you pass to an adapter is yours.
 - The CDN build of the custom element (`gridnova-element.global.js`) adds the CSS as a `<style>`, with the nonce of the `<script>` that loaded it (`<script src="…" nonce="…">`). Or link the CSS with `data-gridnova` and it adds nothing.
 - Cell renderers and `{ html }` you return are yours: a `style="…"` in them is refused like any other.
-- Not yet: `print()` writes its page (a `<style>` and `style` attributes) into a frame, which takes the page's policy, so it prints unstyled under this policy. `getPrintHtml()` and the PDF export are not affected.
+- `print()` writes its page into a frame, which takes the page's policy. The page has no `style` attributes (tree and group indents are classes), and its stylesheet is a constructed one (`CSSStyleSheet` adopted by the frame), which the policy does not refuse. A browser without constructable stylesheets (older than Chrome 73, Firefox 101, Safari 16.4) gets a `<style>` instead: pass the page's nonce as the grid option `cspNonce` and allow it in `style-src 'nonce-…'`. `getPrintHtml()` returns the page with its `<style>`, for printing your own way.
 
 ## Translations
 
@@ -2762,6 +2763,18 @@ What changed, none of it visible in the API:
 | Sideways, 40 columns, 120 px a frame |      16.7 ms |   16.8 ms |        0 / 300 |         1.7 ms |                 1.4 ms |
 
 Building the million rows took 0.7 s and `createGrid` 0.9 s. A frame that redraws every row in view (fling, jump) costs about 8 ms of the 16.7 ms budget; the row at the top of the view was missing in 1 frame of 300 in those two cases. Headless Chromium paints without a GPU, so paint and compositing are not in these numbers, and a slower machine or a 120 Hz display has less room. Firefox and Safari were not measured.
+
+### Server pushes in a browser
+
+The same bench also pushes 20 new prices of rows in view with `applyTransaction` once a frame, for 120 frames, at 1,000,000 rows, and counts the row elements each push builds. Same laptop, before and after updates were drawn in place (the machine was busy with other work, so take the numbers as a ratio, not absolutes):
+
+| Case                               | Median call before | Median call after | Median frame before | Median frame after | Rows built / push before | after |
+| ---------------------------------- | -----------------: | ----------------: | ------------------: | -----------------: | -----------------------: | ----: |
+| Unsorted                           |              54 ms |            3.6 ms |               50 ms |            16.7 ms |                       56 |     0 |
+| Sorted by a column the push leaves |             156 ms |            3.0 ms |              167 ms |            16.7 ms |                       56 |     0 |
+| Sorted by the pushed column        |             360 ms |            456 ms |              367 ms |             467 ms |                       56 |    56 |
+
+Sorted by the pushed column, rows move, so the million rows are sorted again on each push, as before; the difference between the two runs there is noise of the busy machine (a second pair of runs gave 444 and 462 ms).
 
 ## Theming
 

@@ -116,7 +116,9 @@ describe('right to left with the theme stylesheet', () => {
     grid = inPage(true);
     const handle = host.querySelector<HTMLElement>('.gn-header-leaf .gn-resize')!;
     const s = getComputedStyle(handle);
-    expect(s.left).toBe('-3px');
+    // inside the cell: the cell clips what sticks out, and Firefox gives the edge pixel itself
+    // to the header pane
+    expect(s.left).toBe('0px');
     expect(s.right).toBe('auto');
   });
 });

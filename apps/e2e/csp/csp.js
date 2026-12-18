@@ -1,6 +1,6 @@
 // Drives the grid through the features that draw or move things, under the policy the page is
 // served with (serve.mjs). The test reads window.cspSteps and the violations the page reports.
-/* global GridNova, document, window, requestAnimationFrame, setTimeout, KeyboardEvent, MouseEvent */
+/* global GridNova, document, window, requestAnimationFrame, setTimeout, Event, KeyboardEvent, MouseEvent */
 (async () => {
   const violations = [];
   document.addEventListener('securitypolicyviolation', (e) => {
@@ -175,5 +175,32 @@
     sheet.setOptions({ listView: { renderer: (p) => `Card ${p.data.a}`, breakpoint: 99999 } }),
   );
   await step('list view off', () => sheet.setOptions({ listView: undefined }));
+  // print() writes its table into a hidden frame, which shares this page's policy: its
+  // stylesheet must apply there (a <style> element would be refused and leave it unstyled)
+  await step('print', async () => {
+    let printFrame = null;
+    const append = document.body.appendChild;
+    document.body.appendChild = function (node) {
+      const out = append.call(this, node);
+      if (node.tagName === 'IFRAME' && node.contentWindow) {
+        printFrame = node;
+        node.contentWindow.print = () => {}; // no print dialog in the test
+      }
+      return out;
+    };
+    try {
+      void grid.print({ title: 'Orders' });
+    } finally {
+      document.body.appendChild = append;
+    }
+    if (!printFrame) throw new Error('no print frame');
+    const doc = printFrame.contentDocument;
+    const th = doc.querySelector('th');
+    if (!th) throw new Error('nothing printed');
+    const bg = doc.defaultView.getComputedStyle(th).backgroundColor;
+    if (bg !== 'rgb(238, 238, 238)') throw new Error(`print frame unstyled (th ${bg})`);
+    if (doc.querySelector('[style]')) throw new Error('print frame has a style attribute');
+    printFrame.contentWindow.dispatchEvent(new Event('afterprint'));
+  });
   window.cspDone = true;
 })();

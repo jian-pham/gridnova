@@ -279,3 +279,102 @@ describe('transactions with notes and formats', () => {
     expect(grid.canUndo).toBe(false); // row 3's steps are gone with it
   });
 });
+
+describe('applyTransaction draws changed values in place', () => {
+  const cellEl = (r: number, c: number) =>
+    host.querySelector<HTMLElement>(`.gn-body .gn-row[data-r="${r}"] .gn-cell[data-c="${c}"]`)!;
+  const headerCell = () => host.querySelector('.gn-header-cell')!;
+
+  it('keeps the row, cell and header elements and writes the new values into them', () => {
+    make();
+    const head = headerCell();
+    const qty = cellEl(1, 2);
+    const name = cellEl(1, 0);
+    const other = cellEl(0, 2);
+    const total = () => host.querySelector('.gn-footer')!.textContent;
+    expect(total()).toContain('60');
+    grid.applyTransaction({ update: [{ id: 2, qty: 25 }] });
+    expect(cellEl(1, 2)).toBe(qty);
+    expect(cellEl(1, 0)).toBe(name);
+    expect(cellEl(0, 2)).toBe(other);
+    expect(headerCell()).toBe(head);
+    expect(qty.textContent).toBe('25');
+    expect(total()).toContain('65');
+  });
+
+  it('works the rows out again when a sorted or filtered field changes', () => {
+    make();
+    grid.setSortModel([{ colId: 'qty', dir: 'asc' }]);
+    grid.applyTransaction({ update: [{ id: 1, qty: 50 }] });
+    expect(names()).toEqual(['Bob', 'Cid', 'Ann']);
+    expect(cellEl(2, 0).textContent).toBe('Ann');
+    grid.setColumnFilter('region', { op: 'equals', value: 'North' });
+    grid.applyTransaction({ update: [{ id: 3, region: 'South' }] });
+    expect(names()).toEqual(['Ann']);
+    expect(host.querySelectorAll('.gn-pane-center .gn-row').length).toBe(1);
+  });
+
+  it('keeps the cells when a sorted field changes but no row moves', () => {
+    make();
+    grid.setSortModel([{ colId: 'qty', dir: 'asc' }]);
+    const el = cellEl(1, 2);
+    grid.applyTransaction({ update: [{ id: 2, qty: 21 }] });
+    expect(names()).toEqual(['Ann', 'Bob', 'Cid']);
+    expect(cellEl(1, 2)).toBe(el);
+    expect(el.textContent).toBe('21');
+  });
+
+  it('skips the row pipeline for fields no sort, filter or grouping reads', () => {
+    make({ groupBy: ['region'], groupDefaultExpanded: true });
+    grid.setSortModel([{ colId: 'name', dir: 'desc' }]);
+    const compute = vi.spyOn(core().view, 'compute');
+    grid.applyTransaction({ update: [{ id: 1, qty: 12 }] });
+    expect(compute).not.toHaveBeenCalled();
+    const north = core().display.rows.find((n: any) => n.group?.key === 'North');
+    expect(north.group.aggregates.qty).toBe(42);
+    expect(core().display.totals.qty).toBe(62);
+    const groupRow = host.querySelector(`.gn-row[data-row-id="${north.id}"]`)!;
+    expect(groupRow.textContent).toContain('42');
+    grid.applyTransaction({ update: [{ id: 1, region: 'South' }] });
+    expect(compute).toHaveBeenCalled();
+  });
+
+  it('updates the row state class, flash and conflict marks on the kept elements', () => {
+    make({ flashChanges: true });
+    grid.setValue(2, 'qty', 99);
+    const row = host.querySelector('.gn-pane-center .gn-row[data-r="1"]')!;
+    expect(row.classList.contains('gn-row-changed')).toBe(true);
+    const qty = cellEl(1, 2);
+    grid.applyTransaction({ update: [{ id: 2, qty: 50 }] });
+    expect(cellEl(1, 2)).toBe(qty);
+    expect(qty.classList.contains('gn-cell-conflict')).toBe(true);
+    const name = cellEl(1, 0);
+    grid.applyTransaction({ update: [{ id: 2, name: 'Bobby' }] });
+    expect(cellEl(1, 0)).toBe(name);
+    expect(name.classList.contains('gn-cell-flash')).toBe(true);
+    // the server brings the user's value: the row is no longer changed
+    grid.applyTransaction({ update: [{ id: 2, qty: 99 }] });
+    expect(row.classList.contains('gn-row-changed')).toBe(false);
+    expect(qty.classList.contains('gn-cell-conflict')).toBe(false);
+  });
+
+  it('redraws the rows in view in place for data bars that scale over the column', () => {
+    make({}, [
+      { field: 'name', header: 'Name' },
+      { field: 'qty', header: 'Qty', type: 'number', renderer: 'bar' },
+    ]);
+    const other = cellEl(0, 1);
+    const before = other.innerHTML;
+    grid.applyTransaction({ update: [{ id: 3, qty: 300 }] });
+    expect(cellEl(0, 1)).toBe(other);
+    expect(other.innerHTML).not.toBe(before); // Ann's bar is shorter against the new max
+  });
+
+  it('applies remote cell changes in place too', () => {
+    make();
+    const qty = cellEl(0, 2);
+    grid.applyRemoteChanges([{ rowId: 1, colId: 'qty', value: 11 }]);
+    expect(cellEl(0, 2)).toBe(qty);
+    expect(qty.textContent).toBe('11');
+  });
+});

@@ -78,9 +78,60 @@ test('scroll frame times', async ({ page }) => {
   await run(page, 'sideways, 40 columns (120 px a frame)', 'sideways');
 });
 
+interface PushResult {
+  case: string;
+  frames: number;
+  'median frame ms': number;
+  'p95 frame ms': number;
+  'dropped (> 25 ms)': number;
+  'median call ms': number;
+  'p95 call ms': number;
+  'rows built / push': number;
+}
+
+const pushes: PushResult[] = [];
+
+// A server push of 20 prices in view each frame (applyTransaction), timed per call, with the
+// rows built by each push counted: unsorted, sorted by a column the push does not write, and
+// sorted by the pushed column (rows move, so the pipeline runs).
+test('push frame times', async ({ page }) => {
+  await page.goto(`/__bench/index.html?rows=${ROWS}`);
+  await page.waitForFunction(() => (window as any).benchReady, null, { timeout: 240_000 });
+  const cases: Array<[string, string | null]> = [
+    ['push 20 prices, unsorted', null],
+    ['push 20 prices, sorted by customer', 'customer'],
+    ['push 20 prices, sorted by price', 'price'],
+  ];
+  const n = Math.min(FRAMES, 120);
+  for (const [name, sort] of cases) {
+    await page.evaluate((s) => (window as any).bench.push(10, 20, s), sort);
+    const { gaps, calls, built } = await page.evaluate(
+      ([f, s]) => (window as any).bench.push(f, 20, s),
+      [n, sort] as const,
+    );
+    const q = (list: number[], at: number) => {
+      const sorted = [...list].sort((a, b) => a - b);
+      return (
+        Math.round(sorted[Math.min(sorted.length - 1, Math.floor(at * sorted.length))] * 10) / 10
+      );
+    };
+    pushes.push({
+      case: name,
+      frames: gaps.length,
+      'median frame ms': q(gaps, 0.5),
+      'p95 frame ms': q(gaps, 0.95),
+      'dropped (> 25 ms)': gaps.filter((g: number) => g > 25).length,
+      'median call ms': q(calls, 0.5),
+      'p95 call ms': q(calls, 0.95),
+      'rows built / push': Math.round((built / gaps.length) * 10) / 10,
+    });
+  }
+});
+
 test.afterAll(() => {
   console.log(`\nsetup: ${JSON.stringify(setup)}`);
-  console.table(results);
+  if (results.length) console.table(results);
+  if (pushes.length) console.table(pushes);
   if (process.env.BENCH_OUT)
-    writeFileSync(process.env.BENCH_OUT, JSON.stringify({ setup, results }, null, 2));
+    writeFileSync(process.env.BENCH_OUT, JSON.stringify({ setup, results, pushes }, null, 2));
 });

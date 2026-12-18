@@ -1,7 +1,7 @@
 // A grid of ROWS rows (query ?rows=, default 1,000,000) and COLS columns (?cols=, default 6),
 // and window.bench.scroll(kind, frames), which scrolls one step per frame and returns the time
 // between frames. Driven by bench/frames.spec.ts.
-/* global GridNova, document, window, location, requestAnimationFrame, performance, URLSearchParams */
+/* global GridNova, document, window, location, requestAnimationFrame, performance, URLSearchParams, MutationObserver */
 (() => {
   const q = new URLSearchParams(location.search);
   const ROWS = Number(q.get('rows') ?? 1_000_000);
@@ -81,6 +81,47 @@
         if (!scroller.querySelector(`.gn-pane-center .gn-row[data-r="${top}"]`)) misses++;
       }
       return { gaps, misses };
+    },
+    /**
+     * A server push each frame: `applyTransaction` with new prices for `count` rows in view,
+     * the grid sorted by `sort` (a column id) or not. Returns the milliseconds between frames,
+     * the time of each `applyTransaction` call and how many row elements were built.
+     */
+    async push(frames, count = 20, sort = null) {
+      grid.setSortModel(sort ? [{ colId: sort, dir: 'asc' }] : []);
+      scroller.scrollTop = 0;
+      await frame();
+      await frame();
+      let r = 5;
+      const next = () => (r = (r * 16807) % 2147483647) / 2147483647;
+      const ids = [];
+      for (let i = 0; i < 20; i++) ids.push(grid.getNodeAt(i).id);
+      let built = 0;
+      const watch = new MutationObserver((list) => {
+        for (const m of list)
+          for (const n of m.addedNodes) if (n.classList?.contains('gn-row')) built++;
+      });
+      watch.observe(document.getElementById('grid'), { childList: true, subtree: true });
+      const gaps = [];
+      const calls = [];
+      let last = await frame();
+      for (let i = 0; i < frames; i++) {
+        const update = [];
+        for (let k = 0; k < count; k++)
+          update.push({
+            id: ids[Math.floor(next() * ids.length)],
+            price: Math.round(next() * 1e5) / 100,
+          });
+        const t = performance.now();
+        grid.applyTransaction({ update });
+        calls.push(performance.now() - t);
+        const now = await frame();
+        gaps.push(now - last);
+        last = now;
+      }
+      watch.disconnect();
+      grid.setSortModel([]);
+      return { gaps, calls, built };
     },
   };
   window.benchReady = true;

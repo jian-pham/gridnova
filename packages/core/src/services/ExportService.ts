@@ -661,6 +661,16 @@ export class ExportService<T> {
    * group rows, totals, and the grid's alignment and number formats.
    */
   printHtml(o: PrintOptions = {}): string {
+    const { title, css, body } = this.printPage(o);
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${html(title)}</title><style>
+${css}</style></head><body>${body}</body></html>`;
+  }
+
+  /**
+   * The parts of the print page: its title, its stylesheet and its body. Indents are classes,
+   * not `style` attributes, so the page holds no inline style a strict CSP would refuse.
+   */
+  private printPage(o: PrintOptions): { title: string; css: string; body: string } {
     const t = this.printTable(o);
     const head = t.header
       .map(
@@ -674,13 +684,14 @@ export class ExportService<T> {
       )
       .join('');
     const cls = { data: '', group: ' class="group"', total: ' class="total"' };
+    const indents = new Set<number>();
     const body = t.rows.map(
       (r) =>
         `<tr${cls[r.kind]}>${r.cells
           .map((c, i) =>
             c.spanned
               ? ''
-              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}"${c.indent === undefined ? '' : ` style="padding-left:${8 + c.indent}px"`}>${html(c.text)}</td>`,
+              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}${indentClass(c.indent, indents)}">${html(c.text)}</td>`,
           )
           .join('')}</tr>`,
     );
@@ -693,8 +704,7 @@ export class ExportService<T> {
           ? 'portrait'
           : 'auto';
     const fontSize = o.fontSize ?? 11;
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${html(title)}</title><style>
-@page { size: ${size}; margin: 12mm; }
+    const css = `@page { size: ${size}; margin: 12mm; }
 * { box-sizing: border-box; }
 body { margin: 0; font: ${fontSize}px/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; color: #000; }
 h1 { font-size: ${fontSize + 5}px; margin: 0 0 8px; }
@@ -709,7 +719,13 @@ td[rowspan] { vertical-align: middle; }
 tr.group td { background: #f4f4f4; font-weight: 600; }
 tr.total td { font-weight: 700; border-top: 2px solid #000; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-</style></head><body>${title ? `<h1>${html(title)}</h1>` : ''}<table><thead>${head}</thead><tbody>${body.join('')}</tbody></table></body></html>`;
+${[...indents].map((n) => `.i-${n} { padding-left: ${8 + n}px; }`).join('\n')}
+`;
+    return {
+      title,
+      css,
+      body: `${title ? `<h1>${html(title)}</h1>` : ''}<table><thead>${head}</thead><tbody>${body.join('')}</tbody></table>`,
+    };
   }
 
   /** Prints the rows through a hidden frame, so the page itself is not changed. */
@@ -725,9 +741,13 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
       frame.remove();
       return Promise.resolve();
     }
+    const page = this.printPage(o);
     doc.open();
-    doc.write(this.printHtml(o));
+    doc.write(
+      `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${html(page.title)}</title></head><body>${page.body}</body></html>`,
+    );
     doc.close();
+    this.styleFrame(win, doc, page.css);
     return new Promise((resolve) => {
       let done = false;
       const finish = () => {
@@ -748,6 +768,31 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
         finish(); // printing not available (sandboxed frames)
       }
     });
+  }
+
+  /**
+   * Gives the print frame its stylesheet. The frame shares the page's Content Security Policy,
+   * and `style-src` without `'unsafe-inline'` refuses a `<style>` element: a constructed
+   * stylesheet is not inline markup, so the policy lets it apply. A browser without them gets a
+   * `<style>` with the `cspNonce` option's nonce.
+   */
+  private styleFrame(win: Window, doc: Document, css: string): void {
+    const Sheet = (win as unknown as { CSSStyleSheet?: typeof CSSStyleSheet }).CSSStyleSheet;
+    if (Sheet && 'adoptedStyleSheets' in doc) {
+      try {
+        const sheet = new Sheet();
+        sheet.replaceSync(css);
+        doc.adoptedStyleSheets = [sheet];
+        return;
+      } catch {
+        // not constructable here: the <style> below
+      }
+    }
+    const style = doc.createElement('style');
+    const nonce = this.g.opts.cspNonce;
+    if (nonce) style.nonce = nonce;
+    style.textContent = css;
+    doc.head.appendChild(style);
   }
 
   /** `pdf`, with `charts` drawn on pages after the table. */
@@ -915,6 +960,14 @@ const CLASS_FORMATS: Record<string, CellFormat> = {
   'gn-cf-warn': { color: '#d97706', background: hexMix('#ffffff', '#d97706', 0.12) },
   'gn-cf-strong': { bold: true },
 };
+
+/** The class of a printed cell's tree or group indent, noted for the stylesheet. */
+function indentClass(indent: number | undefined, seen: Set<number>): string {
+  if (indent === undefined) return '';
+  const n = Math.max(0, Math.round(indent));
+  seen.add(n);
+  return ` i-${n}`;
+}
 
 /** The parts of inline styles a cell format holds. */
 function cssFormat(style: CellStyle | Record<string, string>): CellFormat | undefined {

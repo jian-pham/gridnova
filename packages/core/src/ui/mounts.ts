@@ -12,6 +12,11 @@ export class Mounts {
     else this.cleanups.set(owner, [cleanup]);
   }
 
+  /** True when content was mounted into this element. */
+  has(owner: HTMLElement): boolean {
+    return this.cleanups.has(owner);
+  }
+
   /** Runs the cleanups of one element. */
   dispose(owner: HTMLElement): void {
     const list = this.cleanups.get(owner);

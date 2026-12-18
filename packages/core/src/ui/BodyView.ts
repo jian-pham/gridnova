@@ -36,6 +36,47 @@ interface RowView<T> {
   version: number;
   rows: Record<Pane, HTMLElement | null>;
   cells: Map<number, HTMLElement>;
+  /** Classes the row's data gave its elements (state, `rowClass`), to change them in place. */
+  dataClass: string[];
+}
+
+/** True when two rows' column spans are the same. */
+function sameSpans(a: ColSpans | null, b: ColSpans | null): boolean {
+  if (!a || !b) return a === b;
+  if (a.start.length !== b.start.length) return false;
+  for (let i = 0; i < a.start.length; i++)
+    if (a.start[i] !== b.start[i] || a.end[i] !== b.end[i]) return false;
+  return true;
+}
+
+/** Attributes `paint` keeps on cells by itself: an update in place leaves them to it. */
+const PAINTED = new Set(['class', 'style', 'id', 'aria-selected']);
+
+/**
+ * Makes a drawn cell show what a freshly drawn one shows, keeping the element: classes,
+ * attributes, inline styles (through the CSSOM, which a strict CSP allows) and content. A
+ * flash that is running keeps its start, so writing the cell again does not jump it ahead.
+ */
+function morph(cell: HTMLElement, fresh: HTMLElement): void {
+  const flashing =
+    cell.classList.contains('gn-cell-flash') && fresh.classList.contains('gn-cell-flash')
+      ? cell.style.getPropertyValue('--gn-flash-delay')
+      : '';
+  if (cell.className !== fresh.className) cell.className = fresh.className;
+  for (const name of cell.getAttributeNames())
+    if (!PAINTED.has(name) && !fresh.hasAttribute(name)) cell.removeAttribute(name);
+  for (const name of fresh.getAttributeNames()) {
+    if (PAINTED.has(name)) continue;
+    const value = fresh.getAttribute(name)!;
+    if (cell.getAttribute(name) !== value) cell.setAttribute(name, value);
+  }
+  if (cell.style.cssText !== fresh.style.cssText) cell.style.cssText = fresh.style.cssText;
+  if (flashing) cell.style.setProperty('--gn-flash-delay', flashing);
+  const a = cell.childNodes;
+  const b = fresh.childNodes;
+  let same = a.length === b.length;
+  for (let i = 0; same && i < a.length; i++) same = a[i].isEqualNode(b[i]);
+  if (!same) cell.replaceChildren(...b);
 }
 
 export interface CellHit {
@@ -103,6 +144,71 @@ export class BodyView<T> {
       if (set.has(n) || n.group || n.children?.length) this.removeRow(idx);
     }
     this.render();
+  }
+
+  /**
+   * Draws the rendered rows of these nodes (or every rendered row), and the group and
+   * tree-parent rows whose totals may have moved, again where they stand: each cell is drawn
+   * afresh and written into the element on the page, only where it differs. The elements
+   * stay, so a double click across a live update still lands on one cell. Rows whose layout
+   * may change with their values (merged cells, measured heights, row styles) are built again.
+   */
+  updateNodes(nodes: Iterable<RowNode<T>> | 'all'): void {
+    const { g } = this;
+    if (this.mergeRuns().size || g.heights.auto || g.opts.rowStyle) {
+      if (nodes !== 'all') return this.refreshNodes(nodes);
+      this.invalidate();
+      this.render();
+      return;
+    }
+    const set = nodes === 'all' ? null : new Set(nodes);
+    const open = g.editing.current;
+    const rowEdit = g.editing.rowSession;
+    const cols = g.columns.displayed;
+    for (const [idx, view] of [...this.rendered]) {
+      const n = view.node;
+      // a row that is no longer at its place is built again by render()
+      if (n !== g.display.rows[idx] || view.version !== this.version) continue;
+      if (set && !set.has(n) && !n.group && !n.children?.length) continue;
+      if (rowEdit?.node === n) continue;
+      if (!sameSpans(view.spans, this.colSpans(idx))) {
+        this.removeRow(idx);
+        continue;
+      }
+      const dataClass = this.dataClass(n);
+      if (dataClass.join(' ') !== view.dataClass.join(' ')) {
+        for (const p of PANES) {
+          const row = view.rows[p];
+          if (!row) continue;
+          if (view.dataClass.length) row.classList.remove(...view.dataClass);
+          if (dataClass.length) row.classList.add(...dataClass);
+        }
+        view.dataClass = dataClass;
+      }
+      for (const [ci, cell] of view.cells) {
+        if (open && open.node === n && open.colIndex === ci) continue;
+        const fresh = createCell(g, n, cols[ci], idx, ci);
+        this.applySpan(fresh, view, ci);
+        if (g.mounts.size && (g.mounts.has(cell) || g.mounts.has(fresh))) {
+          // mounted content (a framework component) belongs to its element: swap the element
+          g.mounts.dispose(cell);
+          cell.replaceWith(fresh);
+          view.cells.set(ci, fresh);
+          continue;
+        }
+        morph(cell, fresh);
+      }
+    }
+    this.render();
+  }
+
+  /** Classes of a row that come from its data: its state and `rowClass`. */
+  private dataClass(node: RowNode<T>): string[] {
+    const out: string[] = [];
+    if (node.state !== 'normal') out.push(`gn-row-${node.state}`);
+    const extra = this.g.opts.rowClass?.(node);
+    if (extra) out.push(...extra.split(/\s+/).filter(Boolean));
+    return out;
   }
 
   clear(): void {
@@ -711,6 +817,7 @@ export class BodyView<T> {
       version: this.version,
       rows: { left: null, center: null, right: null },
       cells: new Map(),
+      dataClass: this.dataClass(node),
     };
     const frozen = g.sheetSvc.frozenRows;
     let cls = `gn-row ${index % 2 ? 'gn-row-odd' : 'gn-row-even'}`;
@@ -718,12 +825,10 @@ export class BodyView<T> {
     if (index === frozen - 1) cls += ' gn-row-frozen-last';
     if (node.group) cls += ` gn-row-group gn-level-${node.level}`;
     if (node.total) cls += ` gn-row-total gn-row-${node.total}-total`;
-    if (node.state !== 'normal') cls += ` gn-row-${node.state}`;
     if (node.selected) cls += ' gn-row-selected';
     if (g.editing.rowSession?.node === node) cls += ' gn-row-editing';
     if (index === this.hoverIndex) cls += ' gn-row-hover';
-    const extra = g.opts.rowClass?.(node);
-    if (extra) cls += ` ${extra}`;
+    if (view.dataClass.length) cls += ` ${view.dataClass.join(' ')}`;
     const rowStyle = g.opts.rowStyle?.(node);
 
     const offsets: Record<Pane, number> = {
