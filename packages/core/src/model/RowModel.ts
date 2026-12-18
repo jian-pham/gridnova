@@ -477,7 +477,8 @@ export class RowModel<T = RowData> {
   /** Sets a value and updates the row state. Returns the previous value. */
   setValue(node: RowNode<T>, col: Column<T>, value: any): any {
     this.version++;
-    const old = col.getValue(node.data);
+    // a typed formula compares as its text: writing its result over it is a change
+    const old = col.getStored(node.data);
     if (valuesEqual(old, value)) return old;
     if (node.state === 'normal') {
       node.original = cloneRow(node.data);

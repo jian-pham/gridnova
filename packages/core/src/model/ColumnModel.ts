@@ -219,6 +219,15 @@ export class Column<T = RowData> {
     return this.def.field ? getPath(row, this.def.field) : undefined;
   }
 
+  /**
+   * What the cell holds, for undo and copying: the typed formula (`=B1*2`) when it holds one,
+   * else `getValue`. Undo writes this back, so a formula comes back as a formula.
+   */
+  getStored(row: T): any {
+    const raw = this.getRaw(row);
+    return this.isFormulaText(raw) ? raw : this.getValue(row);
+  }
+
   /** True for a column computed by `formula`. It cannot be edited. */
   get computed(): boolean {
     return this.def.formula !== undefined;

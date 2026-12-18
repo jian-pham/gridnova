@@ -145,7 +145,8 @@ export class EditService<T> {
     const { g } = this;
     let pending: CellValueChange<T>[] = [];
     for (const { node, col, value } of items) {
-      const oldValue = col.getValue(node.data);
+      // a typed formula is kept as its text, so undo puts the formula back, not its result
+      const oldValue = col.getStored(node.data);
       if (!isSame(oldValue, value))
         pending.push({ node, colId: col.colId, oldValue, newValue: value });
     }
