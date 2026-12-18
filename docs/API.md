@@ -2780,7 +2780,23 @@ What changed, none of it visible in the API:
 | Jump to a random place each frame    |      16.7 ms |   16.7 ms |        1 / 300 |         4.9 ms |                 2.8 ms |
 | Sideways, 40 columns, 120 px a frame |      16.7 ms |   16.8 ms |        0 / 300 |         1.7 ms |                 1.4 ms |
 
-Building the million rows took 0.7 s and `createGrid` 0.9 s. A frame that redraws every row in view (fling, jump) costs about 8 ms of the 16.7 ms budget; the row at the top of the view was missing in 1 frame of 300 in those two cases. Headless Chromium paints without a GPU, so paint and compositing are not in these numbers, and a slower machine or a 120 Hz display has less room. Firefox and Safari were not measured.
+Building the million rows took 0.7 s and `createGrid` 0.9 s. A frame that redraws every row in view (fling, jump) costs about 8 ms of the 16.7 ms budget; the row at the top of the view was missing in 1 frame of 300 in those two cases. Headless Chromium paints without a GPU, so paint and compositing are not in these numbers, and a slower machine or a 120 Hz display has less room.
+
+### Firefox and WebKit
+
+The bench runs in the three browsers of Playwright (`BENCH_BROWSERS=firefox` or a comma list runs fewer; `BENCH_OUT=out.json` writes `out.chromium.json`, `out.firefox.json`, `out.webkit.json`). Firefox and WebKit have no DevTools protocol, so script and layout time per frame are only measured in Chromium, and both round `performance.now()` to whole milliseconds. Same laptop, Playwright 1.66 (Firefox 162, WebKit 27.2 for Windows), 1,000,000 rows, one run while other work shared the machine (Chromium in the same run for comparison):
+
+| Case                                 | Chromium median / p95 | Firefox median / p95 | WebKit median / p95 |
+| ------------------------------------ | --------------------: | -------------------: | ------------------: |
+| Smooth, 100 px a frame               |        16.7 / 16.8 ms |        8.3 / 10.5 ms |          58 / 64 ms |
+| Fling, 3,000 px a frame              |        16.7 / 33.4 ms |        8.4 / 15.6 ms |          79 / 86 ms |
+| Jump to a random place each frame    |        16.7 / 33.4 ms |        8.3 / 12.0 ms |          78 / 85 ms |
+| Sideways, 40 columns, 120 px a frame |        16.7 / 16.8 ms |       17.3 / 46.3 ms |          66 / 78 ms |
+| Push 20 prices, unsorted (call)      |          5.2 / 7.1 ms |             6 / 8 ms |            7 / 9 ms |
+| Push, sorted by another column       |          5.4 / 7.3 ms |             6 / 8 ms |            6 / 8 ms |
+| Push, sorted by the pushed column    |          138 / 158 ms |         254 / 836 ms |        208 / 284 ms |
+
+Headless Firefox runs its frames at 120 Hz, not 60, so 8.3 ms is its full rate: smooth, fling and jump keep it; sideways scrolling over 40 columns drops to about 60 fps with some long frames (36 of 300 over 25 ms). WebKit for Windows (Playwright's build, software painting) takes 58–79 ms a frame whatever the grid does: a push that costs 7 ms of script still gives 33 ms frames, so its frame times measure that build, not the grid; Safari on a Mac needs its own run. The grid's own work per push (the call times) is close in the three browsers, except the push into the sorted column, where Firefox and WebKit are slower at the million-row totals and list copies.
 
 ### Server pushes in a browser
 

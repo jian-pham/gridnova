@@ -1076,6 +1076,14 @@ testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
   into the sorted order) instead of sorting all rows again. Bench before / after at 1M rows.
 - **80:** the frame-time bench runs in Firefox and WebKit too; numbers in API.md, Performance.
 
+Done (80): `bench.config.ts` has Firefox and WebKit projects (`BENCH_BROWSERS` picks some;
+`BENCH_OUT` writes one file per browser). Script and layout time per frame come from the DevTools
+protocol, Chromium only; the other two report frame and call times. At 1M rows Firefox holds its
+headless 120 Hz in smooth, fling and jump scrolling and drops to about 60 fps sideways over 40
+columns; Playwright's WebKit for Windows paints in software at 58–79 ms a frame whatever the grid
+does (a 7 ms push still makes 33 ms frames), so its frame times measure that build; push calls
+cost 5–8 ms in all three. Not done: Safari on a Mac, a GPU, a 120 Hz display in Chromium.
+
 Done (78): `BodyView.updateNodes` no longer rebuilds these rows. Merged cells: the merge runs are
 worked out again and compared with the ones drawn; while they are the same the cells are written
 in place (a value that joins or splits a merge still builds every row again). `rowStyle`: the
