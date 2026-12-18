@@ -108,6 +108,21 @@
       { bold: true, fill: '#ffe' },
     ),
   );
+  await step('copy with formats', () => {
+    if (!grid.getSelectionHtml().includes('<table')) throw new Error('no HTML');
+  });
+  // the clipboard's HTML is parsed (style attributes and a style element in it) and its
+  // formats drawn: nothing may be refused
+  await step('paste with formats', () => {
+    grid.setSelectedRange({ startRow: 2, endRow: 2, startCol: 3, endCol: 3 });
+    grid.pasteText(
+      '7',
+      '<style>td{color:black}.a{color:red}</style><table><tr>' +
+        '<td class="a" style="font-weight:bold;background:#ffe">7</td></tr></table>',
+    );
+    if (!grid.getCellFormats().some((e) => e.format.color === '#ff0000' && e.format.bold))
+      throw new Error('formats not pasted');
+  });
   await step('loading', () => grid.setLoading(true));
   await step('loading off', () => grid.setLoading(false));
   await step('resize column', () => grid.setColumnWidth('product', 220));
