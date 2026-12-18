@@ -6,6 +6,7 @@ import type {
   SelectParams,
 } from '../types';
 import { placeFixed } from './elements';
+import { DEFAULT_LOCALE_TEXT } from '../core/locale';
 
 let listSeq = 0;
 
@@ -29,6 +30,8 @@ export class PopupList {
   readonly id: string;
   private count = 0;
   active = -1;
+  /** Names a choice with an empty label for screen readers, which read nothing otherwise. */
+  blankLabel = '';
 
   constructor(
     private readonly container: HTMLElement,
@@ -66,6 +69,7 @@ export class PopupList {
         item.setAttribute('role', 'option');
         // an empty choice still takes a line
         item.textContent = entry.label || '\u00a0';
+        if (!entry.label && this.blankLabel) item.setAttribute('aria-label', this.blankLabel);
         if (entry.current) item.classList.add('gn-current');
         if (entry.value !== undefined) item.dataset.value = entry.value;
         // keep the focus in the control
@@ -192,6 +196,7 @@ export const listSelect: SelectFactory = (p: SelectParams): SelectControl => {
     choose(i, true);
     if (!p.editor) list.hide();
   });
+  list.blankLabel = p.blankLabel ?? '';
   const open = () => {
     list.render(
       items.map((o) => ({ label: o.label, value: o.value, current: o.value === value })),
@@ -354,6 +359,7 @@ export const nativeSelect: SelectFactory = (p: SelectParams): SelectControl => {
 interface ControlOptions {
   components?: GridComponents;
   nativeControls?: boolean | 'touch';
+  localeText?: { blank?: string };
 }
 
 const touchScreen = () =>
@@ -366,6 +372,8 @@ export function useNative(opts: ControlOptions): boolean {
 
 /** A drop-down as the grid's options ask: the app's own, the browser's, or the grid's. */
 export function createSelect(opts: ControlOptions, p: SelectParams): SelectControl {
+  // an empty choice needs a name for screen readers
+  p = { blankLabel: opts.localeText?.blank ?? DEFAULT_LOCALE_TEXT.blank, ...p };
   const own = opts.components?.select;
   if (own) return own(p);
   return (useNative(opts) ? nativeSelect : listSelect)(p);

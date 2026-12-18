@@ -14,6 +14,8 @@ export interface SelectParams {
   className?: string;
   /** Its accessible name, when it has no visible label. */
   label?: string;
+  /** The accessible name of a choice whose label is empty (`localeText.blank`). */
+  blankLabel?: string;
   /** Call when the user chooses, with the chosen key. */
   onChange(value: string): void;
   /**
