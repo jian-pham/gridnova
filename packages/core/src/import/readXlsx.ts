@@ -2,6 +2,7 @@
 import type { CellFormat } from '../types/cells';
 import { fromSerial } from '../utils/value';
 import { shiftReferences } from '../formula/formula';
+import { gradientCss, type GradientStop } from '../export/cellLook';
 
 export type ImportCell = string | number | boolean | Date | null;
 
@@ -85,7 +86,8 @@ export interface XlsxReadOptions {
   /**
    * What `formats` holds. `'basic'` (default): bold, italic, underline, text and fill colors
    * given as RGB, alignment. `'full'`: also theme and indexed colors (with their tint), number
-   * formats, borders, and the styles of whole columns and rows on the cells that have none.
+   * formats, borders (diagonal ones too), gradient fills (`gradient`, `background` its first
+   * stop), and the styles of whole columns and rows on the cells that have none.
    */
   formats?: 'basic' | 'full';
   /**
@@ -393,6 +395,32 @@ function formatsOf(
       const fill = color(first(pf!, 'fgColor'));
       if (fill) f.background = fill;
     }
+    // a gradient (`full`): its first stop as the fill, the whole of it kept for the export
+    const gf = full && pattern ? first(pattern, 'gradientFill') : null;
+    if (gf) {
+      const stops = [...gf.children]
+        .filter((e) => e.localName === 'stop')
+        .map((e) => ({
+          position: Math.min(1, Math.max(0, Number(e.getAttribute('position')) || 0)),
+          color: color(first(e, 'color')),
+        }));
+      if (stops[0]?.color) f.background = stops[0].color;
+      if (stops.length > 1 && stops.every((x) => x.color)) {
+        const list = stops as GradientStop[];
+        const num = (name: string) => Number(gf.getAttribute(name)) || 0;
+        f.gradient = gradientCss(
+          gf.getAttribute('type') === 'path'
+            ? // Excel's path runs from a box; the CSS circle starts at its middle
+              {
+                type: 'path',
+                left: (num('left') + num('right')) / 2,
+                top: (num('top') + num('bottom')) / 2,
+                stops: list,
+              }
+            : { type: 'linear', degree: num('degree'), stops: list },
+        );
+      }
+    }
     const align = first(xf, 'alignment')?.getAttribute('horizontal');
     if (align === 'left' || align === 'center' || align === 'right') f.align = align;
     if (full) {
@@ -411,6 +439,15 @@ function formatsOf(
           const side = first(border, name);
           const line = BORDERS[side?.getAttribute('style') ?? ''];
           if (side && line) f[key] = `${line} ${color(first(side, 'color')) ?? '#000000'}`;
+        }
+        // one diagonal line, drawn in the directions the border names
+        const diagonal = first(border, 'diagonal');
+        const line = BORDERS[diagonal?.getAttribute('style') ?? ''];
+        if (diagonal && line) {
+          const css = `${line} ${color(first(diagonal, 'color')) ?? '#000000'}`;
+          const on = (name: string) => /^(1|true)$/.test(border.getAttribute(name) ?? '');
+          if (on('diagonalUp')) f.borderDiagonalUp = css;
+          if (on('diagonalDown')) f.borderDiagonalDown = css;
         }
       }
     }

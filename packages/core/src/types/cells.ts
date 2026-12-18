@@ -32,6 +32,13 @@ export interface CellFormat {
   color?: string;
   /** Fill (background) color, a CSS color. */
   background?: string;
+  /**
+   * A gradient fill over `background`, as CSS: `linear-gradient(90deg, #ff0000 0%, #0000ff
+   * 100%)` or `radial-gradient(circle at 50% 50%, …)` with hex or `rgb()` stops (other values
+   * are not drawn). Excel import (`'full'`) sets it with `background` as its first stop, for
+   * exports that draw a plain fill; the Excel export writes it back as a gradient fill.
+   */
+  gradient?: string;
   align?: 'left' | 'center' | 'right';
   /**
    * An Excel number format code (`#,##0.00`, `0%`, `d mmm yyyy`): numbers and dates of the
@@ -43,6 +50,13 @@ export interface CellFormat {
   borderRight?: string;
   borderBottom?: string;
   borderLeft?: string;
+  /**
+   * Diagonal borders as CSS borders: `Down` from the top left to the bottom right corner,
+   * `Up` from the bottom left to the top right. Excel import (`'full'`) sets them; Excel
+   * holds one line style for both, so the export writes `Down`'s when both are set.
+   */
+  borderDiagonalUp?: string;
+  borderDiagonalDown?: string;
   /**
    * Font family name (`Arial`). Excel import (`'full'`) sets it when it is not the workbook's
    * normal font.

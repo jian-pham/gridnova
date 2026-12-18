@@ -1416,6 +1416,28 @@ the element order of the 2006 schema (`test/helpers/chartSchema.ts`), with every
 every relationship target present and a content type for each part. Not done: opening the
 files in Excel (group A's LibreOffice script covers LibreOffice).
 
+Done (89): `CellFormat` gains `gradient` and `borderDiagonalUp` / `borderDiagonalDown`.
+Decision: the gradient is kept as CSS text (`linear-gradient(135deg, #ff0000 0%, #0000ff 100%)`,
+`radial-gradient(circle at 50% 50%, …)` for Excel's path kind), not an object: formats are
+compared, stored and normalized key by key as plain values, and the grid can draw the text as
+it is. Only what `parseGradient` reads back (hex or `rgb()` stops, an angle, a side or a
+centre) is drawn or written, rebuilt from its parts, so no other CSS (an image URL) gets in.
+`'full'` reads `gradientFill` with `background` set to the first stop (what PDF and Word draw,
+which have no gradients), the gradient only when every stop's color resolves; Excel's degrees
+(clockwise from left-to-right) map to CSS's (from bottom-to-top) by 90°. Excel's path box
+(`left` / `right` / `top` / `bottom`) becomes a circle at its middle, so an uneven box is not
+kept. Diagonals: Excel holds one line style for both directions, so a format with two
+different ones writes `Down`'s. The grid and print draw diagonals as corner-to-corner
+gradients with `calc()` stops (no data: URL, which a strict CSP would block); the PDF strokes
+lines, Word writes `tl2br` / `tr2bl`. PDF fonts: `fonts.families` maps font names to `.ttf`
+files (alone or `{ regular, bold? }`); with `includeCellFormats` a cell whose `fontFamily`
+(first name of a list, case ignored) is given is drawn in it as `/F3`, `/F4`, … (subset,
+only when used), bold through its bold file or stroked; other cells as before, and
+`fonts.regular` became optional so the rest can stay Helvetica. Rejected: matching font names
+loosely (`Arial Bold` to `Arial`), as a wrong font is worse than the fallback. Not done:
+gradients drawn in the PDF (it fills the first stop), and the grid's diagonals cannot be
+checked in jsdom (its CSS parser refuses `calc()` stops), so that test checks the CSS built.
+
 ## 90. Rich clipboard (group C)
 
 Copy puts `text/html` beside the TSV: a table with the cells' formats, number formats as Excel

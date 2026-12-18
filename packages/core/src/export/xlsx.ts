@@ -2,6 +2,7 @@ import type { CellFormat } from '../types/cells';
 import { zip, type ZipEntry } from './zip';
 import { toSerial } from '../utils/value';
 import { ChartHelpers, chartAnchorXml, chartXml, CHART_CONTENT_TYPE } from './xlsxChart';
+import { parseGradient, type CellGradient } from './cellLook';
 
 /**
  * A cell holding a formula (without its `=`), as Excel writes it: `A2*B2`, `SUM(C2:C9)`,
@@ -305,6 +306,20 @@ export function excelBorder(
   return { style, color: toArgb(rest.join(' ')) };
 }
 
+/** A gradient as the fill of a cell style. */
+function gradientFillXml(g: CellGradient): string {
+  const stops = g.stops
+    .map(
+      (s) =>
+        `<stop position="${Math.round(s.position * 10000) / 10000}"><color rgb="${toArgb(s.color)}"/></stop>`,
+    )
+    .join('');
+  const at = (n: number) => Math.round(n * 10000) / 10000;
+  return g.type === 'linear'
+    ? `<fill><gradientFill degree="${at(g.degree)}">${stops}</gradientFill></fill>`
+    : `<fill><gradientFill type="path" left="${at(g.left)}" right="${at(g.left)}" top="${at(g.top)}" bottom="${at(g.top)}">${stops}</gradientFill></fill>`;
+}
+
 /**
  * The styles part, shared by every sheet of a workbook. The first cell styles are fixed:
  * 0 normal, 1 header, 2 bold, 3 date; the rest are added as cells need them.
@@ -364,12 +379,16 @@ class Styles {
           `${color ? `<color rgb="${color}"/>` : ''}<name val="${esc(f?.fontFamily || 'Calibri')}"/></font>`,
       );
     }
-    const fillId = fill
-      ? this.add(
-          this.fills,
-          `<fill><patternFill patternType="solid"><fgColor rgb="${fill}"/><bgColor indexed="64"/></patternFill></fill>`,
-        )
-      : 0;
+    // a gradient wins over the plain fill (its first stop, for readers without gradients)
+    const gradient = parseGradient(f?.gradient);
+    const fillId = gradient
+      ? this.add(this.fills, gradientFillXml(gradient))
+      : fill
+        ? this.add(
+            this.fills,
+            `<fill><patternFill patternType="solid"><fgColor rgb="${fill}"/><bgColor indexed="64"/></patternFill></fill>`,
+          )
+        : 0;
     const align = f?.align ?? '';
     const key = `${numFmtId}|${fontId}|${fillId}|${align}${borderId ? `|${borderId}` : ''}`;
     let id = this.xfIds.get(key);
@@ -388,16 +407,29 @@ class Styles {
 
   /** The border of a cell's CSS borders; 0 (none) when it has none Excel can draw. */
   private border(f?: CellFormat): number {
-    if (!f?.borderTop && !f?.borderRight && !f?.borderBottom && !f?.borderLeft) return 0;
+    if (
+      !f?.borderTop &&
+      !f?.borderRight &&
+      !f?.borderBottom &&
+      !f?.borderLeft &&
+      !f?.borderDiagonalUp &&
+      !f?.borderDiagonalDown
+    )
+      return 0;
     const side = (name: string, css?: string) => {
       const b = excelBorder(css);
       return b
         ? `<${name} style="${b.style}">${b.color ? `<color rgb="${b.color}"/>` : '<color auto="1"/>'}</${name}>`
         : `<${name}/>`;
     };
+    // one diagonal line style for both directions: down's when both are set
+    const up = !!excelBorder(f.borderDiagonalUp);
+    const down = !!excelBorder(f.borderDiagonalDown);
+    const flags = `${up ? ' diagonalUp="1"' : ''}${down ? ' diagonalDown="1"' : ''}`;
     const xml =
-      `<border>${side('left', f.borderLeft)}${side('right', f.borderRight)}` +
-      `${side('top', f.borderTop)}${side('bottom', f.borderBottom)}<diagonal/></border>`;
+      `<border${flags}>${side('left', f.borderLeft)}${side('right', f.borderRight)}` +
+      `${side('top', f.borderTop)}${side('bottom', f.borderBottom)}` +
+      `${side('diagonal', down ? f.borderDiagonalDown : f.borderDiagonalUp)}</border>`;
     return xml === '<border><left/><right/><top/><bottom/><diagonal/></border>'
       ? 0
       : this.add(this.borders, xml);

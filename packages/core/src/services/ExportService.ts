@@ -54,6 +54,7 @@ import { rowSpanRuns, type SpanRuns } from '../model/rowspan';
 import { adjacentSpan } from './SheetService';
 import { chartSources, type ChartSource } from '../ui/RangeChart';
 import { SLOTS } from '../ui/chartParts';
+import { cellImages } from '../export/cellLook';
 
 /**
  * The other sheets of a workbook export, for formulas that read them (`Sheet2!B3`): a linked
@@ -1242,7 +1243,7 @@ ${[...looks].map(([css, n]) => `td.f-${n} { ${css} }`).join('\n')}
   pdf(o: PdfOptions = {}, images?: PdfImage[]): Uint8Array {
     const fonts = o.fonts ? loadFonts(o.fonts, o.subsetFonts !== false) : undefined;
     // a check mark only when the font has one; Helvetica (WinAnsi) does not
-    const check = fonts?.regular.hasChar('\u2713') ? '\u2713' : this.g.text('yes');
+    const check = fonts?.regular?.hasChar('\u2713') ? '\u2713' : this.g.text('yes');
     return buildPdf(this.printTable(o, check, o.includeCellFormats === true), {
       title: o.title,
       pageSize: o.pageSize,
@@ -1349,6 +1350,9 @@ function printCss(f: CellFormat): string {
   if (color) out.push(`color: ${color}`);
   const fill = safeCss(f.background);
   if (fill) out.push(`background-color: ${fill}`);
+  // gradient and diagonal borders, rebuilt from their parsed parts
+  const images = cellImages(f);
+  if (images) out.push(`background-image: ${images}`);
   if (f.align) out.push(`text-align: ${f.align}`);
   const family = f.fontFamily?.replace(/[^\p{L}\p{N} _.-]/gu, '').trim();
   if (family) out.push(`font-family: '${family}', sans-serif`);

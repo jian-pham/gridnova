@@ -84,6 +84,9 @@ function cellBorders(f: CellFormat): string {
     ['left', f.borderLeft],
     ['bottom', f.borderBottom],
     ['right', f.borderRight],
+    // diagonals last, as Word orders them: top left to bottom right, top right to bottom left
+    ['tl2br', f.borderDiagonalDown],
+    ['tr2bl', f.borderDiagonalUp],
   ] as const;
   let out = '';
   for (const [side, css] of sides) {
