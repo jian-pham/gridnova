@@ -1340,3 +1340,396 @@ calendar and chart) and a forced-colors check per preset in all three browsers. 
 Grid theme toolbar lists the six. Found, not fixed (core, every theme): the drop-down's empty
 first choice has no accessible name, and the calendar fades the other months' days below 4.5:1
 (the presets restore their opacity).
+
+---
+
+# Round 6: proof in a real spreadsheet app, rich clipboard and the last leftovers
+
+Round 5 wrote Excel files no spreadsheet app had opened, and the clipboard still carries plain
+text only. This round opens every exported file in LibreOffice, adds what the other grids have
+that gridnova lacks (formatted copy and paste, a date tree in the value filter, status bar
+panels of the app's own), and closes round 5's "Not done" notes. Built on `feat/round-6-gaps`
+in seven parallel groups. The rules above still apply; groups add "Done:" paragraphs under their
+own items and leave the status table to the merge.
+
+## Status (round 6)
+
+| #   | Item                                                                   | Group | Status |
+| --- | ---------------------------------------------------------------------- | ----- | ------ |
+| 86  | Every exported `.xlsx` opened and checked in LibreOffice               | A     | done   |
+| 87  | Excel import: header rows over several lines, defined names            | A     | done   |
+| 88  | Native Excel charts: area, scatter, doughnut, stacked; pie "Other"     | B     | done   |
+| 89  | Gradient fills, diagonal borders, font names in PDF                    | B     | done   |
+| 90  | Copy and paste with formats (`text/html`) to and from Excel and Sheets | C     | done   |
+| 91  | Date tree (year, month, day) in the value filter                       | D     | done   |
+| 92  | Status bar panels of the app's own                                     | D     | done   |
+| 93  | Footer totals moved by the difference on a push                        | E     | done   |
+| 94  | Rows in view kept when a push moves rows                               | E     | done   |
+| 95  | Angular cells: inputs left out of `ngCell` reset                       | E     | done   |
+| 96  | `serverPivot` cache; date keys over JSON                               | F     | done   |
+| 97  | Progress for a server-wide AI column fill                              | F     | done   |
+| 98  | Single-pointer alternatives to row drag and column resize (2.5.7)      | G     | done   |
+| 99  | Undo across server inserts keeps references right                      | G     | done   |
+| 100 | A cut across sheets rewrites the formulas that pointed at it           | G     | done   |
+
+Left for people: publishing to npm, a native-speaker review of the translations, screen-reader
+testing and an audited VPAT, SSR in meta-framework apps, CI on GitHub, Safari on a Mac.
+
+## 86–87. Excel proof and import (group A)
+
+- **86:** LibreOffice (portable, in a temp folder, not installed system-wide) converts every
+  file the export tests write (formulas, spills, defined names, merges, panes, dropdowns,
+  conditional formats, native charts, pictures, workbooks) to `.xlsx` and `.csv` headless; a
+  test script checks it opens without repair, that recalculated values match the grid's, and
+  that charts and names survive. Fix what it finds. The script is optional in CI (skipped when
+  `soffice` is missing).
+- **87:** `importFile` / `importWorkbook` read header rows over several lines into header
+  groups, and defined names into the grid's or workbook's names, so formulas using them stay
+  formulas.
+
+Done (86): LibreOffice 26.8.3 (the official Windows MSI, checksum checked, unpacked with
+`msiexec /a` into a temp folder, nothing installed) runs `pnpm --filter gridnova check:libreoffice`
+(`test/libreoffice/xlsx-libreoffice.check.ts`, its own vitest config, skipped without `SOFFICE`
+or `soffice` on the PATH). It writes six files: one formula per function the export writes as
+Excel's (all of `NATIVE` and `PREFIXED` but `RAND`, `RANDBETWEEN`, `TODAY` and `NOW`, with the
+operators); names, constants and other sheets in a workbook; spills (`SEQUENCE`, `UNIQUE`,
+`SORT`, `FILTER`, `TRANSPOSE`, a range times a number); nested group rows and the footer with
+`SUBTOTAL`; header groups, a pinned column and a frozen row, a merged cell, short and long
+dropdowns (the hidden `Lists` sheet), conditional formats as rules (between, greater, text,
+blank, a row formula, a color scale, a data bar), a note and a cell format; native bar, line, pie
+and combo charts with a chart picture and cell pictures. Each is converted to `.xlsx` (with a
+profile of its own that always recalculates on loading) and, with the cached results taken out
+of every formula cell, to `.csv` (every sheet), so the values are LibreOffice's own. Checked:
+every file loads and saves without an error; the saved file keeps every formula cell as a
+formula, every `cfRule`, the defined names (sheet-local ones local), the four chart kinds as
+charts, the three pictures, the merges, the pane, both dropdowns and the note, and reads back
+with `readXlsxSheet` (LibreOffice deflates; same formula count per sheet); every recalculated
+value equals the grid's (numbers to 1e-9). Accepted as written: dynamic arrays (LibreOffice
+keeps `cm` and `t="array"` and writes `xl/metadata.xml` again), the `_xlfn.` / `_xlws.`
+prefixes, names over names, `SUBTOTAL` over inner `SUBTOTAL`s, one-cell array formulas, the
+empty-cell guards of the rules. Found and fixed: a formula giving a day (`DATE`, `DATEVALUE`)
+was written as the Date's text in the export's time zone (`Thu Feb 29 2024 00:00:00 GMT+0700`),
+and in a number column as milliseconds; it is now the serial number with a date format. A
+`FILTER` that keeps no row is `#N/A` in the grid (as in Google Sheets) but `#CALC!` in Excel and
+LibreOffice; the export now writes the grid's answer as its third argument
+(`FILTER(a,b,NA())`). Rejected: changing the engine's `FILTER` to `#CALC!` (a change of the
+grid's own behaviour, and Sheets agrees with the grid). Not proven without Excel: that Excel
+opens the files without its repair prompt (LibreOffice repairs silently and never asks), how
+Excel 365 draws the dynamic arrays and styles the charts, Excel's own results for the functions
+(LibreOffice computes them; corner cases such as `DATEDIF` and `YEARFRAC` bases are known to
+differ between the two and are not covered), and Excel's rule priority against the cell's own
+format. Not checked: `TODAY`, `NOW` and the random functions (their values differ by design),
+and the chart kinds group B adds (a case in `CASES` each when they land).
+
+Done (87): opt-in `headerRows` (a number, or `'auto'`: as many lines as the merged header cells at
+the top take, the way the export writes header groups) and `names`, both in `xlsx: 'full'` (so
+`importWorkbook`, `'full'` by default, does both). Over several header lines the last names the
+columns and the lines above their groups (a merged cell's text covers its cells; a header merged
+down is not its own group); of grid columns with the same header the one under the same group
+path wins, else the first one not taken yet. `readXlsxSheet(bytes, { names: true })` returns the
+names the sheet sees (its own over the workbook's; `_xlnm.` and hidden ones left out);
+`fromExcelName` translates a definition like a cell formula, but only when every address is fixed
+(`$` on both parts: the grid's names always read the same cells, Excel's relative ones move with
+the cell), and `fromExcelFormula` keeps a formula that uses a name the import defined.
+`importFile` defines the names before writing the formulas, in the same undo step;
+`importWorkbook` puts the workbook's names into the workbook (they may read any sheet) and a
+sheet's own into its grid. The factory gets `headerGroups` beside the column headers. By the
+lead's note on group B's `Chart data` sheet: `importWorkbook` makes no grid for the hidden helper
+sheets the export adds (`Lists`, `Chart data`, also with ` (n)`; hidden and so named, so an app's
+own hidden sheets still import); they stay in `sheets` with `grid: null`. Rejected: building the
+grid's header groups from the file in `importFile` (the grid's columns are the app's; a factory
+can, from `headerGroups`), skipping every hidden sheet (an app may keep data there). Not done:
+names whose definition reads another sheet in `importFile` (no other grid to read), the
+workbook's names in an undo history, header groups in CSV (no merges, so a group names only the
+column under its cell).
+
+## 88–89. Excel and PDF output (group B)
+
+- **88:** native charts for area, scatter, doughnut, stacked and 100% stacked bars and areas;
+  pie folds slices past the eighth into "Other" as the grid draws it.
+- **89:** gradient fills (first stop colour in cell formats, the gradient in Excel output),
+  diagonal borders read and written, font names used in the PDF when the app gives the font.
+
+Done (88): `chartFormat: 'native'` now also writes area (`c:areaChart`, see-through as the grid
+draws it), scatter (`c:scatterChart`, the first shown series as `xVal` against the others, two
+value axes; one series is numbered), doughnut (`c:doughnutChart`, hole 58% as the grid's),
+stacked bar, 100% bar and stacked area (`grouping` `stacked` / `percentStacked`, `overlap` 100
+for bars, one value axis, the 100% axis as percents and not fixed by `yMin` / `yMax`), and
+series drawn as areas in bar charts (a combo with an area group). Pie and doughnut follow the
+grid's slices: only values above zero, colored by their place among them, data labels as
+shares. With more than eight slices the eighth and later fold into "Other" (`chartOther`).
+Decision: the folded values go to a hidden helper sheet, `Chart data` (named apart from the
+sheets and `Lists`), as formulas over the chart's cells (`='Sheet1'!$B$5` per kept slice,
+`SUMIF(rest,">0")` for Other, results cached), not as literal caches (`c:numLit`):
+literals would freeze the chart, which round 5 promised follows edits in Excel. Rejected also:
+hidden rows or columns on the data sheet (an import would read them back as data, and charts
+skip hidden cells unless `plotVisOnly` is off). What is lost: which categories are kept is
+fixed when the file is written (Excel does not re-rank), and a number or date category is
+written as text. `buildXlsx` callers opt in with `XlsxChart.other`. The 100% bar of the grid
+scales by absolute values; Excel's `percentStacked` uses signed ones, so the two differ only
+with negative values. Validation: a test helper checks every chart part of every kind against
+the element order of the 2006 schema (`test/helpers/chartSchema.ts`), with every part parsed,
+every relationship target present and a content type for each part. Not done: opening the
+files in Excel (group A's LibreOffice script covers LibreOffice).
+
+Done (89): `CellFormat` gains `gradient` and `borderDiagonalUp` / `borderDiagonalDown`.
+Decision: the gradient is kept as CSS text (`linear-gradient(135deg, #ff0000 0%, #0000ff 100%)`,
+`radial-gradient(circle at 50% 50%, …)` for Excel's path kind), not an object: formats are
+compared, stored and normalized key by key as plain values, and the grid can draw the text as
+it is. Only what `parseGradient` reads back (hex or `rgb()` stops, an angle, a side or a
+centre) is drawn or written, rebuilt from its parts, so no other CSS (an image URL) gets in.
+`'full'` reads `gradientFill` with `background` set to the first stop (what PDF and Word draw,
+which have no gradients), the gradient only when every stop's color resolves; Excel's degrees
+(clockwise from left-to-right) map to CSS's (from bottom-to-top) by 90°. Excel's path box
+(`left` / `right` / `top` / `bottom`) becomes a circle at its middle, so an uneven box is not
+kept. Diagonals: Excel holds one line style for both directions, so a format with two
+different ones writes `Down`'s. The grid and print draw diagonals as corner-to-corner
+gradients with `calc()` stops (no data: URL, which a strict CSP would block); the PDF strokes
+lines, Word writes `tl2br` / `tr2bl`. PDF fonts: `fonts.families` maps font names to `.ttf`
+files (alone or `{ regular, bold? }`); with `includeCellFormats` a cell whose `fontFamily`
+(first name of a list, case ignored) is given is drawn in it as `/F3`, `/F4`, … (subset,
+only when used), bold through its bold file or stroked; other cells as before, and
+`fonts.regular` became optional so the rest can stay Helvetica. Rejected: matching font names
+loosely (`Arial Bold` to `Arial`), as a wrong font is worse than the fallback. Not done:
+gradients drawn in the PDF (it fills the first stop), and the grid's diagonals cannot be
+checked in jsdom (its CSS parser refuses `calc()` stops), so that test checks the CSS built.
+
+## 90. Rich clipboard (group C)
+
+Copy puts `text/html` beside the TSV: a table with the cells' formats, number formats as Excel
+reads them (`mso-number-format`), merges as `colspan` / `rowspan`. Paste reads `text/html` from
+Excel, LibreOffice and Google Sheets when the plain text matches, taking formats into cell
+formats when `userFormatting` (or a new `pasteFormats`) is on. Opt-in for paste; copy adds the
+HTML always (it changes nothing for apps that read the text). Sanitised: no script, no styles
+outside a list.
+
+Done: `export/clipboardHtml.ts` writes and reads the table. Copy (the copy event, and
+`copySelection` through a `ClipboardItem` where the browser has one) writes Excel's own form:
+inline CSS, `mso-number-format` (the cell's code, else the column's `numberFormat` or ISO dates
+when no `formatter` makes the text), `x:num` so Excel stores numbers and dates (serials), not
+text, and `colspan` / `rowspan`. `pasteFormats` is off by default, also with `userFormatting`, by the
+owner's decision: no grid's paste changes until it opts in. Paste reads
+inline styles, `<style>` rules for `td` and classes (Excel's `.xl65`), `<b>` / `<i>` / `<u>` /
+`<font>` round the whole text, `bgcolor`, Calc's `sdnum` and Sheets' `data-sheets-numberformat`;
+the source's normal cell style (Calibri 11, Liberation Sans, Arial 10, Sheets' gray lines) and a
+number's right alignment are app defaults, not formats. Formats replace the cell's (Excel's
+Paste all) and go in with the values as one undo step; `beforePaste` gets `formats`. Fixtures
+of the three apps' clipboard HTML, written from their documented and observed output, are in
+`test/fixtures/clipboard`. Found on the way: WebKit checks a strict CSP against `style`
+attributes even inside a `DOMParser` document, so `<style>` blocks are cut out and `style`
+attributes renamed before parsing (the CSP page now pastes with formats). Rejected: reading the
+values from the HTML (`x:num`) as well (the text is what every app agrees on, and a paste whose
+HTML differs from its text must stay a text paste); formulas in the HTML (`x:fmla`), for the
+reason of item 54. Not done: merged areas in a pasted table are not merged in the grid (the
+covered cells take the area's format); rich text inside a cell (part bold) is not read; the
+fixtures were not captured from live apps on this machine.
+
+## 91–92. Filter and status bar (group D)
+
+- **91:** a date column's value list groups years → months → days with tri-state checkboxes,
+  search still filters, keyboard as the list's. Opt-in per column (`filterValues: { tree: true }`)
+  or default for date columns: decide and explain.
+- **92:** `statusBar: { panels: [{ id, align, render(api) }] }` and built-in panel ids, so an app
+  can add, order and replace panels; updated on the same events as the built-in ones.
+
+Done (91): opt-in, `filterTree: true` on a date column or on the grid (every date column; a
+column's `false` wins). Not the default: the flat list is not broken, and a default change
+would alter every existing date filter popup (its DOM, its keys, what tests and users expect),
+which the rules forbid unless it is a fix. Named `filterTree` rather than `filterValues: { tree }`
+because `filterValues` is already the value array for a `dataSource`; widening its type would
+break code that reads it. The list becomes a WAI-ARIA tree (`role="tree"`, `treeitem`s with
+`aria-level` / `-setsize` / `-posinset` / `-expanded` / `-checked` incl. `mixed`, one tab stop,
+arrows / Home / End / Space, mirrored in RTL); months, years and days come from
+`Intl.DateTimeFormat` in the grid's `locale`, so no new `localeText` keys. Search keeps
+matches, everything under them and the branches to them (a year, a month name in every year, a
+date as shown); (Select all), the tri-state marks and the counts follow what the search shows.
+The model stays `{ op: 'in', values }`, so state, server requests and the filter builder are
+unchanged; with a `dataSource` the tree is built from `filterValues`, and it serves the values
+part of `filter: 'multi'`. Story "More / Date tree filter" and an e2e test (keyboard + axe) in
+Chromium, Firefox and WebKit.
+
+Done (92): `statusBar.panels` takes the built-in ids `rows`, `selected` and `aggregates` and
+panels `{ id, align, render(api), update?(api) }`, laid out in list order on a left (start) and
+a right (end) side. `render` content is text, an element, `{ html }` or `{ mount }` through the
+same path as toolbar items, so the framework wrappers' content works and mounted content is
+cleaned up on a rebuild and on `destroy`. `update` runs exactly when the built-in panels are
+rewritten (same change key: data, filters, quick filter, selection, range) and may return new
+content or nothing. A built-in id with `render` replaces that panel; without it, `align` moves
+it. Without `panels` the bar keeps its old elements and text ("· 3 selected" in the row count),
+so `statusBar: true` and `{ rows, aggregates }` are unchanged. No new texts. Story "More / Status
+bar panels" (audited by the axe story pass).
+
+## 93–95. Performance (group E)
+
+- **93:** footer and group totals change by the difference on a value push where the aggregate
+  allows it exactly (count, sum of integers, min/max with a fallback), else a full pass as now.
+- **94:** when a push moves rows, rows that stay in view keep their elements (moved, not rebuilt).
+- **95:** an Angular cell component's inputs left out of a new `ngCell` reset to their defaults.
+
+Done (93): the flat pass after `moveChanged` takes its footer totals from `ColumnTotals`
+(`model/aggregate.ts`): each built-in aggregate column keeps every top-level row's number in a
+`Float64Array` (NaN when not counted), from the first such push until anything else changes
+the rows. `count`, `min`/`max` (unless the old extreme, or a zero, is what changed: its sign
+depends on which zero the pass met first) and sums of whole numbers whose sizes add up below 2^53
+(every partial sum exact, in any order) move by the difference; any other sum or average is
+added up again from the array, in data order with the same operations, so with the same
+rounding. The output is the very numbers of a full pass (`Object.is`, so a -0 or a last bit
+counts), which is why it is on by default. A property test runs 1,500 random changes over 25
+columns (whole numbers, cents, mixes, values near 2^52, ±0, ±Infinity, NaN, numeric text,
+counted rows toggled) against `computeAggregates`; mutating any exactness guard (the
+whole-number test, the 2^53 bound, the old-extreme test, the zero test) fails it or its
+companion tests. A grid test pushes 40 random batches into a sorted, filtered grid with float
+averages and compares with a full pass. Custom aggregates keep the full pass. Group totals: a
+grouped list does not take the moved path (round 5), so its pushes still run the full pipeline;
+pushes into fields nothing reads keep moving totals by the difference as before (rounded to 15
+digits, not identical; unchanged here). Bench (1M rows, 20 prices a frame, sorted by price,
+Chromium): 133 → 42 / 45 ms a call (two runs), p95 160 → 57 / 65 ms. Rejected: Kahan or
+Neumaier compensation (rounds differently from the plain sum of the full pass); a correctly
+rounded sum in the full pass too (changes every float total a grid shows today).
+
+Done (94): when the rows worked out again after a push are not the rows drawn,
+`Renderer.recomputeInPlace` calls `BodyView.moveRows` instead of a full redraw: rendered rows
+are matched to the new rows in view by node; a kept row gets its new position, `data-r`,
+`aria-rowindex`, odd / even and hover classes, and every cell is drawn afresh into its element
+(`updateCell`, so mounted framework content is offered the new value); rows leaving the view
+are removed and `render` builds the ones coming in. The header, side panel and toolbar are left
+alone; a layout that changed a column (responsive columns, a scrollbar under `fitColumns`)
+still redraws everything. `animateRows` slides kept rows too (`slide` takes them beside the
+built ones). Merged cells, `autoHeight`, frozen rows and full-row editing keep the full
+redraw: their runs, measured heights, band and editors follow indexes. Tests: 5 in core (the
+same elements, a DOM equal to a full rebuild after the move, one row built for one coming in,
+the slide, mounted content updated in its cell, merges rebuilt); an e2e test moves the top row
+of a 2,000-row sorted grid to the bottom and checks no row in view was rebuilt and each sits at
+its index, in Chromium, Firefox and WebKit. Bench (1M rows, sorted by price, Chromium): rows
+built per push 56 → 0.3, a call 42 / 45 → 34 / 28 ms. Rejected: keeping rows by index and
+morphing every cell into whatever row now sits there (a row element would change identity,
+which is what the double-click fix of 57 relies on not happening).
+
+Done (95): the Angular wrapper reads each cell component's inputs right after `createComponent`
+and before any `setInput` (`reflectComponentType` gives the inputs, by the name `setInput`
+takes; a signal input is read through its signal, a required one has nothing to read and is not
+reset). On an update, an input the previous `ngCell` set and the new one leaves out is set back
+to that value before the new inputs go in. An adapter test flips an aliased input on and off on
+the same component element. Not tested: signal inputs (the adapter tests run Angular in JIT
+without the compiler transform that makes `input()` an input). Rejected: resetting to
+`undefined` (a component's default would be lost, unlike React's defaults or Svelte's fallback
+values).
+
+## 96–97. Server (group F)
+
+- **96:** `serverPivot` caches its model per query (keyed by the request, invalidated by a
+  version the app passes); date keys travel as ISO text and come back as dates for labels.
+- **97:** progress for a server-wide AI fill (`fillServer` may report `{ done, total }`; a
+  bar in the column header).
+
+Done:
+
+- **96:** `serverPivot(rows, params, registry, { cache, version })` with a `new PivotCache({ size })`:
+  one pivot per query, keyed by a stable text of the request's `pivot`, `filter`, `quickFilter`
+  and `advancedFilter` (object keys in order), least recently used dropped past `size`
+  (default 20). Blocks, sorts and group levels are cut from it, and the last 64 of those are
+  kept too. A new `version` drops everything, as does `clear()`; the rows are not watched. Sort
+  is not in the key: the model does not depend on it, so a new sort reuses the pivot. Date
+  keys: the real fault was the time zone, not the label (labels already read ISO text): a
+  `Date` key goes over JSON as the instant of the server's midnight, which a browser west of
+  the server reads as the day before (`Dec 2024` for January). `serverPivot` now writes keys of
+  timeline intervals (year, quarter, month, week, day) as their day (`'2026-01-01'`) in rows,
+  `pivotKeys` and column ids; the grid turns row keys of those fields back into dates as they
+  come (sorting, export and labels see dates), and sends group and drill-down keys back as the
+  exact text that came (kept per date), so a server of one's own that sends instants still
+  matches. A test runs the server in Asia/Ho_Chi_Minh and the grid in America/Los_Angeles.
+  Rejected: caching by default (the rows are not watched, so a default cache would serve stale
+  pivots); keying by the `rows` array's identity (a filtered array is new on every request);
+  reviving `pivotKeys` into dates (column ids must stay the server's text; labels already
+  parse it). Not done: plain date fields without an interval still travel as instants (the
+  server cannot tell them from other values); the cache holds the source rows through its
+  pivots, so its size is the app's memory call.
+- **97:** `fillServer` without `rowIds` gets `request.report({ done, total? })`. Chosen over an async
+  iterator: the hook's return value already carries values by row id, and a callback fits any
+  transport (a polled job, an event stream) without making the hook a generator. The AI
+  column's header shows a 3px bar along its bottom edge and the count ("120 of 250", "1,200
+  filled" without a total, a moving bar before the first report, a still one under reduced
+  motion;
+  Highlight in forced colours); the bar is `aria-hidden`, the header gets `aria-busy` and the
+  count as `aria-description`, and the start, end or failure are announced in the polite live
+  region (not every report: a screen reader would talk over itself). `grid.cancelAiFill(colId)`
+  and a **Stop filling** item in the header menu (shown while it fills, so no code and no
+  pointer is needed) abort the hook's signal, the bar goes, and rows that were waiting go back
+  to blank and are held (not asked again on the next draw) until `fillAiColumn` or a refill;
+  it works for `fill` batches too. Seven texts in eight languages. Rejected: a cancel button
+  inside the header cell (a second focus stop inside a `columnheader` and a click target that
+  fights sorting); announcing every report. Not done: no `aiColumnFilled` event on a cancel
+  (the `fillAiColumn` promise resolves); stopping the work on the server is the app's, through
+  the signal.
+
+## 98–100. Pointer, undo and sheets (group G)
+
+- **98:** WCAG 2.5.7: a row's "Move up / Move down" in the row menu and a column's "Width…"
+  in the header menu, so neither needs a drag. Update ACCESSIBILITY.md.
+- **99:** undo entries made before a server insert or remove have their formulas rewritten as
+  the cells are, so an undo writes the reference as it stands now.
+- **100:** cutting cells in one sheet and pasting in another rewrites the formulas of every
+  linked sheet that pointed at the cut cells, as Excel does.
+
+Done (98): every drag has a single-pointer way, so ACCESSIBILITY.md 2.5.7 now supports.
+**Rows:** a right click on a row's handle opens Move up, Move down, Move to top and Move to
+bottom (`moveRowUp` …), the same items join the cell menu where the grid shows one and the
+row-number menu of spreadsheet mode; they move the row with the selected rows or the range's
+rows, as Alt+Shift+↑ / ↓ do (one path: `DataService.moveRowsAt`, which the keys use too), are
+disabled where nothing can move and read the move out. `moveFocusedRows` takes `'top'` /
+`'bottom'` too. Only where a column has `rowDrag` and rows can move; a right click elsewhere
+in a row is the browser's as before. **Columns:** the header menu has Move left / Move right
+(as seen, swapped right to left; within the column's pane, hidden columns stepped over, not
+for `movable: false`) and Column width…, a small dialog under the header: a number field with
+the column's `minWidth` / `maxWidth` as `min` / `max` and the range as its description, Enter
+or OK sets the width within the limits through `setColumnWidth` and reads it out, Escape /
+Cancel / a click outside leave it, Tab stays inside, a wrong entry stays open with
+`aria-invalid`. **Fill handle:** a right click on it opens Fill series for the range (before,
+only a cell menu the grid showed anyway had it). Thirteen new texts in the eight languages.
+Unit tests 15 new (one header-menu list updated for the three new items); browser tests: the
+dialog by keys alone with axe, and the handle's menu with axe, in Chromium, Firefox and WebKit.
+Rejected: a cell menu on every cell of a row-drag grid (it would take the browser's menu away
+from cells that never had one), a click without movement on the handle opening the menu (a
+press that slips a few pixels would start a drag instead), a slider in the header menu (no
+exact value, and a drag again). Not done: a single-pointer way to drop rows on another grid
+(`addRowDropTarget`): the app's part, through `moveRows` / `addRows`; the floating chart panel
+moves only by a drag of its header (it closes with ×, and `container` places it).
+
+Done (99): a transaction's untracked rewrite (`SheetService.afterServerRows`) now also runs the
+same reference change over what an undo or a revert would write back: `History.rewriteFormulas`
+walks the undo and redo stacks of this grid and of every linked sheet (`SheetLinks.historyOf`),
+rewriting the old and new texts of cell entries (only in `formulas` columns, so text that
+looks like a formula stays) and the texts that `sheet` entries keep through a new `rewrite`
+hook (other sheets' cells of a column insert, the grid's names of its snapshot). A text
+counts as this sheet's own where it lives here (references without a sheet name) and by name
+elsewhere, as for the cells. The saved values of changed rows (`node.original`) move too, so
+`revertChanges()` reads right; before, they moved only where the cell had not been edited.
+Checked over random sequences of edits, server inserts and removes (seeded, 40 + 30 + 30
+runs): a cell edited and undone reads as a control cell with the same formula that was never
+edited, also after redo and undo again, after a revert, and across sheets. Rejected: undo
+entries that keep row ids instead of texts (every entry kind and the redo path would change
+for one case), dropping the history on a transaction (loses the user's work). Not done: the
+workbook's names kept by a column insert's undo snapshot (a closure of `saveNames`) are not
+rewritten.
+
+Done (100): a cut pasted into another linked sheet now moves the cells for the formulas that
+read them. The cut keeps each cell's row and column (also a cut without formulas, which was
+not kept before); the paste works out where each went in sheet places, and
+`SheetService.pasteCut` points every reference to a cut cell, in each linked sheet's formulas,
+in the target grid's names and in the workbook's names, at its new place: without a sheet name
+in the target sheet, with the target's name elsewhere, `$` kept. A range moves when all its
+cells were cut and moved by the same distance; one only partly cut stays, as in Excel. A
+formula pasted with the cut that reads another cut cell reads it where it went. Undo, decided:
+one undo step of the target grid holds the paste, its own rewritten cells (edits, marked
+changed) and the other sheets' rewritten cells (written in place, not marked, put back by the
+same step), the same split as an inserted column since round 4. The cut itself, the cleared
+cells, stays an undo step of the source grid, as before. Rejected: an undo entry per grid
+(Ctrl+Z in the target would leave the other sheets pointing at cells that are back where they
+were, or blank, until the user undid in each sheet in the right order, which nothing tells
+them); marking the other sheets' rewritten cells changed (their undo is not theirs, and an
+undo in the target would have to unmark rows in grids it does not own). Six tests: three
+sheets, ranges whole and partial, `$` parts, names, undo and redo, single cell over a range,
+copy and grids outside the workbook unchanged. Not done: the source grid's own `names` (only
+its column model's copy is reachable from the target), and a cut and paste inside one sheet,
+which still moves only the pasted formulas (the item was about sheets; the same call would
+cover it).

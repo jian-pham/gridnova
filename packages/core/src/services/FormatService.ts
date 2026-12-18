@@ -10,6 +10,7 @@ import type { GridCore } from '../core/GridCore';
 import type { FormatChange } from '../model/History';
 import { CellStore } from '../model/CellStore';
 import { alive, redrawRows } from './NoteService';
+import { cellImages } from '../export/cellLook';
 
 type CellId = { rowId: string; colId: string };
 
@@ -53,6 +54,27 @@ export class FormatService<T> {
       const newFormat = patch ? normalize({ ...oldFormat, ...patch }) : null;
       if (!sameFormat(oldFormat, newFormat)) changes.push({ rowId, colId, oldFormat, newFormat });
     }
+    return this.commit(changes, source);
+  }
+
+  /**
+   * Gives each cell its own whole format (`null` clears it), as one undo step: a paste with
+   * formats. Returns what changed.
+   */
+  replace(
+    cells: Array<CellId & { format: CellFormat | null }>,
+    source: CellMetaSource,
+  ): FormatChange[] {
+    const changes: FormatChange[] = [];
+    for (const { rowId, colId, format } of cells) {
+      const oldFormat = this.get(rowId, colId);
+      const newFormat = normalize(format);
+      if (!sameFormat(oldFormat, newFormat)) changes.push({ rowId, colId, oldFormat, newFormat });
+    }
+    return this.commit(changes, source);
+  }
+
+  private commit(changes: FormatChange[], source: CellMetaSource): FormatChange[] {
     this.write(changes, source);
     if (source !== 'undo' && source !== 'redo') this.g.history.push({ kind: 'formats', changes });
     if (changes.length) this.g.edits.emitHistory();
@@ -147,14 +169,17 @@ export class FormatService<T> {
   }
 }
 
-/** The parts of a format that are text of their own: a number format, borders, a font. */
+/** The parts of a format that are text of their own: a number format, borders, a font, a gradient. */
 const TEXT_PARTS = [
   'numberFormat',
   'borderTop',
   'borderRight',
   'borderBottom',
   'borderLeft',
+  'borderDiagonalUp',
+  'borderDiagonalDown',
   'fontFamily',
+  'gradient',
 ] as const;
 
 /** Keeps only the parts that say something; null when nothing is left. */
@@ -197,4 +222,7 @@ export function applyFormat(cell: HTMLElement, f: CellFormat): void {
   if (f.borderLeft) s.borderLeft = f.borderLeft;
   if (f.fontFamily) s.fontFamily = f.fontFamily;
   if (f.fontSize) s.fontSize = `${f.fontSize}pt`;
+  // the gradient and the diagonal borders, over the background color
+  const images = cellImages(f);
+  if (images) s.backgroundImage = images;
 }

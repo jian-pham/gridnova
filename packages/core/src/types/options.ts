@@ -88,12 +88,57 @@ export interface RowDropTargetOptions<T = RowData> {
   onDrop?: (params: RowDropTargetParams<T>) => void;
 }
 
+/**
+ * A built-in panel of the status bar: `rows` ("1,200 rows", "35 of 1,200 rows"), `selected`
+ * ("3 selected", empty while no row is selected) and `aggregates` (count, sum, … of a
+ * selected range of two or more cells).
+ */
+export type StatusBarPanelName = 'rows' | 'selected' | 'aggregates';
+
+/**
+ * A panel of the status bar (`statusBar.panels`). With a built-in id and no `render` it is
+ * that built-in panel, placed on `align`; with `render` it is a panel of the app's own, and
+ * replaces the built-in panel of the same id.
+ */
+export interface StatusBarPanel<T = RowData> {
+  /**
+   * Stable id, set as `data-id` on the panel. Built-in panels have the class
+   * `gn-statusbar-panel-<id>`, panels of the app's own `gn-statusbar-custom`.
+   */
+  id: StatusBarPanelName | (string & {});
+  /**
+   * Side of the bar: `'left'` (the start, right in a right-to-left grid) or `'right'` (the
+   * end). Default: `'right'` for `aggregates`, else `'left'`.
+   */
+  align?: 'left' | 'right';
+  /**
+   * The panel's content: text, an element, `{ html }` or `{ mount }`. Called when the bar is
+   * built, and again when `statusBar` or `localeText` changes.
+   */
+  render?: (api: GridApi<T>) => CellRendererResult;
+  /**
+   * Called after `render` and whenever the built-in panels update (rows, filters, selection,
+   * the selected range, the data). Return content to replace the panel's content, or nothing
+   * to keep it (e.g. after changing an element `render` returned).
+   */
+  update?: (api: GridApi<T>) => CellRendererResult | void;
+}
+
 /** The bar under the grid (`statusBar`). */
-export interface StatusBarOptions {
-  /** Row count on the left ("1,200 rows", "35 of 1,200 rows · 3 selected"). Default true. */
+export interface StatusBarOptions<T = RowData> {
+  /**
+   * Row count on the left ("1,200 rows", "35 of 1,200 rows · 3 selected"). Default true.
+   * Not used with `panels`: leave `rows` out of the list instead.
+   */
   rows?: boolean;
   /** What to show for a selected range of two or more cells. Default `['avg', 'count', 'sum']`. */
   aggregates?: Array<'count' | 'sum' | 'avg' | 'min' | 'max'>;
+  /**
+   * The panels, in order on each side: built-in ids and panels of the app's own. Unset: the
+   * row count (with the selected rows) on the left and the range's numbers on the right, as
+   * `['rows', 'selected', 'aggregates']` would show them but in one text.
+   */
+  panels?: Array<StatusBarPanelName | StatusBarPanel<T>>;
 }
 
 /** Numbers of a range of cells (`getRangeSummary`). */
@@ -284,9 +329,10 @@ export interface GridOptions<T = RowData> {
   announcements?: boolean;
   /**
    * A bar under the grid with the row count and, for a selected range, its count, sum and
-   * average, as in a spreadsheet. Default false.
+   * average, as in a spreadsheet; `panels` picks and orders its panels and adds the app's
+   * own. Default false.
    */
-  statusBar?: boolean | StatusBarOptions;
+  statusBar?: boolean | StatusBarOptions<T>;
   /**
    * Natural-language queries: turns a question ("orders over 1,000 in Hanoi, newest first")
    * into a view (sort, filters, grouping, pivot) that the grid checks and applies as one undo
@@ -338,6 +384,11 @@ export interface GridOptions<T = RowData> {
    * a searchable list of the column's values to tick. Default true.
    */
   filterMenu?: boolean;
+  /**
+   * The filter popup of every date column lists its values as a tree of years, months and
+   * days. A column's own `filterTree` wins. Default false: a flat list.
+   */
+  filterTree?: boolean;
   /**
    * Adds a "Filter builder…" entry to the header menu and to the side panel's filters panel.
    * The builder (`openFilterBuilder`) is a dialog for a filter across columns, with and / or
@@ -600,6 +651,12 @@ export interface GridOptions<T = RowData> {
   userFormatting?: boolean | UserFormattingOptions;
   /** Cell formats to start with. See [Cell formats](#cell-formats). */
   cellFormats?: CellFormatEntry[];
+  /**
+   * A paste takes the cell formats (bold, colors, fill, alignment, borders, fonts, number
+   * formats) the copying app put in its HTML: Excel, LibreOffice Calc, Google Sheets or another
+   * grid. Default false. See [Clipboard](#clipboard).
+   */
+  pasteFormats?: boolean;
   /** Enable Ctrl+C / Ctrl+V. Default true. */
   enableClipboard?: boolean;
   /**
@@ -702,12 +759,21 @@ export interface PdfOptions extends Omit<PrintOptions, 'fontSize' | 'orientation
   /** Page margin in points. Default 34 (12 mm). */
   margin?: number;
   /**
-   * TrueType fonts to embed, for text outside Latin-1 (Vietnamese, CJK, …). Without them the
-   * built-in Helvetica is used and characters it cannot show print as `?`. Only the glyphs
-   * the document draws are embedded (see `subsetFonts`). Without `bold`, bold text is drawn
-   * by stroking the regular font.
+   * TrueType fonts to embed, for text outside Latin-1 (Vietnamese, CJK, …). Without
+   * `regular` the built-in Helvetica is used and characters it cannot show print as `?`.
+   * Only the glyphs the document draws are embedded (see `subsetFonts`). Without `bold`,
+   * bold text is drawn by stroking the regular font.
+   *
+   * `families` maps font names to their files: with `includeCellFormats`, a cell whose
+   * format names a font (`fontFamily`, the first name of a list, case ignored) is drawn in
+   * it, and in its `bold` file when bold (else the stroked regular). Cells naming a font not
+   * given use `regular` / `bold` as before.
    */
-  fonts?: { regular: PdfFontData; bold?: PdfFontData };
+  fonts?: {
+    regular?: PdfFontData;
+    bold?: PdfFontData;
+    families?: Record<string, PdfFontData | { regular: PdfFontData; bold?: PdfFontData }>;
+  };
   /**
    * Embed only the glyphs used from `fonts` (a subset font), not the whole file. Default
    * true; `false` embeds the files as given, e.g. for a PDF that is edited afterwards.

@@ -84,12 +84,15 @@ export {
 } from './formula/formula';
 export { functionNames as formulaFunctionNames } from './formula/functions';
 export { columnLetter, columnIndex } from './formula/a1';
-export { serverPivot, serverPivotDrillDown, pivotCellId } from './model/pivot';
+export { serverPivot, serverPivotDrillDown, pivotCellId, PivotCache } from './model/pivot';
+export type { PivotCacheOptions, ServerPivotOptions } from './model/pivot';
 export type { FormulaFunction, FormulaErrorCode, FormulaReference } from './formula/formula';
 
 // utilities
 export { parseFilterText } from './model/filter';
 export { parseDelimited, toDelimited } from './export/delimited';
+export { parseClipboardHtml, toClipboardHtml } from './export/clipboardHtml';
+export type { ClipboardHtml, ClipboardHtmlCell } from './export/clipboardHtml';
 export { buildXlsx, buildWorkbook } from './export/xlsx';
 export { exportWorkbook, getWorkbookBytes, getWorkbookBytesAsync } from './api/workbook';
 export type { WorkbookSheet } from './api/workbook';
@@ -104,6 +107,7 @@ export { readXlsx, readXlsxSheet, readXlsxSheetNames } from './import/readXlsx';
 export type {
   ImportCell,
   XlsxReadFormula,
+  XlsxReadName,
   XlsxReadOptions,
   XlsxReadSheet,
 } from './import/readXlsx';

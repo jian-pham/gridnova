@@ -85,6 +85,29 @@ test.describe('pop-ups', () => {
     await page.keyboard.press('Escape');
   });
 
+  test('the date tree of the filter popup: a tree from the keyboard', async ({ page }) => {
+    const grid = await openStory(page, 'more--date-tree-filter');
+    const head = grid.locator('.gn-header-leaf[data-col-id="date"]');
+    await head.hover();
+    await head.locator('.gn-filter-btn').click({ force: true });
+    const tree = grid.locator('.gn-filter-menu [role="tree"]');
+    await expect(tree).toBeVisible();
+    const item = (node: string) => tree.locator(`[role="treeitem"][data-node="${node}"]`);
+    await item('2024').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(item('2024')).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('ArrowRight');
+    await expect(item('2024-1')).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(item('2024-1')).toHaveAttribute('aria-checked', 'false');
+    await expect(item('2024')).toHaveAttribute('aria-checked', 'mixed');
+    expect(await audit(page, ['.gn-filter-menu'])).toEqual([]);
+    await page.keyboard.press('ArrowLeft');
+    await expect(item('2024')).toBeFocused();
+    await grid.locator('.gn-fm-apply').click();
+    await expect(grid.locator('.gn-filter-menu')).toHaveCount(0);
+  });
+
   test('column groups over pinned columns, with the filter row', async ({ page }) => {
     const grid = await openStory(page, 'grid--playground', {
       columnGroups: 'collapsible',
@@ -164,6 +187,41 @@ test.describe('keyboard paths for the drags', () => {
     await expect(grid.locator('.gn-live')).toHaveText(/^Row moved to position \d+ of \d+$/);
     // the focus went with the row
     expect(await focused()).toBe(name);
+  });
+
+  test('Column width… opens a dialog that sets the width, by keys alone', async ({ page }) => {
+    const grid = await openStory(page, 'grid--playground');
+    const head = grid.locator('.gn-header-leaf.gn-sortable').first();
+    await head.click({ button: 'right' });
+    await page.locator('.gn-menu-item[data-id="columnWidth"]').click();
+    const dialog = grid.locator('.gn-width-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute('role', 'dialog');
+    await expect(dialog.locator('input')).toBeFocused();
+    expect(await audit(page, ['.gn-width-dialog'])).toEqual([]);
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('234');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect.poll(async () => (await head.boundingBox())!.width).toBeCloseTo(234, 0);
+    await expect(grid.locator('.gn-live')).toHaveText(/234 pixels wide/);
+  });
+
+  test('a right click on a row handle moves the row without a drag', async ({ page }) => {
+    const grid = await openStory(page, 'data--group-tree-pivot', { mode: 'tree', rowDrag: true });
+    // Platform, the first of three teams under Engineering
+    const first = grid.locator('.gn-body .gn-row[data-r="2"]');
+    const name = await first.locator('.gn-cell').first().textContent();
+    await first.locator('.gn-row-drag').click({ button: 'right' });
+    const menu = page.locator('.gn-menu').first();
+    await expect(menu.locator('.gn-menu-item[data-id="moveRowUp"]')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(await audit(page, ['.gn-menu'])).toEqual([]);
+    await menu.locator('.gn-menu-item[data-id="moveRowDown"]').click();
+    await expect(grid.locator('.gn-live')).toHaveText(/^Row moved to position \d+ of \d+$/);
+    await expect(first.locator('.gn-cell').first()).not.toHaveText(name!);
   });
 
   test('Shift+F10 opens the cell menu, with Fill series', async ({ page }) => {

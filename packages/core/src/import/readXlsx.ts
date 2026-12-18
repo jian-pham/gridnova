@@ -2,6 +2,7 @@
 import type { CellFormat } from '../types/cells';
 import { fromSerial } from '../utils/value';
 import { shiftReferences } from '../formula/formula';
+import { gradientCss, type GradientStop } from '../export/cellLook';
 
 export type ImportCell = string | number | boolean | Date | null;
 
@@ -85,7 +86,8 @@ export interface XlsxReadOptions {
   /**
    * What `formats` holds. `'basic'` (default): bold, italic, underline, text and fill colors
    * given as RGB, alignment. `'full'`: also theme and indexed colors (with their tint), number
-   * formats, borders, and the styles of whole columns and rows on the cells that have none.
+   * formats, borders (diagonal ones too), gradient fills (`gradient`, `background` its first
+   * stop), and the styles of whole columns and rows on the cells that have none.
    */
   formats?: 'basic' | 'full';
   /**
@@ -97,6 +99,21 @@ export interface XlsxReadOptions {
   merges?: boolean;
   /** Also read frozen panes into `freeze`. Default false. */
   freeze?: boolean;
+  /**
+   * Also read the defined names the sheet sees into `names`: the workbook's and its own.
+   * Default false.
+   */
+  names?: boolean;
+}
+
+/**
+ * A defined name of the file as the sheet sees it: its definition as Excel stores it (without
+ * `=`, `'Sheet1'!$B$2`), and `local` when it belongs to the sheet rather than the workbook.
+ */
+export interface XlsxReadName {
+  name: string;
+  formula: string;
+  local: boolean;
 }
 
 /**
@@ -135,6 +152,12 @@ export interface XlsxReadSheet {
    * included. Absent when the sheet has no frozen panes.
    */
   freeze?: { rows: number; columns: number };
+  /**
+   * With `names: true`: the defined names the sheet sees, the workbook's and its own (a name
+   * of its own wins over the workbook's of the same spelling). Excel's own names
+   * (`_xlnm.Print_Area`, filters) and hidden ones are left out.
+   */
+  names?: XlsxReadName[];
 }
 
 const bytesOf = (data: Uint8Array | ArrayBuffer) =>
@@ -173,7 +196,9 @@ function relsOf(files: Map<string, Uint8Array>, part: string) {
 }
 
 /** The sheets the workbook lists, in order, with their parts. */
-function sheetsOf(files: Map<string, Uint8Array>): Array<{ name: string; path: string }> {
+function sheetsOf(
+  files: Map<string, Uint8Array>,
+): Array<{ name: string; path: string; hidden?: boolean }> {
   const book = xml(files.get('xl/workbook.xml'));
   if (!book)
     return files.has('xl/worksheets/sheet1.xml')
@@ -183,7 +208,15 @@ function sheetsOf(files: Map<string, Uint8Array>): Array<{ name: string; path: s
   return all(book, 'sheet').map((s, i) => ({
     name: s.getAttribute('name') ?? `Sheet${i + 1}`,
     path: rels.get(relId(s) ?? '') ?? `xl/worksheets/sheet${i + 1}.xml`,
+    ...(/^(hidden|veryHidden)$/.test(s.getAttribute('state') ?? '') ? { hidden: true } : {}),
   }));
+}
+
+/** The workbook's sheets in order, with whether each is hidden (for `importWorkbook`). */
+export async function readXlsxSheetList(
+  data: Uint8Array | ArrayBuffer,
+): Promise<Array<{ name: string; hidden: boolean }>> {
+  return sheetsOf(await unzip(bytesOf(data))).map((s) => ({ name: s.name, hidden: !!s.hidden }));
 }
 
 /** The names of the workbook's sheets, in order (hidden ones too). */
@@ -393,6 +426,32 @@ function formatsOf(
       const fill = color(first(pf!, 'fgColor'));
       if (fill) f.background = fill;
     }
+    // a gradient (`full`): its first stop as the fill, the whole of it kept for the export
+    const gf = full && pattern ? first(pattern, 'gradientFill') : null;
+    if (gf) {
+      const stops = [...gf.children]
+        .filter((e) => e.localName === 'stop')
+        .map((e) => ({
+          position: Math.min(1, Math.max(0, Number(e.getAttribute('position')) || 0)),
+          color: color(first(e, 'color')),
+        }));
+      if (stops[0]?.color) f.background = stops[0].color;
+      if (stops.length > 1 && stops.every((x) => x.color)) {
+        const list = stops as GradientStop[];
+        const num = (name: string) => Number(gf.getAttribute(name)) || 0;
+        f.gradient = gradientCss(
+          gf.getAttribute('type') === 'path'
+            ? // Excel's path runs from a box; the CSS circle starts at its middle
+              {
+                type: 'path',
+                left: (num('left') + num('right')) / 2,
+                top: (num('top') + num('bottom')) / 2,
+                stops: list,
+              }
+            : { type: 'linear', degree: num('degree'), stops: list },
+        );
+      }
+    }
     const align = first(xf, 'alignment')?.getAttribute('horizontal');
     if (align === 'left' || align === 'center' || align === 'right') f.align = align;
     if (full) {
@@ -411,6 +470,15 @@ function formatsOf(
           const side = first(border, name);
           const line = BORDERS[side?.getAttribute('style') ?? ''];
           if (side && line) f[key] = `${line} ${color(first(side, 'color')) ?? '#000000'}`;
+        }
+        // one diagonal line, drawn in the directions the border names
+        const diagonal = first(border, 'diagonal');
+        const line = BORDERS[diagonal?.getAttribute('style') ?? ''];
+        if (diagonal && line) {
+          const css = `${line} ${color(first(diagonal, 'color')) ?? '#000000'}`;
+          const on = (name: string) => /^(1|true)$/.test(border.getAttribute(name) ?? '');
+          if (on('diagonalUp')) f.borderDiagonalUp = css;
+          if (on('diagonalDown')) f.borderDiagonalDown = css;
         }
       }
     }
@@ -577,12 +645,31 @@ export async function readXlsxSheet(
     });
   const pane = options.freeze ? all(doc, 'pane')[0] : undefined;
   const state = pane?.getAttribute('state');
+  if (options.names) result.names = namesOf(files, sheets.indexOf(picked));
   if (pane && (state === 'frozen' || state === 'frozenSplit')) {
     const split = (name: string) =>
       Math.max(0, Math.floor(Number(pane.getAttribute(name) ?? 0)) || 0);
     result.freeze = { rows: split('ySplit'), columns: split('xSplit') };
   }
   return result;
+}
+
+/** The defined names the sheet at `index` sees: its own over the workbook's. */
+function namesOf(files: Map<string, Uint8Array>, index: number): XlsxReadName[] {
+  const book = xml(files.get('xl/workbook.xml'));
+  const byName = new Map<string, XlsxReadName>();
+  for (const d of book ? all(book, 'definedName') : []) {
+    const name = d.getAttribute('name') ?? '';
+    const formula = (d.textContent ?? '').trim().replace(/^=/, '');
+    const hidden = d.getAttribute('hidden');
+    if (!name || !formula || /^_xl/i.test(name) || hidden === '1' || hidden === 'true') continue;
+    const at = d.getAttribute('localSheetId');
+    if (at !== null && Number(at) !== index) continue;
+    const key = name.toUpperCase();
+    if (at === null && byName.has(key)) continue;
+    byName.set(key, { name, formula, local: at !== null });
+  }
+  return [...byName.values()];
 }
 
 /** "B2:C4" (or one cell) → its first cell and size; null when it is not a range. */

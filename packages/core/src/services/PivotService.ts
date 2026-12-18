@@ -19,6 +19,8 @@ import { ColumnModel, type Column } from '../model/ColumnModel';
 import { RowModel } from '../model/RowModel';
 import { PIVOT_ID, PIVOT_META, buildPivot, type PivotMeta, type PivotText } from '../model/pivot';
 import { DEFAULT_LOCALE_TEXT, type LocaleText } from '../core/locale';
+import { isDateIntervalName } from '../model/dateInterval';
+import { toDate, toDateInputValue } from '../utils/value';
 
 /** What the grid showed before pivot mode, put back when it ends. */
 interface Saved<T> {
@@ -247,7 +249,7 @@ export class PivotService<T> {
         const out: ServerPivotValue = { field, aggregate: typeof agg === 'string' ? agg : 'sum' };
         // only with calculate support: a request without it stays as it was
         if (support.calculate && spec.id !== undefined) out.id = spec.id;
-        if (spec.showAs) out.showAs = spec.showAs;
+        if (spec.showAs) out.showAs = wireShowAs(spec.showAs);
         if (spec.hidden) out.hidden = true;
         return out;
       }),
@@ -261,6 +263,36 @@ export class PivotService<T> {
     this.serverKeys = keys;
     this.applyServerColumns();
     queueMicrotask(() => !this.g.destroyed && this.g.renderer.redraw());
+  }
+
+  /** Keys as a data source sent them, by the dates made of them (`reviveRow`). */
+  private wire = new WeakMap<Date, unknown>();
+
+  /**
+   * A row from a data source in pivot mode, with the keys of its date interval fields
+   * (`'orderDate:month'`) as dates: they come as text over JSON, and the grid formats, sorts
+   * and exports dates. The text is kept, so the keys go back as they came (`wireKey`).
+   */
+  reviveRow(row: any): any {
+    const config = this.config;
+    if (!config || !row || typeof row !== 'object') return row;
+    let out = row;
+    for (const name of config.rows) {
+      const v = row[name];
+      if (typeof v !== 'string' || !isDateIntervalName(name)) continue;
+      const d = toDate(v);
+      if (!d) continue;
+      this.wire.set(d, v);
+      // the data source's object stays as it is: it may be one it keeps
+      if (out === row) out = { ...row };
+      out[name] = d;
+    }
+    return out;
+  }
+
+  /** A key as the data source sent it: the text of a date `reviveRow` made. */
+  wireKey(v: unknown): unknown {
+    return v instanceof Date && this.wire.has(v) ? this.wire.get(v) : v;
   }
 
   /** A leaf row of a server pivot: its id comes from its row field values, not getRowId. */
@@ -364,7 +396,7 @@ export class PivotService<T> {
     const cell: ServerPivotDrillDown = {
       colId,
       valueIndex: info.valueIndex,
-      rowKeys,
+      rowKeys: rowKeys.map((k) => this.wireKey(k)),
       columnKeys: info.columnKeys,
     };
     const dataSource: DataSource<T> = {
@@ -420,6 +452,14 @@ function serverConfig<T>(config: PivotConfig<T>, support: PivotSupport = {}): Pi
     '[gridnova] pivot with dataSource: calculate, showAs and hidden values are not sent to the server and are left out',
   );
   return { ...config, values: config.values.filter((v) => !local(v)) };
+}
+
+/** A `differenceFrom` item that is a date goes as its day, as the server's keys are. */
+function wireShowAs(showAs: NonNullable<ServerPivotValue['showAs']>): ServerPivotValue['showAs'] {
+  if (typeof showAs !== 'object' || !('differenceFrom' in showAs)) return showAs;
+  const item = showAs.item;
+  if (!(item instanceof Date) || !isDateIntervalName(showAs.differenceFrom)) return showAs;
+  return { ...showAs, item: toDateInputValue(item) };
 }
 
 function leafIds(defs: ColumnDef<any>[]): string[] {

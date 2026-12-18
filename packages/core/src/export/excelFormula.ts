@@ -251,7 +251,11 @@ function emit(n: Node, ctx: ExcelFormulaContext, outer: number, right: boolean):
       const name =
         dyn?.name ?? RENAMED[n.name] ?? (PREFIXED.has(n.name) ? `_xlfn.${n.name}` : n.name);
       if (!dyn && !RENAMED[n.name] && !NATIVE.has(n.name) && !PREFIXED.has(n.name)) fail();
-      return `${name}(${n.args.map((a) => emit(a, ctx, 0, false)).join(',')})`;
+      const args = n.args.map((a) => emit(a, ctx, 0, false));
+      // a FILTER that keeps nothing is #N/A in the grid (as in Google Sheets), #CALC! in Excel
+      // and LibreOffice: the grid's answer given as the value for no rows
+      if (n.name === 'FILTER' && args.length === 2) args.push('NA()');
+      return `${name}(${args.join(',')})`;
     }
     case 'logic':
       return `${n.op}(${emit(n.a, ctx, 0, false)},${emit(n.b, ctx, 0, false)})`;

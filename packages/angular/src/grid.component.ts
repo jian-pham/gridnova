@@ -10,6 +10,7 @@ import {
   inject,
   Injector,
   Input,
+  isSignal,
   NgZone,
   Output,
   reflectComponentType,
@@ -180,12 +181,9 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
   private offs: Array<() => void> = [];
   private destroyed = false;
   /** Cell components waiting to be created, see `mountCell`. */
-  private pending: Array<{ cell: NgCell; el: HTMLElement; ref?: ComponentRef<unknown> }> = [];
+  private pending: MountedCell[] = [];
   /** The cell component in each element, so a pushed value can update its inputs. */
-  private mountedCells = new WeakMap<
-    HTMLElement,
-    { cell: NgCell; el: HTMLElement; ref?: ComponentRef<unknown> }
-  >();
+  private mountedCells = new WeakMap<HTMLElement, MountedCell>();
   private flushScheduled = false;
 
   /** The grid API (`save`, `getChanges`, `openRowForm`, …), or null before the first render. */
@@ -320,14 +318,20 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
           }
         };
       },
-      // the same component in the cell: set the new inputs, the instance stays
+      // the same component in the cell: set the new inputs, the instance stays; an input the
+      // new `ngCell` leaves out goes back to the component's own initial value, as a prop
+      // left out does in React, Vue and Svelte
       update: (el) => {
         const item = this.mountedCells.get(el);
         if (!item || item.cell.component !== out.component) return false;
+        const before = item.cell.inputs;
         item.cell = out;
         const ref = item.ref;
         if (ref) {
           this.zone.run(() => {
+            for (const key of Object.keys(before))
+              if (!(key in out.inputs) && item.initial?.has(key))
+                ref.setInput(key, item.initial.get(key));
             for (const [key, value] of Object.entries(out.inputs)) ref.setInput(key, value);
             ref.changeDetectorRef.detectChanges();
           });
@@ -355,6 +359,7 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
           elementInjector: this.injector, // DI from <gn-grid>'s place in the app
           hostElement: host,
         });
+        item.initial = initialInputs(item.cell.component, ref.instance);
         for (const [key, value] of Object.entries(item.cell.inputs)) ref.setInput(key, value);
         this.appRef.attachView(ref.hostView);
         ref.changeDetectorRef.detectChanges();
@@ -362,6 +367,39 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
       }
     });
   }
+}
+
+/** A cell component, waiting to be created (no `ref` yet) or created in `el`. */
+interface MountedCell {
+  cell: NgCell;
+  el: HTMLElement;
+  ref?: ComponentRef<unknown>;
+  /** The component's input values before any was set, by input name. */
+  initial?: Map<string, unknown>;
+}
+
+/**
+ * The values a new component instance holds in its inputs before `setInput`, by the name
+ * `setInput` takes (an alias when there is one). A signal input is read through its signal;
+ * a required one has no value yet and is left out (it is never reset).
+ */
+function initialInputs(component: Type<unknown>, instance: unknown): Map<string, unknown> {
+  const out = new Map<string, unknown>();
+  const inputs = reflectComponentType(component)?.inputs ?? [];
+  const self = instance as Record<string, unknown>;
+  for (const { propName, templateName } of inputs) {
+    const value = self[propName];
+    if (!isSignal(value)) {
+      out.set(templateName, value);
+      continue;
+    }
+    try {
+      out.set(templateName, value());
+    } catch {
+      // input.required(): read before it is set
+    }
+  }
+  return out;
 }
 
 /** Compile-time check: every grid event has its output. */

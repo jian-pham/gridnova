@@ -525,6 +525,51 @@ test.describe('live updates', () => {
     }
   });
 
+  test('rows that stay in view keep their elements when a push moves them', async ({ page }) => {
+    // the bench page: 2,000 rows, its grid on window.bench
+    await page.goto('/__bench/index.html?rows=2000');
+    await page.waitForFunction(() => (window as unknown as { benchReady?: boolean }).benchReady);
+    const result = await page.evaluate(async () => {
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
+      const grid = (window as any).bench.grid;
+      grid.setSortModel([{ colId: 'price', dir: 'asc' }]);
+      await frame();
+      const rowsNow = () =>
+        new Map(
+          [...document.querySelectorAll<HTMLElement>('.gn-pane-center .gn-row')].map((r) => [
+            r.dataset.rowId!,
+            r,
+          ]),
+        );
+      const before = rowsNow();
+      const top = grid.getNodeAt(0).id;
+      // the first row goes to the bottom: the others move up one place
+      grid.applyTransaction({ update: [{ id: Number(top), price: 1e9 }] });
+      await frame();
+      const after = rowsNow();
+      let kept = 0;
+      let rebuilt = 0;
+      for (const [id, el] of after) {
+        if (!before.has(id)) continue;
+        if (before.get(id) === el) kept++;
+        else rebuilt++;
+      }
+      // each kept row is drawn where its new index puts it
+      const placed = [...after.values()].every((el) => {
+        const r = Number(el.dataset.r);
+        return grid.getNodeAt(r).id === el.dataset.rowId;
+      });
+      const firstTop = after.get(String(grid.getNodeAt(0).id))!.getBoundingClientRect().top;
+      const headTop = document.querySelector('.gn-body')!.getBoundingClientRect().top;
+      return { kept, rebuilt, placed, gone: !after.has(String(top)), offset: firstTop - headTop };
+    });
+    expect(result.rebuilt).toBe(0);
+    expect(result.kept).toBeGreaterThan(10);
+    expect(result.placed).toBe(true);
+    expect(result.gone).toBe(true);
+    expect(result.offset).toBeLessThan(1);
+  });
+
   test('the editor stays open while the server pushes prices', async ({ page }) => {
     const grid = await openStory(page, 'data--live-updates', { tickMs: 100 });
     const c = cell(grid, 2, await colIndex(grid, 'Customer'));

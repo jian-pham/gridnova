@@ -738,23 +738,35 @@ export class Grid<T = RowData> {
 
   /**
    * Moves the focused row (with the selected rows when it is one of them) one place up or
-   * down among its siblings, as a row drag would: one undo step, `beforeRowMove` and
+   * down among its siblings, or to the top or bottom of them, as a row drag would: one undo step, `beforeRowMove` and
    * `rowsMoved` fire, and the move is read out. Alt+Shift+Up / Down when a column has
    * `rowDrag`. False when the rows cannot move (sorted, grouped, server rows, already first
    * or last).
    */
-  moveFocusedRows(direction: 'up' | 'down'): boolean {
+  moveFocusedRows(direction: 'up' | 'down' | 'top' | 'bottom'): boolean {
     return this.core.data.moveFocusedRows(direction);
   }
 
-  /** Pastes tab-separated text at the selection. A single value fills the whole range. */
-  pasteText(text: string): void {
-    this.core.clipboard.paste(text);
+  /**
+   * Pastes tab-separated text at the selection. A single value fills the whole range. `html`,
+   * the clipboard's HTML, gives the cells its formats when `pasteFormats` is on and its cells
+   * hold the same texts.
+   */
+  pasteText(text: string, html?: string | null): void {
+    this.core.clipboard.paste(text, html ?? null);
   }
 
   /** The selected range as tab-separated text. */
   getSelectionText(): string {
     return this.core.clipboard.getSelectionText();
+  }
+
+  /**
+   * The selected range as the HTML table a copy puts beside the text: cell formats, number
+   * formats as Excel reads them, merged areas as `colspan` / `rowspan`.
+   */
+  getSelectionHtml(): string {
+    return this.core.clipboard.getSelectionHtml();
   }
 
   /**
@@ -1425,6 +1437,15 @@ export class Grid<T = RowData> {
   /** Fills every row of an AI column that has no value, in view or not (before an export). */
   fillAiColumn(colId: string): Promise<void> {
     return this.core.ai.fill(colId);
+  }
+
+  /**
+   * Stops what an AI column is filling, a fill of every server row included: the hook's
+   * `signal` aborts, the header's progress bar goes, and rows that were waiting stay blank
+   * until `fillAiColumn` or a refill. False when the column was not filling.
+   */
+  cancelAiFill(colId: string): boolean {
+    return this.core.ai.cancel(colId);
   }
 
   /** Changes an AI column's prompt and fills the column again. */

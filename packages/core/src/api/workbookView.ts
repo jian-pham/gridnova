@@ -2,6 +2,7 @@
 import type { ExportOptions, GridOptions } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { ColumnModel, SheetLinks } from '../model/ColumnModel';
+import type { History } from '../model/History';
 import { Grid } from './Grid';
 import { exportWorkbook, getWorkbookBytes } from './workbook';
 import { isValidName, rewriteReferences, type FormulaReference } from '../formula/formula';
@@ -114,6 +115,11 @@ export class SheetLinker implements SheetLinks {
       this.names = { ...names };
       this.changed(null);
     };
+  }
+
+  historyOf(model: ColumnModel<any>): History | undefined {
+    const hit = this.list.find((s) => coreOf(s.grid).columns === model);
+    return hit ? coreOf(hit.grid).history : undefined;
   }
 
   /** Works out the formulas of every sheet again. */

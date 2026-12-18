@@ -80,9 +80,39 @@ function hideItem<T>(g: GridCore<T>, cols: Column<T>[], label: string): MenuItem
 }
 
 /**
+ * Move left / right for a column that can be dragged to another place: past the next data
+ * column shown in its pane (pinned columns stay on their side), the single-pointer way to
+ * reorder (WCAG 2.5.7). Left and right are as seen, so right to left they swap.
+ */
+function moveItems<T>(g: GridCore<T>, col: Column<T>, t: (k: TextKey) => string): MenuItem[] {
+  if (col.def.movable === false || !col.isData) return [];
+  const pane = g.columns.panes[g.columns.paneOf(col)].filter((c) => c.isData);
+  const i = pane.indexOf(col);
+  if (i < 0 || pane.length < 2) return [];
+  const all = g.columns.all;
+  const prev = pane[i - 1];
+  const next = pane[i + 1];
+  const earlier: MenuItem = {
+    id: g.rtl ? 'moveRight' : 'moveLeft',
+    label: t(g.rtl ? 'menuMoveColumnRight' : 'menuMoveColumnLeft'),
+    disabled: !prev,
+    action: () => prev && g.cols.moveBefore(col.colId, prev.colId),
+  };
+  const later: MenuItem = {
+    id: g.rtl ? 'moveLeft' : 'moveRight',
+    label: t(g.rtl ? 'menuMoveColumnLeft' : 'menuMoveColumnRight'),
+    disabled: !next,
+    // before whatever follows the next column in the full order (hidden ones included)
+    action: () => next && g.cols.moveBefore(col.colId, all[all.indexOf(next) + 1]?.colId ?? null),
+  };
+  return g.rtl ? [later, earlier] : [earlier, later];
+}
+
+/**
  * The built-in header menu of a column. Every item has an `id`, so a `headerMenu`
  * function can find and change them: sortAsc, sortDesc, clearSort, filter, filterBuilder
- * (with the `filterBuilder` option), pinLeft, pinRight, unpin, autosize, autosizeAll, groupBy, hide, columns.
+ * (with the `filterBuilder` option), pinLeft, pinRight, unpin, moveLeft, moveRight,
+ * columnWidth, autosize, autosizeAll, groupBy, hide, columns.
  */
 export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
   const menu = sections();
@@ -117,13 +147,27 @@ export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
 
   if (col.isData) {
     menu.add(pinItems(g, [col], t));
+    menu.add(moveItems(g, col, t));
     menu.add([
+      ...(col.def.resizable === false
+        ? []
+        : [
+            {
+              id: 'columnWidth',
+              label: t('menuColumnWidth'),
+              action: () => void g.widthDialog.open(col.colId),
+            },
+          ]),
       { id: 'autosize', label: t('menuAutosize'), action: () => g.cols.autoSize([col.colId]) },
       { id: 'autosizeAll', label: t('menuAutosizeAll'), action: () => g.cols.autoSize() },
     ]);
     if (col.def.ai)
       menu.add([
         { id: 'aiRefill', label: t('menuAiRefill'), action: () => g.ai.refill(col.colId) },
+        // while it fills: a way to stop it without code
+        ...(g.ai.busy(col.colId)
+          ? [{ id: 'aiCancel', label: t('menuAiCancel'), action: () => g.ai.cancel(col.colId) }]
+          : []),
       ]);
 
     if (!g.rows.isTree) {

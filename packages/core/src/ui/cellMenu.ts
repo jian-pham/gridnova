@@ -1,11 +1,13 @@
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { CellFormat, CellFormatPatch, MenuItem, RowNode } from '../types';
+import type { RowMoveDirection } from '../services/DataService';
 import { sheetOptions } from './SheetBar';
 
 /**
  * The grid's own right-click menu of a cell, for the features that need one (`notes`,
- * `userFormatting`).
+ * `userFormatting`, spreadsheet mode), and of a row's drag handle (`handle`: Move up / down,
+ * to top / bottom, the single-pointer way to move rows).
  * Empty when none is on, so the browser's menu shows as before.
  */
 export function cellMenuItems<T>(
@@ -13,6 +15,7 @@ export function cellMenuItems<T>(
   node: RowNode<T>,
   col: Column<T>,
   rowIndex = -1,
+  handle = false,
 ): MenuItem[] {
   if (col.special === 'rownum' && rowNumberMenu(g) && rowIndex >= 0)
     return rowNumberItems(g, node, rowIndex);
@@ -36,8 +39,15 @@ export function cellMenuItems<T>(
     if (items.length && sheet.length) items.push('separator');
     items.push(...sheet);
   }
+  const shown = items.length > 0;
+  // row drag without a drag: in a menu the grid shows anyway, and on the handle itself
+  if ((shown || handle) && rowIndex >= 0) {
+    const moves = moveItems(g, rowIndex, g.columns.displayed.indexOf(col));
+    if (items.length && moves.length) items.push('separator');
+    items.push(...moves);
+  }
   // the fill handle's keyboard path, in a menu the grid shows anyway (it never makes one appear)
-  if (items.length && g.body.fillHandleOn) {
+  if (shown && g.body.fillHandleOn) {
     items.push('separator', {
       id: 'fillSeries',
       label: g.text('menuFillSeries'),
@@ -72,6 +82,33 @@ export function openCellMenu<T>(
   event.preventDefault();
   g.editing.commitQuietly();
   g.menu.open(items, x, y);
+  return true;
+}
+
+/**
+ * A right click on the fill handle: "Fill series", the single-pointer way to do what dragging
+ * the handle does (WCAG 2.5.7), on the range as selected (Shift+click to set it). True when
+ * the menu opened; false leaves the event (not the handle, or the cell menu turned off).
+ */
+export function openFillHandleMenu<T>(g: GridCore<T>, event: MouseEvent): boolean {
+  const target = event.target as Element | null;
+  if (!target?.closest?.('.gn-range-handle') || !g.selection.range || !g.body.fillHandleOn)
+    return false;
+  if (g.opts.cellMenu === false || g.pivot.active) return false;
+  event.preventDefault();
+  g.editing.commitQuietly();
+  g.menu.open(
+    [
+      {
+        id: 'fillSeries',
+        label: g.text('menuFillSeries'),
+        disabled: !g.edits.canFillSeries(),
+        action: () => void g.edits.fillSeries(),
+      },
+    ],
+    event.clientX,
+    event.clientY,
+  );
   return true;
 }
 
@@ -157,6 +194,37 @@ function sheetItems<T>(
   return items;
 }
 
+/** Whether rows move by a drag here: a column has `rowDrag` and the rows are in data order. */
+function rowMovesOn<T>(g: GridCore<T>): boolean {
+  return g.canMoveRows && g.columns.all.some((c) => c.def.rowDrag);
+}
+
+/**
+ * Move up / down / to top / to bottom for the row at `rowIndex` (with the selected rows, or
+ * the range's rows when the cell at `colIndex` is in it), as Alt+Shift+↑ / ↓ do: the
+ * single-pointer alternative to a row drag (WCAG 2.5.7). None where rows cannot move.
+ */
+function moveItems<T>(g: GridCore<T>, rowIndex: number, colIndex: number): MenuItem[] {
+  const node = g.display.rows[rowIndex];
+  if (!rowMovesOn(g) || !node || node.group || node.pinned || node.loading) return [];
+  const item = (
+    id: string,
+    label: Parameters<typeof g.text>[0],
+    direction: RowMoveDirection,
+  ): MenuItem => ({
+    id,
+    label: g.text(label),
+    disabled: !g.data.canMoveRowsAt(rowIndex, colIndex, direction),
+    action: () => void g.data.moveRowsAt(rowIndex, colIndex, direction),
+  });
+  return [
+    item('moveRowUp', 'menuMoveRowUp', 'up'),
+    item('moveRowDown', 'menuMoveRowDown', 'down'),
+    item('moveRowToTop', 'menuMoveRowToTop', 'top'),
+    item('moveRowToBottom', 'menuMoveRowToBottom', 'bottom'),
+  ];
+}
+
 /** Whether the row numbers have a menu: spreadsheet mode with its cell menu. */
 export function rowNumberMenu<T>(g: GridCore<T>): boolean {
   return !!sheetOptions(g.opts.spreadsheet)?.cellMenu;
@@ -219,6 +287,9 @@ function rowNumberItems<T>(g: GridCore<T>, node: RowNode<T>, rowIndex: number): 
   const rows = menuRows(g, node, inRange ? range : null);
   const items: MenuItem[] = [];
   if (g.opts.editable && !g.server.active) items.push(...rowItems(g, rows), 'separator');
+  // the moves take the selected rows when the row is among them, as a cell of the range does
+  const moves = moveItems(g, rowIndex, inRange ? range!.startCol : g.firstDataCol());
+  if (moves.length) items.push(...moves, 'separator');
   items.push({
     id: 'hideRows',
     label: rows.length > 1 ? g.text('menuHideRows', { count: rows.length }) : g.text('menuHideRow'),
@@ -253,7 +324,9 @@ export function resolveCellMenu<T>(
 ): MenuItem[] {
   const option = g.opts.cellMenu;
   if (option === false) return [];
-  const items = cellMenuItems(g, node, col, rowIndex);
+  // a right click on a row's drag handle offers the moves
+  const handle = !!col.def.rowDrag && !!(event.target as Element | null)?.closest?.('.gn-row-drag');
+  const items = cellMenuItems(g, node, col, rowIndex, handle);
   if (typeof option !== 'function') return items;
   return option({ ...g.cellParams(node, col, rowIndex), event, items }) ?? [];
 }

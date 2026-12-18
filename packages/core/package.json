@@ -131,7 +131,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "bench": "vitest run --config vitest.bench.config.ts"
+    "bench": "vitest run --config vitest.bench.config.ts",
+    "check:libreoffice": "vitest run --config vitest.libreoffice.config.ts"
   },
   "publishConfig": {
     "access": "public"

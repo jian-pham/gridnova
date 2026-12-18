@@ -47,6 +47,20 @@ export function parseIntervalName(name: string): { base: string; interval: DateI
     : null;
 }
 
+/**
+ * True for a field whose keys are dates (`'orderDate:month'`): the intervals that cut the
+ * timeline. Parts of a date (`monthOfYear`, …) are numbers, and other names are not intervals.
+ */
+export function isDateIntervalName(name: string): boolean {
+  const parsed = parseIntervalName(name);
+  return (
+    !!parsed &&
+    parsed.interval !== 'quarterOfYear' &&
+    parsed.interval !== 'monthOfYear' &&
+    parsed.interval !== 'dayOfWeek'
+  );
+}
+
 /** Monday of the ISO week of `d`, and that week's number and year (the year of its Thursday). */
 export function isoWeek(d: Date): { monday: Date; week: number; year: number } {
   const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));

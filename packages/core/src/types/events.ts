@@ -83,8 +83,13 @@ export interface GridEventPayloads<T = RowData> {
   // ---- clipboard and fill
   /** After a copy or cut put the range on the clipboard. */
   copy: { range: CellRange; text: string; cut: boolean };
-  /** Cancelable. Before a paste. Edit `data` (rows of cell texts) to change what is pasted. */
-  beforePaste: { range: CellRange; data: string[][] };
+  /**
+   * Cancelable. Before a paste. Edit `data` (rows of cell texts) to change what is pasted.
+   * `formats` holds the cells' formats read from the clipboard's HTML, laid out as `data`
+   * (null for a cell without one), when `pasteFormats` is on and that HTML holds the same
+   * texts; otherwise null. Set it to null to paste the values only.
+   */
+  beforePaste: { range: CellRange; data: string[][]; formats: (CellFormat | null)[][] | null };
   paste: { range: CellRange; changes: CellValueChange<T>[] };
   /** Cancelable. Before a fill-handle drag writes `target` from `source`. */
   beforeFill: { source: CellRange; target: CellRange; invert: boolean };
