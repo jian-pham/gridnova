@@ -2298,7 +2298,19 @@ await grid.exportPdf({ title: 'Sales', charts: [chart] }); // on pages after the
 const bytes = await grid.getPdfBytesAsync({ charts: [chart] });
 ```
 
-In Excel the charts are pictures, not Excel charts: they do not follow edits made in Excel. The sync calls (`getExcelBytes`, `getPdfBytes`) cannot draw them and leave them out. PNG and PDF need a canvas, so they work in a browser, not in Node.
+In Excel the charts are pictures by default: they do not follow edits made in Excel. The sync calls (`getExcelBytes`, `getPdfBytes`) cannot draw them and leave them out. PNG and PDF need a canvas, so they work in a browser, not in Node.
+
+**Native Excel charts.** With `chartFormat: 'native'`, bar, line, pie and combo range charts become Excel charts (DrawingML chart parts) over the exported cells, so they follow edits made in Excel and can be restyled there:
+
+```ts
+await grid.exportExcel({ charts: [chart], chartFormat: 'native' });
+const bytes = grid.getExcelBytes({ charts: [chart], chartFormat: 'native' }); // no canvas needed
+```
+
+- The categories point to the range's text column and each shown series to its column, as `'Sheet1'!$B$2:$B$13`; the file also keeps the grid's values beside the references, for readers that do not work them out. The chart sits under the rows like a picture, at its size on screen.
+- What carries over: the title, series names and colors (the format's colors, else the theme's `--gn-chart-N` when they are hex or `rgb()`), hidden series, per-series `type` (`'bar'` / `'line'`) and `axis: 'secondary'` (a second value axis at the right), legend place, data labels, axis titles, `yMin` / `yMax`. A pie charts the first series with every category (the grid folds more than eight into "Other"); a combo is bars and lines on the same axes.
+- Stay pictures (drawn by the async exports only): the other kinds, series drawn as areas, pivot charts (their values are not cells), charts of another grid than the sheet's, and charts whose rows are not one run of the file's rows in the chart's order or whose columns are not exported. With `formatted` the cells are text, so all charts stay pictures.
+- Only parts of the 2006 chart schema that Excel 2007 and later and LibreOffice read are written (`c:barChart`, `c:lineChart`, `c:pieChart`, cached values, a `twoCellAnchor`).
 
 **Cross-filter.** With `crossFilter: true`, a click on a bar, slice, point, box or heatmap cell filters the grid to that category's value (an `in` filter on the range's first, text column); a click on the same category clears it, on another one moves it. The other categories' marks are dimmed. The chart keeps the rows it was opened on, so it still shows every category while the grid is filtered; clearing the filter elsewhere ends the highlight. Ranges without a text column do not cross-filter; for pivot charts see [Pivot charts](#pivot-charts).
 

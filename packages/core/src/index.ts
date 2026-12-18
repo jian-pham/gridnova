@@ -113,6 +113,10 @@ export type {
   XlsxConditionalFormat,
   XlsxConditionalRule,
   XlsxCellIsOperator,
+  XlsxDefinedName,
+  XlsxChart,
+  XlsxChartRange,
+  XlsxChartSeries,
 } from './export/xlsx';
 
 export * from './types';

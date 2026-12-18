@@ -56,6 +56,12 @@ export function packageProblems(parts: Map<string, string>): string[] {
     if (!overrides.has(name) && !defaults.has(ext)) problems.push(`no content type: ${name}`);
   }
   for (const o of overrides) if (!parts.has(o)) problems.push(`override of a missing part: ${o}`);
+  // every XML part well-formed, with its namespace prefixes declared
+  for (const [name, xml] of parts) {
+    if (!/\.(xml|rels)$/.test(name)) continue;
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) problems.push(`not well-formed: ${name}`);
+  }
   for (const [name, xml] of parts) {
     if (!name.endsWith('.rels')) continue;
     // _rels/x.xml.rels is about x.xml; targets are relative to x's folder

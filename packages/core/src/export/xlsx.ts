@@ -1,6 +1,7 @@
 import type { CellFormat } from '../types/cells';
 import { zip, type ZipEntry } from './zip';
 import { toSerial } from '../utils/value';
+import { chartAnchorXml, chartXml, CHART_CONTENT_TYPE } from './xlsxChart';
 
 /**
  * A cell holding a formula (without its `=`), as Excel writes it: `A2*B2`, `SUM(C2:C9)`,
@@ -93,6 +94,11 @@ export interface XlsxSheet {
    * whole file when every sheet that gives it gives the same formula, else on each sheet.
    */
   definedNames?: XlsxDefinedName[];
+  /**
+   * Native Excel charts over cells of this sheet, placed in cells like `images` (rows with a
+   * chart grow to fit it). They follow edits made in Excel.
+   */
+  charts?: XlsxChart[];
 }
 
 /** A name of an `XlsxSheet` (see `definedNames`). */
@@ -100,6 +106,53 @@ export interface XlsxDefinedName {
   name: string;
   formula: string;
   workbook?: boolean;
+}
+
+/** Cells of one column of a sheet for a chart: `from` to `to`, 0-based in `rows`, inclusive. */
+export interface XlsxChartRange {
+  col: number;
+  from: number;
+  to: number;
+}
+
+/** One series of an `XlsxChart`. */
+export interface XlsxChartSeries {
+  name: string;
+  values: XlsxChartRange;
+  /** In a bar or line chart: drawn as bars or a line whatever the chart's type. */
+  type?: 'bar' | 'line';
+  /** On a second value axis at the right (with series left on the first). */
+  secondary?: boolean;
+  /** `#rgb`, `#rrggbb` or `rgb()`; other colors are left to Excel. */
+  color?: string;
+}
+
+/**
+ * A native Excel chart (DrawingML) of cells of its sheet: bars (columns), lines, or a pie of
+ * the first series. Series of a bar chart drawn as lines make a combo chart.
+ */
+export interface XlsxChart {
+  /** The cell it is placed in (`row` 0-based in `rows`), and its size in pixels. */
+  row: number;
+  col: number;
+  width: number;
+  height: number;
+  type: 'bar' | 'line' | 'pie';
+  title?: string;
+  /** The cells naming the categories; without them Excel numbers them. */
+  categories?: XlsxChartRange;
+  /** The category texts as shown, kept in the file for readers that do not read the cells. */
+  categoryLabels?: string[];
+  series: XlsxChartSeries[];
+  /** Pie: a color per category. */
+  pointColors?: Array<string | undefined>;
+  /** Default `top` (`right` for a pie), and none with one series of bars or lines. */
+  legend?: 'top' | 'right' | 'bottom' | 'none';
+  dataLabels?: boolean;
+  xTitle?: string;
+  yTitle?: string;
+  yMin?: number;
+  yMax?: number;
 }
 
 /** Comparisons of a `cellIs` rule. */
@@ -370,6 +423,7 @@ function sheetXml(
   styles: Styles,
   lists: Lists,
   pictures: PlacedImage[],
+  charts: XlsxChart[] = [],
 ): {
   xml: string;
   notes: Array<{ ref: string; row: number; col: number; text: string }>;
@@ -416,6 +470,7 @@ function sheetXml(
   let formulas = false;
   let dynamic = false;
   for (const p of pictures) tall.set(p.row, Math.max(tall.get(p.row) ?? 0, p.height));
+  for (const ch of charts) tall.set(ch.row, Math.max(tall.get(ch.row) ?? 0, ch.height));
   sheet.rows.forEach((row, i) => {
     const cells: string[] = [];
     const b = bold.has(i);
@@ -538,7 +593,7 @@ function sheetXml(
     (validations.length
       ? `<dataValidations count="${validations.length}">${validations.join('')}</dataValidations>`
       : '') +
-    (pictures.length ? `<drawing r:id="rId3"/>` : '') +
+    (pictures.length || charts.length ? `<drawing r:id="rId3"/>` : '') +
     // Excel draws notes from a legacy VML part; without it the comments are not shown
     (notes.length ? `<legacyDrawing r:id="rId2"/>` : '') +
     `</worksheet>`;
@@ -751,7 +806,7 @@ function pictureBox(img: XlsxImage, data: Uint8Array): { width: number; height: 
 }
 
 /** The drawing part that places a sheet's pictures, each in its cell. */
-function drawingXml(pictures: PlacedImage[], first: number): string {
+function drawingXml(pictures: PlacedImage[], first: number, charts = ''): string {
   const EMU = 9525; // per pixel
   const NS_XDR = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
   const NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -772,6 +827,7 @@ function drawingXml(pictures: PlacedImage[], first: number): string {
         );
       })
       .join('') +
+    charts +
     `</xdr:wsDr>`
   );
 }
@@ -862,6 +918,7 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
   const media = new Map<Uint8Array, string>();
   let formulas = false;
   let dynamic = false;
+  let chartCount = 0;
   const pictureTypes = new Set<PictureType>();
   sheets.forEach((sheet, i) => {
     const no = i + 1;
@@ -878,7 +935,10 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
       }
       pictures.push({ row: img.row, col: img.col, media: file, ...pictureBox(img, img.data) });
     }
-    const out = sheetXml(sheet, styles, lists, pictures);
+    const charts = (sheet.charts ?? []).filter(
+      (c) => c.row >= 0 && c.col >= 0 && c.width > 0 && c.height > 0 && c.series.length,
+    );
+    const out = sheetXml(sheet, styles, lists, pictures, charts);
     const { xml, notes, first } = out;
     formulas ||= out.formulas;
     dynamic ||= out.dynamic;
@@ -898,9 +958,32 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
         `<Override PartName="/xl/comments${no}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>`,
       );
     }
-    if (pictures.length) {
+    if (pictures.length || charts.length) {
+      // charts after the pictures: relationship and shape ids go on from theirs
+      const anchors: string[] = [];
+      const chartRels: string[] = [];
+      for (const [k, chart] of charts.entries()) {
+        const n = ++chartCount;
+        const rId = `rId${pictures.length + k + 1}`;
+        parts.push({
+          name: `xl/charts/chart${n}.xml`,
+          data: chartXml(chart, names[i], first, sheet.rows, sheet.columns),
+        });
+        types.push(
+          `<Override PartName="/xl/charts/chart${n}.xml" ContentType="${CHART_CONTENT_TYPE}"/>`,
+        );
+        chartRels.push(
+          `<Relationship Id="${rId}" Type="${NS_REL}/chart" Target="../charts/chart${n}.xml"/>`,
+        );
+        anchors.push(
+          chartAnchorXml(chart, first - 1 + chart.row, sheet.columns, pictures.length + k + 2, rId),
+        );
+      }
       parts.push(
-        { name: `xl/drawings/drawing${no}.xml`, data: drawingXml(pictures, first) },
+        {
+          name: `xl/drawings/drawing${no}.xml`,
+          data: drawingXml(pictures, first, anchors.join('')),
+        },
         {
           name: `xl/drawings/_rels/drawing${no}.xml.rels`,
           data:
@@ -911,6 +994,7 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
                   `<Relationship Id="rId${k + 1}" Type="${NS_REL}/image" Target="../media/${p.media}"/>`,
               )
               .join('') +
+            chartRels.join('') +
             `</Relationships>`,
         },
       );

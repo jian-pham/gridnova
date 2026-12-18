@@ -755,9 +755,18 @@ export interface ExportOptions {
   fileName?: string;
   /**
    * Excel: charts (from `openChart` / `openPivotChart`) as pictures under the rows, one under
-   * the other. Only the async exports (`getExcelBytesAsync`, `exportExcel`) place them.
+   * the other. Only the async exports (`getExcelBytesAsync`, `exportExcel`) place them; see
+   * `chartFormat` for Excel charts instead.
    */
   charts?: ExportChart[];
+  /**
+   * Excel: how `charts` go in. `'picture'`: pictures, as before. `'native'`: bar, line, pie
+   * and combo range charts of this grid become Excel charts over the exported cells, so they
+   * follow edits made in Excel; the sync `getExcelBytes` writes them too. Other kinds, pivot
+   * charts and charts whose rows or columns are not together in the file stay pictures (async
+   * exports only). Default `'picture'`.
+   */
+  chartFormat?: 'picture' | 'native';
   /** Only the selected range. */
   onlySelected?: boolean;
   /** Use formatted text instead of raw values. Default false for Excel, true for CSV. */

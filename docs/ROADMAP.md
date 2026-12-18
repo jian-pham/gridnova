@@ -1076,6 +1076,23 @@ can run over their `SUBTOTAL`s, which Excel skips. Decision: names and spills ri
 existing default `formulas: 'cells'` (the shown values are the same; the formulas behind them
 were the gap), as `'values'` still gives the old file.
 
+Done (73): opt-in `chartFormat: 'native'` (`charts` already takes the list of charts, so the
+switch got its own option rather than `charts: 'native'`). Each range chart registers how to
+read its cells (rows, label and series columns, series options, format, theme colors); the
+export maps those to the file's cells and writes `xl/charts/chartN.xml` (numbered across the
+workbook), a `graphicFrame` in a `twoCellAnchor` of the sheet's drawing (shared with pictures,
+relationship ids after theirs), the drawing relationship and the content type override. Bar,
+line, pie and combo; per-series bar / line, a secondary axis as a second chart group with its
+own axes, title, colors, hidden series, legend, data labels, axis titles and range. Values are
+cached beside the references. Native charts need no canvas, so the sync exports write them;
+other kinds, series as areas, pivot charts, charts of another grid, rows not one run of the
+file in the chart's order, columns not exported and `formatted` stay pictures (async only).
+Validation: tests check element order against the 2006 chart schema, that every part parses
+as XML, every relationship target exists and every part has a content type. Not done: opening
+the files in LibreOffice or Excel (no `soffice` on the build machine); area, scatter,
+doughnut and the stacked kinds (they exist in the 2006 schema and are the obvious next step),
+pie's "Other" folding (the file shows every category).
+
 ## 74–77. Spreadsheet (group C)
 
 - **74:** copying in one grid of a workbook and pasting into another moves the formulas (sheet

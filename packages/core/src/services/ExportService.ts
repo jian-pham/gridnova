@@ -5,6 +5,7 @@ import type {
   ColumnDef,
   ConditionalFormat,
   FilterCondition,
+  ExportChart,
   ExportOptions,
   PdfOptions,
   PrintOptions,
@@ -27,6 +28,7 @@ import {
   type XlsxCellIsOperator,
   type XlsxConditionalFormat,
   type XlsxConditionalRule,
+  type XlsxChart,
   type XlsxDefinedName,
   type XlsxFormulaCell,
   type XlsxSheet,
@@ -49,6 +51,7 @@ import { columnLetter } from '../formula/a1';
 import { columnRange } from '../ui/sparkline';
 import { rowSpanRuns, type SpanRuns } from '../model/rowspan';
 import { adjacentSpan } from './SheetService';
+import { chartSources } from '../ui/RangeChart';
 
 /**
  * The other sheets of a workbook export, for formulas that read them (`Sheet2!B3`): a linked
@@ -66,6 +69,14 @@ interface ExportNames {
 
 /** A formula of an exported cell, with the cells its result spills over. */
 type CellFormula = ExcelFormula & { spill?: { rows: number; cols: number } };
+
+/** The range chart kinds Excel draws natively, as `XlsxChart` types (combo: bars and lines). */
+const NATIVE_CHARTS: Partial<Record<string, XlsxChart['type']>> = {
+  bar: 'bar',
+  line: 'line',
+  pie: 'pie',
+  combo: 'bar',
+};
 
 /** Excel's SUBTOTAL function numbers of the built-in aggregates (count: COUNTA). */
 const SUBTOTAL_CODES: Record<string, number> = { sum: 9, avg: 1, count: 3, min: 5, max: 4 };
@@ -170,15 +181,27 @@ export class ExportService<T> {
     return buildXlsx(await this.sheetAsync(o));
   }
 
-  /** `sheet`, with the pictures of `includeImages` loaded and `charts` placed under the rows. */
+  /**
+   * `sheet`, with the pictures of `includeImages` loaded and `charts` placed under the rows:
+   * as pictures, or with `chartFormat: 'native'` as Excel charts where they can be.
+   */
   async sheetAsync(o: ExportOptions = {}, book?: WorkbookFormulaLinks): Promise<XlsxSheet> {
-    const plain = this.sheet(o, book);
+    const built = this.build(o, book);
+    const plain = built.sheet;
     const sheet = o.includeImages ? await loadImages(plain, o.loadImage) : plain;
     if (!o.charts?.length) return sheet;
     // each chart in a row of its own, after an empty row
     const rows = [...sheet.rows];
     const images = [...(sheet.images ?? [])];
+    const charts: XlsxChart[] = [];
     for (const chart of o.charts) {
+      const native = this.nativeChart(o, chart, built.cols, built.list);
+      if (native) {
+        rows.push([]);
+        charts.push({ ...native, row: rows.length });
+        rows.push([]);
+        continue;
+      }
       const canvas = await chart.toCanvas(2);
       rows.push([]);
       images.push({
@@ -190,7 +213,70 @@ export class ExportService<T> {
       });
       rows.push([]);
     }
-    return { ...sheet, rows, images };
+    return { ...sheet, rows, images, ...(charts.length ? { charts } : {}) };
+  }
+
+  /**
+   * With `chartFormat: 'native'`, a range chart of this grid as a native Excel chart over the
+   * exported cells (row 0, placed by the caller), or null to draw it as a picture: a kind other
+   * than bar, line, pie and combo (or a series drawn as an area), a pivot chart, a chart of
+   * another grid, rows not side by side in the file in the chart's order, a column of the
+   * chart not exported, formatted text instead of numbers.
+   */
+  private nativeChart(
+    o: ExportOptions,
+    chart: ExportChart,
+    cols: Column<T>[],
+    list: RowNode<T>[],
+  ): XlsxChart | null {
+    if (o.chartFormat !== 'native' || o.formatted) return null;
+    const src = chartSources.get(chart)?.();
+    if (!src || src.grid !== this.g) return null;
+    const type = NATIVE_CHARTS[src.type];
+    if (!type) return null;
+    const hidden = new Set(src.format.hidden ?? []);
+    const shown = src.values
+      .map((c, slot) => ({ c: c as Column<T>, slot, col: cols.indexOf(c as Column<T>) }))
+      .filter((x) => !hidden.has(x.c.colId));
+    const label = src.label ? cols.indexOf(src.label as Column<T>) : -1;
+    if (!shown.length || shown.some((x) => x.col < 0) || (src.label && label < 0)) return null;
+    // the chart's rows must be one run of the file's rows, in the same order
+    const index = new Map(list.map((n, i) => [n, i]));
+    const from = index.get(src.rows[0] as RowNode<T>);
+    if (from === undefined || !src.rows.every((n, k) => index.get(n as RowNode<T>) === from + k))
+      return null;
+    const to = from + src.rows.length - 1;
+    // each series' kind as the chart draws it: combo's first series as bars, the rest lines
+    const kinds = shown.map(
+      (x, i) => src.series[x.c.colId]?.type ?? (src.type === 'combo' ? (i ? 'line' : 'bar') : type),
+    );
+    if (type !== 'pie' && kinds.some((k) => k === 'area')) return null;
+    const f = src.format;
+    const color = (key: string, slot: number) => f.colors?.[key] ?? src.slotColor(slot);
+    return {
+      row: 0,
+      col: 0,
+      width: src.size.width,
+      height: src.size.height,
+      type,
+      ...(src.title ? { title: src.title } : {}),
+      ...(src.label ? { categories: { col: label, from, to } } : {}),
+      categoryLabels: src.categories,
+      series: shown.map((x, i) => ({
+        name: x.c.header,
+        values: { col: x.col, from, to },
+        ...(type === 'pie' ? {} : { type: kinds[i] as 'bar' | 'line' }),
+        ...(src.series[x.c.colId]?.axis === 'secondary' ? { secondary: true } : {}),
+        color: color(x.c.colId, x.slot),
+      })),
+      ...(type === 'pie' ? { pointColors: src.categories.map((name, i) => color(name, i)) } : {}),
+      ...(f.legend ? { legend: f.legend } : {}),
+      ...(f.dataLabels ? { dataLabels: true } : {}),
+      ...(f.xTitle ? { xTitle: f.xTitle } : {}),
+      ...(f.yTitle ? { yTitle: f.yTitle } : {}),
+      ...(f.yMin !== undefined ? { yMin: f.yMin } : {}),
+      ...(f.yMax !== undefined ? { yMax: f.yMax } : {}),
+    };
   }
 
   /**
@@ -459,8 +545,30 @@ export class ExportService<T> {
     return { formats, ruled };
   }
 
-  /** The sheet `excel` writes, also for workbooks of several grids. */
+  /**
+   * The sheet `excel` writes, also for workbooks of several grids: with `chartFormat:
+   * 'native'`, the `charts` that can be Excel charts under the rows (the others need the
+   * async export to be drawn as pictures).
+   */
   sheet(o: ExportOptions = {}, book?: WorkbookFormulaLinks): XlsxSheet {
+    const { sheet, cols, list } = this.build(o, book);
+    if (o.chartFormat !== 'native' || !o.charts?.length) return sheet;
+    const rows = [...sheet.rows];
+    const charts: XlsxChart[] = [];
+    for (const chart of o.charts) {
+      const native = this.nativeChart(o, chart, cols, list);
+      if (!native) continue;
+      rows.push([]);
+      charts.push({ ...native, row: rows.length });
+      rows.push([]);
+    }
+    return charts.length ? { ...sheet, rows, charts } : sheet;
+  }
+
+  private build(
+    o: ExportOptions,
+    book: WorkbookFormulaLinks | undefined,
+  ): { sheet: XlsxSheet; cols: Column<T>[]; list: RowNode<T>[] } {
     const { g } = this;
     const cols = this.columns(o);
     const formatted = o.formatted ?? false;
@@ -588,7 +696,7 @@ export class ExportService<T> {
         })
       : [];
     const definedNames = names?.entries() ?? [];
-    return {
+    const sheet: XlsxSheet = {
       name: o.sheetName ?? 'Sheet1',
       columns: cols.map((c) => ({
         header: c.header,
@@ -608,6 +716,7 @@ export class ExportService<T> {
       ...(conditional.formats.length ? { conditionalFormats: conditional.formats } : {}),
       ...(definedNames.length ? { definedNames } : {}),
     };
+    return { sheet, cols, list };
   }
 
   /**
