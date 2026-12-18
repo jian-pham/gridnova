@@ -117,7 +117,12 @@ describe('cells with signal inputs (AOT)', () => {
                 size: 5,
                 strong: true,
               })
-            : ngCell(SignalTag, { value: p.value }),
+            : // row 1 leaves out every input but `value`; a cell that never had the
+              // required one must get it (Angular throws on reading it)
+              ngCell(
+                SignalTag,
+                p.row.id === 1 ? { value: p.value } : { value: p.value, label: 'L' },
+              ),
       },
     ]);
     const tag = () => hostEl.querySelector('.gn-cell[data-c="0"] .signal-tag')!;
