@@ -250,6 +250,20 @@ export interface GridEventPayloads<T = RowData> {
     source: CellMetaSource;
   };
 
+  // ---- protection
+  /** The sheet was protected or unprotected (`protectSheet`, `unprotectSheet`, `setOptions`). */
+  protectionChanged: { protected: boolean };
+  /**
+   * The user tried to change a locked cell of a protected sheet: typing or F2 (`edit`),
+   * `paste`, `fill`, `cut`, Delete (`clear`) or find and replace (`replace`). Once per
+   * operation, with its first locked cell. The grid also reads `protectedCell` out.
+   */
+  protectionBlocked: {
+    action: 'edit' | 'paste' | 'fill' | 'cut' | 'clear' | 'replace';
+    rowId: string;
+    colId: string;
+  };
+
   // ---- natural-language queries
   /** `grid.ask()` or the question input got an answer: applied, or rejected with errors. */
   queryAnswered: AskResult;
@@ -393,6 +407,8 @@ export const GRID_EVENTS = [
   'stateChanged',
   'noteChanged',
   'cellFormatChanged',
+  'protectionChanged',
+  'protectionBlocked',
   'queryAnswered',
   'aiColumnFilled',
   'smartPasted',

@@ -485,7 +485,8 @@ export class ViewService<T> {
   // ------------------------------------------------------------ sort
 
   isSortable(col: Column<T>): boolean {
-    return col.isData && col.def.sortable !== false;
+    // a protected sheet sorts from the header only with `allowSort`
+    return col.isData && col.def.sortable !== false && this.g.protection.allows('allowSort');
   }
 
   /** Header click: none → asc → desc → none. `multi` keeps other sorted columns. */

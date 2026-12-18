@@ -1,5 +1,5 @@
 /** Reads a sheet of an .xlsx file: rows of cell values, and its notes and cell formats. */
-import type { CellFormat } from '../types/cells';
+import type { CellFormat, SheetProtection } from '../types/cells';
 import { fromSerial } from '../utils/value';
 import { shiftReferences } from '../formula/formula';
 import { gradientCss, type GradientStop } from '../export/cellLook';
@@ -100,6 +100,11 @@ export interface XlsxReadOptions {
   /** Also read frozen panes into `freeze`. Default false. */
   freeze?: boolean;
   /**
+   * Also read the sheet's protection into `protection` (flags and password hash), and
+   * unlocked cells into `formats` as `locked: false`. Default false.
+   */
+  protection?: boolean;
+  /**
    * Also read the defined names the sheet sees into `names`: the workbook's and its own.
    * Default false.
    */
@@ -152,6 +157,11 @@ export interface XlsxReadSheet {
    * included. Absent when the sheet has no frozen panes.
    */
   freeze?: { rows: number; columns: number };
+  /**
+   * With `protection: true`: the sheet's protection, as `protectSheet` takes it (the
+   * password as its hash). Absent when the sheet is not protected.
+   */
+  protection?: SheetProtection;
   /**
    * With `names: true`: the defined names the sheet sees, the workbook's and its own (a name
    * of its own wins over the workbook's of the same spelling). Excel's own names
@@ -377,6 +387,7 @@ function formatsOf(
   styles: Document | null,
   color: ColorReader,
   full: boolean,
+  locks = false,
 ): Map<number, CellFormat> {
   const out = new Map<number, CellFormat>();
   if (!styles) return out;
@@ -454,6 +465,9 @@ function formatsOf(
     }
     const align = first(xf, 'alignment')?.getAttribute('horizontal');
     if (align === 'left' || align === 'center' || align === 'right') f.align = align;
+    // locked is the default: only an unlocked style says so
+    const locked = locks ? first(xf, 'protection')?.getAttribute('locked') : null;
+    if (locked === '0' || locked === 'false') f.locked = false;
     if (full) {
       const id = Number(xf.getAttribute('numFmtId') ?? 0);
       const code = custom.get(id) ?? BUILTIN_FORMATS[id];
@@ -523,7 +537,12 @@ export async function readXlsxSheet(
   const theme = full
     ? themeColors(xml(files.get(relsOf(files, 'xl/workbook.xml').byType.get('theme') ?? '')))
     : [];
-  const cellFormats = formatsOf(styles, colorReader(full, theme, styles), full);
+  const cellFormats = formatsOf(
+    styles,
+    colorReader(full, theme, styles),
+    full,
+    !!options.protection,
+  );
   const dateStyles = (() => {
     if (!styles) return new Set<number>();
     const custom = new Map<number, string>();
@@ -646,12 +665,57 @@ export async function readXlsxSheet(
   const pane = options.freeze ? all(doc, 'pane')[0] : undefined;
   const state = pane?.getAttribute('state');
   if (options.names) result.names = namesOf(files, sheets.indexOf(picked));
+  if (options.protection) {
+    const p = protectionOf(all(doc, 'sheetProtection')[0]);
+    if (p) result.protection = p;
+  }
   if (pane && (state === 'frozen' || state === 'frozenSplit')) {
     const split = (name: string) =>
       Math.max(0, Math.floor(Number(pane.getAttribute(name) ?? 0)) || 0);
     result.freeze = { rows: split('ySplit'), columns: split('xSplit') };
   }
   return result;
+}
+
+/**
+ * A sheet's `<sheetProtection>` as `protectSheet` takes it: protected only with `sheet`
+ * on; an attribute of 0 allows its action. The password comes as its hash.
+ */
+function protectionOf(e: Element | undefined): SheetProtection | null {
+  if (!e) return null;
+  const flag = (name: string, fallback: boolean) => {
+    const v = e.getAttribute(name);
+    return v === null ? fallback : v === '1' || v === 'true';
+  };
+  if (!flag('sheet', false)) return null;
+  const out: SheetProtection = {};
+  const attrs: Array<[string, keyof SheetProtection]> = [
+    ['formatCells', 'allowFormatCells'],
+    ['formatColumns', 'allowFormatColumns'],
+    ['formatRows', 'allowFormatRows'],
+    ['insertColumns', 'allowInsertColumns'],
+    ['insertRows', 'allowInsertRows'],
+    ['deleteColumns', 'allowDeleteColumns'],
+    ['deleteRows', 'allowDeleteRows'],
+    ['sort', 'allowSort'],
+    ['autoFilter', 'allowFilter'],
+    ['objects', 'allowNotes'],
+  ];
+  // every action is protected unless its attribute says 0; objects only when it says 1
+  for (const [attr, key] of attrs)
+    if (!flag(attr, attr !== 'objects')) (out as Record<string, boolean>)[key] = true;
+  const value = e.getAttribute('hashValue');
+  const legacy = e.getAttribute('password');
+  if (value) {
+    const spin = Number(e.getAttribute('spinCount'));
+    out.hash = {
+      algorithm: e.getAttribute('algorithmName') ?? 'SHA-512',
+      value,
+      ...(e.getAttribute('saltValue') ? { salt: e.getAttribute('saltValue')! } : {}),
+      ...(spin > 0 ? { spinCount: spin } : {}),
+    };
+  } else if (legacy) out.hash = { algorithm: 'legacy', value: legacy };
+  return out;
 }
 
 /** The defined names the sheet at `index` sees: its own over the workbook's. */

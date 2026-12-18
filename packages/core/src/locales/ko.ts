@@ -407,6 +407,8 @@ export const ko: LocaleText = {
   ratingValue: '별 {max}개 중 {value}개',
   imageBroken: '이미지를 표시할 수 없음',
   avatarLabel: '아바타',
+  protectedCell: '이 셀은 보호되어 있습니다. 변경하려면 시트 보호를 해제하세요.',
+  menuLockCells: '잠금',
 };
 
 /** For the `locale` option: numbers and dates as written in Korea. */

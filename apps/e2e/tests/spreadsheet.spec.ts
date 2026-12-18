@@ -236,3 +236,36 @@ test.describe('workbook copy and paste', () => {
     await expect.poll(() => qty(3)).toBe(first * 2);
   });
 });
+
+test.describe('sheet protection', () => {
+  test('locked cells refuse typing and say so; unlocked ones edit; unprotect opens them', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, 'spreadsheet--spreadsheet', { protection: true });
+    const live = grid.locator('.gn-live');
+    // Item is locked: typing leaves it as it was and the live region says why
+    const item = at(grid, 1, 'item');
+    const before = await item.textContent();
+    await item.click();
+    await page.keyboard.type('x');
+    await expect(grid.locator('.gn-editor')).toHaveCount(0);
+    await expect(live).toContainText('protected');
+    await expect(item).toHaveText(before!);
+    // Q1 is unlocked: it edits
+    await at(grid, 1, 'q1').click();
+    await page.keyboard.type('42');
+    await page.keyboard.press('Enter');
+    await expect(at(grid, 1, 'q1')).toContainText('42');
+    // a locked cell's menu has no Locked item while protected; unprotect, and it does
+    await item.click({ button: 'right' });
+    await expect(page.locator('.gn-menu-item[data-id="locked"]')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Unprotect sheet' }).click();
+    await item.click({ button: 'right' });
+    const locked = page.locator('.gn-menu-item[data-id="locked"]');
+    await expect(locked).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
+    await item.dblclick();
+    await expect(grid.locator('.gn-editor')).toHaveCount(1);
+  });
+});

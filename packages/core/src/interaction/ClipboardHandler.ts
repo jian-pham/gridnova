@@ -37,6 +37,7 @@ export class ClipboardHandler<T> {
     const { g } = this;
     if (!g.clipboard.isActive() || this.off(cut ? 'cut' : 'copy')) return;
     e.preventDefault();
+    if (cut && g.clipboard.cutRefused()) return;
     const range = { ...g.selection.range! };
     const text = g.clipboard.getSelectionText();
     // the formats go along as HTML; apps that read the text see the text as before

@@ -642,6 +642,8 @@ export class ExportService<T> {
     const formats: NonNullable<XlsxSheet['cellFormats']> = [];
     const withNotes = o.includeNotes !== false;
     const withFormats = o.includeCellFormats !== false;
+    // sheet protection in use: unlocked cells stay unlocked in the file, formats or not
+    const withLocks = g.opts.protection !== undefined;
     const list = this.rows(o);
     const header = headerRows(cols, true);
     // the file row of the first data row: after the header rows
@@ -686,12 +688,18 @@ export class ExportService<T> {
         for (let c = m.col; c < m.col + (m.cols ?? 1); c++)
           if (r !== m.row || c !== m.col) covered.add(`${r}:${c}`);
     for (const [i, node] of list.entries()) {
-      if (!node.group && (withNotes || withFormats || looks || pictured))
+      if (!node.group && (withNotes || withFormats || withLocks || looks || pictured))
         cols.forEach((c, col) => {
           if (covered.has(`${i}:${col}`)) return;
           const note = withNotes && g.notes.of(node, c.colId);
           if (note) notes.push({ row: rows.length, col, text: note });
-          const own = (withFormats && g.formats.of(node, c.colId)) || undefined;
+          const stored = (withFormats || withLocks) && g.formats.of(node, c.colId);
+          const own =
+            (withFormats
+              ? stored
+              : stored && stored.locked === false
+                ? { locked: false }
+                : undefined) || undefined;
           // the grid's order: classes and rules, the user's format, then cellStyle
           const look = looks?.get(c)?.(node, i);
           const format = look ? merged(look.before, own, look.after) : own;
@@ -777,6 +785,7 @@ export class ExportService<T> {
       ...(images.length ? { images } : {}),
       ...(conditional.formats.length ? { conditionalFormats: conditional.formats } : {}),
       ...(definedNames.length ? { definedNames } : {}),
+      ...(g.protection.active ? { protection: g.protection.get()! } : {}),
     };
     return { sheet, cols, list };
   }

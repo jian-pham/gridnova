@@ -409,6 +409,8 @@ export const es: LocaleText = {
   ratingValue: '{value} de {max} estrellas',
   imageBroken: 'Imagen no disponible',
   avatarLabel: 'Avatar',
+  protectedCell: 'La celda está protegida. Desproteja la hoja para cambiarla.',
+  menuLockCells: 'Bloqueada',
 };
 
 /** For the `locale` option: numbers and dates as written in Spain. */

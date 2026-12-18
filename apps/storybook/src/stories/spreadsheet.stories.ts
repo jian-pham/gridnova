@@ -79,6 +79,7 @@ interface SheetArgs {
   pasteFormats: boolean;
   conditionalFormats: boolean;
   sparkType: 'line' | 'area' | 'bar' | 'winloss';
+  protection: boolean;
 }
 
 /** Options every sheet shares: the spreadsheet bars, notes and formatting from the controls. */
@@ -98,6 +99,8 @@ function common(args: SheetArgs): Partial<GridOptions<Row>> {
     notes: args.notes || undefined,
     userFormatting: args.userFormatting || undefined,
     pasteFormats: args.pasteFormats,
+    // the sheet is protected after its input cells are unlocked (see the story's render)
+    protection: args.protection ? false : undefined,
   };
 }
 
@@ -296,6 +299,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
     pasteFormats: true,
     conditionalFormats: true,
     sparkType: 'area',
+    protection: false,
   },
   argTypes: {
     sheet: {
@@ -322,11 +326,13 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
       options: ['line', 'area', 'bar', 'winloss'],
       if: { arg: 'sheet', eq: 'orders' },
     }),
+    protection: cat('Protection', { if: { arg: 'sheet', eq: 'budget' } }),
   },
   parameters: params(
-    'Formulas, cell references and spreadsheet chrome: column letters, row numbers, a name box and a formula bar. Cells with a note have a corner mark (hover); with notes, right-click a cell or Shift+F2 to add one. With userFormatting, Ctrl+B / I / U and the cell menu format the selection; the buttons call setCellFormat. Copy carries the formats as HTML (paste into Excel, Calc or Sheets); with pasteFormats a paste from them keeps bold, colors, borders and number formats. Pick a sheet in Controls.',
+    'Formulas, cell references and spreadsheet chrome: column letters, row numbers, a name box and a formula bar. Cells with a note have a corner mark (hover); with notes, right-click a cell or Shift+F2 to add one. With userFormatting, Ctrl+B / I / U and the cell menu format the selection; the buttons call setCellFormat. Copy carries the formats as HTML (paste into Excel, Calc or Sheets); with pasteFormats a paste from them keeps bold, colors, borders and number formats. With protection (budget sheet) only the quarter cells can change: the others are locked, sort and filter are allowed, and Locked in the cell menu unlocks cells while the sheet is unprotected. Pick a sheet in Controls.',
     [
       { sheet: 'orders', sparkType: 'winloss' },
+      { protection: true },
       {
         sheet: 'functions',
         columnLetters: false,
@@ -362,6 +368,22 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
             if (r) grid.setCellFormat(r, format);
             else s.log('select some cells first');
           });
+      }
+      if (args.protection && args.sheet === 'budget') {
+        // the quarters are the input cells: unlocked, then the sheet is protected
+        const cells = grid
+          .getRowData()
+          .flatMap((r) => ['q1', 'q2', 'q3', 'q4'].map((colId) => ({ rowId: r.id, colId })));
+        grid.setCellFormat(cells, { locked: false });
+        const protect = () => grid.protectSheet({ allowSort: true, allowFilter: true });
+        protect();
+        s.button(bar, 'Protect sheet', protect);
+        s.button(bar, 'Unprotect sheet', () =>
+          s.log(`unprotectSheet() → ${grid.unprotectSheet()}`),
+        );
+        grid.on('protectionBlocked', (e) =>
+          s.log(`protectionBlocked: ${e.action} ${e.rowId}/${e.colId}`),
+        );
       }
       if (args.nameBox || args.columnLetters) {
         s.button(bar, 'Go to E7', () => s.log(`goToCell("E7") → ${grid.goToCell('E7')}`));

@@ -407,6 +407,8 @@ export const ja: LocaleText = {
   ratingValue: '{max} 個中 {value} 個の星',
   imageBroken: '画像を表示できません',
   avatarLabel: 'アバター',
+  protectedCell: 'このセルは保護されています。変更するにはシートの保護を解除してください。',
+  menuLockCells: 'ロック',
 };
 
 /** For the `locale` option: numbers and dates as written in Japan. */

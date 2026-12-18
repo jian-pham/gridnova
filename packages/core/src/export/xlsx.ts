@@ -1,4 +1,4 @@
-import type { CellFormat } from '../types/cells';
+import type { CellFormat, SheetProtection } from '../types/cells';
 import { zip, type ZipEntry } from './zip';
 import { toSerial } from '../utils/value';
 import { ChartHelpers, chartAnchorXml, chartXml, CHART_CONTENT_TYPE } from './xlsxChart';
@@ -102,6 +102,12 @@ export interface XlsxSheet {
    * chart grow to fit it). They follow edits made in Excel.
    */
   charts?: XlsxChart[];
+  /**
+   * Protects the sheet (`<sheetProtection>`): Excel then lets the user change only cells
+   * whose format has `locked: false`, and do what the `allow…` flags allow. A `hash` is
+   * written as the file's password (`password` text is not read here: hash it first).
+   */
+  protection?: SheetProtection;
 }
 
 /** A name of an `XlsxSheet` (see `definedNames`). */
@@ -390,7 +396,11 @@ class Styles {
           )
         : 0;
     const align = f?.align ?? '';
-    const key = `${numFmtId}|${fontId}|${fillId}|${align}${borderId ? `|${borderId}` : ''}`;
+    // locked is Excel's default: only an unlocked cell needs its protection written
+    const unlocked = f?.locked === false;
+    const key =
+      `${numFmtId}|${fontId}|${fillId}|${align}${borderId ? `|${borderId}` : ''}` +
+      (unlocked ? '|unlocked' : '');
     let id = this.xfIds.get(key);
     if (id === undefined) {
       id = this.xfs.length;
@@ -399,7 +409,11 @@ class Styles {
         `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"` +
           `${numFmtId ? ' applyNumberFormat="1"' : ''}${fontId ? ' applyFont="1"' : ''}` +
           `${fillId ? ' applyFill="1"' : ''}${borderId ? ' applyBorder="1"' : ''}` +
-          (align ? ` applyAlignment="1"><alignment horizontal="${align}"/></xf>` : '/>'),
+          `${align ? ' applyAlignment="1"' : ''}${unlocked ? ' applyProtection="1"' : ''}` +
+          (align || unlocked
+            ? `>${align ? `<alignment horizontal="${align}"/>` : ''}` +
+              `${unlocked ? '<protection locked="0"/>' : ''}</xf>`
+            : '/>'),
       );
     }
     return id;
@@ -641,6 +655,7 @@ function sheetXml(
     `<sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>` +
     `<cols>${cols}</cols>` +
     `<sheetData>${rowsXml.join('')}</sheetData>` +
+    protectionXml(sheet.protection) +
     (merges.length
       ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
       : '') +
@@ -653,6 +668,39 @@ function sheetXml(
     (notes.length ? `<legacyDrawing r:id="rId2"/>` : '') +
     `</worksheet>`;
   return { xml, notes, first, formulas, dynamic };
+}
+
+/**
+ * `<sheetProtection>`: its attributes say what is protected, so an allowed action is a 0
+ * (`formatCells="0"`). Notes are Excel's objects. The hash goes in as Excel writes it.
+ */
+function protectionXml(p: SheetProtection | undefined): string {
+  if (!p) return '';
+  const allowed: Array<[keyof SheetProtection, string]> = [
+    ['allowFormatCells', 'formatCells'],
+    ['allowFormatColumns', 'formatColumns'],
+    ['allowFormatRows', 'formatRows'],
+    ['allowInsertColumns', 'insertColumns'],
+    ['allowInsertRows', 'insertRows'],
+    ['allowDeleteColumns', 'deleteColumns'],
+    ['allowDeleteRows', 'deleteRows'],
+    ['allowSort', 'sort'],
+    ['allowFilter', 'autoFilter'],
+  ];
+  const h = p.hash;
+  const legacy = h && h.algorithm.toLowerCase() === 'legacy';
+  const password = !h
+    ? ''
+    : legacy
+      ? ` password="${esc(h.value)}"`
+      : ` algorithmName="${esc(h.algorithm)}" hashValue="${esc(h.value)}"` +
+        `${h.salt ? ` saltValue="${esc(h.salt)}"` : ''}` +
+        `${h.spinCount ? ` spinCount="${h.spinCount}"` : ''}`;
+  return (
+    `<sheetProtection${password} sheet="1"${p.allowNotes ? '' : ' objects="1"'} scenarios="1"` +
+    allowed.map(([flag, attr]) => (p[flag] ? ` ${attr}="0"` : '')).join('') +
+    '/>'
+  );
 }
 
 /** A text for a formula: in quotes, quotes doubled. */

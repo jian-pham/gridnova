@@ -29,7 +29,9 @@ import { isSame, toDateInputValue } from '../utils/value';
 
 /** What a sheet of a file brings besides its cells, by place in its table of cells. */
 export type ImportMeta = Pick<XlsxReadSheet, 'notes' | 'formats'> &
-  Partial<Pick<XlsxReadSheet, 'name' | 'formulas' | 'merges' | 'freeze' | 'names'>> & {
+  Partial<
+    Pick<XlsxReadSheet, 'name' | 'formulas' | 'merges' | 'freeze' | 'names' | 'protection'>
+  > & {
     /** The merged ranges of the sheet, to find header rows over several lines (`'auto'`). */
     headerMerges?: XlsxReadSheet['merges'];
   };
@@ -61,6 +63,7 @@ export function resolveImportOptions(o: ImportOptions): ImportOptions {
     merges: true,
     freeze: true,
     names: true,
+    protection: true,
     headerRows: 'auto',
     ...o,
   };
@@ -102,6 +105,7 @@ export class ImportService<T> {
         merges: !!o.merges || o.headerRows === 'auto',
         freeze: !!o.freeze,
         names: !!o.names,
+        protection: !!o.protection,
       });
     let text = new TextDecoder('utf-8').decode(bytes);
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
@@ -281,6 +285,8 @@ export class ImportService<T> {
     } else land();
     if (landed.size && (meta.notes.length || meta.formats.length))
       this.applyMeta(meta, landed, cols);
+    // the sheet's protection last: the import itself is not refused, and stays undoable
+    if (meta.protection) g.protection.protect(meta.protection, false);
     if (result.added || result.updated)
       result.errors = g.edits.validateAll({ onlyChanged: true, focus: false }).length;
     g.events.emit('imported', { ...result, unmatched: [...result.unmatched] });
@@ -600,11 +606,18 @@ function metaOf(sheet: Partial<XlsxReadSheet>, o: ImportOptions): ImportMeta {
   return {
     name: sheet.name,
     notes: o.includeNotes ? (sheet.notes ?? []) : [],
-    formats: o.includeCellFormats ? (sheet.formats ?? []) : [],
+    formats: o.includeCellFormats
+      ? (sheet.formats ?? [])
+      : o.protection
+        ? (sheet.formats ?? []).flatMap((f) =>
+            f.format.locked === false ? [{ ...f, format: { locked: false } }] : [],
+          )
+        : [],
     ...(o.formulas && sheet.formulas ? { formulas: sheet.formulas } : {}),
     ...(o.merges && sheet.merges ? { merges: sheet.merges } : {}),
     ...(o.freeze && sheet.freeze ? { freeze: sheet.freeze } : {}),
     ...(o.names && sheet.names ? { names: sheet.names } : {}),
+    ...(o.protection && sheet.protection ? { protection: sheet.protection } : {}),
     ...(o.headerRows === 'auto' && sheet.merges ? { headerMerges: sheet.merges } : {}),
   };
 }

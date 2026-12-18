@@ -410,6 +410,8 @@ export const vi: LocaleText = {
   ratingValue: '{value} trên {max} sao',
   imageBroken: 'Không hiển thị được ảnh',
   avatarLabel: 'Ảnh đại diện',
+  protectedCell: 'Ô đang được bảo vệ. Bỏ bảo vệ trang tính để sửa.',
+  menuLockCells: 'Khóa ô',
 };
 
 /** For the `locale` option: numbers and dates as written in Vietnam. */

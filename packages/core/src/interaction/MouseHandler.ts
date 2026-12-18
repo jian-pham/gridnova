@@ -286,6 +286,7 @@ export class MouseHandler<T> {
     }
     if (col.isData)
       g.events.emit('cellDoubleClick', { ...g.cellParams(node, col, hit.rowIndex), event: e });
-    if (col.type !== 'boolean') g.editing.start(hit.rowIndex, hit.colIndex);
+    if (col.type !== 'boolean' && !g.editing.start(hit.rowIndex, hit.colIndex))
+      g.protection.check(hit.rowIndex, hit.colIndex, 'edit');
   }
 }

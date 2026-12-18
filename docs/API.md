@@ -102,6 +102,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `notes`                                                     | `boolean`                                                                                      | `false`                            | Lets the user add, edit and delete [cell notes](#cell-notes) from the cell menu and with Shift+F2. Notes set in code show either way.                                                                                                                                                                                         |
 | `cellNotes`                                                 | `{ rowId, colId, text }[]`                                                                     |                                    | Notes to start with.                                                                                                                                                                                                                                                                                                          |
 | `userFormatting`                                            | `boolean \| { textColors?, fillColors? }`                                                      | `false`                            | Lets the user format cells: Ctrl+B / I / U, and bold, italic, underline, colors and alignment in the cell menu. See [Cell formats](#cell-formats).                                                                                                                                                                            |
+| `protection`                                                | `boolean \| SheetProtection`                                                                   |                                    | Protects the sheet: the user changes only cells whose format has `locked: false`, and does what its `allow…` flags allow. `false`: not protected, with **Locked** in the format menu. See [Sheet protection](#sheet-protection).                                                                                              |
 | `cellFormats`                                               | `{ rowId, colId, format }[]`                                                                   |                                    | Cell formats to start with.                                                                                                                                                                                                                                                                                                   |
 | `rowClass`                                                  | `(node) => string`                                                                             |                                    | Extra class on a row.                                                                                                                                                                                                                                                                                                         |
 | `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more. Seven translations ship as `gridnova/locales/<code>`: see [Translations](#translations).                                                                         |
@@ -235,6 +236,8 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Cell formats:** `setCellFormat(cells | range, format | null)`, `getCellFormat(rowId, colId)`, `getCellFormats()`. See [Cell formats](#cell-formats).
 
+**Protection:** `protectSheet(protection?)`, `unprotectSheet(password?)` → `boolean`, `isSheetProtected()`, `getSheetProtection()`. See [Sheet protection](#sheet-protection).
+
 **Groups and tree:** `flashCells({ rows?, columns? })`, `setGroupBy(ids)`, `getGroupBy()`, `toggleNode(node, expanded?)`, `expandAll()`, `collapseAll()`.
 
 **Selection:** `getRangeSummary(range?)` → `{ cells, count, numbers, sum, avg, min, max }`, `getSelectedRows()`, `getSelectedNodes()`, `selectRows(ids, selected?)`, `selectAll()`, `deselectAll()`, `getFocusedCell()`, `setFocusedCell(row, col)`, `getSelectedRange()`, `setSelectedRange(range)`.
@@ -318,7 +321,7 @@ grid.on('beforeRowsDelete', (e) => {
 | Selection               | `selectionChanged`, `rangeChanged`, `focusChanged` (both only when they really change)                                                                                                                                                                                                                                                                                                                                                                                  |
 | View                    | `beforeSort`, `sortChanged`, `beforeFilter`, `filterChanged`, `groupByChanged`, `rowToggled`, `allRowsToggled` (`expandAll` / `collapseAll`), `pageChanged` (`page`, `pageSize`, `pageCount`, `rowCount`), `rowsLoaded` (`startRow`, `endRow`, `rowCount`, `groupKeys`), `rowsLoadError` (`startRow`, `endRow`, `groupKeys`, `error`), `scroll` (`top`, `left`), `viewportChanged` (`firstRow`, `lastRow`, `rowCount`)                                                  |
 | Columns                 | `columnsChanged`, `beforeColumnMove`, `columnResized`, `columnMoved`, `columnPinned`, `columnVisible`, `columnGroupOpened`, `columnInserted`, `columnRemoved`, `mergedCellsChanged`, `freezeChanged`                                                                                                                                                                                                                                                                    |
-| Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`)                                                                                                                                                                                                                                                                                                                         |
+| Notes and formats       | `noteChanged` (`rowId`, `colId`, `oldText`, `text`, `source`), `cellFormatChanged` (`changes: { rowId, colId, oldFormat, format }[]`, `source`), `protectionChanged`, `protectionBlocked`                                                                                                                                                                                                                                                                               |
 | Layout                  | `densityChanged` (`density`), `responsiveColumnsChanged` (`hidden`), `listViewChanged` (`active`)                                                                                                                                                                                                                                                                                                                                                                       |
 | Queries                 | `queryAnswered` (`question`, `query`, `applied`, `errors`)                                                                                                                                                                                                                                                                                                                                                                                                              |
 | AI                      | `aiColumnFilled` (`colId`, `rowIds`, `errors: { rowId, error }[]`), `smartPasted` (`rows`, `rowIds`, `skipped`, `errors`)                                                                                                                                                                                                                                                                                                                                               |
@@ -1910,9 +1913,10 @@ const result = await grid.importFile(file, {
 | `formulas`              | `false` | Cells holding a formula get it as a typed formula, in columns that take formulas (`formulas: true`); see below.                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `merges`                | `false` | Merged ranges of the data become [merged cells](#merge-cells).                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `freeze`                | `false` | The sheet's frozen panes become [freeze panes](#freeze-panes): the rows frozen under the header row, and as many columns as the frozen file columns that were imported.                                                                                                                                                                                                                                                                                                                                               |
+| `protection`            | `false` | The sheet's protection protects the grid: its flags and password hash, and `locked: false` on its unlocked cells. See [Sheet protection](#sheet-protection).                                                                                                                                                                                                                                                                                                                                                          |
 | `headerRows`            | `1`     | How many lines at the top are headers. Over several lines the last one names the columns and the lines above name their header groups, which pick between columns of the same header (`Q2` › `Sales` goes to the `Sales` column under the `Q2` group). `'auto'` (`.xlsx`): as many lines as the merged header cells at the top take, as the Excel export writes header groups (1 without them).                                                                                                                       |
 | `names`                 | `false` | The file's defined names (the workbook's and the sheet's own) become the grid's [names](#named-ranges), so formulas using them stay formulas. See below.                                                                                                                                                                                                                                                                                                                                                              |
-| `xlsx`                  |         | `'full'` turns on everything above: `includeNotes`, `includeCellFormats: 'full'`, `formulas`, `merges`, `freeze`, `headerRows: 'auto'`, `names`. Options given beside it win (`{ xlsx: 'full', freeze: false }`).                                                                                                                                                                                                                                                                                                     |
+| `xlsx`                  |         | `'full'` turns on everything above: `includeNotes`, `includeCellFormats: 'full'`, `formulas`, `merges`, `freeze`, `protection`, `headerRows: 'auto'`, `names`. Options given beside it win (`{ xlsx: 'full', freeze: false }`).                                                                                                                                                                                                                                                                                       |
 
 - Notes and formats go on with the source `api`, as one undo step each after the import's own. The short date format (built-in 14) is left to the column's date format. With a `beforeRowsAdd` handler that changes the list of rows, the added rows get none.
 - **Formulas** (`formulas: true`): addresses of the file are mapped back to the grid's: the file's columns to the columns they were matched to (in definition order, as formulas letter them), its rows to the rows the import added or updated, as the grid numbers them (under one header row, `B3*C3` of the file reads the second data row: it is `=B2*C2` in an empty grid, `=B4*C4` when the grid had two rows before). A range past the last row of the file runs on past the imported rows. Shared formulas are given to each of their cells; newer functions lose their `_xlfn.` prefix. A range whose rows or columns are not side by side in the grid, a reference to a column or row that was not imported (the header row, a skipped empty line) or to another sheet (see `importWorkbook`), a defined name, a table reference, an array constant, a function the grid lacks or works out differently (`INDIRECT`, `OFFSET`, `ROW()`, a function you registered under an Excel name) and `^` where Excel and the grid group it differently (`-2^2`, `2^3^2`) keep the value Excel saved. An array formula over several cells goes into its first cell and clears the others, so its result spills into them. Formulas and the rows are one undo step; merges and panes join it.
@@ -2393,7 +2397,7 @@ grid.setCellFormat({ startRow: 0, endRow: 4, startCol: 1, endCol: 2 }, { align: 
 grid.on('cellFormatChanged', (e) => api.saveFormats(grid.getCellFormats()));
 ```
 
-`CellFormat` is `{ bold?, italic?, underline?, color?, background?, gradient?, align?, numberFormat?, borderTop?, borderRight?, borderBottom?, borderLeft?, borderDiagonalUp?, borderDiagonalDown?, fontFamily?, fontSize? }` (`align`: `left`, `center`, `right`; colors are CSS colors). `numberFormat` is an Excel number format code (`#,##0.00`, `0%`, `d mmm yyyy`): the cell shows its number or date through it instead of the column's format (colors such as `[Red]`, padding `_)` and fill `*` are left out of the text). Borders are CSS borders (`1px solid #000`). `fontFamily` is a font name, `fontSize` a size in points. `gradient` is a CSS `linear-gradient()` or `radial-gradient(circle at x% y%, …)` of hex or `rgb()` stops, drawn over `background` (other values are not drawn); an Excel import sets `background` to its first stop, so exports without gradients (PDF, Word) still show a fill. `borderDiagonalDown` runs from the top left to the bottom right corner, `borderDiagonalUp` from the bottom left to the top right; Excel holds one line style for both, so when both are set its file takes `borderDiagonalDown`'s. The grid and print draw both as background gradients, the PDF as lines, Word as `tl2br` / `tr2bl`. The menu sets none of these; an Excel import with `includeCellFormats: 'full'` does, and the Excel export writes them back. Print and PDF draw formats with `includeCellFormats: true`, Word by default.
+`CellFormat` is `{ bold?, italic?, underline?, color?, background?, gradient?, align?, numberFormat?, borderTop?, borderRight?, borderBottom?, borderLeft?, borderDiagonalUp?, borderDiagonalDown?, fontFamily?, fontSize?, locked? }` (`locked`: see [Sheet protection](#sheet-protection)) (`align`: `left`, `center`, `right`; colors are CSS colors). `numberFormat` is an Excel number format code (`#,##0.00`, `0%`, `d mmm yyyy`): the cell shows its number or date through it instead of the column's format (colors such as `[Red]`, padding `_)` and fill `*` are left out of the text). Borders are CSS borders (`1px solid #000`). `fontFamily` is a font name, `fontSize` a size in points. `gradient` is a CSS `linear-gradient()` or `radial-gradient(circle at x% y%, …)` of hex or `rgb()` stops, drawn over `background` (other values are not drawn); an Excel import sets `background` to its first stop, so exports without gradients (PDF, Word) still show a fill. `borderDiagonalDown` runs from the top left to the bottom right corner, `borderDiagonalUp` from the bottom left to the top right; Excel holds one line style for both, so when both are set its file takes `borderDiagonalDown`'s. The grid and print draw both as background gradients, the PDF as lines, Word as `tl2br` / `tr2bl`. The menu sets none of these; an Excel import with `includeCellFormats: 'full'` does, and the Excel export writes them back. Print and PDF draw formats with `includeCellFormats: true`, Word by default.
 
 | Option           | Type                                                          | Default |                                                                                                                                                                                        |
 | ---------------- | ------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2415,6 +2419,72 @@ grid.on('cellFormatChanged', (e) => api.saveFormats(grid.getCellFormats()));
 - Like notes, formats belong to the row id and column id, are undoable, do not mark rows changed, are not sent by `save()` and are not part of `getState()`. `setRowData` keeps those of rows still there, and `commitChanges` drops those of deleted rows.
 - Group, pinned and pivot rows cannot be formatted. Copy puts the formats on the clipboard as HTML, and a paste takes them with `pasteFormats` (see [Clipboard](#clipboard)); the fill handle moves values only.
 - `exportExcel` and `exportWorkbook` write formats as cell styles. See [Excel export](#excel-export).
+
+## Sheet protection
+
+As Excel's **Protect Sheet**: while the sheet is protected the user can change only the cells
+whose format has `locked: false`. Every cell is locked unless it says so, as in Excel, so
+unlock the input cells first, then protect.
+
+```ts
+const grid = createGrid(el, {
+  editable: true,
+  userFormatting: true,
+  protection: false, // not protected yet, but "Locked" is in the format menu
+});
+grid.setCellFormat({ startRow: 0, endRow: 9, startCol: 2, endCol: 3 }, { locked: false });
+grid.protectSheet({ password: 'secret', allowSort: true, allowFilter: true });
+grid.on('protectionBlocked', (e) => toast(`${e.colId} is protected`));
+grid.unprotectSheet('wrong'); // false: still protected
+```
+
+| Method                      | Returns                   |                                                                                                         |
+| --------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `protectSheet(protection?)` |                           | Protects the sheet with the `allow…` flags and `password` given. Starts a new undo list, as Excel does. |
+| `unprotectSheet(password?)` | `boolean`                 | False, and the sheet stays protected, when it has a password and this is not it.                        |
+| `isSheetProtected()`        | `boolean`                 |                                                                                                         |
+| `getSheetProtection()`      | `SheetProtection \| null` | The flags and the password's `hash`, never the password; null when not protected.                       |
+
+The option `protection` (`true` or a `SheetProtection`) protects the sheet from the start;
+`protection: false` leaves it unprotected and adds **Locked** (`locked`, a check item) to the cell
+menu of `userFormatting`, shown while the sheet is not protected. `SheetProtection` holds
+`password?`, `hash?` and the check boxes of Excel's dialog, all false by default:
+`allowFormatCells` (Ctrl+B / I / U, the format menu, and the formats of a paste with
+`pasteFormats`), `allowFormatColumns` (resize, autosize, hide and show columns from the header),
+`allowFormatRows` (hide and show rows from the row numbers), `allowInsertColumns`,
+`allowInsertRows`, `allowDeleteColumns`, `allowDeleteRows` (the spreadsheet cell and row number
+menus), `allowSort` (header click, keys and menu), `allowFilter` (filter button and popup,
+filter row, filter builder) and `allowNotes` (Excel's "Edit objects": the note items and
+Shift+F2).
+
+- **Locked cells** refuse typing, F2, double-click, the formula bar, the row form, paste, fill,
+  Delete and find and replace, which skip them as they skip read-only cells. A cut over a locked
+  cell is refused whole, as in Excel, since its cells could not be cleared. The refusal is read
+  out (`protectedCell` in `localeText`) and reported once per operation by `protectionBlocked`
+  (`action`: `edit`, `paste`, `fill`, `cut`, `clear` or `replace`, with the first refused
+  cell's `rowId` and `colId`). Enter on a locked cell moves on quietly. A cell that is read-only
+  for another reason stays read-only when unlocked.
+- Merging and unmerging are refused while protected, as in Excel; freezing panes, selecting,
+  copying, pinning and moving columns stay allowed.
+- **Code is not stopped**: `setValue`, `applyTransaction`, `setCellFormat`, `insertColumn`,
+  `setSortModel` and the rest work as before (as Excel's macros can with `UserInterfaceOnly`).
+  `setOptions({ protection: false })` takes the protection off without a password.
+- `locked` is a part of the cell format: `setCellFormat(cells, { locked: false })` unlocks,
+  `{ locked: null }` (or `true`) locks again; only `false` is kept. It is undoable like any
+  format, and a paste with formats keeps the target cell's `locked` (HTML says nothing of it).
+- **A password is not security.** Only its hash is kept (SHA-512 over a random salt, 100 000
+  rounds, as Excel writes it; setting or checking one takes about half a second), but the grid
+  runs in the user's browser, where any script can call `setOptions`, and anyone with an
+  exported file can take its protection out. Like Excel's, it keeps users from changing cells
+  by mistake. Check changes on the server.
+- **Excel export** writes `<sheetProtection>` with the flags and the hash, and `locked: false` as
+  the cell style's protection, so Excel and LibreOffice protect the same cells (also with
+  `includeCellFormats: false`). **Import** with `protection: true` (part of `xlsx: 'full'`)
+  protects the grid as the sheet was, with its flags and password hash (SHA-512 or Excel's old
+  16-bit hash; a hash of another algorithm cannot be checked, and `unprotectSheet` then refuses
+  every password), after the rows are in, and gives the unlocked cells `locked: false`.
+  `readXlsxSheet(bytes, { protection: true })` returns both (`protection`, and `locked` in
+  `formats`).
 
 ## Clipboard
 

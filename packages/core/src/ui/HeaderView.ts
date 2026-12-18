@@ -306,7 +306,8 @@ export class HeaderView<T> {
       }
     }
     if (col.def.ai) g.ai.decorateHeader(cell, col);
-    if (col.def.resizable !== false) el('span', 'gn-resize', cell);
+    if (col.def.resizable !== false && g.protection.allows('allowFormatColumns'))
+      el('span', 'gn-resize', cell);
     for (const hook of g.registry.headerHooks) hook(cell, col);
     return cell;
   }
@@ -320,7 +321,8 @@ export class HeaderView<T> {
     fc.style.width = `${col.width}px`;
     fc.style.top = `${this.g.frame.lettersHeight + sum(levels, 0, levels.length)}px`;
     fc.style.height = `${this.g.headerHeight}px`;
-    if (col.isData && col.def.filter !== false) fc.appendChild(this.filterInput(col));
+    if (col.isData && col.def.filter !== false && this.g.protection.allows('allowFilter'))
+      fc.appendChild(this.filterInput(col));
     return fc;
   }
 

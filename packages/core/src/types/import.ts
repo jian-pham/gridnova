@@ -39,6 +39,11 @@ export interface ImportOptions {
   /** .xlsx: the frozen rows and columns of the sheet become freeze panes. Default false. */
   freeze?: boolean;
   /**
+   * .xlsx: a protected sheet protects the grid (`protectSheet`, with the file's flags and
+   * password hash), and its unlocked cells get `locked: false` in their format. Default false.
+   */
+  protection?: boolean;
+  /**
    * How many lines at the top of the file are headers (with `header` not false). Default 1.
    * Over several lines (header groups), the last line names the columns and the lines above
    * name their groups, which pick between columns of the same header (`Q1 › Sales` and
@@ -55,7 +60,7 @@ export interface ImportOptions {
   names?: boolean;
   /**
    * .xlsx: `'full'` reads everything the reader can: notes, `includeCellFormats: 'full'`,
-   * `formulas`, `merges`, `freeze`, `names` and `headerRows: 'auto'`. Options given
+   * `formulas`, `merges`, `freeze`, `names`, `protection` and `headerRows: 'auto'`. Options given
    * beside it win.
    */
   xlsx?: 'full';
