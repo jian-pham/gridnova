@@ -1295,43 +1295,43 @@ Ctrl is Cmd on a Mac (either works everywhere).
 
 Up on the first row moves the keyboard into the header, onto the column's header. The grid keeps the focus on its grid element (the scroller), as for cells: `aria-activedescendant` points at the header cell, which gets the class `gn-header-focused`.
 
-| Keys (in the header)  | Action                                                                                                                                                                                                                  |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Left / Right          | The next header on the same row (a group's cell counts once)                                                                                                                                                            |
-| Up / Down             | The group above / the row below; Down from a column's header to the rows                                                                                                                                                |
-| Home / End            | The first / last column                                                                                                                                                                                                 |
-| Enter                 | Sort (Shift+Enter adds to the sort); on a collapsible group, open or close                                                                                                                                              |
-| Space                 | The select-all checkbox                                                                                                                                                                                                 |
-| Alt+Down              | The column's filter popup                                                                                                                                                                                               |
-| Alt+Right / Alt+Left  | Widen / narrow the column by 10 px (with Shift 50 px), within `minWidth` and `maxWidth`; read out ("Amount, 140 pixels wide"). Right to left the arrows swap. Not on a group's cell or a column with `resizable: false` |
-| Shift+F10 or Menu key | The header (or header group) menu                                                                                                                                                                                       |
-| Escape / Tab          | Back to the rows (Tab then moves as it does there)                                                                                                                                                                      |
+| Keys (in the header)  | Action                                                                                                                                                                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Left / Right          | The next header on the same row (a group's cell counts once)                                                                                                                                                                                                                                                 |
+| Up / Down             | The group above / the row below; Down from a column's header to the rows                                                                                                                                                                                                                                     |
+| Home / End            | The first / last column                                                                                                                                                                                                                                                                                      |
+| Enter                 | Sort (Shift+Enter adds to the sort); on a collapsible group, open or close                                                                                                                                                                                                                                   |
+| Space                 | The select-all checkbox                                                                                                                                                                                                                                                                                      |
+| Alt+Down              | The column's filter popup                                                                                                                                                                                                                                                                                    |
+| Alt+Right / Alt+Left  | Widen / narrow the column by 10 px (with Shift 50 px), within `minWidth` and `maxWidth`; read out ("Amount, 140 pixels wide"). On a group's cell its columns share the step in proportion to their widths ("Sales, 420 pixels wide"). Right to left the arrows swap. Not on a column with `resizable: false` |
+| Shift+F10 or Menu key | The header (or header group) menu                                                                                                                                                                                                                                                                            |
+| Escape / Tab          | Back to the rows (Tab then moves as it does there)                                                                                                                                                                                                                                                           |
 
 Down lands on the first row in view (below sticky group rows), in the same column. A click, or any move of the cell focus, leaves the header.
 
-A keyboard resize is the same as a drag: `columnResized` fires and the width is kept by `getState`. Its keys are the actions `widenColumn` and `narrowColumn` (see below); Shift with either key is the larger step. Alt+Left is the browser's Back, so the grid keeps it on any header cell.
+A keyboard resize is the same as a drag: `columnResized` fires (for each column of a group that changed) and the width is kept by `getState`. Its keys are the actions `widenColumn` and `narrowColumn` (see below); Shift with either key is the larger step. Alt+Left is the browser's Back, so the grid keeps it on any header cell.
 
 ### Custom keyboard shortcuts
 
 The command keys are named actions. `keyBindings` moves them to other keys or turns them off; the ones left out keep their keys. Moving keys (arrows, Tab, Home / End, PageUp / PageDown), Enter, Escape and Space are not actions.
 
-| Action         | Default keys                             | Does                                                          |
-| -------------- | ---------------------------------------- | ------------------------------------------------------------- |
-| `undo`         | `Mod+Z`                                  | Undo                                                          |
-| `redo`         | `Mod+Y`, `Mod+Shift+Z`                   | Redo                                                          |
-| `selectAll`    | `Mod+A`                                  | Select every cell (with range selection)                      |
-| `find`         | `Mod+F`                                  | Open the find bar (with `findBar`)                            |
-| `replace`      | `Mod+H`                                  | Open find and replace                                         |
-| `copy`         | `Mod+C`                                  | Copy the range                                                |
-| `cut`          | `Mod+X`                                  | Cut the range                                                 |
-| `paste`        | `Mod+V`                                  | Paste at the range                                            |
-| `smartPaste`   | `Mod+Shift+V`                            | Smart paste (with the `smartPaste` option)                    |
-| `clear`        | `Delete`, `Backspace`                    | Clear the range                                               |
-| `edit`         | `F2`                                     | Edit the focused cell (Enter and typing too)                  |
-| `widenColumn`  | `Alt+ArrowRight`, `Alt+Shift+ArrowRight` | On a column header: widen the column (mirrored right to left) |
-| `narrowColumn` | `Alt+ArrowLeft`, `Alt+Shift+ArrowLeft`   | On a column header: narrow the column                         |
-| `fillDown`     | `Mod+D`                                  | Fill down (in spreadsheet mode only)                          |
-| `fillRight`    | `Mod+R`                                  | Fill right (in spreadsheet mode only)                         |
+| Action         | Default keys                             | Does                                                                                         |
+| -------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `undo`         | `Mod+Z`                                  | Undo                                                                                         |
+| `redo`         | `Mod+Y`, `Mod+Shift+Z`                   | Redo                                                                                         |
+| `selectAll`    | `Mod+A`                                  | Select every cell (with range selection)                                                     |
+| `find`         | `Mod+F`                                  | Open the find bar (with `findBar`)                                                           |
+| `replace`      | `Mod+H`                                  | Open find and replace                                                                        |
+| `copy`         | `Mod+C`                                  | Copy the range                                                                               |
+| `cut`          | `Mod+X`                                  | Cut the range                                                                                |
+| `paste`        | `Mod+V`                                  | Paste at the range                                                                           |
+| `smartPaste`   | `Mod+Shift+V`                            | Smart paste (with the `smartPaste` option)                                                   |
+| `clear`        | `Delete`, `Backspace`                    | Clear the range                                                                              |
+| `edit`         | `F2`                                     | Edit the focused cell (Enter and typing too)                                                 |
+| `widenColumn`  | `Alt+ArrowRight`, `Alt+Shift+ArrowRight` | On a column header: widen the column (mirrored right to left); on a group header its columns |
+| `narrowColumn` | `Alt+ArrowLeft`, `Alt+Shift+ArrowLeft`   | On a column header: narrow the column                                                        |
+| `fillDown`     | `Mod+D`                                  | Fill down (in spreadsheet mode only)                                                         |
+| `fillRight`    | `Mod+R`                                  | Fill right (in spreadsheet mode only)                                                        |
 
 ```ts
 const grid = createGrid(el, {
@@ -2298,7 +2298,7 @@ In Excel the charts are pictures, not Excel charts: they do not follow edits mad
 
 **Cross-filter.** With `crossFilter: true`, a click on a bar, slice, point, box or heatmap cell filters the grid to that category's value (an `in` filter on the range's first, text column); a click on the same category clears it, on another one moves it. The other categories' marks are dimmed. The chart keeps the rows it was opened on, so it still shows every category while the grid is filtered; clearing the filter elsewhere ends the highlight. Ranges without a text column do not cross-filter; for pivot charts see [Pivot charts](#pivot-charts).
 
-**Keyboard.** The plot is one Tab stop (`role="group"`, labelled by `chartMarks`, or `chartMarksFilter` when it cross-filters). On it the arrow keys move between the marks: Left / Right along a series (the next category), Up / Down across the series of one category; marks without a series (pie slices, tiles, waterfall steps, bins, boxes) go in drawing order with any arrow; Home and End go to the first and last. The focused mark is outlined (`.gn-chart-focus`) and its tooltip is read out by a polite live region (`.gn-chart-live`), since the SVG is one image to assistive technology. With `crossFilter`, Enter or Space on a category's mark filters as a click does and says so (`chartFiltered`, `chartUnfiltered`). The outline is left out of `toSvg`, `toPng` and the exports. The keys stay in the chart: they do not reach the grid.
+**Keyboard.** The plot is one Tab stop (`role="group"`, labelled by `chartMarks`, or `chartMarksFilter` when it cross-filters). On it the arrow keys move between the marks: Left / Right along a series (the next category), Up / Down across the series of one category (in a heatmap, whose categories are rows, the other way round: Up / Down down the rows of a series, Left / Right across the series of a row); marks without a series (pie slices, tiles, waterfall steps, bins, boxes) go in drawing order with any arrow; Home and End go to the first and last. The focused mark is outlined (`.gn-chart-focus`) and its tooltip is read out by a polite live region (`.gn-chart-live`), since the SVG is one image to assistive technology. With `crossFilter`, Enter or Space on a category's mark filters as a click does and says so (`chartFiltered`, `chartUnfiltered`). The outline is left out of `toSvg`, `toPng` and the exports. The keys stay in the chart: they do not reach the grid.
 
 **Second value axis.** A series with `axis: 'secondary'` is drawn against its own scale at the right, for a measure of another size next to the first (revenue and margin):
 

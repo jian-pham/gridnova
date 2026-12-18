@@ -95,16 +95,53 @@ describe('keyboard column resize', () => {
     expect(width('id')).toBe(100);
   });
 
-  it('does nothing on a group header or in the cells', () => {
-    make([{ header: 'Group', children: [{ field: 'amount', width: 120 }] }]);
-    onHeader('amount');
+  it("resizes a group header's columns in proportion, announced; not in the cells", () => {
+    make([
+      { field: 'id', width: 100 },
+      {
+        header: 'Sales',
+        children: [
+          { field: 'north', width: 100 },
+          { field: 'south', width: 300 },
+          { field: 'fixed', width: 80, resizable: false },
+        ],
+      },
+    ]);
+    const resized = vi.fn();
+    grid!.on('columnResized', resized);
+    onHeader('north');
     press('ArrowUp'); // the group's cell
-    press('ArrowRight', { altKey: true });
-    expect(width('amount')).toBe(120);
+    expect(press('ArrowRight', { altKey: true })).toBe(true);
+    // 10 px shared 1 : 3 (rounded to whole pixels that add up), the fixed column left alone
+    expect([width('north'), width('south'), width('fixed')]).toEqual([103, 307, 80]);
+    expect(resized).toHaveBeenCalledTimes(2);
+    expect(said()).toBe('Sales, 490 pixels wide');
+    press('ArrowLeft', { altKey: true, shiftKey: true });
+    expect(width('north') + width('south')).toBe(360);
+    expect(width('id')).toBe(100);
+    // the keyboard stays on the group's cell
+    expect(host.querySelector('.gn-header-focused')!.classList).toContain('gn-header-group');
     press('Escape');
-    grid!.setFocusedCell(0, 'amount');
+    grid!.setFocusedCell(0, 'north');
     press('ArrowRight', { altKey: true });
-    expect(width('amount')).toBe(120);
+    expect(width('north') + width('south')).toBe(360);
+  });
+
+  it('keeps each column of a group within its limits', () => {
+    make([
+      {
+        header: 'Sales',
+        children: [
+          { field: 'north', width: 100, minWidth: 98 },
+          { field: 'south', width: 100 },
+        ],
+      },
+    ]);
+    onHeader('north');
+    press('ArrowUp');
+    press('ArrowLeft', { altKey: true, shiftKey: true });
+    expect([width('north'), width('south')]).toEqual([98, 75]);
+    expect(said()).toBe('Sales, 173 pixels wide');
   });
 
   it('moves to other keys with keyBindings', () => {

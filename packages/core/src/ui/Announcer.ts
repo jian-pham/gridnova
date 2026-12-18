@@ -90,8 +90,13 @@ export class Announcer<T> {
 
   /** "Amount, 140 pixels wide", after a keyboard resize. */
   widthText(colId: string, width: number): string {
+    return this.namedWidthText(this.name(colId), width);
+  }
+
+  /** The same for a column group: "Sales, 420 pixels wide". */
+  namedWidthText(name: string, width: number): string {
     return this.g.text('announceColumnWidth', {
-      column: this.name(colId),
+      column: name,
       width: this.number(Math.round(width)),
     });
   }

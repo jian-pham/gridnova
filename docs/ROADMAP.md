@@ -1093,6 +1093,19 @@ testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
 - **84:** Alt+arrows on a column group header resize its columns in proportion; in the heatmap
   Up / Down move down its rows.
 
+Done:
+
+- **84:** Alt+→ / Alt+← (the `widenColumn` / `narrowColumn` keys) on a group header cell move
+  the group's far edge by the step: its resizable columns under that cell (a pinned part has a
+  cell of its own) share it in proportion to their widths, in whole pixels that add up to the
+  step, each within its `minWidth` / `maxWidth`, with one layout and `columnResized` per
+  column; the group's width is read out with `announceColumnWidth` (no new text). The key did
+  nothing there before (only kept from the browser's Back), so nothing that worked changes.
+  The heatmap's `nextMark` swaps the axes: Up / Down along a series (down its categories,
+  the rows), Left / Right across the series of a row. A bug fix: the arrows went the other way
+  round from the cells. Rejected: giving the group step to each column (a four-column group
+  would grow 40 px a press), resizing the group's columns in every pane at once.
+
 ## 85. Theme presets (group G)
 
 A few complete themes beside the default, each a class on the root and its own entry point
