@@ -172,6 +172,46 @@ export function toArgb(css: string | undefined): string | null {
 }
 
 /**
+ * Excel's border style and color of a CSS border (`1px solid #000`, `2px dashed red`), or
+ * null for none. Widths: 1px thin, 2px medium, 3px and more thick; colors as `toArgb` reads them.
+ */
+export function excelBorder(
+  css: string | undefined,
+): { style: string; color: string | null } | null {
+  if (!css) return null;
+  let width = 1;
+  let kind = 'solid';
+  const rest: string[] = [];
+  for (const part of css.trim().split(/\s+(?![^(]*\))/)) {
+    const w = /^(\d*\.?\d+)px$/.exec(part);
+    if (w) width = Number(w[1]);
+    else if (part === 'thin' || part === 'medium' || part === 'thick')
+      width = { thin: 1, medium: 2, thick: 3 }[part];
+    else if (/^(none|hidden|solid|dashed|dotted|double|groove|ridge|inset|outset)$/.test(part))
+      kind = part;
+    else rest.push(part);
+  }
+  if (kind === 'none' || kind === 'hidden' || width <= 0) return null;
+  const style =
+    kind === 'double'
+      ? 'double'
+      : kind === 'dotted'
+        ? width > 1
+          ? 'mediumDashDotDot'
+          : 'dotted'
+        : kind === 'dashed'
+          ? width > 1
+            ? 'mediumDashed'
+            : 'dashed'
+          : width >= 3
+            ? 'thick'
+            : width >= 2
+              ? 'medium'
+              : 'thin';
+  return { style, color: toArgb(rest.join(' ')) };
+}
+
+/**
  * The styles part, shared by every sheet of a workbook. The first cell styles are fixed:
  * 0 normal, 1 header, 2 bold, 3 date; the rest are added as cells need them.
  */
@@ -186,6 +226,12 @@ class Styles {
     `<fill><patternFill patternType="solid"><fgColor rgb="FFEFF2F6"/></patternFill></fill>`,
   ];
   private readonly numFmts: string[] = [];
+  /** 0 none, 1 the header cells'; then cells' own borders. */
+  private readonly borders = [
+    '<border/>',
+    `<border><left style="thin"><color rgb="FFC8CDD5"/></left><right style="thin"><color rgb="FFC8CDD5"/></right>` +
+      `<top style="thin"><color rgb="FFC8CDD5"/></top><bottom style="thin"><color rgb="FFC8CDD5"/></bottom></border>`,
+  ];
   /** Formats of conditional formatting rules. */
   private readonly dxfs: string[] = [];
   private readonly xfs = [
@@ -209,6 +255,9 @@ class Styles {
 
   /** The cell style for a number format, a bold row, and a cell's own format. */
   cell(numFmtId: number, bold: boolean, f?: CellFormat): number {
+    // the cell's own number format wins over its column's
+    if (f?.numberFormat) numFmtId = this.numFmt(f.numberFormat);
+    const borderId = this.border(f);
     const color = toArgb(f?.color);
     const fill = toArgb(f?.background);
     const b = bold || !!f?.bold;
@@ -227,19 +276,36 @@ class Styles {
         )
       : 0;
     const align = f?.align ?? '';
-    const key = `${numFmtId}|${fontId}|${fillId}|${align}`;
+    const key = `${numFmtId}|${fontId}|${fillId}|${align}${borderId ? `|${borderId}` : ''}`;
     let id = this.xfIds.get(key);
     if (id === undefined) {
       id = this.xfs.length;
       this.xfIds.set(key, id);
       this.xfs.push(
-        `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="0" xfId="0"` +
+        `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"` +
           `${numFmtId ? ' applyNumberFormat="1"' : ''}${fontId ? ' applyFont="1"' : ''}` +
-          `${fillId ? ' applyFill="1"' : ''}` +
+          `${fillId ? ' applyFill="1"' : ''}${borderId ? ' applyBorder="1"' : ''}` +
           (align ? ` applyAlignment="1"><alignment horizontal="${align}"/></xf>` : '/>'),
       );
     }
     return id;
+  }
+
+  /** The border of a cell's CSS borders; 0 (none) when it has none Excel can draw. */
+  private border(f?: CellFormat): number {
+    if (!f?.borderTop && !f?.borderRight && !f?.borderBottom && !f?.borderLeft) return 0;
+    const side = (name: string, css?: string) => {
+      const b = excelBorder(css);
+      return b
+        ? `<${name} style="${b.style}">${b.color ? `<color rgb="${b.color}"/>` : '<color auto="1"/>'}</${name}>`
+        : `<${name}/>`;
+    };
+    const xml =
+      `<border>${side('left', f.borderLeft)}${side('right', f.borderRight)}` +
+      `${side('top', f.borderTop)}${side('bottom', f.borderBottom)}<diagonal/></border>`;
+    return xml === '<border><left/><right/><top/><bottom/><diagonal/></border>'
+      ? 0
+      : this.add(this.borders, xml);
   }
 
   /** The id of a conditional format's look: font parts and a fill. */
@@ -269,8 +335,7 @@ class Styles {
       `${XML}<styleSheet xmlns="${NS_MAIN}">${numFmts}` +
       `<fonts count="${this.fonts.length}">${this.fonts.join('')}</fonts>` +
       `<fills count="${this.fills.length}">${this.fills.join('')}</fills>` +
-      `<borders count="2"><border/><border><left style="thin"><color rgb="FFC8CDD5"/></left><right style="thin"><color rgb="FFC8CDD5"/></right>` +
-      `<top style="thin"><color rgb="FFC8CDD5"/></top><bottom style="thin"><color rgb="FFC8CDD5"/></bottom></border></borders>` +
+      `<borders count="${this.borders.length}">${this.borders.join('')}</borders>` +
       `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
       `<cellXfs count="${this.xfs.length}">${this.xfs.join('')}</cellXfs>` +
       (this.dxfs.length ? `<dxfs count="${this.dxfs.length}">${this.dxfs.join('')}</dxfs>` : '') +

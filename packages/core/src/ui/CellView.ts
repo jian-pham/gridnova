@@ -7,6 +7,7 @@ import { isErrorCode } from '../formula/formula';
 import { BUILTIN_RENDERERS } from './sparkline';
 import { conditionalFormat } from './conditional';
 import { el } from './elements';
+import { formatWithCode } from '../formula/textformat';
 import { addIcon } from './icons';
 import { applyFormat } from '../services/FormatService';
 
@@ -215,7 +216,12 @@ export function cellContent<T>(
     target.appendChild(checkbox(g, !!params.value, 'gn-bool', col.header));
     return false;
   }
-  target.appendChild(document.createTextNode(col.format(params.value, params, g.opts.locale)));
+  // a cell's own number format (from an Excel import) before the column's
+  const code = params.node.group ? undefined : g.formats.of(params.node, col.colId)?.numberFormat;
+  const text = code === undefined ? null : formatWithCode(params.value, code, col.type);
+  target.appendChild(
+    document.createTextNode(text ?? col.format(params.value, params, g.opts.locale)),
+  );
   return false;
 }
 

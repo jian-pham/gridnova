@@ -29,11 +29,12 @@ export class ImportService<T> {
     file: Blob & { name?: string },
     separator?: string,
     sheet?: string | number,
+    formats: 'basic' | 'full' = 'basic',
   ): Promise<Pick<XlsxReadSheet, 'cells' | 'notes' | 'formats'>> {
     const bytes = await readBytes(file);
     const name = (file.name ?? '').toLowerCase();
     const zipped = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK"
-    if (zipped || name.endsWith('.xlsx')) return readXlsxSheet(bytes, { sheet });
+    if (zipped || name.endsWith('.xlsx')) return readXlsxSheet(bytes, { sheet, formats });
     let text = new TextDecoder('utf-8').decode(bytes);
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
     const cells = parseText(text, separator ?? (name.endsWith('.tsv') ? '\t' : undefined));
@@ -64,7 +65,13 @@ export class ImportService<T> {
   }
 
   async file(file: Blob & { name?: string }, options: ImportOptions = {}): Promise<ImportResult> {
-    const sheet = await this.readSheet(file, options.separator, options.sheet);
+    const full = options.includeCellFormats === 'full';
+    const sheet = await this.readSheet(
+      file,
+      options.separator,
+      options.sheet,
+      full ? 'full' : 'basic',
+    );
     return this.table(sheet.cells, options, {
       notes: options.includeNotes ? sheet.notes : [],
       formats: options.includeCellFormats ? sheet.formats : [],

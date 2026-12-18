@@ -1817,14 +1817,14 @@ const result = await grid.importFile(file, {
 - `beforeImport` (cancelable) can change `rows` before they go in; `imported` reports the result.
 - `importRows(table)` takes rows of cells you parsed yourself. The `.xlsx` reader has no dependencies and is exported as `readXlsx(bytes, { sheet? })`.
 
-| Import option (`.xlsx`) | Default |                                                                                                                                                 |
-| ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sheet`                 | `0`     | The sheet to read: its name (case ignored) or its place from 0. A sheet that is not there rejects the promise.                                  |
-| `includeNotes`          | `false` | The file's notes (Excel comments) become [cell notes](#cell-notes) of the rows added or updated.                                                |
-| `includeCellFormats`    | `false` | The file's cell styles become [cell formats](#cell-formats): bold, italic, underline, text and fill colors given as RGB, left / center / right. |
+| Import option (`.xlsx`) | Default |                                                                                                                                                                                                                                                                                                                                |
+| ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sheet`                 | `0`     | The sheet to read: its name (case ignored) or its place from 0. A sheet that is not there rejects the promise.                                                                                                                                                                                                                 |
+| `includeNotes`          | `false` | The file's notes (Excel comments) become [cell notes](#cell-notes) of the rows added or updated.                                                                                                                                                                                                                               |
+| `includeCellFormats`    | `false` | The file's cell styles become [cell formats](#cell-formats): bold, italic, underline, text and fill colors given as RGB, left / center / right. `'full'` also reads theme and indexed colors (with their tint), number formats and borders, and gives cells the style of their row or column when they have none of their own. |
 
-- Notes and formats go on with the source `api`, as one undo step each after the import's own. Theme colors, number formats, borders and fonts are not read. With a `beforeRowsAdd` handler that changes the list of rows, the added rows get none.
-- `readXlsxSheetNames(bytes)` lists the sheets (hidden ones too); `readXlsxSheet(bytes, { sheet? })` returns `{ name, cells, notes, formats }`, with notes and formats by place in `cells`.
+- Notes and formats go on with the source `api`, as one undo step each after the import's own. Font names and sizes, fill patterns other than solid, gradients and diagonal borders are not read; the short date format (built-in 14) is left to the column's date format. With a `beforeRowsAdd` handler that changes the list of rows, the added rows get none.
+- `readXlsxSheetNames(bytes)` lists the sheets (hidden ones too); `readXlsxSheet(bytes, { sheet? })` returns `{ name, cells, notes, formats }`, with notes and formats by place in `cells`; `readXlsxSheet(bytes, { formats: 'full' })` reads formats as `includeCellFormats: 'full'` does and adds `columnFormats`, the styles of whole columns.
 
 ## Printing
 
@@ -2149,7 +2149,7 @@ grid.setCellFormat({ startRow: 0, endRow: 4, startCol: 1, endCol: 2 }, { align: 
 grid.on('cellFormatChanged', (e) => api.saveFormats(grid.getCellFormats()));
 ```
 
-`CellFormat` is `{ bold?, italic?, underline?, color?, background?, align? }` (`align`: `left`, `center`, `right`; colors are CSS colors).
+`CellFormat` is `{ bold?, italic?, underline?, color?, background?, align?, numberFormat?, borderTop?, borderRight?, borderBottom?, borderLeft? }` (`align`: `left`, `center`, `right`; colors are CSS colors). `numberFormat` is an Excel number format code (`#,##0.00`, `0%`, `d mmm yyyy`): the cell shows its number or date through it instead of the column's format (colors such as `[Red]`, padding `_)` and fill `*` are left out of the text). Borders are CSS borders (`1px solid #000`). The menu sets neither; an Excel import with `includeCellFormats: 'full'` does, and the Excel export writes them back.
 
 | Option           | Type                                                          | Default |                                                                                                                                                                                        |
 | ---------------- | ------------------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

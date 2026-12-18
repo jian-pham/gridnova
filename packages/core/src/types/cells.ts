@@ -33,6 +33,16 @@ export interface CellFormat {
   /** Fill (background) color, a CSS color. */
   background?: string;
   align?: 'left' | 'center' | 'right';
+  /**
+   * An Excel number format code (`#,##0.00`, `0%`, `d mmm yyyy`): numbers and dates of the
+   * cell are shown through it instead of the column's format. Excel import (`'full'`) sets it.
+   */
+  numberFormat?: string;
+  /** Borders, as CSS borders (`1px solid #000`). Excel import (`'full'`) sets them. */
+  borderTop?: string;
+  borderRight?: string;
+  borderBottom?: string;
+  borderLeft?: string;
 }
 
 /**

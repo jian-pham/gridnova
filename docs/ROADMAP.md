@@ -744,7 +744,7 @@ every new behaviour is opt-in unless an item says it fixes a bug.
 | 63  | `forced-colors` styles                                        | C     | planned |
 | 64  | Excel export writes formulas                                  | D     | done    |
 | 65  | Excel export writes conditional formats as Excel rules        | D     | done    |
-| 66  | Excel import reads number formats, fonts, fills and borders   | D     | planned |
+| 66  | Excel import reads number formats, fonts, fills and borders   | D     | done    |
 | 67  | Pivot `showAs`: % of parent, difference from, rank            | E     | planned |
 | 68  | Charts: keyboard access to marks; cross-filter on pivot charts | E     | planned |
 
@@ -828,6 +828,15 @@ Update ACCESSIBILITY.md and re-run axe.
   the user's own cell format (the grid does it the other way round).
 - **66:** `readXlsx` reads number formats, fonts, fills, borders and theme colors into
   `cellFormats` and column formats.
+  Done: opt-in `includeCellFormats: 'full'` / `readXlsxSheet(bytes, { formats: 'full' })` (`true`
+  and the default read what they read before). Theme colors come from the workbook's theme part
+  with Excel's tint rule, indexed colors from the legacy palette (or the file's own); fonts,
+  solid fills, borders (as CSS borders) and number format codes go into `CellFormat`, which
+  gained `numberFormat` and `borderTop` / `Right` / `Bottom` / `Left`: the grid draws them,
+  and the Excel export writes them back, so a file round-trips. Column and row styles
+  (`<col style>`, `customFormat` rows) apply to the cells without their own, and
+  `columnFormats` lists them. Not done: font names and sizes, pattern and gradient fills, the
+  new parts in print, PDF and Word.
 
 ## 67–68. Pivot and charts
 
