@@ -1852,3 +1852,20 @@ Safari on a Mac.
 - **115:** eight more locales (Portuguese (Brazil), Italian, Dutch, Polish, Russian, Turkish,
   Indonesian, Thai), each its own entry point, key sets checked like the others; a note that
   they await a native-speaker review.
+
+Done (114): the Angular adapter's tests compile the components of `packages/angular/test/aot`
+with `ngc` (full AOT, the `@angular/compiler-cli` of the package) in a Vitest global setup,
+into `test/aot/dist`, and `test/signals.test.ts` imports the compiled file: a cell component
+whose five inputs are all `input()` (one aliased, two with `numberAttribute` /
+`booleanAttribute`, one `input.required`). Three tests: the class carries `ɵcmp` and
+`reflectComponentType` reports every input as a signal input; the inputs are set, aliases and
+transforms included; on the same component element, inputs a new `ngCell` leaves out return to
+their initial values and come back when set again, while the required one keeps its last value.
+The reset code of 95 already handled signal inputs (read through the signal), so no change was
+needed there; disabling that read fails the third test. An input with a `transform` is reset
+through `setInput`, so it gets the transform of its initial value, as documented. Rejected: the
+Analog Vite plugin (a new dependency, and an AOT compile in Vite's dev mode, not the `ngc` an
+app's build runs); compiling every adapter test AOT (the JIT tests define their components
+inline beside the tests, which keeps them readable); the compiler's JIT transform
+(`angularJitApplicationTransform`), which the item ruled out by asking for AOT. Costs about ten
+seconds per run of the Angular tests (11 tests, 5 files).
