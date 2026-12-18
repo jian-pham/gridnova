@@ -2,12 +2,16 @@
 import type {
   AdvancedFilter,
   ColumnDef,
+  DataSource,
   FilterModel,
   PivotConfig,
   PivotDrillDownParams,
   PivotResult,
+  PivotSupport,
   RowNode,
   ServerPivot,
+  ServerPivotDrillDown,
+  ServerPivotValue,
   SortItem,
 } from '../types';
 import type { GridCore } from '../core/GridCore';
@@ -101,7 +105,16 @@ export class PivotService<T> {
       .allNodes()
       .filter((n) => n.state !== 'deleted' && !n.group)
       .map((n) => n.data);
-    return buildPivot(rows, config, resolve, g.registry.aggregates, this.text(), g.opts.locale);
+    return buildPivot(
+      rows,
+      config,
+      resolve,
+      g.registry.aggregates,
+      this.text(),
+      g.opts.locale,
+      undefined,
+      source.formulas,
+    );
   }
 
   private text(): PivotText {
@@ -125,7 +138,7 @@ export class PivotService<T> {
   /** Turns pivot mode on with `config`, or off with null. */
   set(config: PivotConfig<T> | null, render = true): void {
     const { g } = this;
-    if (config && g.server.active) config = serverConfig(config);
+    if (config && g.server.active) config = serverConfig(config, g.opts.dataSource?.pivotSupport);
     this.meta = null;
     g.pivotDrill.close();
     if (!config && !this.config) return;
@@ -214,15 +227,29 @@ export class PivotService<T> {
     const c = this.config;
     if (!c) return undefined;
     const source = this.sourceColumns();
+    const support = this.g.opts.dataSource?.pivotSupport ?? {};
     return {
       rows: [...c.rows],
       columns: [...(c.columns ?? [])],
       values: c.values.map((v) => {
         const spec = typeof v === 'string' ? { field: v } : v;
+        // set() kept only what the data source works out (serverConfig)
+        if (typeof spec.calculate === 'string') {
+          const out: ServerPivotValue = { field: '', aggregate: '', calculate: spec.calculate };
+          if (spec.id !== undefined) out.id = spec.id;
+          if (spec.showAs) out.showAs = spec.showAs;
+          if (spec.hidden) out.hidden = true;
+          return out;
+        }
         const field = spec.field ?? '';
         const type = source.find(field)?.type;
         const agg = spec.aggregate ?? (type === 'number' ? 'sum' : 'count');
-        return { field, aggregate: typeof agg === 'string' ? agg : 'sum' };
+        const out: ServerPivotValue = { field, aggregate: typeof agg === 'string' ? agg : 'sum' };
+        // only with calculate support: a request without it stays as it was
+        if (support.calculate && spec.id !== undefined) out.id = spec.id;
+        if (spec.showAs) out.showAs = spec.showAs;
+        if (spec.hidden) out.hidden = true;
+        return out;
       }),
       rowTotals: c.rowTotals !== false && !!c.columns?.length,
     };
@@ -254,7 +281,10 @@ export class PivotService<T> {
       this.text(),
       g.opts.locale,
       this.serverKeys,
+      source.formulas,
     );
+    // which value and column keys each generated column is: for a drill-down request
+    this.meta = (result as any)[PIVOT_META];
     g.opts.columns = result.columns as ColumnDef<any>[];
     g.opts.groupBy = result.groupBy;
     g.opts.footer = config.grandTotals !== false;
@@ -271,8 +301,9 @@ export class PivotService<T> {
   drillParams(node: RowNode<any> | null, colId: string): PivotDrillDownParams<T> | null {
     const { g } = this;
     const meta = this.meta;
+    if (g.server.active) return this.serverDrillParams(node, colId);
     const info = meta?.cell(colId);
-    if (!meta || !info || g.server.active) return null;
+    if (!meta || !info) return null;
     if (node && (node.loading || (node.pinned && node.total !== 'grand'))) return null;
     const grand = !node || node.total === 'grand';
     const pivotRows = grand
@@ -302,6 +333,54 @@ export class PivotService<T> {
     };
   }
 
+  /**
+   * The drill-down of a cell of a server pivot: no rows, but a data source that asks the
+   * grid's own for them with the cell's keys. Null unless it says it answers drill-downs.
+   */
+  private serverDrillParams(
+    node: RowNode<any> | null,
+    colId: string,
+  ): PivotDrillDownParams<T> | null {
+    const { g } = this;
+    const source = g.opts.dataSource;
+    const meta = this.meta;
+    const info = meta?.cell(colId);
+    const pivot = this.serverParams();
+    if (!source?.pivotSupport?.drillDown || !meta || !info || !pivot) return null;
+    if (node && (node.loading || (node.pinned && node.total !== 'grand'))) return null;
+    const grand = !node || node.total === 'grand';
+    const rowKeys: unknown[] = [];
+    if (!grand) {
+      if (node.group) {
+        for (let n: RowNode<any> | undefined = node.total ? node.parent : node; n; n = n.parent)
+          if (n.group) rowKeys.unshift(n.group.key);
+      } else for (const f of meta.rowFields) rowKeys.push(g.columns.find(f)?.getValue(node.data));
+    }
+    const cellValue = grand
+      ? g.server.totals[colId]
+      : node.group
+        ? node.group.aggregates[colId]
+        : g.columns.find(colId)?.getValue(node.data);
+    const cell: ServerPivotDrillDown = {
+      colId,
+      valueIndex: info.valueIndex,
+      rowKeys,
+      columnKeys: info.columnKeys,
+    };
+    const dataSource: DataSource<T> = {
+      getRows: (params) => source.getRows({ ...params, pivot, pivotDrillDown: cell }),
+    };
+    return {
+      rows: [],
+      colId,
+      value: info.value,
+      columnKeys: info.columnKeys,
+      rowKeys,
+      cellValue,
+      dataSource,
+    };
+  }
+
   /** Opens the drill-down of a cell (`pivotDrillDown`). False when the cell has none. */
   drillDown(node: RowNode<any> | null, colId: string, force = false): boolean {
     const { g } = this;
@@ -325,12 +404,17 @@ export class PivotService<T> {
 }
 
 /**
- * A server works out plain aggregates only: calculated values, shares and running totals are
- * left out (with a warning), and values that were hidden are dropped with them.
+ * A server works out plain aggregates, plus what its `pivotSupport` says: the other values
+ * (calculated values, shares, running totals) are left out with a warning, and values that
+ * were hidden are dropped with them. Calculated functions never go: only expressions can be
+ * sent.
  */
-function serverConfig<T>(config: PivotConfig<T>): PivotConfig<T> {
+function serverConfig<T>(config: PivotConfig<T>, support: PivotSupport = {}): PivotConfig<T> {
   const local = (v: PivotConfig<T>['values'][number]) =>
-    typeof v !== 'string' && (!!v.calculate || !!v.showAs || !!v.hidden);
+    typeof v !== 'string' &&
+    ((!!v.calculate && (typeof v.calculate !== 'string' || !support.calculate)) ||
+      (!!v.showAs && !support.showAs) ||
+      (!!v.hidden && !support.calculate));
   if (!config.values.some(local)) return config;
   console.warn(
     '[gridnova] pivot with dataSource: calculate, showAs and hidden values are not sent to the server and are left out',

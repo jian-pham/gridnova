@@ -295,3 +295,75 @@ describe('copy and paste inside the grid', () => {
     links.dispose();
   });
 });
+
+describe('copy in one sheet of a workbook, paste in another', () => {
+  function book() {
+    const orders = make();
+    const summary = createGrid<any>(host(), {
+      columns: [
+        { field: 'a', formulas: true },
+        { field: 'b', type: 'number', formulas: true },
+        { field: 'c', type: 'number', formulas: true },
+        { field: 'd', type: 'number', formulas: true },
+      ],
+      rowData: [
+        { id: 1, a: 'x', b: 10, c: 1, d: null },
+        { id: 2, a: 'y', b: 20, c: 2, d: null },
+        { id: 3, a: 'z', b: 30, c: 3, d: null },
+      ],
+      getRowId: (r) => r.id,
+      editable: true,
+      spreadsheet: { rowNumbers: false },
+    });
+    grids.push(summary);
+    const links = linkSheets({ Orders: orders, Summary: summary });
+    return { orders, summary, links };
+  }
+
+  it('moves the formulas: plain references read the target sheet, sheet ones stay', () => {
+    const { orders, summary, links } = book();
+    orders.setValue(2, 'total', '=B2*Summary!$B$1');
+    orders.setSelectedRange({ startRow: 0, endRow: 1, startCol: 3, endCol: 3 });
+    const text = orders.getSelectionText();
+    core(orders).clipboard.remember(text);
+    summary.setSelectedRange({ startRow: 1, endRow: 1, startCol: 3, endCol: 3 });
+    summary.pasteText(text);
+    // row 1 → row 2: relative parts move by one row, as a paste inside one sheet does
+    expect(summary.getRowData().map((r) => r.d)).toEqual([null, '=B2*C2', '=B3*Summary!$B$1']);
+    expect(summary.getValue(2, 'd')).toBe(40);
+    expect(summary.getValue(3, 'd')).toBe(300);
+    summary.undo();
+    expect(summary.getRowData().map((r) => r.d)).toEqual([null, null, null]);
+    links.dispose();
+  });
+
+  it('a cut keeps reading the source sheet', () => {
+    const { orders, summary, links } = book();
+    orders.setSelectedRange({ startRow: 0, endRow: 0, startCol: 3, endCol: 3 });
+    const text = orders.getSelectionText();
+    core(orders).clipboard.remember(text, true);
+    summary.setSelectedRange({ startRow: 2, endRow: 2, startCol: 3, endCol: 3 });
+    summary.pasteText(text);
+    expect(summary.getRowData()[2].d).toBe('=Orders!B1*Orders!C1');
+    expect(summary.getValue(3, 'd')).toBe(6);
+    links.dispose();
+  });
+
+  it('takes the text in a grid outside the workbook, or after another copy', () => {
+    const { orders, summary, links } = book();
+    const outside = make();
+    orders.setSelectedRange({ startRow: 0, endRow: 0, startCol: 3, endCol: 3 });
+    const text = orders.getSelectionText();
+    core(orders).clipboard.remember(text);
+    outside.setSelectedRange({ startRow: 1, endRow: 1, startCol: 3, endCol: 3 });
+    outside.pasteText(text);
+    expect(outside.getRowData()[1].total).toBe(6);
+    // a copy in another grid replaces the clipboard: the same text is then that grid's
+    outside.setSelectedRange({ startRow: 1, endRow: 1, startCol: 3, endCol: 3 });
+    core(outside).clipboard.remember(outside.getSelectionText());
+    summary.setSelectedRange({ startRow: 0, endRow: 0, startCol: 3, endCol: 3 });
+    summary.pasteText(text);
+    expect(summary.getRowData()[0].d).toBe(6);
+    links.dispose();
+  });
+});

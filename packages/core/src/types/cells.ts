@@ -43,6 +43,16 @@ export interface CellFormat {
   borderRight?: string;
   borderBottom?: string;
   borderLeft?: string;
+  /**
+   * Font family name (`Arial`). Excel import (`'full'`) sets it when it is not the workbook's
+   * normal font.
+   */
+  fontFamily?: string;
+  /**
+   * Font size in points. Excel import (`'full'`) sets it when it is not the workbook's normal
+   * size.
+   */
+  fontSize?: number;
 }
 
 /**

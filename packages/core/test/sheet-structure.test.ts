@@ -139,6 +139,45 @@ describe('undo of inserting and deleting columns', () => {
   });
 });
 
+describe('column widths and order through inserting, deleting and undo', () => {
+  const order = (grid: Grid<Row>) => (grid as any).core.columns.all.map((c: any) => c.colId);
+  const width = (grid: Grid<Row>, id: string) =>
+    grid.getColumns().find((c) => c.colId === id)?.width;
+
+  it('gives an inserted column the default width and keeps the others', () => {
+    const grid = make({ defaultColumn: { width: 90 } });
+    grid.setColumnWidth('qty', 200);
+    grid.moveColumn('total', 0);
+    const id = grid.insertColumn('qty', 'right')!;
+    expect(width(grid, id)).toBe(90);
+    expect(width(grid, 'qty')).toBe(200);
+    // a moved column stays where the user put it; the new one follows its left neighbour
+    expect(order(grid)).toEqual(['total', 'item', 'qty', id, 'price']);
+    grid.undo();
+    expect(order(grid)).toEqual(['total', 'item', 'qty', 'price']);
+    expect(width(grid, 'qty')).toBe(200);
+    grid.redo();
+    expect(order(grid)).toEqual(['total', 'item', 'qty', id, 'price']);
+  });
+
+  it('gives back the width, place, pin and visibility of a deleted column', () => {
+    const grid = make();
+    grid.setColumnWidth('price', 230);
+    grid.moveColumn('price', 0);
+    grid.setColumnPinned('qty', 'left');
+    grid.setColumnVisible('item', false);
+    const before = order(grid);
+    grid.removeColumn('price');
+    expect(order(grid)).not.toContain('price');
+    grid.undo();
+    expect(order(grid)).toEqual(before);
+    expect(width(grid, 'price')).toBe(230);
+    const cols = grid.getColumns();
+    expect(cols.find((c) => c.colId === 'qty')?.pinned).toBe('left');
+    expect(cols.find((c) => c.colId === 'item')?.hidden).toBe(true);
+  });
+});
+
 describe('undo of merging', () => {
   it('merges and unmerges as undo steps', () => {
     const grid = make();
@@ -285,5 +324,165 @@ describe('merged areas by ids and in the state', () => {
     expect(JSON.parse(store.get('m')!).merges[0].colIds).toEqual(['item', 'qty', 'price']);
     const again = make({ persistState: { key: 'm', storage } });
     expect(again.getMergedCells()[0].colIds).toEqual(['item', 'qty', 'price']);
+  });
+});
+
+/** Opens the menu of a row number and clicks an item; returns the items' ids and labels. */
+function rowMenu(grid: Grid<Row>, rowId: number, item?: string): Array<[string, string]> {
+  const h = hosts[grids.indexOf(grid)];
+  const cell = h.querySelector<HTMLElement>(
+    `.gn-row[data-row-id="${rowId}"] .gn-cell[data-col-id="__rownum"]`,
+  )!;
+  cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+  const items = [...document.querySelectorAll<HTMLElement>('.gn-menu-item')];
+  const out = items.map((e): [string, string] => [e.dataset.id ?? '', e.textContent ?? '']);
+  if (item) items.find((e) => e.dataset.id === item)!.click();
+  grid.closeMenu();
+  return out;
+}
+
+describe('the menu of the row numbers', () => {
+  const sheet = (options: Partial<GridOptions<Row>> = {}) =>
+    make({ spreadsheet: true, enableRangeSelection: true, ...options });
+
+  it('offers insert, delete and hide on a row number in spreadsheet mode only', () => {
+    const grid = sheet();
+    expect(rowMenu(grid, 2).map(([id]) => id)).toEqual([
+      'insertRowAbove',
+      'insertRowBelow',
+      'deleteRow',
+      'hideRows',
+    ]);
+    // a right click outside the selected rows selects the row
+    expect(grid.getSelectedRange()).toMatchObject({ startRow: 1, endRow: 1 });
+    // read-only: hiding only
+    expect(rowMenu(sheet({ editable: false }), 2).map(([id]) => id)).toEqual(['hideRows']);
+    // without spreadsheet mode the row numbers have no menu
+    const plain = make({ spreadsheet: false, rowNumbers: true, enableRangeSelection: true });
+    expect(rowMenu(plain, 2)).toEqual([]);
+  });
+
+  it('inserts as many rows as are selected, in one undo step', () => {
+    const grid = sheet();
+    grid.setSelectedRange({ startRow: 1, endRow: 2, startCol: 1, endCol: 4 });
+    const items = rowMenu(grid, 3);
+    expect(items[0]).toEqual(['insertRowAbove', 'Insert 2 rows above']);
+    expect(items[2]).toEqual(['deleteRow', 'Delete 2 rows']);
+    rowMenu(grid, 3, 'insertRowAbove');
+    expect(grid.getRowData()).toHaveLength(6);
+    expect(grid.getChanges().added).toHaveLength(2);
+    expect(totals(grid)).toEqual([
+      '=B1*C1',
+      undefined,
+      undefined,
+      '=B4*C4',
+      '=B5*C5',
+      '=SUM(D1:D5)',
+    ]);
+    expect(grid.getValue(4, 'total')).toBe(38);
+    grid.undo();
+    expect(grid.getRowData()).toHaveLength(4);
+    expect(totals(grid)).toEqual(['=B1*C1', '=B2*C2', '=B3*C3', '=SUM(D1:D3)']);
+    expect(grid.canUndo).toBe(false);
+  });
+
+  it('inserts below the last selected row; insertRows from code', () => {
+    const grid = sheet();
+    grid.setSelectedRange({ startRow: 0, endRow: 1, startCol: 1, endCol: 1 });
+    rowMenu(grid, 1, 'insertRowBelow');
+    expect(grid.getRowData().map((r) => r.id)).toEqual([1, 2, undefined, undefined, 3, 4]);
+    const made = grid.insertRows(3, 'above', [
+      { id: 7, item: 'a', qty: 1, price: 1 },
+      { id: 8, item: 'b', qty: 1, price: 1 },
+      { id: 9, item: 'c', qty: 1, price: 1 },
+    ]);
+    expect(made.map((n) => n.id)).toEqual(['7', '8', '9']);
+    expect(totalOf(grid, 4)).toBe('=SUM(D1:D8)');
+    grid.undo();
+    expect(totalOf(grid, 4)).toBe('=SUM(D1:D5)');
+  });
+
+  it('hides the rows and shows them again', () => {
+    const grid = sheet();
+    grid.setSelectedRange({ startRow: 1, endRow: 2, startCol: 1, endCol: 1 });
+    expect(rowMenu(grid, 2, 'hideRows').find(([id]) => id === 'hideRows')?.[1]).toBe('Hide 2 rows');
+    expect(grid.getHiddenRows()).toEqual(['2', '3']);
+    // the formulas still number the rows as before
+    expect(grid.getValue(4, 'total')).toBe(38);
+    expect(rowMenu(grid, 4, 'showRows').map(([id]) => id)).toContain('showRows');
+    expect(grid.getHiddenRows()).toEqual([]);
+  });
+
+  it('inserts as many rows as are selected from the cell menu too', () => {
+    const grid = sheet();
+    grid.setSelectedRange({ startRow: 0, endRow: 2, startCol: 1, endCol: 4 });
+    menu(grid, 2, 'qty', 'insertRowAbove');
+    expect(grid.getRowData()).toHaveLength(7);
+    expect(totalOf(grid, 4)).toBe('=SUM(D4:D6)');
+  });
+});
+
+describe('rows added and deleted from code follow their references', () => {
+  it('addRows moves the references below, as Insert row does, in one undo step', () => {
+    const grid = make();
+    grid.addRows([{ id: 9, item: 'new', qty: 2, price: 2, total: '=B2*C2' }], { index: 1 });
+    // the new row's own formula is taken as written for where it is
+    expect(totals(grid)).toEqual(['=B1*C1', '=B2*C2', '=B3*C3', '=B4*C4', '=SUM(D1:D4)']);
+    expect(grid.getValue(4, 'total')).toBe(42);
+    expect(grid.getChanges().added).toHaveLength(1);
+    grid.undo();
+    expect(totals(grid)).toEqual(['=B1*C1', '=B2*C2', '=B3*C3', '=SUM(D1:D3)']);
+    expect(grid.getChanges()).toEqual({ added: [], changed: [], deleted: [] });
+    expect(grid.canUndo).toBe(false);
+    grid.redo();
+    expect(totalOf(grid, 4)).toBe('=SUM(D1:D4)');
+  });
+
+  it('deleteRows of a new row gives #REF! and moves the rest up; marked rows keep numbers', () => {
+    const grid = make();
+    grid.addRows([{ id: 9, item: 'new', qty: 1, price: 1, total: 1 }], { index: 1 });
+    grid.setValue(1, 'total', '=B2+B3');
+    grid.deleteRows([9]);
+    expect(totalOf(grid, 1)).toBe('=#REF!+B2');
+    expect(totalOf(grid, 4)).toBe('=SUM(D1:D3)');
+    grid.undo();
+    expect(totalOf(grid, 1)).toBe('=B2+B3');
+    grid.deleteRows([2]);
+    expect(totalOf(grid, 1)).toBe('=B2+B3');
+  });
+
+  it('applyTransaction moves references without counting as the user changes', () => {
+    const grid = make();
+    grid.setValue(1, 'item', 'changed');
+    grid.applyTransaction({ add: [{ id: 9, item: 'pushed', qty: 1, price: 1 }], addIndex: 0 });
+    expect(totals(grid)).toEqual([undefined, '=B2*C2', '=B3*C3', '=B4*C4', '=SUM(D2:D4)']);
+    expect(grid.getValue(4, 'total')).toBe(38);
+    // the item edit is the only change, and the only undo step
+    expect(grid.getChanges().changed).toHaveLength(1);
+    grid.undo();
+    expect(grid.canUndo).toBe(false);
+    grid.applyTransaction({ remove: [{ id: 9 } as Row] });
+    expect(totalOf(grid, 4)).toBe('=SUM(D1:D3)');
+    expect(grid.getChanges().changed).toHaveLength(0);
+  });
+
+  it('a merged area takes in rows added inside it', () => {
+    const grid = make({ mergeCells: [{ rowIds: [1, 2], colIds: ['item', 'qty'] } as never] });
+    grid.addRows(
+      [
+        { id: 8, item: 'a', qty: 0, price: 0 },
+        { id: 9, item: 'b', qty: 0, price: 0 },
+      ],
+      { index: 1 },
+    );
+    expect(grid.getMergedCells()[0].rowIds).toEqual(['1', '8', '9', '2']);
+    grid.undo();
+    expect(grid.getMergedCells()[0].rowIds).toEqual(['1', '2']);
+  });
+
+  it('leaves grids outside spreadsheet mode as they were', () => {
+    const grid = make({ spreadsheet: false });
+    grid.addRows([{ id: 9, item: 'new', qty: 1, price: 1 }], { index: 0 });
+    expect(totalOf(grid, 4)).toBe('=SUM(D1:D3)');
   });
 });

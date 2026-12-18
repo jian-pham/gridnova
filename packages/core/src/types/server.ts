@@ -1,4 +1,5 @@
 import type { AdvancedFilter, FilterModel, SortItem } from './filter';
+import type { PivotShowAs } from './pivot';
 
 /** What the grid asks a data source for: a block of rows, sorted and filtered. */
 export interface DataSourceParams {
@@ -35,6 +36,13 @@ export interface DataSourceParams {
    * for rows held in memory (or as a model for SQL).
    */
   pivot?: ServerPivot;
+  /**
+   * A pivot drill-down (`pivotDrillDown` with `pivotSupport.drillDown`): answer with the
+   * source rows behind the cell, sorted by `sort` and filtered by `filter` (the drill-down
+   * grid's own, over the grid's columns), as for a plain request. `pivot` says which fields
+   * the keys belong to. `serverPivot` answers it too.
+   */
+  pivotDrillDown?: ServerPivotDrillDown;
   /** Aborted when the grid no longer needs the block (sort, filter or refresh changed). */
   signal: AbortSignal;
 }
@@ -43,8 +51,56 @@ export interface DataSourceParams {
 export interface ServerPivot {
   rows: string[];
   columns: string[];
-  values: Array<{ field: string; aggregate: string }>;
+  values: ServerPivotValue[];
   rowTotals: boolean;
+}
+
+/**
+ * A pivot value as sent to a data source. `id`, `calculate`, `showAs` and `hidden` are only
+ * there when the value has them and the data source works them out (`pivotSupport`).
+ */
+export interface ServerPivotValue {
+  /** The field or column id; `''` for a calculated value. */
+  field: string;
+  /** The aggregate's name (`'sum'` for a custom aggregate function, which cannot be sent). */
+  aggregate: string;
+  /** The name other values' `calculate` use for it, when set. */
+  id?: string;
+  /** A calculated value: an expression over the other values' ids (`'revenue - cost'`). */
+  calculate?: string;
+  /** How the value is shown (a share, a running total, a difference, a rank). */
+  showAs?: PivotShowAs;
+  /** Worked out for `calculate` only: no column shows it. */
+  hidden?: boolean;
+}
+
+/** The cell a pivot drill-down asks the rows of (`DataSourceParams.pivotDrillDown`). */
+export interface ServerPivotDrillDown {
+  /** The generated column id of the cell (`pivot:<value index>:<column values>`). */
+  colId: string;
+  /** Index of the value in `pivot.values`. */
+  valueIndex: number;
+  /** Values of the first row fields (fewer for a subtotal, none for the grand total). */
+  rowKeys: unknown[];
+  /** Values of the column fields; null for a Total column. */
+  columnKeys: unknown[] | null;
+}
+
+/**
+ * What a data source works out in pivot mode beyond plain aggregates. Each flag sends more in
+ * the request; without it the grid leaves those values out (with a console warning) or, for
+ * drill-down, offers none.
+ */
+export interface PivotSupport {
+  /** `showAs` values are sent; the server answers with the numbers as shown. */
+  showAs?: boolean;
+  /**
+   * Calculated values whose `calculate` is an expression string, and `hidden` values, are
+   * sent; the server answers with their results. Functions stay in memory only.
+   */
+  calculate?: boolean;
+  /** Drill-down asks `getRows` with `pivotDrillDown` for the rows behind a cell. */
+  drillDown?: boolean;
 }
 
 /** A data source's answer. */
@@ -99,4 +155,9 @@ export interface ViewportSource<T> {
 /** Rows that live on a server: the grid asks for blocks as they scroll into view. */
 export interface DataSource<T> {
   getRows(params: DataSourceParams): Promise<DataSourceResult<T>> | DataSourceResult<T>;
+  /**
+   * What the server works out in pivot mode beyond plain aggregates. Default: none, so
+   * `showAs`, calculated and hidden values are left out and drill-down is off.
+   */
+  pivotSupport?: PivotSupport;
 }

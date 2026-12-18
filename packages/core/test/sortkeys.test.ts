@@ -154,6 +154,13 @@ describe('denseRanks', () => {
     expect(ranks[0]).toBeLessThan(ranks[2]);
     expect(ranks[2]).toBeLessThan(count);
   });
+
+  it('ranks fractions among whole numbers apart from them', () => {
+    // a step of 1 found first must not hide a fraction further on
+    const { ranks } = denseRanks(Float64Array.from([-2, -1, -1.5, 3, 0.5, -2]));
+    const order = [0, 1, 2, 3, 4, 5].sort((a, b) => ranks[a] - ranks[b] || a - b);
+    expect(order).toEqual([0, 5, 2, 1, 4, 3]);
+  });
 });
 
 describe('crc32', () => {

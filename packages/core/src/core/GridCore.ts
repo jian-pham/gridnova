@@ -554,6 +554,7 @@ export class GridCore<T = RowData> {
     this.editing.commitQuietly();
     this.stateSvc.dispose();
     this.edits.async.dispose();
+    this.clipboard.dispose();
     this.destroyed = true;
     this.pluginCleanups.forEach((f) => f());
     this.align.dispose();

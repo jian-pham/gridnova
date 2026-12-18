@@ -136,6 +136,13 @@ export const GridNova = defineComponent({
           render(vnode, el);
           return () => render(null, el);
         },
+        // rendering into the same element patches what is there: component state stays
+        update: (el) => {
+          const vnode = h(Holder, { nodes: vnodes as VNode[] });
+          vnode.appContext = appContext;
+          render(vnode, el);
+          return true;
+        },
       };
     };
 

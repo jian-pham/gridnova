@@ -45,6 +45,8 @@ export interface SheetLinks {
   nameOf?(model: ColumnModel<any>): string | undefined;
   /** Every linked sheet's model. */
   models?(): ColumnModel<any>[];
+  /** The workbook's shared names as defined (name in its own case → formula). */
+  getNames?(): Record<string, string>;
   /** Rewrites the references of the workbook's shared names. */
   rewriteNames?(fn: (ref: FormulaReference) => FormulaReference | '#REF!' | null): void;
   /** Keeps the workbook's names as they are now; the function puts them back (for undo). */
@@ -509,6 +511,8 @@ export class ColumnModel<T = RowData> {
    */
   private spills = new Map<Column<T>, Map<unknown, { value: any; anchor: string }>>();
   spilling = false;
+  /** The size of each spilled result, by the `colId:rowIndex` of its formula. */
+  private spillSizes = new Map<string, { rows: number; cols: number }>();
 
   /**
    * Whether an empty cell may show a spilled value: some formula spilled, or formulas read
@@ -532,6 +536,7 @@ export class ColumnModel<T = RowData> {
     if (version === this.resultsVersion) return;
     this.results = new Map();
     this.spills = new Map();
+    this.spillSizes = new Map();
     this.spilling = false;
     this.resultsVersion = version;
     this.warm();
@@ -541,6 +546,16 @@ export class ColumnModel<T = RowData> {
   spilledValue(col: Column<T>, row: T): any {
     if (this.formulas.usesCells && this.sheet) this.sync();
     return this.spills.get(col)?.get(row)?.value;
+  }
+
+  /**
+   * The rows and columns a formula cell's result spilled over (its own cell included), or
+   * undefined when it did not spill.
+   */
+  spillExtent(col: Column<T>, row: T): { rows: number; cols: number } | undefined {
+    if (this.formulas.usesCells && this.sheet) this.sync();
+    const r = this.sheetRows().index.get(row);
+    return r === undefined ? undefined : this.spillSizes.get(`${col.colId}:${r}`);
   }
 
   /** Where the spilled value of a cell comes from (`colId:rowIndex` of its formula), if any. */
@@ -559,6 +574,7 @@ export class ColumnModel<T = RowData> {
     const c0 = this.sheetColumns.indexOf(col);
     if (r0 === undefined || c0 < 0) return values[0][0];
     const anchor = `${col.colId}:${r0}`;
+    this.spillSizes.delete(anchor);
     const targets: Array<[Column<T>, T, any]> = [];
     for (let dr = 0; dr < values.length; dr++) {
       for (let dc = 0; dc < values[dr].length; dc++) {
@@ -579,7 +595,10 @@ export class ColumnModel<T = RowData> {
       if (!had || had.value !== value) this.spillsChanged = true;
       map.set(r, { value, anchor });
     }
-    if (targets.length) this.spilling = true;
+    if (targets.length) {
+      this.spilling = true;
+      this.spillSizes.set(anchor, { rows: values.length, cols: values[0].length });
+    }
     return values[0][0];
   }
 

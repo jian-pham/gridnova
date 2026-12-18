@@ -1,6 +1,6 @@
 import type { GridCore } from '../core/GridCore';
 import type { Column } from '../model/ColumnModel';
-import type { AiColumnOptions, AiFillResult, RowNode } from '../types';
+import type { AiColumnOptions, AiFillResult, AiServerFillRequest, RowNode } from '../types';
 import { el } from '../ui/elements';
 import { isBlank, setPath } from '../utils/value';
 import { describeColumn } from './QueryService';
@@ -27,6 +27,10 @@ export class AiColumnService<T> {
   /** Promises of `fill()` calls, settled when their column has nothing left to do. */
   private waiting = new Map<string, Array<() => void>>();
   private flushQueued = false;
+  /** Per column: a fill of every server row is running (`fillServer` without ids). */
+  private whole = new Set<string>();
+  /** Per column: rows the server was asked for and left blank: not asked again until a refill. */
+  private asked = new Map<string, Set<string>>();
 
   constructor(private readonly g: GridCore<T>) {
     g.events.on('cellValuesChanged', ({ changes, source }) => {
@@ -44,6 +48,7 @@ export class AiColumnService<T> {
       this.states.clear();
       this.stale.clear();
       this.queue.clear();
+      this.asked.clear();
     });
   }
 
@@ -69,17 +74,33 @@ export class AiColumnService<T> {
     return m;
   }
 
+  /** True when the server fills the column (`fillServer` with a data source). */
+  private remote(ai: AiColumnOptions<T>): boolean {
+    return !!ai.fillServer && this.g.server.active;
+  }
+
   /** True when the row needs a value from the hook. */
   private wants(col: Column<T>, node: RowNode<T>): boolean {
     if (node.group || node.loading || node.pinned || node.total || !col.field) return false;
+    const ai = col.def.ai!;
+    const remote = this.remote(ai);
+    if (!ai.fill && !remote) return false;
     if (this.stateOf(col.colId).has(node.id)) return false;
-    return !!this.stale.get(col.colId)?.has(node.id) || isBlank(col.getRaw(node.data));
+    if (this.stale.get(col.colId)?.has(node.id)) return true;
+    // a server that left a row blank is not asked again for it (its rows load again after
+    // each fill, and would ask forever)
+    if (remote && this.asked.get(col.colId)?.has(node.id)) return false;
+    return isBlank(col.getRaw(node.data));
   }
 
   /** Called for every cell drawn: queues rows without a value, and shows loading and errors. */
   decorate(cell: HTMLElement, node: RowNode<T>, col: Column<T>): void {
     if (!col.def.ai) return;
-    if (this.wants(col, node)) this.enqueue(col, node);
+    if (this.wants(col, node)) {
+      // a fill of every server row is on its way: this row's value comes with it
+      if (this.whole.has(col.colId)) this.stateOf(col.colId).set(node.id, 'loading');
+      else this.enqueue(col, node);
+    }
     const st = this.stateOf(col.colId).get(node.id);
     // cells are reused: take off what an error left on this one
     const left = cell.dataset.gnAiError;
@@ -152,17 +173,25 @@ export class AiColumnService<T> {
     let set = this.controllers.get(colId);
     if (!set) this.controllers.set(colId, (set = new Set()));
     set.add(controller);
-    let result: AiFillResult | undefined;
+    let result: AiFillResult | void | undefined;
     let failure: string | null = null;
+    const remote = this.remote(ai);
     try {
-      result = await ai.fill({
-        colId,
-        header: col.header,
-        prompt: this.prompts.get(colId) ?? ai.prompt,
-        rows: nodes.map((n) => ({ id: n.id, data: n.data })),
-        columns: g.query.dataColumns().map(describeColumn),
-        signal: controller.signal,
-      });
+      result = remote
+        ? await ai.fillServer!(
+            this.serverRequest(col, ai, controller.signal, {
+              rowIds: nodes.map((n) => n.id),
+              refill: nodes.some((n) => !isBlank(col.getRaw(n.data))),
+            }),
+          )
+        : await ai.fill!({
+            colId,
+            header: col.header,
+            prompt: this.prompts.get(colId) ?? ai.prompt,
+            rows: nodes.map((n) => ({ id: n.id, data: n.data })),
+            columns: g.query.dataColumns().map(describeColumn),
+            signal: controller.signal,
+          });
     } catch (err) {
       failure = err instanceof Error ? err.message : String(err);
     } finally {
@@ -172,6 +201,8 @@ export class AiColumnService<T> {
     if (controller.signal.aborted || g.destroyed) return this.flush();
     const filled: string[] = [];
     const errors: Array<{ rowId: string; error: string }> = [];
+    /** Rows the server filled without sending the value: read again from it. */
+    let reload = false;
     nodes.forEach((node, i) => {
       if (states.get(node.id) !== 'loading') return; // asked again meanwhile
       if (failure !== null) {
@@ -195,11 +226,114 @@ export class AiColumnService<T> {
       }
       states.delete(node.id);
       this.stale.get(colId)?.delete(node.id);
-      if (v === undefined) return; // left for the next fill
+      if (remote) this.askedOf(colId).add(node.id);
+      if (v === undefined) {
+        // client: left for the next fill; server: it has the value
+        if (remote) {
+          reload = true;
+          filled.push(node.id);
+        }
+        return;
+      }
       setPath(node.data, col.field!, v);
       filled.push(node.id);
     });
     this.redraw();
+    if (reload) g.server.refresh({ purge: false });
+    g.events.emit('aiColumnFilled', { colId, rowIds: filled, errors });
+    this.flush();
+  }
+
+  private askedOf(colId: string): Set<string> {
+    let set = this.asked.get(colId);
+    if (!set) this.asked.set(colId, (set = new Set()));
+    return set;
+  }
+
+  private serverRequest(
+    col: Column<T>,
+    ai: AiColumnOptions<T>,
+    signal: AbortSignal,
+    rows: { rowIds?: string[]; refill: boolean },
+  ): AiServerFillRequest {
+    const { g } = this;
+    const query: AiServerFillRequest['query'] = {
+      sort: g.state.sort.map((x) => ({ ...x })),
+      filter: structuredClone(g.state.filter),
+      quickFilter: g.state.quickFilter,
+      groupBy: g.server.groupCols.map((c) => c.colId),
+    };
+    if (g.state.advancedFilter) query.advancedFilter = structuredClone(g.state.advancedFilter);
+    return {
+      colId: col.colId,
+      header: col.header,
+      prompt: this.prompts.get(col.colId) ?? ai.prompt,
+      field: col.field!,
+      ...(rows.rowIds ? { rowIds: rows.rowIds } : {}),
+      refill: rows.refill,
+      query,
+      columns: g.query.dataColumns().map(describeColumn),
+      signal,
+    };
+  }
+
+  /**
+   * A fill of every row of the server's query (`fillServer` without ids): the loaded rows
+   * that wait for it show as loading, and the rows load again when it is done.
+   */
+  private async runWhole(col: Column<T>, ai: AiColumnOptions<T>, refill: boolean): Promise<void> {
+    const { g } = this;
+    const colId = col.colId;
+    const states = this.stateOf(colId);
+    this.whole.add(colId);
+    for (const n of this.nodes())
+      if (refill ? !n.group && !n.loading && !n.pinned && !n.total : this.wants(col, n))
+        states.set(n.id, 'loading');
+    this.running.set(colId, (this.running.get(colId) ?? 0) + 1);
+    const controller = new AbortController();
+    let set = this.controllers.get(colId);
+    if (!set) this.controllers.set(colId, (set = new Set()));
+    set.add(controller);
+    this.redraw();
+    let result: AiFillResult | void | undefined;
+    let failure: string | null = null;
+    try {
+      result = await ai.fillServer!(this.serverRequest(col, ai, controller.signal, { refill }));
+    } catch (err) {
+      failure = err instanceof Error ? err.message : String(err);
+    } finally {
+      set.delete(controller);
+      this.running.set(colId, Math.max(0, (this.running.get(colId) ?? 1) - 1));
+    }
+    if (controller.signal.aborted || g.destroyed) return this.flush();
+    this.whole.delete(colId);
+    const errors: Array<{ rowId: string; error: string }> = [];
+    const filled: string[] = [];
+    const byId = result && !Array.isArray(result) ? (result as Record<string, unknown>) : {};
+    for (const [id, st] of [...states]) {
+      if (st !== 'loading') continue;
+      const v = byId[id];
+      const error =
+        failure ??
+        (v instanceof Error
+          ? v.message
+          : v && typeof v === 'object' && 'error' in v
+            ? String((v as { error: unknown }).error)
+            : null);
+      if (error !== null) {
+        states.set(id, { error });
+        errors.push({ rowId: id, error });
+        continue;
+      }
+      states.delete(id);
+      this.askedOf(colId).add(id);
+      filled.push(id);
+      const node = this.nodes().find((n) => n.id === id);
+      if (node && v !== undefined) setPath(node.data, col.field!, v);
+    }
+    this.stale.delete(colId);
+    this.redraw();
+    if (failure === null) g.server.refresh({ purge: false });
     g.events.emit('aiColumnFilled', { colId, rowIds: filled, errors });
     this.flush();
   }
@@ -225,6 +359,7 @@ export class AiColumnService<T> {
     this.controllers.delete(colId);
     this.queue.delete(colId);
     this.running.delete(colId);
+    this.whole.delete(colId);
   }
 
   /**
@@ -237,7 +372,14 @@ export class AiColumnService<T> {
     if (!rowIds) {
       this.abort(colId);
       this.states.delete(colId);
-    }
+      this.asked.delete(colId);
+      // the server fills every row of its query again, in one call
+      if (this.remote(col.def.ai)) {
+        this.stale.delete(colId);
+        void this.runWhole(col, col.def.ai, true).then(() => this.settle());
+        return;
+      }
+    } else for (const id of rowIds) this.asked.get(colId)?.delete(id);
     let stale = this.stale.get(colId);
     if (!stale) this.stale.set(colId, (stale = new Set()));
     const ids = rowIds ?? this.nodes().map((n) => n.id);
@@ -259,7 +401,10 @@ export class AiColumnService<T> {
   fill(colId: string): Promise<void> {
     const col = this.g.columns.find(colId);
     if (!col?.def.ai) return Promise.resolve();
-    for (const node of this.nodes()) if (this.wants(col, node)) this.enqueue(col, node);
+    if (this.remote(col.def.ai)) {
+      // every row of the server's query, not only the loaded ones
+      if (!this.whole.has(colId)) void this.runWhole(col, col.def.ai, false);
+    } else for (const node of this.nodes()) if (this.wants(col, node)) this.enqueue(col, node);
     return new Promise((resolve) => {
       let list = this.waiting.get(colId);
       if (!list) this.waiting.set(colId, (list = []));

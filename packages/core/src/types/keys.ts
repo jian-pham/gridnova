@@ -2,8 +2,9 @@
  * The grid's own keyboard actions, which `keyBindings` can move to other keys or turn off.
  * Moving (arrows, Tab, Home / End, PageUp / PageDown), Enter, Escape and Space are not
  * actions: they stay where they are (take a key over with `registerShortcut`).
- * `widenColumn` and `narrowColumn` work on a column header the keyboard is on; the others on
- * the cells.
+ * `widenColumn` and `narrowColumn` work on a column header the keyboard is on;
+ * `groupEarlier`, `groupLater` and `ungroup` on a chip of the group panel; the
+ * others on the cells.
  */
 export type KeyAction =
   | 'undo'
@@ -20,7 +21,13 @@ export type KeyAction =
   | 'widenColumn'
   | 'narrowColumn'
   | 'fillDown'
-  | 'fillRight';
+  | 'fillRight'
+  | 'fillSeries'
+  | 'moveRowsUp'
+  | 'moveRowsDown'
+  | 'groupEarlier'
+  | 'groupLater'
+  | 'ungroup';
 
 /**
  * A key combination: modifiers and a key joined with `+`, e.g. `'Mod+Shift+F'`, `'Alt+Delete'`,

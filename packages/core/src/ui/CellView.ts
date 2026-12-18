@@ -1,4 +1,11 @@
-import type { CellParams, CellRendererResult, CellStyle, PresenceUser, RowNode } from '../types';
+import type {
+  CellParams,
+  CellRendererResult,
+  CellStyle,
+  MountedContent,
+  PresenceUser,
+  RowNode,
+} from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { RowEditAction } from '../editing/CellEditing';
@@ -372,14 +379,32 @@ export function appendContent<T>(
   if (out instanceof Node) target.appendChild(out);
   else if (typeof out === 'object' && 'mount' in out) {
     const host = el('span', 'gn-mount', target);
-    const cleanup = out.mount(host);
-    if (typeof cleanup === 'function') g.mounts.add(owner, cleanup);
+    // drawn to update a cell on the page: the content there may take this one (`update`)
+    if (g.mounts.pending) g.mounts.pending.push({ host, content: out });
+    else mountInto(g, host, out, owner);
   } else if (typeof out === 'object') target.insertAdjacentHTML('beforeend', out.html);
   else {
     target.appendChild(document.createTextNode(String(out)));
     return false;
   }
   return true;
+}
+
+/** Mounts content into its host and records it under `owner` (the cell). */
+export function mountInto<T>(
+  g: GridCore<T>,
+  host: HTMLElement,
+  content: MountedContent,
+  owner: HTMLElement,
+): void {
+  const cleanup = content.mount(host);
+  // content that can be updated is kept track of even without a cleanup
+  if (typeof cleanup === 'function' || content.update)
+    g.mounts.track(owner, {
+      host,
+      content,
+      cleanup: typeof cleanup === 'function' ? cleanup : undefined,
+    });
 }
 
 /** Sets inline styles; keys starting with `--` are custom properties. */

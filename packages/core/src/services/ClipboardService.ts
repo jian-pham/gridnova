@@ -4,23 +4,49 @@ import type { GridCore } from '../core/GridCore';
 import { toEventChanges, type CellUpdate } from './EditService';
 import { parseDelimited, toDelimited } from '../export/delimited';
 import { toDateInputValue } from '../utils/value';
+import { rewriteReferences } from '../formula/formula';
+
+/**
+ * The typed formulas of a copy, by copied row and column (null: a value), and where each cell
+ * lay on its sheet.
+ */
+interface CopiedFormulas {
+  text: string;
+  cut: boolean;
+  cells: Array<Array<{ formula: string | null; at: { row: number; col: number } | null }>>;
+}
+
+/**
+ * The last copy made in any grid of the page, with its formulas. The clipboard holds one copy,
+ * so a copy in another grid replaces it: a paste of the same text into a grid linked to the
+ * source as a sheet of the same workbook writes the formulas, any other grid takes the text.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a copy from a grid of any row type
+let lastCopy: { from: ClipboardService<any>; copied: CopiedFormulas | null } | null = null;
 
 /** Copy and paste as tab-separated text (the format Excel and Google Sheets use). */
 export class ClipboardService<T> {
   /** The grid's last copy, pasted when the system clipboard cannot be read. */
   private last: string | null = null;
-  /**
-   * The typed formulas of the grid's last copy, by copied row and column (null: a value), and
-   * where each cell lay on the sheet. A paste of the same text writes them with their
-   * relative references moved; a cut moves them unchanged, as in Excel.
-   */
-  private copied: {
-    text: string;
-    cut: boolean;
-    cells: Array<Array<{ formula: string | null; at: { row: number; col: number } | null }>>;
-  } | null = null;
 
-  constructor(private readonly g: GridCore<T>) {}
+  /**
+   * The typed formulas of this grid's copy while it is the last one made. A paste of the same
+   * text writes them with their relative references moved; a cut moves them unchanged, as in
+   * Excel.
+   */
+  private get copied(): CopiedFormulas | null {
+    return lastCopy?.from === this ? lastCopy.copied : null;
+  }
+  private set copied(value: CopiedFormulas | null) {
+    lastCopy = { from: this, copied: value };
+  }
+
+  constructor(readonly g: GridCore<T>) {}
+
+  /** Forgets this grid's copy (the grid is destroyed). */
+  dispose(): void {
+    if (lastCopy?.from === this) lastCopy = null;
+  }
 
   /**
    * Remembers a copy made with Ctrl+C / Ctrl+X (the browser already put it on the clipboard),
@@ -174,9 +200,10 @@ export class ClipboardService<T> {
       ? dataCols.filter((c) => c <= r.endCol)
       : dataCols.slice(0, Math.max(...data.map((d) => d.length)));
 
-    // the grid's own copy, unchanged by a beforePaste handler: formulas go in as formulas
-    const own =
-      this.copied && data === parsed && sameText(text) === this.copied.text ? this.copied : null;
+    // the grid's own copy, or one made in another sheet of its workbook, unchanged by a
+    // beforePaste handler: formulas go in as formulas
+    const source = data === parsed ? this.formulaSource(text) : null;
+    const own = source?.copied ?? null;
     const items: CellUpdate<T>[] = [];
     let lastRow = r.startRow;
     for (let i = 0; i < rowCount; i++) {
@@ -192,7 +219,7 @@ export class ClipboardService<T> {
         const value =
           from?.formula && col.def.formulas
             ? own!.cut
-              ? from.formula
+              ? source!.cut(from.formula)
               : g.columns.moveFormula(from.formula, from.at, g.columns.sheetPlace(col, node.data))
             : col.parse(cellText, node.data);
         items.push({ node, col, value });
@@ -200,7 +227,7 @@ export class ClipboardService<T> {
     }
     const changes = g.edits.apply(items, 'paste');
     // a cut is pasted once with its formulas; pasting it again pastes the text
-    if (own?.cut) this.copied = null;
+    if (own?.cut) lastCopy = null;
     if (!single && targetCols.length) {
       g.selection.setRange(
         {
@@ -214,6 +241,35 @@ export class ClipboardService<T> {
       g.renderer.paint();
     }
     g.events.emit('paste', { range: { ...g.selection.range! }, changes: toEventChanges(changes) });
+  }
+
+  /**
+   * The copy whose formulas a paste of `text` writes: this grid's own, or one made in a grid
+   * linked to this one as a sheet of the same workbook. A copied formula moves its relative
+   * references by the distance between the cells, and those without a sheet name then read
+   * this sheet, as in Excel. `cut` gives a cut formula as written here: unchanged from this
+   * grid; from another sheet, its references without a sheet name get the source sheet's, so
+   * they still read the cells they read there (Excel does the same).
+   */
+  private formulaSource(
+    text: string,
+  ): { copied: CopiedFormulas; cut: (formula: string) => string } | null {
+    const copy = lastCopy;
+    if (!copy?.copied || sameText(text) !== copy.copied.text) return null;
+    if (copy.from === this) return { copied: copy.copied, cut: (f) => f };
+    const links = this.g.columns.links;
+    const model = copy.from.g.columns;
+    const name = links && model.links === links ? links.nameOf?.(model) : undefined;
+    if (name === undefined) return null;
+    return {
+      copied: copy.copied,
+      cut: (f) =>
+        `=${rewriteReferences(
+          f.slice(1),
+          (ref) => (ref.sheet === undefined ? { ...ref, sheet: name } : null),
+          model.isFieldName,
+        )}`,
+    };
   }
 }
 

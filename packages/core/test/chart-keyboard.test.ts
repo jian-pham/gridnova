@@ -144,6 +144,27 @@ describe('chart keyboard', () => {
     expect(live.textContent).toBe('Chart filter cleared');
   });
 
+  it('moves down the rows of a heatmap with Up / Down, across its series with Left / Right', () => {
+    grid = make();
+    const chart = grid.openChart({ range: ALL, type: 'heatmap' })!;
+    const { plot, focused } = plotOf(chart);
+    plot.focus();
+    expect(focused()).toBe('Jan · North: 10');
+    press(plot, 'ArrowDown');
+    expect(focused()).toBe('Feb · North: 20');
+    press(plot, 'ArrowRight');
+    expect(focused()).toBe('Feb · South: –'); // an empty cell is a stop too
+    press(plot, 'ArrowDown');
+    expect(focused()).toBe('Mar · South: 8');
+    press(plot, 'ArrowDown');
+    expect(focused()).toBe('Mar · South: 8');
+    press(plot, 'ArrowUp');
+    press(plot, 'ArrowUp');
+    expect(focused()).toBe('Jan · South: 4');
+    press(plot, 'ArrowLeft');
+    expect(focused()).toBe('Jan · North: 10');
+  });
+
   it('moves in drawing order where marks have no series', () => {
     const marks = [0, 1, 2].map((i) => {
       const m = document.createElementNS('http://www.w3.org/2000/svg', 'path');

@@ -755,9 +755,18 @@ export interface ExportOptions {
   fileName?: string;
   /**
    * Excel: charts (from `openChart` / `openPivotChart`) as pictures under the rows, one under
-   * the other. Only the async exports (`getExcelBytesAsync`, `exportExcel`) place them.
+   * the other. Only the async exports (`getExcelBytesAsync`, `exportExcel`) place them; see
+   * `chartFormat` for Excel charts instead.
    */
   charts?: ExportChart[];
+  /**
+   * Excel: how `charts` go in. `'picture'`: pictures, as before. `'native'`: bar, line, pie
+   * and combo range charts of this grid become Excel charts over the exported cells, so they
+   * follow edits made in Excel; the sync `getExcelBytes` writes them too. Other kinds, pivot
+   * charts and charts whose rows or columns are not together in the file stay pictures (async
+   * exports only). Default `'picture'`.
+   */
+  chartFormat?: 'picture' | 'native';
   /** Only the selected range. */
   onlySelected?: boolean;
   /** Use formatted text instead of raw values. Default false for Excel, true for CSV. */
@@ -770,7 +779,11 @@ export interface ExportOptions {
   separator?: string;
   /** Excel: cell notes as Excel notes (comments). Default true. */
   includeNotes?: boolean;
-  /** Excel: cell formats (`setCellFormat`, `userFormatting`) as cell styles. Default true. */
+  /**
+   * Cell formats (`setCellFormat`, `userFormatting`, an Excel import): as cell styles in Excel
+   * and as cell formatting in Word (default true); drawn in print and PDF only when true
+   * (default false there).
+   */
   includeCellFormats?: boolean;
   /**
    * Excel: the look code gives cells, as cell styles: `conditionalFormats` (styles, color
@@ -786,7 +799,10 @@ export interface ExportOptions {
    * down. A combo column also takes other text. Default false.
    */
   includeDropdowns?: boolean;
-  /** Excel: freezes the columns pinned left, beside the frozen header rows. Default false. */
+  /**
+   * Excel: freezes the columns pinned left, beside the frozen header rows, and the grid's
+   * frozen rows (`freeze.rows`, not with `onlySelected`) under the header. Default false.
+   */
   freezePinnedColumns?: boolean;
   /**
    * Excel: pictures of `renderer: 'image'` columns in their cells, instead of their address.
@@ -811,12 +827,23 @@ export interface ExportOptions {
    * until Excel works them out (on opening). `'cells'`: formulas typed into `formulas`
    * columns; `'columns'`: also each column `formula`, in every cell of the column; `'values'`:
    * results only, as before. Cell addresses point to where the cells went in the file, field
-   * names to the cell of the row. A formula Excel cannot work out the same way (a cell, column
-   * or sheet not in the file, a range whose rows are not side by side there, a named range,
-   * a function Excel lacks or a result that spills) keeps its value. Not with `formatted`.
+   * names to the cell of the row. Named ranges and constants (`names`) become the file's
+   * defined names; a result that spills becomes a dynamic-array formula (Excel 365; older
+   * versions read an array formula with the same values). A formula Excel cannot work out the
+   * same way (a cell, column or sheet not in the file, a range whose rows are not side by side
+   * there, a name whose definition the file cannot hold, a function Excel lacks, a spill whose
+   * cells are not together in the file) keeps its value. Not with `formatted`.
    * Default `'cells'`.
    */
   formulas?: 'cells' | 'columns' | 'values';
+  /**
+   * Excel: group rows, total rows and the footer get `SUBTOTAL` formulas over the rows they
+   * total, under columns with a built-in `aggregate` (sum, avg, count, min, max), so they
+   * follow edits made in Excel. A total Excel would work out differently from the cells in
+   * the file (collapsed groups, deleted rows, text read as numbers) keeps its value. Not with
+   * `formulas: 'values'` or `formatted`. Default false.
+   */
+  subtotals?: boolean;
   /**
    * Excel: how columns' `conditionalFormats` go in. `'styles'`: with `includeCellStyles`, each
    * cell gets the look the rules gave it at export, as before. `'rules'`: rules Excel can

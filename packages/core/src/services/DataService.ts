@@ -26,7 +26,21 @@ export class DataService<T> {
     g.edits.emitHistory();
   }
 
+  /**
+   * Adds rows marked `added`. In spreadsheet mode references to the rows after them move on,
+   * in the same undo step (`SheetService.rowsFromCode`).
+   */
   addRows(
+    rows: T[],
+    options: { index?: number; parentId?: string | number; focus?: boolean },
+  ): RowNode<T>[] {
+    return this.g.sheetSvc.rowsFromCode(
+      () => this.addRowsNow(rows, options),
+      (nodes) => nodes.length > 0,
+    );
+  }
+
+  private addRowsNow(
     rows: T[],
     options: { index?: number; parentId?: string | number; focus?: boolean },
   ): RowNode<T>[] {
@@ -69,7 +83,18 @@ export class DataService<T> {
     return nodes;
   }
 
+  /**
+   * Marks rows deleted; new rows go at once. In spreadsheet mode references to rows that went
+   * away give `#REF!` and those after them move up, in the same undo step.
+   */
   deleteRows(target?: RowRef<T>[]): RowNode<T>[] {
+    return this.g.sheetSvc.rowsFromCode(
+      () => this.deleteRowsNow(target),
+      (nodes) => nodes.length > 0,
+    );
+  }
+
+  private deleteRowsNow(target?: RowRef<T>[]): RowNode<T>[] {
     const { g } = this;
     g.editing.commitQuietly();
     const nodes = target ? this.resolve(target) : this.targetNodes();
@@ -108,6 +133,75 @@ export class DataService<T> {
       );
     g.events.emit('rowsMoved', { nodes: to.map((p) => p.node), target, position });
     g.edits.emitHistory();
+    return true;
+  }
+
+  /**
+   * Row drag by keys: moves the focused row one place up or down among its siblings (past the
+   * next sibling in view), with the selected rows when it is selected, else with the rows of
+   * the range it is in. Only the focused row's siblings move (tree data keeps its levels).
+   * The focus and the range follow the rows; the move is read out.
+   */
+  moveFocusedRows(direction: 'up' | 'down'): boolean {
+    const { g } = this;
+    const f = g.selection.focus;
+    if (!f || !g.canMoveRows) return false;
+    const focused = g.display.rows[f.rowIndex];
+    if (!focused || focused.group || focused.loading || focused.pinned) return false;
+    const range = g.selection.range;
+    const inRange =
+      !!range && range.endRow > range.startRow && g.selection.inRange(f.rowIndex, f.colIndex);
+    const picked = focused.selected
+      ? g.select.selectedNodes()
+      : inRange
+        ? g.display.rows.slice(range!.startRow, range!.endRow + 1)
+        : [focused];
+    const along = new Set(picked.filter((n) => n.parent === focused.parent && !n.group));
+    along.add(focused);
+    const siblings = focused.parent ? focused.parent.children! : g.rows.roots;
+    const moving = siblings.filter((n) => along.has(n));
+    // the next sibling the user can see: a filtered-out one would make the move look void
+    const shown = g.pipeline.rows;
+    const up = direction === 'up';
+    let target: RowNode<T> | undefined;
+    const from = siblings.indexOf(moving[up ? 0 : moving.length - 1]);
+    for (let i = from + (up ? -1 : 1); i >= 0 && i < siblings.length; i += up ? -1 : 1) {
+      const s = siblings[i];
+      if (!along.has(s) && shown.includes(s)) {
+        target = s;
+        break;
+      }
+    }
+    if (!target || !this.moveRows(moving, target, up ? 'before' : 'after')) return false;
+    // the focus stays on its row; a range of rows follows them
+    const at = g.view.reveal(focused);
+    if (at >= 0) {
+      if (inRange) {
+        const rows = moving.map((n) => g.view.reveal(n)).filter((i) => i >= 0);
+        g.selection.setRange(
+          {
+            startRow: Math.min(...rows),
+            endRow: Math.max(...rows),
+            startCol: range!.startCol,
+            endCol: range!.endCol,
+          },
+          { rowIndex: at, colIndex: f.colIndex },
+        );
+        g.select.afterChange();
+      } else g.select.setFocus({ rowIndex: at, colIndex: f.colIndex }, false);
+    }
+    const list = focused.parent ? focused.parent.children! : g.rows.roots;
+    const position = g.announcer.number(list.indexOf(moving[0]) + 1);
+    const total = g.announcer.number(list.length);
+    g.announcer.announce(
+      moving.length === 1
+        ? g.text('announceRowMoved', { position, total })
+        : g.text('announceRowsMoved', {
+            count: g.announcer.number(moving.length),
+            position,
+            total,
+          }),
+    );
     return true;
   }
 

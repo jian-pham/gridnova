@@ -1,7 +1,7 @@
 import type { CellRange, RowNode } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { CellHit } from '../ui/BodyView';
-import { resolveCellMenu } from '../ui/cellMenu';
+import { openCellMenu, rowNumberMenu } from '../ui/cellMenu';
 import type { RowEditAction } from '../editing/CellEditing';
 
 /** Clicks, double clicks and drag-selection in the body. */
@@ -251,18 +251,16 @@ export class MouseHandler<T> {
     const node = g.display.rows[hit.rowIndex];
     const col = g.columns.displayed[hit.colIndex];
     if (!node || !col) return;
-    // right click outside the range moves the focus there first
-    if (!g.selection.inRange(hit.rowIndex, hit.colIndex)) {
+    const range = g.selection.range;
+    if (col.special === 'rownum' && g.opts.enableRangeSelection && rowNumberMenu(g)) {
+      // a row number outside the selected rows selects its row, as a sheet does
+      if (!range || hit.rowIndex < range.startRow || hit.rowIndex > range.endRow)
+        g.select.selectRowRange(hit.rowIndex, hit.rowIndex);
+    } else if (!g.selection.inRange(hit.rowIndex, hit.colIndex)) {
+      // right click outside the range moves the focus there first
       g.select.setFocus({ rowIndex: hit.rowIndex, colIndex: hit.colIndex }, false);
     }
-    g.events.emit('cellContextMenu', { ...g.cellParams(node, col, hit.rowIndex), event: e });
-    // a handler that called preventDefault() shows its own menu
-    if (e.defaultPrevented) return;
-    const items = resolveCellMenu(g, node, col, hit.rowIndex, e);
-    if (!items.length) return;
-    e.preventDefault();
-    g.editing.commitQuietly();
-    g.menu.open(items, e.clientX, e.clientY);
+    openCellMenu(g, hit.rowIndex, hit.colIndex, e);
   }
 
   onDblClick(e: MouseEvent): void {

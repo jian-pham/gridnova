@@ -2,6 +2,7 @@ import type { KeyAction } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { Column } from '../model/ColumnModel';
 import type { RowNode } from '../types';
+import { openCellMenu } from '../ui/cellMenu';
 import { actionFor, runShortcut } from './keys';
 
 /** The keys the browser turns into copy / cut / paste events. */
@@ -79,9 +80,11 @@ export class KeyboardHandler<T> {
       g.edits.apply([{ node, col, value: !col.getValue(node.data) }], 'edit');
 
     if (this.cellMetaKey(e, key, ctrl, node, col)) return;
+    if (this.menuKey(e, key, ctrl, f.rowIndex, f.colIndex)) return;
 
     const action = actionFor(e, g.opts.keyBindings);
-    if (action) return this.run(action, e);
+    // an action that does not apply here (row moves without a rowDrag column) leaves the key
+    if (action && this.run(action, e) !== false) return;
     if (ctrl && !e.altKey && !e.shiftKey && NATIVE_CLIPBOARD[key.toLowerCase()]) {
       // copy / cut / paste moved to other keys: these must not copy, cut or paste either
       e.preventDefault();
@@ -220,12 +223,38 @@ export class KeyboardHandler<T> {
     return false;
   }
 
+  /**
+   * Shift+F10 or the menu key: the cell menu of the focused cell, under it, as a right click
+   * there would open it. True when the grid (or a `cellContextMenu` handler) took the key;
+   * with nothing to show the key is left to the browser.
+   */
+  private menuKey(
+    e: KeyboardEvent,
+    key: string,
+    ctrl: boolean,
+    rowIndex: number,
+    colIndex: number,
+  ): boolean {
+    const { g } = this;
+    if (ctrl || e.altKey) return false;
+    if (!(key === 'ContextMenu' && !e.shiftKey) && !(key === 'F10' && e.shiftKey)) return false;
+    const cell = g.body.visibleCell(rowIndex, colIndex);
+    const box = cell?.getBoundingClientRect();
+    const x = box ? box.left : 0;
+    const y = box ? box.bottom : 0;
+    const menu = new MouseEvent('contextmenu', { clientX: x, clientY: y, cancelable: true });
+    if (!openCellMenu(g, rowIndex, colIndex, menu, x, y)) return false;
+    e.preventDefault();
+    return true;
+  }
+
   /** Runs the first `registerShortcut` handler for this key. True when it took the key. */
   private runShortcut(e: KeyboardEvent): boolean {
     return runShortcut(this.g, e, false);
   }
 
-  private run(action: KeyAction, e: KeyboardEvent): void {
+  /** Runs a cell action; false when it does not apply here and the key goes on as a plain key. */
+  private run(action: KeyAction, e: KeyboardEvent): boolean | void {
     const { g } = this;
     switch (action) {
       case 'find':
@@ -258,6 +287,18 @@ export class KeyboardHandler<T> {
         if (!g.opts.spreadsheet || !g.selection.range) return;
         e.preventDefault();
         g.edits.fillAlong(action === 'fillDown' ? 'down' : 'right');
+        return;
+      case 'fillSeries':
+        if (!g.selection.range) return;
+        e.preventDefault();
+        g.edits.fillSeries();
+        return;
+      case 'moveRowsUp':
+      case 'moveRowsDown':
+        // only where rows can be dragged here; elsewhere Alt+Shift+arrows keep their old work
+        if (!g.columns.all.some((c) => c.def.rowDrag) || !g.canMoveRows) return false;
+        e.preventDefault();
+        g.data.moveFocusedRows(action === 'moveRowsUp' ? 'up' : 'down');
         return;
       case 'smartPaste': {
         if (!g.smartPaste.enabled) return;

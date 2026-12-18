@@ -407,15 +407,18 @@ const MOVES = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home'
 /**
  * The mark a key moves to from `at` in `list` (marks in drawing order). Left / Right go
  * along a series (the marks with the same `data-s`), Up / Down across the series of one
- * category (the same `data-i`); marks without them go in drawing order.
+ * category (the same `data-i`); marks without them go in drawing order. `rowsDown`: the
+ * categories are rows and the series columns (a heatmap), so Up / Down go along a series
+ * (down its rows) and Left / Right across the series.
  */
-export function nextMark(list: Element[], at: number, key: string): number {
+export function nextMark(list: Element[], at: number, key: string, rowsDown = false): number {
   if (!list.length) return -1;
   if (at < 0 || at >= list.length) return key === 'End' ? list.length - 1 : 0;
   if (key === 'Home') return 0;
   if (key === 'End') return list.length - 1;
   const cur = list[at];
-  const along = key === 'ArrowLeft' || key === 'ArrowRight';
+  const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+  const along = rowsDown ? !horizontal : horizontal;
   const dir = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1;
   const attr = along ? 'data-s' : 'data-i';
   const own = cur.getAttribute(attr);
@@ -752,7 +755,7 @@ function openPanel<T>(
     if (MOVES.has(e.key)) {
       e.preventDefault();
       e.stopPropagation();
-      focusMark(nextMark(marks(), focused, e.key));
+      focusMark(nextMark(marks(), focused, e.key, type === 'heatmap'));
     } else if (e.key === 'Enter' || e.key === ' ') {
       const m = marks()[focused];
       if (!m || !source.pick) return;
@@ -832,6 +835,23 @@ function openPanel<T>(
       draw();
     },
     getFormat: (): ChartFormat => structuredClone(format),
+    getSeries: () => seriesOptions,
+    getTitle: () => title.textContent ?? '',
+    /** The plot's size in pixels, as the picture exports draw it. */
+    getSize() {
+      const s = chartSvg();
+      return {
+        width: Number(s?.getAttribute('width')) || 480,
+        height: Number(s?.getAttribute('height')) || 240,
+      };
+    },
+    /** The theme's color of a series slot (`--gn-chart-N`), or undefined. */
+    slotColor(i: number): string | undefined {
+      const v = getComputedStyle(panel)
+        .getPropertyValue(`--gn-chart-${(i % SLOTS) + 1}`)
+        .trim();
+      return v || undefined;
+    },
     getData: () => source.data(),
     toSvg() {
       const s = chartSvg();
@@ -931,9 +951,55 @@ export function openRangeChart<T>(
     toCanvas: panel.toCanvas,
     close: panel.close,
   };
+  // what a native Excel chart of this one needs: its rows and columns, as drawn now
+  chartSources.set(handle, () => {
+    const rows = kept?.rows ?? rangeRows(g, range!);
+    const { label, values } = kept ?? rangeColumns(g, range!, rows);
+    const data = chartDataOf(g, rows, label, values);
+    return {
+      grid: g,
+      type: panel.type,
+      title: panel.getTitle(),
+      rows: rows.map((r) => r.node),
+      label,
+      values,
+      categories: data.categories,
+      series: panel.getSeries(),
+      format: panel.getFormat(),
+      size: panel.getSize(),
+      slotColor: panel.slotColor,
+    };
+  });
   panel.draw();
   return handle;
 }
+
+/** A range chart as an Excel chart needs it (see `chartSources`). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the grid of any row type
+export interface ChartSource<T = any> {
+  grid: GridCore<T>;
+  type: RangeChartType;
+  title: string;
+  /** The data rows charted, in order. */
+  rows: RowNode<T>[];
+  /** The column naming the categories, or null when they are numbered. */
+  label: Column<T> | null;
+  /** The series columns, hidden ones included (they keep their color slots). */
+  values: Column<T>[];
+  /** The category texts as the chart shows them. */
+  categories: string[];
+  series: Record<string, RangeChartSeriesOptions>;
+  format: ChartFormat;
+  size: { width: number; height: number };
+  slotColor(i: number): string | undefined;
+}
+
+/**
+ * The cells behind each open range chart, by its handle: the Excel export turns a chart into
+ * a native chart over the exported cells with it. Pivot charts have none (their values are
+ * not cells of the grid).
+ */
+export const chartSources = new WeakMap<object, () => ChartSource>();
 
 /**
  * Opens a chart of a pivot: of `options.pivot`, else of the grid's pivot mode (followed as it

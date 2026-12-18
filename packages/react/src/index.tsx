@@ -91,6 +91,8 @@ function toIconSpec(icon: ReactIconSpec): IconSpec | undefined {
 /** React content mounted into grid cells, rendered as portals by `<PortalHost>`. */
 class PortalStore {
   private items = new Map<number, { el: HTMLElement; node: ReactNode }>();
+  /** The portal shown in each element, so a pushed value can update it in place. */
+  private byEl = new WeakMap<HTMLElement, number>();
   private snapshot: Array<[number, { el: HTMLElement; node: ReactNode }]> = [];
   private listeners = new Set<() => void>();
   private seq = 0;
@@ -109,11 +111,21 @@ class PortalStore {
       mount: (el) => {
         const id = ++this.seq;
         this.items.set(id, { el, node });
+        this.byEl.set(el, id);
         this.changed();
         return () => {
           this.items.delete(id);
           this.changed();
         };
+      },
+      // the same portal renders the new content: React reconciles, state and focus stay
+      update: (el) => {
+        const id = this.byEl.get(el);
+        const item = id === undefined ? undefined : this.items.get(id);
+        if (!item) return false;
+        item.node = node;
+        this.changed();
+        return true;
       },
     };
   }

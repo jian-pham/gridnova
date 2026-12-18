@@ -110,6 +110,9 @@
     },
     "./style.css": "./dist/gridnova.css",
     "./gridnova.css": "./dist/gridnova.css",
+    "./themes/ledger.css": "./dist/themes/ledger.css",
+    "./themes/paper.css": "./dist/themes/paper.css",
+    "./themes/ticker.css": "./dist/themes/ticker.css",
     "./package.json": "./package.json"
   },
   "unpkg": "./dist/gridnova.global.js",

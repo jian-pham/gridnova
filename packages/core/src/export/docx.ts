@@ -6,7 +6,7 @@
  */
 import type { CellFormat } from '../types';
 import { toArgb } from './xlsx';
-import type { PrintAlign, PrintCell, PrintTable } from './pdf/table';
+import { cssBorder, type PrintAlign, type PrintCell, type PrintTable } from './pdf/table';
 import { zip } from './zip';
 
 /** Layout of `buildDocx`. Sizes in points. */
@@ -63,8 +63,11 @@ function runs(text: string, rPr: string): string {
     .join('');
 }
 
-function runProps(bold: boolean, format?: CellFormat, size?: number): string {
+function runProps(bold: boolean, format?: CellFormat, size = format?.fontSize): string {
   let p = '';
+  const family = format?.fontFamily && esc(format.fontFamily);
+  if (family)
+    p += `<w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}" w:cs="${family}"/>`;
   if (bold || format?.bold) p += '<w:b/><w:bCs/>';
   if (format?.italic) p += '<w:i/><w:iCs/>';
   const color = wordColor(format?.color);
@@ -72,6 +75,27 @@ function runProps(bold: boolean, format?: CellFormat, size?: number): string {
   if (size) p += `<w:sz w:val="${Math.round(size * 2)}"/><w:szCs w:val="${Math.round(size * 2)}"/>`;
   if (format?.underline) p += '<w:u w:val="single"/>';
   return p ? `<w:rPr>${p}</w:rPr>` : '';
+}
+
+/** A cell's own borders (CSS borders of its format) as Word's, in the order Word wants. */
+function cellBorders(f: CellFormat): string {
+  const sides = [
+    ['top', f.borderTop],
+    ['left', f.borderLeft],
+    ['bottom', f.borderBottom],
+    ['right', f.borderRight],
+  ] as const;
+  let out = '';
+  for (const [side, css] of sides) {
+    const b = cssBorder(css);
+    if (!b) continue;
+    const val = b.style === 'solid' ? 'single' : b.style;
+    // eighths of a point; 1px is 0.75pt
+    const sz = Math.max(2, Math.min(96, Math.round(b.width * 6)));
+    const color = b.color ? b.color.slice(1).toUpperCase() : 'auto';
+    out += `<w:${side} w:val="${val}" w:sz="${sz}" w:space="0" w:color="${color}"/>`;
+  }
+  return out ? `<w:tcBorders>${out}</w:tcBorders>` : '';
 }
 
 /** Builds the .docx package of `table`. */
@@ -108,11 +132,13 @@ export function buildDocx(table: PrintTable, layout: DocxLayout = {}): Uint8Arra
     content: string,
     fill?: string | null,
     topRule = false,
+    f?: CellFormat,
   ) => {
     let tcPr = `<w:tcW w:w="${width}" w:type="dxa"/>`;
     if (span > 1) tcPr += `<w:gridSpan w:val="${span}"/>`;
     if (topRule)
       tcPr += '<w:tcBorders><w:top w:val="single" w:sz="12" w:color="000000"/></w:tcBorders>';
+    else if (f) tcPr += cellBorders(f);
     if (fill) tcPr += `<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`;
     return `<w:tc><w:tcPr>${tcPr}</w:tcPr>${content}</w:tc>`;
   };
@@ -147,6 +173,7 @@ export function buildDocx(table: PrintTable, layout: DocxLayout = {}): Uint8Arra
           para(c.text ? runs(c.text, runProps(bold, f)) : '', align, c.indent),
           fill,
           r.kind === 'total',
+          f,
         );
       })
       .join('');

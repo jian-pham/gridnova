@@ -84,7 +84,7 @@ export {
 } from './formula/formula';
 export { functionNames as formulaFunctionNames } from './formula/functions';
 export { columnLetter, columnIndex } from './formula/a1';
-export { serverPivot, pivotCellId } from './model/pivot';
+export { serverPivot, serverPivotDrillDown, pivotCellId } from './model/pivot';
 export type { FormulaFunction, FormulaErrorCode, FormulaReference } from './formula/formula';
 
 // utilities
@@ -101,7 +101,18 @@ export type {
   WorkbookEvents,
 } from './api/workbookView';
 export { readXlsx, readXlsxSheet, readXlsxSheetNames } from './import/readXlsx';
-export type { ImportCell, XlsxReadOptions, XlsxReadSheet } from './import/readXlsx';
+export type {
+  ImportCell,
+  XlsxReadFormula,
+  XlsxReadOptions,
+  XlsxReadSheet,
+} from './import/readXlsx';
+export { importWorkbook } from './api/importWorkbook';
+export type {
+  WorkbookImportResult,
+  WorkbookImportSheet,
+  WorkbookImportTarget,
+} from './api/importWorkbook';
 export { loadImages, fetchImage } from './export/images';
 export type { ImageLoader } from './export/images';
 export type {
@@ -113,6 +124,10 @@ export type {
   XlsxConditionalFormat,
   XlsxConditionalRule,
   XlsxCellIsOperator,
+  XlsxDefinedName,
+  XlsxChart,
+  XlsxChartRange,
+  XlsxChartSeries,
 } from './export/xlsx';
 
 export * from './types';

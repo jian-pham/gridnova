@@ -3620,6 +3620,16 @@ gn-grid {
   background: var(--gn-accent-ring);
 }
 
+/* the keyboard is on a chip (its × holds the focus): ring the whole chip */
+.gn-group-chip-remove:focus-visible {
+  outline: none;
+  background: var(--gn-accent-ring);
+}
+
+.gn-group-chip:has(> .gn-group-chip-remove:focus-visible) {
+  box-shadow: 0 0 0 3px var(--gn-accent-ring);
+}
+
 /* ---------- cell flash ---------- */
 .gn-root {
   --gn-flash-up: color-mix(in srgb, var(--gn-added) 28%, transparent);
@@ -4990,8 +5000,8 @@ gn-grid {
 }
 
 .gn-cal-outside {
+  /* muted, not faded: faded text fell under 4.5:1 (WCAG 1.4.3) */
   color: var(--gn-fg-subtle);
-  opacity: 0.6;
 }
 
 .gn-cal-today {
@@ -6231,6 +6241,12 @@ a.gn-file-name:hover {
 
   /* the ring round the focused grid is a box shadow */
   .gn-root:has(> .gn-scroller:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+
+  /* a group panel chip the keyboard is on */
+  .gn-group-chip:has(> .gn-group-chip-remove:focus-visible) {
     outline: 2px solid Highlight;
     outline-offset: 1px;
   }

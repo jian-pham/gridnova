@@ -58,6 +58,37 @@ describe('Vue content in cells', () => {
     expect(host.querySelector('.badge')).toBeNull();
   });
 
+  it('patches the mounted vnode in place when a pushed value redraws its cell', async () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    const grid = ref<{ api: { applyTransaction(tx: unknown): unknown } } | null>(null);
+    const columns: VueColumnDef<Row>[] = [
+      { field: 'name', renderer: (p) => h(Badge, { value: p.value }) },
+    ];
+    const app = createApp(
+      defineComponent({
+        setup() {
+          return () =>
+            h(GridNova, {
+              columns: columns as never,
+              rowData: [{ id: 1, name: 'Ann' }],
+              options: { getRowId: (r: Row) => r.id },
+              ref: grid,
+            });
+        },
+      }),
+    );
+    app.mount(host);
+    await nextTick();
+    const badge = host.querySelector('.gn-cell .badge')!;
+    expect(badge.textContent).toBe('Ann');
+    grid.value!.api.applyTransaction({ update: [{ id: 1, name: 'Anna' }] });
+    await nextTick();
+    expect(host.querySelector('.gn-cell .badge')).toBe(badge);
+    expect(badge.textContent).toBe('Anna');
+    app.unmount();
+  });
+
   it('mounts a vnode detail panel', async () => {
     host = document.createElement('div');
     document.body.appendChild(host);

@@ -1,5 +1,6 @@
 import type { RowData } from './common';
 import type { AggregateFn, AggregateName, ColumnDef } from './column';
+import type { DataSource } from './server';
 
 /**
  * A date interval for grouping and pivots, written after a field: `'orderDate:month'`.
@@ -79,8 +80,11 @@ export interface PivotValue<T = RowData> {
    * A calculated value, worked out from the other values of the same cell, keyed by their
    * `id`: `{ id: 'margin', calculate: (v) => v.revenue - v.cost }`. Totals and subtotals
    * calculate again from the totals of those values (Excel's calculated fields).
+   *
+   * Or an expression over those ids in the grid's formula syntax, `'revenue - cost'`: unlike
+   * a function it is kept by `getState` and can be sent to a data source.
    */
-  calculate?: (values: Record<string, number | null>) => unknown;
+  calculate?: ((values: Record<string, number | null>) => unknown) | string;
   /**
    * Name of the value for `calculate` of the others. Default: its `field`; required for a
    * calculated value and when two values read the same field.
@@ -148,4 +152,10 @@ export interface PivotDrillDownParams<T = RowData> {
   rowKeys: unknown[];
   /** The cell's number as shown. */
   cellValue: unknown;
+  /**
+   * With a data source (`pivotSupport.drillDown`) `rows` is empty and this data source gives
+   * the cell's rows: it asks the grid's own with `pivotDrillDown`. Pass it to a grid, or call
+   * `getRows` yourself.
+   */
+  dataSource?: DataSource<T>;
 }

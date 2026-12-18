@@ -472,6 +472,8 @@ export class ServerRows<T> {
     const size = this.blockSize;
     const start = b * size;
     const data = (result.rows ?? []).slice(0, size);
+    // pivot columns first: a group row takes the totals of the columns there are
+    if (result.pivotKeys && store === this.root) g.pivot.receiveKeys(result.pivotKeys);
     const groupCols = this.groupCols;
     let nodes: RowNode<T>[];
     if (store.level < groupCols.length) {
@@ -487,7 +489,6 @@ export class ServerRows<T> {
         else if (this.allOpen && this.isTree && g.canOpen(n)) n.expanded = true;
       }
     }
-    if (result.pivotKeys && store === this.root) g.pivot.receiveKeys(result.pivotKeys);
     store.blocks.set(b, { nodes, used: Date.now() });
     if (typeof result.rowCount === 'number') store.rowCount = Math.max(0, result.rowCount);
     else if (data.length < size) store.rowCount = start + data.length;

@@ -32,12 +32,32 @@ interface SheetShape<T> {
   /** The leaf definitions in order, to tell whether the columns changed. */
   leaves: ColumnDef<T>[];
   columns: ColumnDef<T>[];
-  states: Map<string, { pinned: Column<T>['pinned']; hidden: boolean }>;
+  /** What the user changed on each column: pin, visibility and width. */
+  states: Map<string, ColumnLook<T>>;
+  /** Column ids in the user's order (moved columns), specials included. */
+  order: string[];
   merges: Merge[];
   names: Record<string, string> | undefined;
   /** Puts the workbook's names back. */
   workbook?: () => void;
 }
+
+/** A column's pin, visibility and width, kept through rebuilding the columns and undo. */
+interface ColumnLook<T> {
+  pinned: Column<T>['pinned'];
+  hidden: boolean;
+  width: number;
+  baseWidth: number;
+  flexLocked: boolean;
+}
+
+const lookOf = <T>(c: Column<T>): ColumnLook<T> => ({
+  pinned: c.pinned,
+  hidden: !!c.hidden,
+  width: c.width,
+  baseWidth: c.baseWidth,
+  flexLocked: c.flexLocked,
+});
 
 type Rewrite = (ref: FormulaReference) => FormulaReference | '#REF!' | null;
 
@@ -134,9 +154,8 @@ export class SheetService<T> {
     return {
       leaves: leafDefs(g.opts.columns),
       columns: cloneTree(g.opts.columns),
-      states: new Map(
-        g.columns.all.map((c) => [c.colId, { pinned: c.pinned, hidden: !!c.hidden }]),
-      ),
+      states: new Map(g.columns.all.map((c) => [c.colId, lookOf(c)])),
+      order: g.columns.all.map((c) => c.colId),
       merges: this.merges.map(copyMerge),
       names: g.opts.names ? { ...g.opts.names } : undefined,
       workbook: g.columns.links?.saveNames?.(),
@@ -153,7 +172,7 @@ export class SheetService<T> {
     const merged = JSON.stringify(this.merges) !== JSON.stringify(shape.merges);
     this.merges = shape.merges.map(copyMerge);
     if (!sameList(leafDefs(g.opts.columns), shape.leaves))
-      this.rebuildColumns(cloneTree(shape.columns), shape.states);
+      this.rebuildColumns(cloneTree(shape.columns), shape.states, shape.order);
     if (merged) this.mergesChanged();
     this.redrawValues();
   }
@@ -246,14 +265,15 @@ export class SheetService<T> {
   }
 
   /**
-   * Sets the columns again, keeping what the user changed (pins, hidden columns, freeze), or
-   * the pins and hidden columns of `states` (undo).
+   * Sets the columns again, keeping what the user changed (pins, hidden columns, widths, the
+   * order of moved columns, freeze), or those of `states` and `order` (undo). A column
+   * that is new takes its definition's width and goes after the column before it in the
+   * definitions.
    */
   private rebuildColumns(
     columns: ColumnDef<T>[],
-    states: SheetShape<T>['states'] = new Map(
-      this.g.columns.all.map((c) => [c.colId, { pinned: c.pinned, hidden: !!c.hidden }]),
-    ),
+    states: SheetShape<T>['states'] = new Map(this.g.columns.all.map((c) => [c.colId, lookOf(c)])),
+    order: string[] = this.g.columns.all.map((c) => c.colId),
   ): void {
     const { g } = this;
     g.editing.commitQuietly();
@@ -261,10 +281,19 @@ export class SheetService<T> {
     g.cols.setup();
     for (const c of g.columns.all) {
       const k = states.get(c.colId);
-      if (!k) continue;
+      if (!k) {
+        // new: its own width, not that of an older column that had the same id
+        c.width = c.baseWidth = c.def.width ?? 120;
+        c.flexLocked = false;
+        continue;
+      }
       c.pinned = k.pinned;
       c.hidden = k.hidden;
+      c.width = k.width;
+      c.baseWidth = k.baseWidth;
+      c.flexLocked = k.flexLocked;
     }
+    g.columns.all = inOrder(g.columns.all, order);
     g.columns.refresh();
     g.view.forgetText();
     g.renderer.refresh();
@@ -303,7 +332,7 @@ export class SheetService<T> {
    * marked changed), in its names, in the formulas of linked workbook sheets and in the
    * workbook's names. The cell changes are pushed to the history (inside `step`).
    */
-  private rewriteSheet(shift: Rewrite): void {
+  private rewriteSheet(shift: Rewrite, skip?: ReadonlySet<unknown>): void {
     const { g } = this;
     const model = g.columns;
     const links = model.links;
@@ -312,13 +341,24 @@ export class SheetService<T> {
       ref.sheet === undefined || ref.sheet.toLowerCase() === name ? shift(ref) : null;
     const nodes = new Map<unknown, RowNode<T>>(g.rows.allNodes().map((n) => [n.data, n]));
     const changes: CellChange[] = [];
+    const untracked = this.untracked;
     rewriteModel(model, own, (row, col, value) => {
+      // rows just added hold formulas written for where they are now
+      if (skip?.has(row)) return;
       const node = nodes.get(row);
       if (!node) return col.setValue(row, value);
       const oldValue = col.getRaw(row);
+      if (untracked) {
+        // the server's change: the saved value moves too, so the cell does not count as edited
+        if (node.original && col.getRaw(node.original) === oldValue)
+          col.setValue(node.original, value);
+        col.setValue(row, value);
+        return;
+      }
       g.rows.setValue(node, col, value);
       changes.push({ node, colId: col.colId, oldValue, newValue: value });
     });
+    if (untracked) g.rows.touch();
     if (changes.length) g.history.push({ kind: 'cells', changes });
     const names = g.opts.names;
     if (names) {
@@ -346,7 +386,7 @@ export class SheetService<T> {
     }
     links.rewriteNames?.(here);
     links.recalculate?.();
-    if (!written.length) return;
+    if (!written.length || untracked) return;
     const put = (undo: boolean) => {
       for (const w of written) {
         w.col.setValue(w.row, undo ? w.before : w.after);
@@ -359,10 +399,13 @@ export class SheetService<T> {
 
   // ------------------------------------------------------------ inserting and deleting rows
 
-  /** The rows of the sheet in its order (row 1 first), as formulas number them. */
-  private sheetRowList(): T[] {
-    return this.g.rows.allNodes().map((n) => n.data);
+  /** The rows of the sheet in its order (row 1 first), as nodes. */
+  private sheetNodes(): RowNode<T>[] {
+    return this.g.rows.allNodes();
   }
+
+  /** Set while a change to the rows is followed already, so `addRows` inside does not again. */
+  private followingRows = false;
 
   /**
    * Inserts a row above or below another one, as a sheet's Insert Row does: it is added as a
@@ -376,25 +419,36 @@ export class SheetService<T> {
     side: 'above' | 'below' = 'below',
     data?: T,
   ): RowNode<T> | null {
+    return this.insertRows(rowId, side, data === undefined ? 1 : [data])[0] ?? null;
+  }
+
+  /**
+   * Inserts rows above or below another one, as `insertRow` does for one: `rows` is how many
+   * (each `spreadsheet.newRow()`, else `{}`) or the row objects. One undo step. Returns the
+   * new rows (none when the row is unknown, a group row, or `beforeRowsAdd` cancelled).
+   */
+  insertRows(
+    rowId: string | number,
+    side: 'above' | 'below' = 'below',
+    rows: number | T[] = 1,
+  ): RowNode<T>[] {
     const { g } = this;
     const node = g.rows.get(String(rowId));
-    if (!node || node.group || g.server.active) return null;
+    if (!node || node.group || g.server.active) return [];
+    const list =
+      typeof rows === 'number'
+        ? Array.from(
+            { length: Math.max(0, Math.floor(rows)) },
+            () => (sheetOptions(g.opts.spreadsheet)?.newRow?.() ?? {}) as T,
+          )
+        : rows;
+    if (!list.length) return [];
     const siblings = node.parent ? node.parent.children! : g.rows.roots;
     const index = siblings.indexOf(node) + (side === 'below' ? 1 : 0);
-    const other = siblings[side === 'below' ? index : index - 1];
-    let made: RowNode<T> | null = null;
-    this.step(() => {
-      const before = this.sheetRowList();
-      const row = data ?? ((sheetOptions(g.opts.spreadsheet)?.newRow?.() ?? {}) as T);
-      const nodes = g.data.addRows([row], { index, parentId: node.parent?.id, focus: false });
-      if (!nodes.length) return false;
-      made = nodes[0];
-      this.remapRows(before, this.sheetRowList());
-      let wider = false;
-      if (other)
-        for (const m of this.merges) wider = widen(m.rows, node.id, other.id, made.id) || wider;
-      if (wider) this.mergesChanged();
-      return true;
+    let made: RowNode<T>[] = [];
+    this.followRows(() => {
+      made = g.data.addRows(list, { index, parentId: node.parent?.id, focus: false });
+      return made.length > 0;
     });
     return made;
   }
@@ -407,26 +461,108 @@ export class SheetService<T> {
   removeRows(nodes: RowNode<T>[]): boolean {
     const { g } = this;
     if (!nodes.length) return false;
+    return this.followRows(() => g.data.deleteRows(nodes).length > 0);
+  }
+
+  /**
+   * Runs `addRows` / `deleteRows` called from code. In spreadsheet mode the references
+   * follow their rows, as with the menu, in the same undo step; otherwise it just runs.
+   */
+  rowsFromCode<R>(run: () => R, changed: (result: R) => boolean): R {
+    const { g } = this;
+    if (this.followingRows || !sheetOptions(g.opts.spreadsheet) || g.server.active) return run();
+    let out!: R;
+    this.followRows(() => changed((out = run())));
+    return out;
+  }
+
+  /**
+   * Runs a change that adds or removes rows as one undo step, then lets the references and
+   * the merged areas follow the rows (`afterRows`). `run` returns whether anything changed.
+   */
+  private followRows(run: () => boolean): boolean {
     return this.step(() => {
-      const before = this.sheetRowList();
-      const gone = g.data.deleteRows(nodes);
-      if (!gone.length) return false;
-      const after = this.sheetRowList();
-      if (after.length !== before.length) {
-        this.remapRows(before, after);
-        const kept = new Set(after);
-        const removed = gone.filter((n) => !kept.has(n.data)).map((n) => n.id);
-        if (this.dropFromMerges(removed, [])) this.mergesChanged();
+      const before = this.sheetNodes();
+      this.followingRows = true;
+      let done: boolean;
+      try {
+        done = run();
+      } finally {
+        this.followingRows = false;
       }
-      return true;
+      if (done) this.afterRows(before);
+      return done;
     });
+  }
+
+  /**
+   * The rows before a change made by the server (`applyTransaction`), for `afterServerRows`;
+   * null when references do not follow rows (not spreadsheet mode, or a change already
+   * followed).
+   */
+  rowsBeforeServer(): RowNode<T>[] | null {
+    const { g } = this;
+    if (this.followingRows || !sheetOptions(g.opts.spreadsheet) || g.server.active) return null;
+    return this.sheetNodes();
+  }
+
+  /**
+   * Rows the server added or removed: references and merged areas follow them as they do for
+   * the user's rows, but, like the rest of a transaction, not as the user's changes: the
+   * rewritten cells are not marked changed and nothing goes to the undo history.
+   */
+  afterServerRows(before: RowNode<T>[]): void {
+    this.untracked = true;
+    try {
+      this.afterRows(before);
+    } finally {
+      this.untracked = false;
+    }
+  }
+
+  /** Rewrites without marking cells changed or pushing to the history (`afterServerRows`). */
+  private untracked = false;
+
+  /**
+   * After rows were added or removed: references follow their rows (`remapRows`), a merged
+   * area takes in rows added between two of its rows and lets go of rows removed.
+   */
+  private afterRows(beforeNodes: RowNode<T>[]): void {
+    const afterNodes = this.sheetNodes();
+    if (afterNodes.length === beforeNodes.length) return; // only marked deleted: numbers stay
+    const before = beforeNodes.map((n) => n.data);
+    const after = afterNodes.map((n) => n.data);
+    const had = new Set(beforeNodes);
+    const kept = new Set(afterNodes);
+    const fresh = afterNodes.filter((n) => !had.has(n));
+    this.remapRows(before, after, new Set(fresh.map((n) => n.data)));
+    const added = new Set(fresh.map((n) => n.id));
+    const removed = beforeNodes.filter((n) => !kept.has(n)).map((n) => n.id);
+    let changed = removed.length ? this.dropFromMerges(removed, []) : false;
+    if (added.size) {
+      const order = afterNodes.map((n) => n.id);
+      const place = new Map(order.map((id, i) => [id, i]));
+      for (const m of this.merges) {
+        if (m.legacy) continue;
+        for (let i = m.rows.length - 1; i > 0; i--) {
+          const a = place.get(m.rows[i - 1]);
+          const b = place.get(m.rows[i]);
+          if (a === undefined || b === undefined || b <= a + 1) continue;
+          const between = order.slice(a + 1, b).filter((id) => added.has(id));
+          if (!between.length) continue;
+          m.rows.splice(i, 0, ...between);
+          changed = true;
+        }
+      }
+    }
+    if (changed) this.mergesChanged();
   }
 
   /**
    * Rewrites row references after rows were added or removed: each reference follows its
    * row; one to a removed row is `#REF!`, and a range ending on one shrinks to the rows left.
    */
-  private remapRows(before: T[], after: T[]): void {
+  private remapRows(before: T[], after: T[], skip?: ReadonlySet<unknown>): void {
     const at = new Map<T, number>(after.map((r, i) => [r, i]));
     const grow = after.length - before.length;
     const map = (row: number, edge: 'one' | 'lo' | 'hi'): number | null => {
@@ -461,7 +597,7 @@ export class SheetService<T> {
       const to = flip ? lo : hi;
       if (from === ref.from.row && to === ref.to.row) return null;
       return { ...ref, from: { ...ref.from, row: from }, to: { ...ref.to, row: to } };
-    });
+    }, skip);
   }
 
   // ------------------------------------------------------------ merged cells
@@ -807,6 +943,22 @@ export function adjacentSpan(indexes: Array<number | undefined>): [number, numbe
   if (!found.length) return null;
   for (let i = 1; i < found.length; i++) if (found[i] !== found[i - 1] + 1) return null;
   return [found[0], found[found.length - 1]];
+}
+
+/**
+ * Columns (in definition order) put in the order of `ids`; a column not in it goes right
+ * after the column before it in the definitions (first when there is none).
+ */
+function inOrder<T>(all: Column<T>[], ids: string[]): Column<T>[] {
+  const rank = new Map(ids.map((id, i) => [id, i]));
+  const out = all.filter((c) => rank.has(c.colId));
+  out.sort((a, b) => rank.get(a.colId)! - rank.get(b.colId)!);
+  all.forEach((c, i) => {
+    if (rank.has(c.colId)) return;
+    const before = all[i - 1];
+    out.splice(before ? out.indexOf(before) + 1 : 0, 0, c);
+  });
+  return out;
 }
 
 /** The leaf column definitions in sheet order. */

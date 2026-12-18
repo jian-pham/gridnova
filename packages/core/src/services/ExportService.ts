@@ -5,6 +5,7 @@ import type {
   ColumnDef,
   ConditionalFormat,
   FilterCondition,
+  ExportChart,
   ExportOptions,
   PdfOptions,
   PrintOptions,
@@ -17,15 +18,19 @@ import { toDelimited } from '../export/delimited';
 import { buildDocx, DOCX_MIME, type DocxLayout } from '../export/docx';
 import { buildPdf, loadFonts, type PdfImage } from '../export/pdf/pdf';
 
-import type { PrintAlign, PrintRow, PrintTable } from '../export/pdf/table';
+import { cssBorder, type PrintAlign, type PrintRow, type PrintTable } from '../export/pdf/table';
+import { formatWithCode } from '../formula/textformat';
 import {
   buildXlsx,
+  sheetNames,
   toArgb,
   XLSX_MIME,
   type XlsxCell,
   type XlsxCellIsOperator,
   type XlsxConditionalFormat,
   type XlsxConditionalRule,
+  type XlsxChart,
+  type XlsxDefinedName,
   type XlsxFormulaCell,
   type XlsxSheet,
 } from '../export/xlsx';
@@ -37,7 +42,7 @@ import {
   type SheetLayout,
 } from '../export/excelFormula';
 import type { ColumnModel } from '../model/ColumnModel';
-import { isErrorCode } from '../formula/formula';
+import { isErrorCode, isValidName } from '../formula/formula';
 import { loadImages } from '../export/images';
 import { conditionalFormat, type ColorMix } from '../ui/conditional';
 import { srcOf } from '../ui/renderers/media';
@@ -47,6 +52,7 @@ import { columnLetter } from '../formula/a1';
 import { columnRange } from '../ui/sparkline';
 import { rowSpanRuns, type SpanRuns } from '../model/rowspan';
 import { adjacentSpan } from './SheetService';
+import { chartSources } from '../ui/RangeChart';
 
 /**
  * The other sheets of a workbook export, for formulas that read them (`Sheet2!B3`): a linked
@@ -55,6 +61,26 @@ import { adjacentSpan } from './SheetService';
 export type WorkbookFormulaLinks = (
   model: ColumnModel<any>,
 ) => { name: string; layout: SheetLayout } | null;
+
+/** The defined names of an exported sheet: one by its name, and all the file can hold. */
+interface ExportNames {
+  lookup(name: string): { name: string; range: boolean } | null;
+  entries(): XlsxDefinedName[];
+}
+
+/** A formula of an exported cell, with the cells its result spills over. */
+type CellFormula = ExcelFormula & { spill?: { rows: number; cols: number } };
+
+/** The range chart kinds Excel draws natively, as `XlsxChart` types (combo: bars and lines). */
+const NATIVE_CHARTS: Partial<Record<string, XlsxChart['type']>> = {
+  bar: 'bar',
+  line: 'line',
+  pie: 'pie',
+  combo: 'bar',
+};
+
+/** Excel's SUBTOTAL function numbers of the built-in aggregates (count: COUNTA). */
+const SUBTOTAL_CODES: Record<string, number> = { sum: 9, avg: 1, count: 3, min: 5, max: 4 };
 
 /** CSV and Excel export of what is displayed. */
 export class ExportService<T> {
@@ -156,15 +182,27 @@ export class ExportService<T> {
     return buildXlsx(await this.sheetAsync(o));
   }
 
-  /** `sheet`, with the pictures of `includeImages` loaded and `charts` placed under the rows. */
+  /**
+   * `sheet`, with the pictures of `includeImages` loaded and `charts` placed under the rows:
+   * as pictures, or with `chartFormat: 'native'` as Excel charts where they can be.
+   */
   async sheetAsync(o: ExportOptions = {}, book?: WorkbookFormulaLinks): Promise<XlsxSheet> {
-    const plain = this.sheet(o, book);
+    const built = this.build(o, book);
+    const plain = built.sheet;
     const sheet = o.includeImages ? await loadImages(plain, o.loadImage) : plain;
     if (!o.charts?.length) return sheet;
     // each chart in a row of its own, after an empty row
     const rows = [...sheet.rows];
     const images = [...(sheet.images ?? [])];
+    const charts: XlsxChart[] = [];
     for (const chart of o.charts) {
+      const native = this.nativeChart(o, chart, built.cols, built.list);
+      if (native) {
+        rows.push([]);
+        charts.push({ ...native, row: rows.length });
+        rows.push([]);
+        continue;
+      }
       const canvas = await chart.toCanvas(2);
       rows.push([]);
       images.push({
@@ -176,7 +214,70 @@ export class ExportService<T> {
       });
       rows.push([]);
     }
-    return { ...sheet, rows, images };
+    return { ...sheet, rows, images, ...(charts.length ? { charts } : {}) };
+  }
+
+  /**
+   * With `chartFormat: 'native'`, a range chart of this grid as a native Excel chart over the
+   * exported cells (row 0, placed by the caller), or null to draw it as a picture: a kind other
+   * than bar, line, pie and combo (or a series drawn as an area), a pivot chart, a chart of
+   * another grid, rows not side by side in the file in the chart's order, a column of the
+   * chart not exported, formatted text instead of numbers.
+   */
+  private nativeChart(
+    o: ExportOptions,
+    chart: ExportChart,
+    cols: Column<T>[],
+    list: RowNode<T>[],
+  ): XlsxChart | null {
+    if (o.chartFormat !== 'native' || o.formatted) return null;
+    const src = chartSources.get(chart)?.();
+    if (!src || src.grid !== this.g) return null;
+    const type = NATIVE_CHARTS[src.type];
+    if (!type) return null;
+    const hidden = new Set(src.format.hidden ?? []);
+    const shown = src.values
+      .map((c, slot) => ({ c: c as Column<T>, slot, col: cols.indexOf(c as Column<T>) }))
+      .filter((x) => !hidden.has(x.c.colId));
+    const label = src.label ? cols.indexOf(src.label as Column<T>) : -1;
+    if (!shown.length || shown.some((x) => x.col < 0) || (src.label && label < 0)) return null;
+    // the chart's rows must be one run of the file's rows, in the same order
+    const index = new Map(list.map((n, i) => [n, i]));
+    const from = index.get(src.rows[0] as RowNode<T>);
+    if (from === undefined || !src.rows.every((n, k) => index.get(n as RowNode<T>) === from + k))
+      return null;
+    const to = from + src.rows.length - 1;
+    // each series' kind as the chart draws it: combo's first series as bars, the rest lines
+    const kinds = shown.map(
+      (x, i) => src.series[x.c.colId]?.type ?? (src.type === 'combo' ? (i ? 'line' : 'bar') : type),
+    );
+    if (type !== 'pie' && kinds.some((k) => k === 'area')) return null;
+    const f = src.format;
+    const color = (key: string, slot: number) => f.colors?.[key] ?? src.slotColor(slot);
+    return {
+      row: 0,
+      col: 0,
+      width: src.size.width,
+      height: src.size.height,
+      type,
+      ...(src.title ? { title: src.title } : {}),
+      ...(src.label ? { categories: { col: label, from, to } } : {}),
+      categoryLabels: src.categories,
+      series: shown.map((x, i) => ({
+        name: x.c.header,
+        values: { col: x.col, from, to },
+        ...(type === 'pie' ? {} : { type: kinds[i] as 'bar' | 'line' }),
+        ...(src.series[x.c.colId]?.axis === 'secondary' ? { secondary: true } : {}),
+        color: color(x.c.colId, x.slot),
+      })),
+      ...(type === 'pie' ? { pointColors: src.categories.map((name, i) => color(name, i)) } : {}),
+      ...(f.legend ? { legend: f.legend } : {}),
+      ...(f.dataLabels ? { dataLabels: true } : {}),
+      ...(f.xTitle ? { xTitle: f.xTitle } : {}),
+      ...(f.yTitle ? { yTitle: f.yTitle } : {}),
+      ...(f.yMin !== undefined ? { yMin: f.yMin } : {}),
+      ...(f.yMax !== undefined ? { yMax: f.yMax } : {}),
+    };
   }
 
   /**
@@ -202,30 +303,103 @@ export class ExportService<T> {
     );
   }
 
+  /** Whether the file can hold formulas: not `formulas: 'values'`, formatted, pivot or server rows. */
+  private writesFormulas(o: ExportOptions): boolean {
+    const { g } = this;
+    const mode = o.formulas ?? 'cells';
+    return !(mode === 'values' || o.formatted || g.pivot.active || g.server.active);
+  }
+
   /**
-   * The formula of an exported data cell as Excel's, or null to write its value: formulas
-   * typed into `formulas` columns, and with `formulas: 'columns'` the column `formula`s.
-   * Null for the whole sheet when nothing can hold one (pivot, server rows, formatted text).
+   * The grid's named ranges and constants (`names`, and a workbook's shared ones) as the
+   * file's defined names: each definition turned into Excel's with absolute references and
+   * the sheet's name in the file (`Prices` → `'Sheet1'!$C$2:$C$21`), worked out when first
+   * used. A name whose definition the file cannot hold (a field of the row, rows not side by
+   * side, a function Excel lacks), or whose spelling Excel reads as a reference, is left out:
+   * formulas using it keep their value. Null when there are none or the file holds no formulas.
    */
+  private namesOf(
+    o: ExportOptions,
+    layout: () => SheetLayout,
+    book: WorkbookFormulaLinks | undefined,
+  ): ExportNames | null {
+    if (!this.writesFormulas(o)) return null;
+    const model = this.g.columns;
+    const all = new Map<string, XlsxDefinedName>();
+    const add = (names: Record<string, string> | undefined, workbook: boolean) => {
+      for (const [name, f] of Object.entries(names ?? {})) {
+        const t = String(f).trim();
+        const formula = t.startsWith('=') ? t.slice(1) : t;
+        if (isValidName(name) && formula)
+          all.set(name.toUpperCase(), { name, formula, ...(workbook ? { workbook } : {}) });
+      }
+    };
+    // the sheet's own names win over the workbook's, as in the grid
+    add(model.links?.getNames?.(), true);
+    add(this.g.opts.names, false);
+    if (!all.size) return null;
+    const fileName = book?.(model)?.name ?? sheetNames([o.sheetName ?? 'Sheet1'])[0];
+    const done = new Map<string, { name: XlsxDefinedName; range: boolean } | null>();
+    const busy = new Set<string>();
+    const lookup = (name: string) => {
+      const key = name.toUpperCase();
+      if (done.has(key)) return done.get(key)!;
+      const entry = all.get(key);
+      // R1C1-style spellings (R, C, RC, R2C3) are references to Excel, never names
+      if (!entry || busy.has(key) || /^(R|C|R\d*C\d*)$/i.test(name)) return null;
+      busy.add(key);
+      let fx: ExcelFormula | null;
+      try {
+        fx = toExcelFormula(entry.formula, ctx);
+      } finally {
+        busy.delete(key);
+      }
+      const out = fx ? { name: { ...entry, formula: fx.formula }, range: !!fx.dynamic } : null;
+      done.set(key, out);
+      return out;
+    };
+    const ctx: ExcelFormulaContext = {
+      // a field of the row has no place in a name: Excel would read it from the active cell
+      name: () => null,
+      isName: model.isFieldName,
+      sheet: (name) => {
+        if (name === undefined) return { name: fileName, layout: layout() };
+        const other = model.links?.resolve(name);
+        if (!other) return null;
+        if (book) return book(other);
+        return other === model ? { name: fileName, layout: layout() } : null;
+      },
+      absolute: true,
+      dynamicArrays: true,
+      definedName: (name) => {
+        const d = lookup(name);
+        return d && { name: d.name.name, range: d.range };
+      },
+    };
+    return {
+      lookup: ctx.definedName!,
+      entries: () => [...all.keys()].flatMap((key) => lookup(key)?.name ?? []),
+    };
+  }
+
   /**
    * Turns the grid's formulas into Excel's for one exported sheet: `at` says which row (its
    * file row) and column the formula belongs to, for field names; `absolute` writes cell
-   * addresses with `$` (conditional formatting, whose relative parts Excel moves).
+   * addresses with `$` (conditional formatting, whose relative parts Excel moves); `dynamic`
+   * lets results that spill through as dynamic-array formulas.
    */
   private translator(
     cols: Column<T>[],
-    list: RowNode<T>[],
-    first: number,
+    layout: () => SheetLayout,
     book: WorkbookFormulaLinks | undefined,
-    absolute = false,
+    names: ExportNames | null,
+    { absolute = false, dynamic = false } = {},
   ): (
     src: string,
     at: { node?: RowNode<T>; column?: Column<T>; row: number },
   ) => ExcelFormula | null {
     const model = this.g.columns;
-    let own: SheetLayout | undefined;
-    const layout = () => (own ??= this.layoutOf(cols, list, first));
-    let here: { node?: RowNode<T>; column?: Column<T>; row: number } = { row: first };
+    let here: { node?: RowNode<T>; column?: Column<T>; row: number } = { row: 0 };
     const isField = (name: string) =>
       !!model.columnOf(name, false) || getPath(here.node?.data, name) !== undefined;
     const ctx: ExcelFormulaContext = {
@@ -246,6 +420,9 @@ export class ExportService<T> {
         return other === model ? { layout: layout() } : null;
       },
       absolute,
+      dynamicArrays: dynamic,
+      // a column or field of the row wins over a name, as in the grid
+      definedName: (name) => (names && !isField(name) ? names.lookup(name) : null),
     };
     return (src, at) => {
       here = at;
@@ -261,16 +438,30 @@ export class ExportService<T> {
   private formulaCells(
     o: ExportOptions,
     cols: Column<T>[],
-    list: RowNode<T>[],
-    first: number,
+    layout: () => SheetLayout,
     book: WorkbookFormulaLinks | undefined,
-  ): ((node: RowNode<T>, c: Column<T>, row: number) => ExcelFormula | null) | null {
-    const { g } = this;
-    const mode = o.formulas ?? 'cells';
-    if (mode === 'values' || o.formatted || g.pivot.active || g.server.active) return null;
-    const columns = mode === 'columns';
+    names: ExportNames | null,
+  ): ((node: RowNode<T>, c: Column<T>, row: number) => CellFormula | null) | null {
+    if (!this.writesFormulas(o)) return null;
+    const columns = o.formulas === 'columns';
     if (!cols.some((c) => c.def.formulas || (columns && c.computed))) return null;
-    const translate = this.translator(cols, list, first, book);
+    const model = this.g.columns;
+    const translate = this.translator(cols, layout, book, names, { dynamic: true });
+    // a spilled result keeps its formula only when its cells lie together in the file as on
+    // the sheet; otherwise Excel would spill it over other cells
+    const spill = (node: RowNode<T>, column: Column<T>, fx: ExcelFormula): CellFormula | null => {
+      const ext = model.spillExtent(column, node.data);
+      if (!ext || ext.rows * ext.cols < 2) return fx;
+      const at = model.sheetPlace(column, node.data);
+      if (!at) return null;
+      const { cols: colOut, rows: rowOut } = layout();
+      if (colOut[at.col] < 0 || !rowOut[at.row]) return null;
+      for (let dc = 1; dc < ext.cols; dc++)
+        if (colOut[at.col + dc] !== colOut[at.col] + dc) return null;
+      for (let dr = 1; dr < ext.rows; dr++)
+        if (rowOut[at.row + dr] !== rowOut[at.row] + dr) return null;
+      return { ...fx, spill: ext };
+    };
     return (node, column, row) => {
       let src: string | undefined;
       if (column.computed) {
@@ -286,7 +477,8 @@ export class ExportService<T> {
         (column.def.formatter && !['number', 'date', 'boolean'].includes(column.type))
       )
         return null;
-      return translate(src, { node, column, row });
+      const fx = translate(src, { node, column, row });
+      return fx?.dynamic ? spill(node, column, fx) : fx;
     };
   }
 
@@ -303,7 +495,9 @@ export class ExportService<T> {
     cols: Column<T>[],
     list: RowNode<T>[],
     first: number,
+    layout: () => SheetLayout,
     book: WorkbookFormulaLinks | undefined,
+    names: ExportNames | null,
   ): { formats: XlsxConditionalFormat[]; ruled: Set<Column<T>> } {
     const formats: XlsxConditionalFormat[] = [];
     const ruled = new Set<Column<T>>();
@@ -319,7 +513,7 @@ export class ExportService<T> {
     });
     if (!runs.length) return { formats, ruled };
     const top = first + runs[0][0];
-    const translate = this.translator(cols, list, first, book, true);
+    const translate = this.translator(cols, layout, book, names, { absolute: true });
     cols.forEach((c, col) => {
       const rules: XlsxConditionalRule[] = [];
       const cell = `${columnLetter(col)}${top}`;
@@ -352,8 +546,30 @@ export class ExportService<T> {
     return { formats, ruled };
   }
 
-  /** The sheet `excel` writes, also for workbooks of several grids. */
+  /**
+   * The sheet `excel` writes, also for workbooks of several grids: with `chartFormat:
+   * 'native'`, the `charts` that can be Excel charts under the rows (the others need the
+   * async export to be drawn as pictures).
+   */
   sheet(o: ExportOptions = {}, book?: WorkbookFormulaLinks): XlsxSheet {
+    const { sheet, cols, list } = this.build(o, book);
+    if (o.chartFormat !== 'native' || !o.charts?.length) return sheet;
+    const rows = [...sheet.rows];
+    const charts: XlsxChart[] = [];
+    for (const chart of o.charts) {
+      const native = this.nativeChart(o, chart, cols, list);
+      if (!native) continue;
+      rows.push([]);
+      charts.push({ ...native, row: rows.length });
+      rows.push([]);
+    }
+    return charts.length ? { ...sheet, rows, charts } : sheet;
+  }
+
+  private build(
+    o: ExportOptions,
+    book: WorkbookFormulaLinks | undefined,
+  ): { sheet: XlsxSheet; cols: Column<T>[]; list: RowNode<T>[] } {
     const { g } = this;
     const cols = this.columns(o);
     const formatted = o.formatted ?? false;
@@ -381,22 +597,29 @@ export class ExportService<T> {
     const header = headerRows(cols, true);
     // the file row of the first data row: after the header rows
     const first = header.length + 1;
-    const conditional = this.conditionalRules(o, cols, list, first, book);
+    let own: SheetLayout | undefined;
+    const layout = () => (own ??= this.layoutOf(cols, list, first));
+    const names = this.namesOf(o, layout, book);
+    const conditional = this.conditionalRules(o, cols, list, first, layout, book, names);
     const looks = o.includeCellStyles ? this.looks(cols, conditional.ruled) : null;
     const images: NonNullable<XlsxSheet['images']> = [];
     const pictured = o.includeImages ? cols.map((c) => c.def.renderer === 'image') : null;
     const spans = this.rowSpans(cols, list);
     const merges = this.mergeAreas(cols, list, spans);
-    const formulaOf = this.formulaCells(o, cols, list, first, book);
+    const formulaOf = this.formulaCells(o, cols, layout, book, names);
     const cell = (c: Column<T>, node: RowNode<T>): XlsxCell => {
       const v = c.valueOf(node);
       const fx = formulaOf?.(node, c, first + rows.length);
       if (!fx) return value(c, v, node);
       const out: XlsxFormulaCell = {
         formula: fx.formula,
-        value: isErrorCode(v) ? v : (value(c, v, node) as XlsxFormulaCell['value']),
+        // #SPILL! is the spill's own code, not one of the engine's errors
+        value:
+          isErrorCode(v) || v === '#SPILL!' ? v : (value(c, v, node) as XlsxFormulaCell['value']),
       };
       if (fx.array) out.array = true;
+      if (fx.dynamic) out.dynamic = true;
+      if (fx.spill) out.spill = fx.spill;
       return out;
     };
     // the cells a merged area covers, other than its first: blank, without notes or formats
@@ -440,7 +663,9 @@ export class ExportService<T> {
         rows.push(cols.map((c, col) => (covered.has(`${i}:${col}`) ? null : cell(c, node))));
       }
     }
+    let footer = -1;
     if (g.showFooter && !o.onlySelected) {
+      footer = rows.length;
       bold.push(rows.length);
       outline.push(0);
       const labelCol = cols.find((c) => !c.def.aggregate);
@@ -454,9 +679,13 @@ export class ExportService<T> {
         ),
       );
     }
+    if (o.subtotals && this.writesFormulas(o)) this.subtotals(cols, list, rows, first, footer);
     // the columns pinned left, while they come first
     let frozenColumns = 0;
     if (o.freezePinnedColumns) while (cols[frozenColumns]?.pinned === 'left') frozenColumns++;
+    // and the grid's frozen rows (`freeze.rows`): the first rows in view, as exported
+    const frozenRows =
+      o.freezePinnedColumns && !o.onlySelected ? Math.min(g.sheetSvc.frozenRows, list.length) : 0;
     const validations = o.includeDropdowns
       ? cols.flatMap((c, col) => {
           const editor = c.def.editor;
@@ -470,7 +699,8 @@ export class ExportService<T> {
             : [];
         })
       : [];
-    return {
+    const definedNames = names?.entries() ?? [];
+    const sheet: XlsxSheet = {
       name: o.sheetName ?? 'Sheet1',
       columns: cols.map((c) => ({
         header: c.header,
@@ -485,10 +715,123 @@ export class ExportService<T> {
       cellFormats: formats,
       ...(merges.length ? { merges } : {}),
       ...(frozenColumns ? { frozenColumns } : {}),
+      ...(frozenRows ? { frozenRows } : {}),
       ...(validations.length ? { validations } : {}),
       ...(images.length ? { images } : {}),
       ...(conditional.formats.length ? { conditionalFormats: conditional.formats } : {}),
+      ...(definedNames.length ? { definedNames } : {}),
     };
+    return { sheet, cols, list };
+  }
+
+  /**
+   * `subtotals`: the cells of group rows, total rows and the footer under a column with a
+   * built-in `aggregate` become `SUBTOTAL` formulas over the data rows they total, so they
+   * follow edits in Excel: sum 9, avg 1, min 5, max 4, count 3 (COUNTA). Inner groups are
+   * done first: SUBTOTAL skips other SUBTOTAL cells, so an outer group's range runs over its
+   * inner group rows when those hold SUBTOTALs too, else it lists its runs of data rows.
+   * A cell keeps its value when Excel would not give the grid's total from the cells in the
+   * file: rows of the group left out (collapsed), deleted rows, text read as numbers, empty
+   * cells counted, min / max of no numbers.
+   */
+  private subtotals(
+    cols: Column<T>[],
+    list: RowNode<T>[],
+    rows: XlsxCell[][],
+    first: number,
+    footer: number,
+  ): void {
+    const at = new Map<RowNode<T>, number>();
+    list.forEach((n, i) => {
+      if (!n.group) at.set(n, i);
+    });
+    const targets: Array<{
+      row: number;
+      leaves: RowNode<T>[] | null;
+      depth: number;
+      totals: Record<string, any>;
+    }> = [];
+    list.forEach((n, i) => {
+      if (n.group)
+        targets.push({
+          row: i,
+          leaves: n.group.leaves,
+          depth: n.total === 'grand' ? -1 : n.level,
+          totals: n.group.aggregates,
+        });
+    });
+    if (footer >= 0)
+      targets.push({ row: footer, leaves: null, depth: -2, totals: this.g.display.totals });
+    targets.sort((a, b) => b.depth - a.depth);
+    const plain = (v: XlsxCell) =>
+      v && typeof v === 'object' && !(v instanceof Date) ? v.value : v;
+    const isSubtotal = (v: XlsxCell) =>
+      !!v && typeof v === 'object' && !(v instanceof Date) && v.formula.startsWith('SUBTOTAL(');
+    for (const t of targets) {
+      const nodes = t.leaves ?? [...at.keys()];
+      if (!nodes.length || nodes.some((n) => n.state === 'deleted' || !at.has(n))) continue;
+      const places = nodes.map((n) => at.get(n)!).sort((a, b) => a - b);
+      cols.forEach((c, ci) => {
+        const agg = c.def.aggregate;
+        const fn = typeof agg === 'string' ? SUBTOTAL_CODES[agg] : undefined;
+        const own = rows[t.row][ci];
+        if (!fn || isSubtotal(own)) return;
+        const cells = places.map((p) => plain(rows[p][ci]));
+        const nums = cells.flatMap((v) =>
+          typeof v === 'number' && Number.isFinite(v)
+            ? [v]
+            : v instanceof Date && !Number.isNaN(v.getTime())
+              ? [toSerial(v)]
+              : [],
+        );
+        // what Excel's SUBTOTAL gives from these cells, which must be the grid's total
+        const excel =
+          agg === 'count'
+            ? places.filter((p) => {
+                const v = rows[p][ci];
+                return v !== null && v !== undefined && v !== '';
+              }).length
+            : !nums.length
+              ? null
+              : agg === 'sum'
+                ? nums.reduce((s, v) => s + v, 0)
+                : agg === 'avg'
+                  ? nums.reduce((s, v) => s + v, 0) / nums.length
+                  : agg === 'min'
+                    ? nums.reduce((m, v) => (v < m ? v : m))
+                    : nums.reduce((m, v) => (v > m ? v : m));
+        const total = t.totals[c.colId];
+        if (excel === null || typeof total !== 'number') return;
+        if (Math.abs(excel - total) > 1e-9 * Math.max(1, Math.abs(excel), Math.abs(total))) return;
+        const col = columnLetter(ci);
+        const lo = places[0];
+        const hi = places[places.length - 1];
+        // one range over the rows between when the others there are SUBTOTALs or empty
+        const inside = new Set(places);
+        let whole = true;
+        for (let r = lo; r <= hi && whole; r++) {
+          const v = rows[r][ci];
+          if (!inside.has(r) && !isSubtotal(v) && v !== null && v !== undefined && v !== '')
+            whole = false;
+        }
+        const runs: Array<[number, number]> = [];
+        if (whole) runs.push([lo, hi]);
+        else
+          for (const p of places) {
+            const run = runs[runs.length - 1];
+            if (run && run[1] === p - 1) run[1] = p;
+            else runs.push([p, p]);
+          }
+        if (runs.length > 254) return; // Excel's most arguments
+        const refs = runs.map(([a, b]) =>
+          a === b ? `${col}${first + a}` : `${col}${first + a}:${col}${first + b}`,
+        );
+        rows[t.row][ci] = {
+          formula: `SUBTOTAL(${fn},${refs.join(',')})`,
+          value: own as XlsxFormulaCell['value'],
+        };
+      });
+    }
   }
 
   /**
@@ -634,9 +977,18 @@ export class ExportService<T> {
             if (runs && runs.start[i] !== i) return { text: '', spanned: true };
             const rowSpan = runs ? runs.end[i] - i + 1 : 1;
             const v = c.valueOf(node);
-            const text =
-              c.type === 'boolean' && !c.def.formatter ? (v ? check : '') : this.format(c, v, node);
             const format = withFormats ? g.formats.of(node, c.colId) : undefined;
+            // a cell's own number format (from an Excel import) before the column's
+            const coded = format?.numberFormat
+              ? formatWithCode(v, format.numberFormat, c.type)
+              : null;
+            const text =
+              coded ??
+              (c.type === 'boolean' && !c.def.formatter
+                ? v
+                  ? check
+                  : ''
+                : this.format(c, v, node));
             return rowSpan > 1 || format
               ? {
                   text,
@@ -682,7 +1034,17 @@ ${css}</style></head><body>${body}</body></html>`;
    * not `style` attributes, so the page holds no inline style a strict CSP would refuse.
    */
   private printPage(o: PrintOptions): { title: string; css: string; body: string } {
-    const t = this.printTable(o);
+    const t = this.printTable(o, '\u2713', o.includeCellFormats === true);
+    // cell formats as classes, one per distinct format, so the page holds no inline style
+    const looks = new Map<string, number>();
+    const lookClass = (f: CellFormat | undefined) => {
+      if (!f) return '';
+      const css = printCss(f);
+      if (!css) return '';
+      let n = looks.get(css);
+      if (n === undefined) looks.set(css, (n = looks.size));
+      return ` f-${n}`;
+    };
     const head = t.header
       .map(
         (row, level, all) =>
@@ -702,7 +1064,7 @@ ${css}</style></head><body>${body}</body></html>`;
           .map((c, i) =>
             c.spanned
               ? ''
-              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}${indentClass(c.indent, indents)}">${html(c.text)}</td>`,
+              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}${indentClass(c.indent, indents)}${lookClass(c.format)}">${html(c.text)}</td>`,
           )
           .join('')}</tr>`,
     );
@@ -731,6 +1093,7 @@ tr.group td { background: #f4f4f4; font-weight: 600; }
 tr.total td { font-weight: 700; border-top: 2px solid #000; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 ${[...indents].map((n) => `.i-${n} { padding-left: ${8 + n}px; }`).join('\n')}
+${[...looks].map(([css, n]) => `td.f-${n} { ${css} }`).join('\n')}
 `;
     return {
       title,
@@ -832,7 +1195,7 @@ ${[...indents].map((n) => `.i-${n} { padding-left: ${8 + n}px; }`).join('\n')}
     const fonts = o.fonts ? loadFonts(o.fonts, o.subsetFonts !== false) : undefined;
     // a check mark only when the font has one; Helvetica (WinAnsi) does not
     const check = fonts?.regular.hasChar('\u2713') ? '\u2713' : this.g.text('yes');
-    return buildPdf(this.printTable(o, check), {
+    return buildPdf(this.printTable(o, check, o.includeCellFormats === true), {
       title: o.title,
       pageSize: o.pageSize,
       orientation: o.orientation,
@@ -920,6 +1283,39 @@ function headerRows<T>(
     out.push(row.map(({ group: _, ...cell }) => cell));
   }
   return out;
+}
+
+/** A CSS value from a format, or undefined when it holds more than a value may (`;`, `<`, `{`). */
+const safeCss = (v: string | undefined) => (v && /^[#\w\s.,()%-]+$/.test(v) ? v.trim() : undefined);
+
+/**
+ * A cell format as the declarations of a print class: what the grid draws (fonts, colors,
+ * borders, alignment). Values that are not plain CSS values are left out.
+ */
+function printCss(f: CellFormat): string {
+  const out: string[] = [];
+  if (f.bold) out.push('font-weight: 700');
+  if (f.italic) out.push('font-style: italic');
+  if (f.underline) out.push('text-decoration: underline');
+  const color = safeCss(f.color);
+  if (color) out.push(`color: ${color}`);
+  const fill = safeCss(f.background);
+  if (fill) out.push(`background-color: ${fill}`);
+  if (f.align) out.push(`text-align: ${f.align}`);
+  const family = f.fontFamily?.replace(/[^\p{L}\p{N} _.-]/gu, '').trim();
+  if (family) out.push(`font-family: '${family}', sans-serif`);
+  if (f.fontSize && Number.isFinite(f.fontSize)) out.push(`font-size: ${f.fontSize}pt`);
+  const sides = [
+    ['top', f.borderTop],
+    ['right', f.borderRight],
+    ['bottom', f.borderBottom],
+    ['left', f.borderLeft],
+  ] as const;
+  for (const [side, css] of sides) {
+    const b = cssBorder(css);
+    if (b) out.push(`border-${side}: ${b.width}px ${b.style} ${b.color ?? '#000'}`);
+  }
+  return out.join('; ');
 }
 
 function withExt(name: string, ext: string): string {

@@ -1,0 +1,157 @@
+/*
+ * gridnova theme "paper": a surface lifted off the page by its shadow rather than framed by a
+ * border, rows divided by lines only (no vertical lines), roomier type, rounded corners.
+ *
+ *   import 'gridnova/style.css';
+ *   import 'gridnova/themes/paper.css';
+ *   createGrid(host, { theme: 'gn-theme-paper' });                // light
+ *   createGrid(host, { theme: 'gn-theme-paper gn-theme-dark' });  // dark
+ *
+ * Pairs well with `rowHeight: 40` and `headerHeight: 44`. Only variables, plus the rules
+ * variables cannot express (the shadow in place of the border, no vertical lines; each
+ * commented below).
+ */
+
+:is(.gn-root, .gn-chart-inline).gn-theme-paper {
+  /* type */
+  --gn-font: Roboto, 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --gn-font-size: 14px;
+  --gn-header-font-size: 13px;
+  --gn-header-font-weight: 500;
+
+  /* surface */
+  --gn-bg: #ffffff;
+  --gn-bg-alt: #f6f9f9;
+  --gn-header-bg: #ffffff;
+  --gn-footer-bg: #f6f9f9;
+  --gn-pinned-bg: #ffffff;
+  --gn-group-bg: #ecf3f3;
+  --gn-hover: rgba(0, 60, 64, 0.045);
+
+  /* text */
+  --gn-fg: #191c1c;
+  --gn-fg-muted: #4e5657;
+  --gn-fg-subtle: #586061;
+  --gn-header-fg: #3f4849;
+
+  /* lines */
+  --gn-border: #dbe3e3;
+  --gn-border-strong: #bfc9c9;
+  --gn-grid-line: #e4ebeb;
+  --gn-radius: 12px;
+  --gn-radius-sm: 8px;
+
+  /* accent */
+  --gn-accent: #00696d;
+  --gn-accent-fg: #ffffff;
+  --gn-accent-soft: rgba(0, 105, 109, 0.1);
+  --gn-accent-ring: rgba(0, 105, 109, 0.3);
+  --gn-editor-ring: color-mix(in srgb, var(--gn-accent) 28%, var(--gn-bg));
+  --gn-selected: rgba(0, 105, 109, 0.08);
+
+  /* row states */
+  --gn-added: #18794e;
+  --gn-added-bg: rgba(24, 121, 78, 0.07);
+  --gn-changed: #a15c00;
+  --gn-changed-bg: rgba(161, 92, 0, 0.07);
+  --gn-deleted: #ba1a1a;
+  --gn-deleted-bg: rgba(186, 26, 26, 0.06);
+  --gn-invalid: #ba1a1a;
+
+  /* depth: soft, layered shadows in place of borders */
+  --gn-pinned-shadow: rgba(0, 0, 0, 0.1);
+  --gn-shadow-lg: 0 6px 12px 2px rgba(0, 0, 0, 0.12), 0 2px 4px rgba(0, 0, 0, 0.18);
+  --gn-backdrop: rgba(0, 20, 22, 0.32);
+  --gn-scrollbar: #bfc9c9;
+  --gn-tooltip-bg: #2d3132;
+  --gn-tooltip-fg: #eff1f1;
+  --gn-elevation: 0 1px 2px rgba(0, 0, 0, 0.18), 0 1px 4px 1px rgba(0, 0, 0, 0.08);
+
+  /* charts */
+  --gn-chart-1: #00696d;
+  --gn-chart-2: #c0582c;
+  --gn-chart-3: #3f63b5;
+  --gn-chart-4: #a37b00;
+  --gn-chart-5: #8a4f9e;
+  --gn-chart-6: #2f8f45;
+  --gn-chart-7: #c2446b;
+  --gn-chart-8: #56707a;
+}
+
+:is(.gn-root, .gn-chart-inline).gn-theme-paper.gn-theme-dark {
+  --gn-bg: #181c1d;
+  --gn-bg-alt: #1c2122;
+  --gn-header-bg: #1f2425;
+  --gn-footer-bg: #1f2425;
+  --gn-pinned-bg: #181c1d;
+  --gn-group-bg: #242b2c;
+  --gn-hover: rgba(255, 255, 255, 0.05);
+  --gn-fg: #e0e3e3;
+  --gn-fg-muted: #a8b2b3;
+  --gn-fg-subtle: #99a4a5;
+  --gn-header-fg: #c9d1d2;
+  --gn-border: #2d3435;
+  --gn-border-strong: #3f494a;
+  --gn-grid-line: #252b2c;
+  --gn-accent: #5fd3d6;
+  --gn-accent-fg: #002022;
+  --gn-accent-soft: rgba(95, 211, 214, 0.14);
+  --gn-accent-ring: rgba(95, 211, 214, 0.4);
+  --gn-editor-ring: color-mix(in srgb, var(--gn-accent) 40%, var(--gn-bg));
+  --gn-selected: rgba(95, 211, 214, 0.1);
+  --gn-added: #6fdc9b;
+  --gn-added-bg: rgba(111, 220, 155, 0.08);
+  --gn-changed: #f2bd62;
+  --gn-changed-bg: rgba(242, 189, 98, 0.08);
+  --gn-deleted: #ff8f85;
+  --gn-deleted-bg: rgba(255, 143, 133, 0.08);
+  --gn-invalid: #ff8f85;
+  --gn-pinned-shadow: rgba(0, 0, 0, 0.5);
+  --gn-shadow-lg: 0 8px 16px 4px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.5);
+  --gn-backdrop: rgba(0, 0, 0, 0.55);
+  --gn-scrollbar: #3f494a;
+  --gn-tooltip-bg: #e0e3e3;
+  --gn-tooltip-fg: #191c1c;
+  --gn-elevation: 0 1px 3px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --gn-chart-1: #5fd3d6;
+  --gn-chart-2: #f08a5d;
+  --gn-chart-3: #8aa8f0;
+  --gn-chart-4: #e0b53c;
+  --gn-chart-5: #c58fd6;
+  --gn-chart-6: #6fcf86;
+  --gn-chart-7: #f07fa0;
+  --gn-chart-8: #93acb5;
+}
+
+/* in a forced-colors mode shadows are dropped: the border and the lines stay there, and the
+   focused cell takes the outline the stylesheet gives it there */
+@media (forced-colors: none) {
+  /* lifted by a shadow instead of framed by a border (the focus ring still shows) */
+  .gn-root.gn-theme-paper {
+    border-color: transparent;
+    box-shadow: var(--gn-elevation);
+    /* a firmer focused cell (forced colors draws its own, in Highlight) */
+    --gn-focus-border: 2px solid var(--gn-accent);
+  }
+
+  .gn-root.gn-theme-paper:has(> .gn-scroller:focus-visible) {
+    box-shadow:
+      var(--gn-elevation),
+      0 0 0 3px var(--gn-accent-ring);
+  }
+
+  /* rows divided by lines, columns by space: no vertical lines, except in spreadsheet mode
+     (column letters), where the lines are the cells' edges */
+  .gn-root.gn-theme-paper:not(.gn-has-sheet-bar) :is(.gn-cell, .gn-header-cell, .gn-filter-cell) {
+    border-right-color: transparent;
+  }
+}
+
+.gn-theme-paper .gn-header-leaf {
+  border-bottom-color: var(--gn-border-strong);
+}
+
+/* days of the months either side: told apart by the subtle text colour, not faded below 4.5:1 */
+.gn-theme-paper .gn-cal-outside {
+  opacity: 1;
+}

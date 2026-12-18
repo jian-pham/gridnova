@@ -724,6 +724,29 @@ export class Grid<T = RowData> {
     return this.core.edits.fillAlong('right');
   }
 
+  /**
+   * Fill Series, the fill handle's work without a drag: the leading rows of the selected range
+   * that hold values continue their series (numbers, dates, "Item 1") or formulas into the
+   * rest of the range. `'right'` fills from the leading columns; by default down when the
+   * range is at least as tall as it is wide. One undo step (`beforeFill` and `fill` fire);
+   * false when there is nothing to fill. The `fillSeries` key action (no keys by default) and
+   * the cell menu's "Fill series" item run it.
+   */
+  fillSeries(direction?: 'down' | 'right'): boolean {
+    return this.core.edits.fillSeries(direction);
+  }
+
+  /**
+   * Moves the focused row (with the selected rows when it is one of them) one place up or
+   * down among its siblings, as a row drag would: one undo step, `beforeRowMove` and
+   * `rowsMoved` fire, and the move is read out. Alt+Shift+Up / Down when a column has
+   * `rowDrag`. False when the rows cannot move (sorted, grouped, server rows, already first
+   * or last).
+   */
+  moveFocusedRows(direction: 'up' | 'down'): boolean {
+    return this.core.data.moveFocusedRows(direction);
+  }
+
   /** Pastes tab-separated text at the selection. A single value fills the whole range. */
   pasteText(text: string): void {
     this.core.clipboard.paste(text);
@@ -983,6 +1006,19 @@ export class Grid<T = RowData> {
     return this.core.sheetSvc.insertRow(rowId, side, data);
   }
 
+  /**
+   * Inserts several rows above or below another, as `insertRow` does one: `rows` is how many
+   * (each `spreadsheet.newRow()`, else `{}`) or their objects. One undo step. Returns the new
+   * row nodes (none when the row is unknown or a group row, or `beforeRowsAdd` cancelled).
+   */
+  insertRows(
+    rowId: string | number,
+    side: 'above' | 'below' = 'below',
+    rows: number | T[] = 1,
+  ): RowNode<T>[] {
+    return this.core.sheetSvc.insertRows(rowId, side, rows);
+  }
+
   // ================================================================ spreadsheet
 
   /**
@@ -1155,11 +1191,11 @@ export class Grid<T = RowData> {
    * The source rows behind a cell of the pivot shown: of the pivot row or group row `rowId`
    * (a group gives the rows of its pivot rows that pass the filters), or with `rowId` null
    * of the grand total. Null when `colId` is not a value column, outside pivot mode and with
-   * a data source.
+   * a data source (its drill-down asks the server: see `pivotSupport`).
    */
   getPivotCellRows(rowId: string | null, colId: string): T[] | null {
     const c = this.core;
-    if (!c.pivot.active) return null;
+    if (!c.pivot.active || c.server.active) return null;
     const node = rowId === null ? null : c.pipeline.rows.find((n) => n.id === rowId);
     if (node === undefined) return null;
     return c.pivot.drillParams(node, colId)?.rows ?? null;

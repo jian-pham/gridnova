@@ -22,9 +22,10 @@ let seq = 0;
  * along the headers, ↑ ↓ between a column and its groups, ↓ from a column's header goes back to
  * the rows. Enter sorts (Shift+Enter adds to the sort), or opens and closes a collapsible
  * group; Space toggles the select-all checkbox; Alt+↓ opens the filter popup; Shift+F10 or the
- * menu key the header menu; Alt+→ / Alt+← widen and narrow the column (`widenColumn`,
- * `narrowColumn`; Shift for a larger step); Escape goes back to the rows. The root keeps the focus, as for cells:
- * `aria-activedescendant` points at the header cell.
+ * menu key the header menu; Alt+→ / Alt+← widen and narrow the column, or on a group's cell
+ * its columns in proportion (`widenColumn`, `narrowColumn`; Shift for a larger step); Escape
+ * goes back to the rows. The root keeps the focus, as for cells: `aria-activedescendant`
+ * points at the header cell.
  */
 export class HeaderKeyboard<T> {
   focus: HeaderFocus | null = null;
@@ -81,6 +82,7 @@ export class HeaderKeyboard<T> {
     if (resize) {
       // on a group's cell too: Alt+← is the browser's Back, which must not leave the page
       if (leaf) this.resize(col, resize, e.shiftKey);
+      else if (group) this.resizeGroup(f, group, resize, e.shiftKey);
       return handled();
     }
     switch (key) {
@@ -169,6 +171,30 @@ export class HeaderKeyboard<T> {
     g.announcer.announce(g.announcer.widthText(col.colId, col.width));
   }
 
+  /**
+   * Moves a group's far edge by a step: its columns under the focused group cell (those that
+   * can be resized) share the step in proportion to their widths, each within its min and max
+   * width. Says the group's new width.
+   */
+  private resizeGroup(f: HeaderFocus, group: ColumnDef<T>, dir: 1 | -1, large: boolean): void {
+    const { g } = this;
+    const cols = g.columns.displayed;
+    const inGroup = (c: number) => cols[c]?.groups[f.level] === group;
+    // the group cell the keyboard is on: its run of columns (a pinned part has a cell of its own)
+    let c0 = f.colIndex;
+    let c1 = f.colIndex;
+    while (inGroup(c0 - 1)) c0--;
+    while (inGroup(c1 + 1)) c1++;
+    const span = cols.slice(c0, c1 + 1);
+    const sized = span.filter((c) => c.def.resizable !== false);
+    if (!sized.length) return;
+    const step = (large ? RESIZE_STEP_LARGE : RESIZE_STEP) * dir;
+    g.editing.commitQuietly();
+    g.cols.setWidths(proportionalWidths(sized, step));
+    const width = span.reduce((sum, c) => sum + c.width, 0);
+    g.announcer.announce(g.announcer.namedWidthText(group.header ?? '', width));
+  }
+
   private move(to: HeaderFocus): void {
     this.focus = to;
     this.scrollTo(to.colIndex);
@@ -249,4 +275,27 @@ export class HeaderKeyboard<T> {
     cell.id = this.id;
     g.grid.setAttribute('aria-activedescendant', this.id);
   }
+}
+
+/**
+ * New widths for columns sharing a step of `delta` pixels in proportion to their widths,
+ * whole pixels that add up to the step (largest remainders get the leftover pixels).
+ */
+export function proportionalWidths<T>(
+  cols: readonly Column<T>[],
+  delta: number,
+): Map<string, number> {
+  const total = cols.reduce((sum, c) => sum + c.width, 0) || cols.length;
+  const shares = cols.map((c) => (delta * (c.width || 1)) / total);
+  const whole = shares.map((s) => Math.trunc(s));
+  let left = Math.round(delta - whole.reduce((sum, w) => sum + w, 0));
+  const order = shares
+    .map((s, i) => ({ i, rest: Math.abs(s - whole[i]) }))
+    .sort((a, b) => b.rest - a.rest);
+  for (const { i } of order) {
+    if (!left) break;
+    whole[i] += Math.sign(left);
+    left -= Math.sign(left);
+  }
+  return new Map(cols.map((c, i) => [c.colId, c.width + whole[i]]));
 }
