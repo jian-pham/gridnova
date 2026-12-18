@@ -1845,6 +1845,17 @@ the grid's value. Not done: Ctrl+B / I / U and the cell menu still format
 whole cells, not a part of the text; runs in a formula's result; runs wrapped onto several lines
 in the PDF; the row form (`editType: 'form'`, group E) is not checked for rich values.
 
+Done (106): a new option `pasteMerges` (default false, independent of `pasteFormats`): when the
+pasted HTML matches the text, the cells pasted over lose their merged areas (an area reaching out
+of the range is unmerged whole) and the table's `colspan` / `rowspan` are merged over the cells
+they land on, cut at the last row and the pasted columns, as Excel's Paste all does; values,
+formats and areas are one undo step. An area is left out when its first cell is read-only, when it
+crosses a pinned edge or a column that is not data, and when one value fills a range.
+`beforePaste` gets `merges`. Rejected: merging whenever spreadsheet mode is on ("merges
+allowed" read as the cell menu's rule), which would change what a paste does in grids that exist
+today; refusing the paste over part of a merged area, as Excel does (the grid has no message for
+it; unmerging is what the user asked for by pasting).
+
 ## 107–108. Functions (group D)
 
 - **107:** `INDIRECT` and `OFFSET` (volatile, with their dependencies tracked so a change

@@ -88,7 +88,7 @@ test.describe('formatted clipboard', () => {
   });
 });
 
-test.describe('rich text', () => {
+test.describe('rich text and pasted merges', () => {
   test('a rich cell draws its runs, keeps them through an edit and copies them', async ({
     page,
   }) => {
@@ -119,7 +119,7 @@ test.describe('rich text', () => {
     await expect(cell.locator('.gn-run')).toHaveText('ware');
   });
 
-  test('a paste formatted in part keeps its runs', async ({
+  test('a paste formatted in part keeps its runs; a merged table stays merged', async ({
     page,
   }) => {
     const grid = await openStory(page, 'spreadsheet--spreadsheet');
@@ -133,5 +133,20 @@ test.describe('rich text', () => {
     const run = at(grid, 2, 'item').locator('.gn-run');
     await expect(run).toHaveText('gain');
     await expect(run).toHaveCSS('color', 'rgb(0, 176, 80)');
+
+    const q1 = at(grid, 4, 'q1');
+    const width = (await q1.boundingBox())!.width;
+    await q1.click();
+    await clipboard(grid, 'paste', {
+      'text/plain': '5\t\r\n',
+      'text/html': '<table><tr><td colspan="2" x:num="5">5</td></tr></table>',
+    });
+    // one box over Q1 and Q2; Q2's own cell is not drawn
+    await expect(q1).toHaveText('5');
+    expect((await q1.boundingBox())!.width).toBeGreaterThan(width * 1.8);
+    await expect(at(grid, 4, 'q2')).toHaveCount(0);
+    await page.keyboard.press('Control+z');
+    await expect(at(grid, 4, 'q2')).toHaveCount(1);
+    expect((await q1.boundingBox())!.width).toBeLessThan(width * 1.2);
   });
 });

@@ -191,7 +191,7 @@ export class ClipboardService<T> {
    * when it cannot be read.
    */
   async readRich(): Promise<{ text: string; html: string | null } | null> {
-    if (this.wantsFormats()) {
+    if (this.wantsFormats() || this.wantsMerges()) {
       try {
         const items = navigator.clipboard?.read ? await navigator.clipboard.read() : null;
         const item = items?.find((i) => i.types.includes('text/plain'));
@@ -225,6 +225,10 @@ export class ClipboardService<T> {
     return !!this.g.opts.pasteFormats;
   }
 
+  /** True when a paste takes the merged areas of the clipboard's HTML (`pasteMerges`). */
+  wantsMerges(): boolean {
+    return !!this.g.opts.pasteMerges;
+  }
 
   /** True when a copy / paste event should go to the grid. */
   isActive(): boolean {
@@ -351,7 +355,7 @@ export class ClipboardService<T> {
    * Pastes tab-separated text at the selection. A single value fills the whole range. With
    * `html` (the clipboard's HTML) whose cells hold the same texts: with `pasteFormats` the
    * cells also take the formats the HTML gives them (and columns with `richText` the runs of
-   * cells formatted in part).
+   * cells formatted in part), with `pasteMerges` its merged areas become merged cells.
    */
   paste(text: string, html: string | null = null): void {
     const { g } = this;
@@ -359,20 +363,23 @@ export class ClipboardService<T> {
     if (!r) return;
     const parsed = parseDelimited(text);
     const withFormats = this.wantsFormats();
-    const read = html && withFormats ? parseClipboardHtml(html) : null;
+    const read = html && (withFormats || this.wantsMerges()) ? parseClipboardHtml(html) : null;
     const matched = read && matchesText(read, parsed) ? read : null;
     const formats = withFormats && matched ? matched.formats : null;
     const richText = withFormats && matched ? richTextOf(matched, parsed) : null;
+    const merges = this.wantsMerges() && matched?.merges.length ? matched.merges : null;
     const ask: {
       range: typeof r;
       data: string[][];
       formats: (CellFormat | null)[][] | null;
       richText: (RichTextRun[] | null)[][] | null;
+      merges: ClipboardHtml['merges'] | null;
     } = {
       range: { ...r },
       data: parsed,
       formats,
       richText,
+      merges,
     };
     if (!g.events.ask('beforePaste', ask)) return;
     const data = ask.data;
@@ -387,6 +394,8 @@ export class ClipboardService<T> {
     const targetCols = single
       ? dataCols.filter((c) => c <= r.endCol)
       : dataCols.slice(0, Math.max(...data.map((d) => d.length)));
+    // a table's merged areas, over the cells it goes to (not when one value fills a range)
+    const areas = !single && targetCols.length ? (ask.merges ?? []) : [];
 
     // the grid's own copy, or one made in another sheet of its workbook, unchanged by a
     // beforePaste handler: formulas go in as formulas
@@ -452,8 +461,39 @@ export class ClipboardService<T> {
       if (moves.length) g.sheetSvc.pasteCut(source!.model!, moves, write);
       else write();
     };
-    run();
-    if (formattedAny) g.edits.emitHistory();
+    if (ask.merges && !single && targetCols.length) {
+      // the cells pasted over lose their merged areas and take the table's, as in Excel; the
+      // values, formats and areas are one undo step
+      const last = Math.min(r.startRow + rowCount, g.display.rows.length) - 1;
+      g.history.batch(() => {
+        g.sheetSvc.unmerge({
+          startRow: r.startRow,
+          endRow: last,
+          startCol: targetCols[0],
+          endCol: targetCols[targetCols.length - 1],
+        });
+        run();
+        for (const a of areas) {
+          if (a.row >= rowCount || a.col >= targetCols.length) continue;
+          const rowIndex = r.startRow + a.row;
+          const node = g.display.rows[rowIndex];
+          const col = g.columns.displayed[targetCols[a.col]];
+          if (!node || !col || !g.isEditable(node, col, rowIndex)) continue;
+          const area = {
+            startRow: rowIndex,
+            endRow: Math.min(rowIndex + a.rowSpan - 1, last),
+            startCol: targetCols[a.col],
+            endCol: targetCols[Math.min(a.col + a.colSpan - 1, targetCols.length - 1)],
+          };
+          if (area.endCol - area.startCol > a.colSpan - 1) continue; // other columns between
+          g.sheetSvc.merge(area);
+        }
+      });
+      g.edits.emitHistory();
+    } else {
+      run();
+      if (formattedAny) g.edits.emitHistory();
+    }
     // a cut is pasted once with its formulas; pasting it again pastes the text
     if (own?.cut) lastCopy = null;
     if (!single && targetCols.length) {

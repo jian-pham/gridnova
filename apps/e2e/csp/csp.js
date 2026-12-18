@@ -62,6 +62,7 @@
       notes: true,
       userFormatting: true,
       pasteFormats: true,
+      pasteMerges: true,
       stickyGroupRows: true,
       groupTotalRow: 'bottom',
       grandTotalRow: 'bottom',
@@ -124,20 +125,23 @@
     if (!grid.getCellFormats().some((e) => e.format.color === '#ff0000' && e.format.bold))
       throw new Error('formats not pasted');
   });
-  // rich text drawn through the CSSOM and pasted in part
+  // rich text drawn through the CSSOM, pasted in part, and a pasted table merged
   await step('rich text', () => {
     grid.setValue(grid.getNodeAt(0).id, 'product', {
       richText: [{ text: 'Rich ' }, { text: 'text', bold: true, color: '#b91c1c' }],
     });
     if (!host.querySelector('.gn-run')) throw new Error('rich text not drawn');
   });
-  await step('paste rich text', () => {
+  await step('paste rich text and merges', () => {
     grid.setFocusedCell(4, 'product');
     grid.pasteText(
       'Big deal',
       '<table><tr><td>Big <b style="color:red">deal</b></td></tr></table>',
     );
     if (!host.querySelectorAll('.gn-run').length) throw new Error('rich text not pasted');
+    grid.setFocusedCell(6, 'qty');
+    grid.pasteText('7\t\n', '<table><tr><td colspan="2">7</td></tr></table>');
+    if (!grid.getMergedCells().length) throw new Error('merge not pasted');
   });
   await step('loading', () => grid.setLoading(true));
   await step('loading off', () => grid.setLoading(false));

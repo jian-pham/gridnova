@@ -98,6 +98,8 @@ export interface GridEventPayloads<T = RowData> {
      * for a cell without), or null when none. Columns with `richText` keep them.
      */
     richText: (RichTextRun[] | null)[][] | null;
+    /** With `pasteMerges`: the merged areas of the pasted table, by place in `data`. */
+    merges: Array<{ row: number; col: number; rowSpan: number; colSpan: number }> | null;
   };
   paste: { range: CellRange; changes: CellValueChange<T>[] };
   /** Cancelable. Before a fill-handle drag writes `target` from `source`. */

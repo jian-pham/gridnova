@@ -81,6 +81,7 @@ interface SheetArgs {
   notes: boolean;
   userFormatting: boolean;
   pasteFormats: boolean;
+  pasteMerges: boolean;
   conditionalFormats: boolean;
   sparkType: 'line' | 'area' | 'bar' | 'winloss';
 }
@@ -102,6 +103,7 @@ function common(args: SheetArgs): Partial<GridOptions<Row>> {
     notes: args.notes || undefined,
     userFormatting: args.userFormatting || undefined,
     pasteFormats: args.pasteFormats,
+    pasteMerges: args.pasteMerges,
   };
 }
 
@@ -298,6 +300,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
     notes: true,
     userFormatting: true,
     pasteFormats: true,
+    pasteMerges: true,
     conditionalFormats: true,
     sparkType: 'area',
   },
@@ -320,6 +323,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
     notes: cat('Cells'),
     userFormatting: cat('Cells'),
     pasteFormats: cat('Cells'),
+    pasteMerges: cat('Cells'),
     conditionalFormats: cat('Cells', { if: { arg: 'sheet', eq: 'orders' } }),
     sparkType: cat('Cells', {
       control: 'inline-radio',
@@ -328,7 +332,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
     }),
   },
   parameters: params(
-    'Formulas, cell references and spreadsheet chrome: column letters, row numbers, a name box and a formula bar. Cells with a note have a corner mark (hover); with notes, right-click a cell or Shift+F2 to add one. With userFormatting, Ctrl+B / I / U and the cell menu format the selection; the buttons call setCellFormat. Copy carries the formats as HTML (paste into Excel, Calc or Sheets); with pasteFormats a paste from them keeps bold, colors, borders and number formats, and in Item (richText) a word bold or red inside a cell. Software in the budget is rich text: edit it and the bold part stays bold. Pick a sheet in Controls.',
+    'Formulas, cell references and spreadsheet chrome: column letters, row numbers, a name box and a formula bar. Cells with a note have a corner mark (hover); with notes, right-click a cell or Shift+F2 to add one. With userFormatting, Ctrl+B / I / U and the cell menu format the selection; the buttons call setCellFormat. Copy carries the formats as HTML (paste into Excel, Calc or Sheets); with pasteFormats a paste from them keeps bold, colors, borders and number formats, and in Item (richText) a word bold or red inside a cell; with pasteMerges their merged cells stay merged. Software in the budget is rich text: edit it and the bold part stays bold. Pick a sheet in Controls.',
     [
       { sheet: 'orders', sparkType: 'winloss' },
       {
@@ -340,6 +344,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
         notes: false,
         userFormatting: false,
         pasteFormats: false,
+        pasteMerges: false,
       },
     ],
   ),
