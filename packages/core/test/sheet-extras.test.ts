@@ -179,7 +179,7 @@ describe('inserting and deleting columns', () => {
     const data = grid.getRowData();
     expect(data[0].total).toBe('=#REF!*B1');
     expect(data[1].total).toBe('=SUM(A2:B2)');
-    expect(grid.getValue(1, 'total')).toBe('#ERROR!');
+    expect(grid.getValue(1, 'total')).toBe('#REF!');
   });
 
   it('offers insert, delete, merge and freeze in the cell menu', () => {

@@ -15,6 +15,9 @@ export const DEFAULT_KEY_BINDINGS: Readonly<Record<KeyAction, readonly KeyCombo[
   edit: ['F2'],
   // with the `smartPaste` option only
   smartPaste: ['Mod+Shift+V'],
+  // in spreadsheet mode only, as in Excel
+  fillDown: ['Mod+D'],
+  fillRight: ['Mod+R'],
 };
 
 /** Every action, in the order a key is tried against them. */

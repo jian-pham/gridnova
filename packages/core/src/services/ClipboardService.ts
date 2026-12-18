@@ -9,12 +9,49 @@ import { toDateInputValue } from '../utils/value';
 export class ClipboardService<T> {
   /** The grid's last copy, pasted when the system clipboard cannot be read. */
   private last: string | null = null;
+  /**
+   * The typed formulas of the grid's last copy, by copied row and column (null: a value), and
+   * where each cell lay on the sheet. A paste of the same text writes them with their
+   * relative references moved; a cut moves them unchanged, as in Excel.
+   */
+  private copied: {
+    text: string;
+    cut: boolean;
+    cells: Array<Array<{ formula: string | null; at: { row: number; col: number } | null }>>;
+  } | null = null;
 
   constructor(private readonly g: GridCore<T>) {}
 
-  /** Remembers a copy made with Ctrl+C / Ctrl+X (the browser already put it on the clipboard). */
-  remember(text: string): void {
+  /**
+   * Remembers a copy made with Ctrl+C / Ctrl+X (the browser already put it on the clipboard),
+   * with the formulas of the selected range.
+   */
+  remember(text: string, cut = false): void {
     this.last = text;
+    this.copied = this.captureFormulas(text, cut);
+  }
+
+  /** The typed formulas of the selected range, laid out as `getSelectionText` lays out text. */
+  private captureFormulas(text: string, cut: boolean): ClipboardService<T>['copied'] {
+    const { g } = this;
+    const r = g.selection.range;
+    if (!r) return null;
+    let any = false;
+    const cells: NonNullable<ClipboardService<T>['copied']>['cells'] = [];
+    for (let i = r.startRow; i <= r.endRow; i++) {
+      const node = g.display.rows[i];
+      const line: (typeof cells)[number] = [];
+      for (let c = r.startCol; c <= r.endCol; c++) {
+        const col = g.columns.displayed[c];
+        if (!col?.isData) continue;
+        const raw = node && !node.group && !g.isCovered(i, c) ? col.getRaw(node.data) : null;
+        const formula = col.isFormulaText(raw) ? raw : null;
+        if (formula) any = true;
+        line.push({ formula, at: formula ? g.columns.sheetPlace(col, node.data) : null });
+      }
+      cells.push(line);
+    }
+    return any ? { text: sameText(text), cut, cells } : null;
   }
 
   /** Puts text on the system clipboard; falls back to `execCommand` where the API is missing. */
@@ -49,7 +86,9 @@ export class ClipboardService<T> {
     if (!g.selection.range) return '';
     const range = { ...g.selection.range };
     const text = this.getSelectionText();
+    const copied = this.captureFormulas(text, cut);
     await this.write(text);
+    this.copied = copied;
     if (cut) g.edits.clearRange();
     g.events.emit('copy', { range, text, cut });
     return text;
@@ -121,7 +160,8 @@ export class ClipboardService<T> {
     const { g } = this;
     const r = g.selection.range;
     if (!r) return;
-    const ask = { range: { ...r }, data: parseDelimited(text) };
+    const parsed = parseDelimited(text);
+    const ask = { range: { ...r }, data: parsed };
     if (!g.events.ask('beforePaste', ask)) return;
     const data = ask.data;
     const dataCols: number[] = [];
@@ -134,6 +174,9 @@ export class ClipboardService<T> {
       ? dataCols.filter((c) => c <= r.endCol)
       : dataCols.slice(0, Math.max(...data.map((d) => d.length)));
 
+    // the grid's own copy, unchanged by a beforePaste handler: formulas go in as formulas
+    const own =
+      this.copied && data === parsed && sameText(text) === this.copied.text ? this.copied : null;
     const items: CellUpdate<T>[] = [];
     let lastRow = r.startRow;
     for (let i = 0; i < rowCount; i++) {
@@ -145,10 +188,19 @@ export class ClipboardService<T> {
         const cellText = single ? data[0][0] : data[i]?.[j];
         const col = g.columns.displayed[ci];
         if (cellText === undefined || !g.isEditable(node, col, rowIndex)) return;
-        items.push({ node, col, value: col.parse(cellText, node.data) });
+        const from = own?.cells[single ? 0 : i]?.[single ? 0 : j];
+        const value =
+          from?.formula && col.def.formulas
+            ? own!.cut
+              ? from.formula
+              : g.columns.moveFormula(from.formula, from.at, g.columns.sheetPlace(col, node.data))
+            : col.parse(cellText, node.data);
+        items.push({ node, col, value });
       });
     }
     const changes = g.edits.apply(items, 'paste');
+    // a cut is pasted once with its formulas; pasting it again pastes the text
+    if (own?.cut) this.copied = null;
     if (!single && targetCols.length) {
       g.selection.setRange(
         {
@@ -163,4 +215,9 @@ export class ClipboardService<T> {
     }
     g.events.emit('paste', { range: { ...g.selection.range! }, changes: toEventChanges(changes) });
   }
+}
+
+/** Copied text as compared with pasted text: the clipboard may change line ends. */
+function sameText(text: string): string {
+  return text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
 }

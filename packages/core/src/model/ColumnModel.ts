@@ -5,6 +5,7 @@ import {
   FormulaEngine,
   FormulaError,
   isErrorCode,
+  shiftReferences,
   type FormulaReference,
   type FormulaScope,
 } from '../formula/formula';
@@ -588,6 +589,40 @@ export class ColumnModel<T = RowData> {
       this.sheetCache = { version, rows, index: new Map(rows.map((r, i) => [r, i])) };
     }
     return this.sheetCache;
+  }
+
+  /**
+   * Whether a name in a formula is a column or a field: then it is read as one even when it
+   * looks like an address (`ab1`), and rewriting references leaves it alone.
+   */
+  readonly isFieldName = (name: string): boolean =>
+    !!this.get(name) || this.sheetColumns.some((c) => c.field === name);
+
+  /** Where a cell lies on the sheet, 0-based; null for a row or column that is not on it. */
+  sheetPlace(col: Column<T>, row: T): { row: number; col: number } | null {
+    const c = this.sheetColumns.indexOf(col);
+    const r = this.sheetRows().index.get(row);
+    return c < 0 || r === undefined ? null : { row: r, col: c };
+  }
+
+  /**
+   * A typed formula (with its `=`) copied from one sheet cell to another: the relative parts
+   * of its references move by the distance between them (`shiftReferences`). Unchanged when
+   * either cell is not on the sheet.
+   */
+  moveFormula(
+    formula: string,
+    from: { row: number; col: number } | null,
+    to: { row: number; col: number } | null,
+  ): string {
+    if (!from || !to) return formula;
+    const moved = shiftReferences(
+      formula.slice(1),
+      to.row - from.row,
+      to.col - from.col,
+      this.isFieldName,
+    );
+    return `=${moved}`;
   }
 
   /** Forgets cached formula results (after new functions, columns or outside data changes). */

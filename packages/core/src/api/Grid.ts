@@ -710,6 +710,20 @@ export class Grid<T = RowData> {
     this.core.edits.clearRange();
   }
 
+  /**
+   * Excel's Fill Down: copies the top row of the selected range into the rows below it (with
+   * one row selected, the row above into it). Typed formulas move their relative references.
+   * One undo step; false when there is nothing to copy. Ctrl+D in spreadsheet mode.
+   */
+  fillDown(): boolean {
+    return this.core.edits.fillAlong('down');
+  }
+
+  /** Excel's Fill Right, as `fillDown` from the left column. Ctrl+R in spreadsheet mode. */
+  fillRight(): boolean {
+    return this.core.edits.fillAlong('right');
+  }
+
   /** Pastes tab-separated text at the selection. A single value fills the whole range. */
   pasteText(text: string): void {
     this.core.clipboard.paste(text);

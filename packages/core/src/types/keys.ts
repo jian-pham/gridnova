@@ -14,7 +14,9 @@ export type KeyAction =
   | 'paste'
   | 'clear'
   | 'edit'
-  | 'smartPaste';
+  | 'smartPaste'
+  | 'fillDown'
+  | 'fillRight';
 
 /**
  * A key combination: modifiers and a key joined with `+`, e.g. `'Mod+Shift+F'`, `'Alt+Delete'`,

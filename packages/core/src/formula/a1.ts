@@ -8,7 +8,7 @@ export interface CellAddress {
 }
 
 /** Columns go up to XFD (16384), as in Excel. */
-const MAX_COL = 16384;
+export const MAX_COLUMNS = 16384;
 const ADDRESS = /^(\$?)([A-Za-z]{1,3})(\$?)(\d+)$/;
 const COLUMN = /^(\$?)([A-Za-z]{1,3})$/;
 
@@ -44,14 +44,14 @@ export function parseAddress(src: string, columnOnly: boolean): CellAddress | nu
   if (m) {
     const col = columnIndex(m[2]);
     const row = Number(m[4]) - 1;
-    if (col < 0 || col >= MAX_COL || row < 0) return null;
+    if (col < 0 || col >= MAX_COLUMNS || row < 0) return null;
     return { col, row, absCol: !!m[1], absRow: !!m[3] };
   }
   if (!columnOnly) return null;
   const c = COLUMN.exec(src);
   if (!c) return null;
   const col = columnIndex(c[2]);
-  if (col < 0 || col >= MAX_COL) return null;
+  if (col < 0 || col >= MAX_COLUMNS) return null;
   return { col, row: -1, absCol: !!c[1] };
 }
 
