@@ -269,3 +269,47 @@ test.describe('sheet protection', () => {
     await expect(grid.locator('.gn-editor')).toHaveCount(1);
   });
 });
+
+test.describe('link cells', () => {
+  test('a click selects, Ctrl+click and Ctrl+Enter open; unsafe addresses stay text', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, 'spreadsheet--spreadsheet', {
+      sheet: 'orders',
+      links: true,
+    });
+    // window.open is recorded, not followed
+    await page.evaluate(() => {
+      const w = window as unknown as { opened: string[] };
+      w.opened = [];
+      window.open = ((url: string) => {
+        w.opened.push(url);
+        return null;
+      }) as typeof window.open;
+    });
+    const opened = () => page.evaluate(() => (window as unknown as { opened: string[] }).opened);
+    await scrollGrid(grid, { left: 5000 });
+    const site = at(grid, 1, 'site');
+    const link = site.locator('a.gn-link');
+    await expect(link).toHaveAttribute('href', 'https://example.com/orders/1');
+    await expect(link).toHaveAttribute('tabindex', '-1');
+    await link.click();
+    await expect(site).toHaveClass(/gn-cell-focus/);
+    expect(await opened()).toEqual([]);
+    await link.click({ modifiers: ['ControlOrMeta'] });
+    expect(await opened()).toEqual(['https://example.com/orders/1']);
+    // the HYPERLINK formula, by keyboard
+    await scrollGrid(grid, { left: 5000 });
+    await at(grid, 3, 'note').click();
+    await page.keyboard.press('ControlOrMeta+Enter');
+    expect(await opened()).toEqual(['https://example.com/orders/1', 'https://example.com/orders']);
+    await expect(at(grid, 3, 'note').locator('a')).toHaveText('Order help');
+    // javascript: is text; Ctrl+Enter there is a plain Enter (moves down)
+    await expect(at(grid, 4, 'site').locator('a')).toHaveCount(0);
+    await expect(at(grid, 4, 'site')).toHaveText('javascript:alert(1)');
+    await at(grid, 4, 'site').click();
+    await page.keyboard.press('ControlOrMeta+Enter');
+    expect(await opened()).toHaveLength(2);
+    await expect(page.locator('.sb-log, [data-log]').first()).toContainText('beforeLinkOpen');
+  });
+});

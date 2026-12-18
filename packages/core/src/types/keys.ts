@@ -25,6 +25,7 @@ export type KeyAction =
   | 'fillSeries'
   | 'moveRowsUp'
   | 'moveRowsDown'
+  | 'openLink'
   | 'groupEarlier'
   | 'groupLater'
   | 'ungroup';

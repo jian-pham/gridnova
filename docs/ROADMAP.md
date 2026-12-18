@@ -1827,6 +1827,29 @@ gated by `allowFormatColumns`.
   text). Excel export writes them as hyperlinks (or the function), import reads them, PDF adds
   a link annotation and Word a hyperlink.
 
+Done (104): `HYPERLINK(url, [label])` (gives the label, as in Excel) and `renderer: 'link'` with
+`link: { label }`, in `export/links.ts` and `utils/url.ts`. A cell is a link when its column is a link
+column, or when its formula is a single HYPERLINK call (found by parsing; the address is worked out
+on a scratch column, so the cell's cached result is untouched); HYPERLINK inside a larger formula
+is only a value. Only absolute `http`, `https` and `mailto` addresses become links, checked by
+`URL`; anything else is plain text everywhere (cells, Excel, PDF, Word, print, import). A plain
+click selects (so a link cell can be edited and dragged over, as in Google Sheets); Ctrl/Cmd+click,
+a middle click and Ctrl+Enter (key action `openLink`, which falls through to Enter on other cells)
+open in a new tab with `noopener,noreferrer`, after the cancelable `beforeLinkOpen`. The `<a>`
+has `tabindex=-1` (the grid moves focus by cell) and is read as a link; axe passes over link
+cells in every theme preset. Excel export writes link columns as hyperlinks with the label as text,
+HYPERLINK as a formula (a native Excel function), or with `formulas: 'values'` as a
+hyperlink on its value; link cells without a format get Excel's hyperlink look. Import
+(`hyperlinks`, in `xlsx: 'full'`) puts the address into a link column and `=HYPERLINK(…)` into a
+`formulas` column. PDF gets `/Link` annotations with URI actions, Word `<w:hyperlink>`, print
+`<a href>`. LibreOffice keeps the hyperlinks and works HYPERLINK out to the grid's values (a case in
+the LibreOffice check). Rejected: a `type: 'link'` column type (about 60 places switch on the
+type, and a link is how a text value is shown, so it is a renderer); opening on a plain click
+(Excel's way, but the cell could then not be selected by mouse without leaving the page); allowing
+any scheme with a blocklist (an allowlist cannot miss `javascript:` spelled another way). Not done:
+links to places inside the workbook (`#Sheet2!A1`), HYPERLINK nested in IF and the like, and
+copying a link cell as an HTML link.
+
 ## 105–106. Rich text and merges on paste (group C)
 
 - **105:** a cell value may be rich text (runs of text, each with bold, italic, underline,

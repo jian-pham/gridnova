@@ -411,6 +411,7 @@ export const es: LocaleText = {
   avatarLabel: 'Avatar',
   protectedCell: 'La celda está protegida. Desproteja la hoja para cambiarla.',
   menuLockCells: 'Bloqueada',
+  linkOpenHint: 'Ctrl+clic o Ctrl+Intro para abrir el vínculo',
 };
 
 /** For the `locale` option: numbers and dates as written in Spain. */

@@ -26,11 +26,15 @@ import {
 import { BUILTIN_FUNCTIONS, isValidName } from '../formula/formula';
 import { LAZY_FUNCTIONS } from '../formula/functions';
 import { isSame, toDateInputValue } from '../utils/value';
+import { safeUrl } from '../utils/url';
 
 /** What a sheet of a file brings besides its cells, by place in its table of cells. */
 export type ImportMeta = Pick<XlsxReadSheet, 'notes' | 'formats'> &
   Partial<
-    Pick<XlsxReadSheet, 'name' | 'formulas' | 'merges' | 'freeze' | 'names' | 'protection'>
+    Pick<
+      XlsxReadSheet,
+      'name' | 'formulas' | 'merges' | 'freeze' | 'names' | 'protection' | 'links'
+    >
   > & {
     /** The merged ranges of the sheet, to find header rows over several lines (`'auto'`). */
     headerMerges?: XlsxReadSheet['merges'];
@@ -64,6 +68,7 @@ export function resolveImportOptions(o: ImportOptions): ImportOptions {
     freeze: true,
     names: true,
     protection: true,
+    hyperlinks: true,
     headerRows: 'auto',
     ...o,
   };
@@ -106,6 +111,7 @@ export class ImportService<T> {
         freeze: !!o.freeze,
         names: !!o.names,
         protection: !!o.protection,
+        hyperlinks: !!o.hyperlinks,
       });
     let text = new TextDecoder('utf-8').decode(bytes);
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
@@ -191,7 +197,9 @@ export class ImportService<T> {
       options,
       result,
     );
-    const body = table.slice(headerLines);
+    const body = meta.links
+      ? withLinks(table, meta.links, cols, headerLines)
+      : table.slice(headerLines);
 
     const rows: T[] = [];
     // the place in `table` each row came from, for its notes and formats
@@ -601,6 +609,42 @@ export class ImportService<T> {
   }
 }
 
+/**
+ * The body lines of `table` with the file's links in their cells: the address in a
+ * `renderer: 'link'` column, a `HYPERLINK` formula (the cell's text as its label) in a
+ * `formulas` column. Elsewhere the cell keeps its text. Unsafe addresses are left out.
+ */
+function withLinks<T>(
+  table: ImportCell[][],
+  links: NonNullable<XlsxReadSheet['links']>,
+  cols: Array<Column<T> | undefined>,
+  headerLines: number,
+): ImportCell[][] {
+  const body = table.slice(headerLines);
+  const copied = new Set<number>();
+  const quote = (s: string) => `"${s.replace(/"/g, '""')}"`;
+  for (const l of links) {
+    const r = l.row - headerLines;
+    const col = cols[l.col];
+    const url = safeUrl(l.url);
+    if (r < 0 || r >= body.length || !col || !url) continue;
+    const link = col.def.renderer === 'link';
+    if (!link && !col.def.formulas) continue;
+    if (!copied.has(r)) {
+      body[r] = [...body[r]];
+      copied.add(r);
+    }
+    const text = body[r][l.col];
+    const label = text === null || text === undefined || text === '' ? url : String(text);
+    body[r][l.col] = link
+      ? url
+      : label === url
+        ? `=HYPERLINK(${quote(url)})`
+        : `=HYPERLINK(${quote(url)},${quote(label)})`;
+  }
+  return body;
+}
+
 /** The parts of a read sheet that the options ask for. */
 function metaOf(sheet: Partial<XlsxReadSheet>, o: ImportOptions): ImportMeta {
   return {
@@ -618,6 +662,7 @@ function metaOf(sheet: Partial<XlsxReadSheet>, o: ImportOptions): ImportMeta {
     ...(o.freeze && sheet.freeze ? { freeze: sheet.freeze } : {}),
     ...(o.names && sheet.names ? { names: sheet.names } : {}),
     ...(o.protection && sheet.protection ? { protection: sheet.protection } : {}),
+    ...(o.hyperlinks && sheet.links?.length ? { links: sheet.links } : {}),
     ...(o.headerRows === 'auto' && sheet.merges ? { headerMerges: sheet.merges } : {}),
   };
 }

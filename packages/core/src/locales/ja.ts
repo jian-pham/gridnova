@@ -409,6 +409,7 @@ export const ja: LocaleText = {
   avatarLabel: 'アバター',
   protectedCell: 'このセルは保護されています。変更するにはシートの保護を解除してください。',
   menuLockCells: 'ロック',
+  linkOpenHint: 'Ctrl+クリックまたは Ctrl+Enter でリンクを開く',
 };
 
 /** For the `locale` option: numbers and dates as written in Japan. */

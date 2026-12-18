@@ -26,6 +26,8 @@ export const DEFAULT_KEY_BINDINGS: Readonly<Record<KeyAction, readonly KeyCombo[
   // row drag by keys: with a `rowDrag` column only (else Shift extends the range as before)
   moveRowsUp: ['Alt+Shift+ArrowUp'],
   moveRowsDown: ['Alt+Shift+ArrowDown'],
+  // on a link cell (`renderer: 'link'`, HYPERLINK) only: elsewhere Ctrl+Enter stays as it was
+  openLink: ['Mod+Enter'],
   // on a chip of the group panel; right to left mirrors the arrows
   groupEarlier: ['Alt+ArrowLeft'],
   groupLater: ['Alt+ArrowRight'],

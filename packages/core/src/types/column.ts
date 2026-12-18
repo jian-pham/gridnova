@@ -106,6 +106,12 @@ export interface CellParams<T = RowData> {
  *
  * `{ html }` is NOT sanitized: escape values that come from users before putting them in.
  */
+/** Options of the built-in `renderer: 'link'`. */
+export interface LinkOptions<T = RowData> {
+  /** The text the cell shows. Default: the address. */
+  label?: string | ((url: string, row: T) => string);
+}
+
 /** Options of the built-in `renderer: 'sparkline'`. */
 export interface SparklineOptions {
   /** `line` (default), `area`, `bar` (columns), or `winloss` (up for positive, down for negative). */
@@ -282,6 +288,11 @@ export interface ColumnDef<T = RowData> {
   multiSelect?: MultiSelectEditorOptions;
   /** Options of `renderer: 'tags'`: `max` chips, then "+N"; `colors` by value. */
   tags?: TagsRendererOptions;
+  /**
+   * Options of `renderer: 'link'`, where the value is an address (http, https or mailto):
+   * `label` is the text shown instead of the address.
+   */
+  link?: LinkOptions<T>;
   /** The tree of `editor: 'treeselect'` and how it picks: `tree`, `multiple`, `leafOnly`… */
   treeSelect?: Partial<TreeSelectOptions<T>>;
   /** Options of `editor: 'file'`, or just its `upload` function. */

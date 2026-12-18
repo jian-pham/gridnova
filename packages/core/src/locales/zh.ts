@@ -408,6 +408,7 @@ export const zh: LocaleText = {
   avatarLabel: '头像',
   protectedCell: '此单元格受保护。若要更改，请取消工作表保护。',
   menuLockCells: '锁定',
+  linkOpenHint: '按 Ctrl 并单击或按 Ctrl+Enter 打开链接',
 };
 
 /** For the `locale` option: numbers and dates as written in mainland China. */

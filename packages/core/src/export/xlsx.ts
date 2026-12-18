@@ -1,6 +1,7 @@
 import type { CellFormat, SheetProtection } from '../types/cells';
 import { zip, type ZipEntry } from './zip';
 import { toSerial } from '../utils/value';
+import { safeUrl } from '../utils/url';
 import { ChartHelpers, chartAnchorXml, chartXml, CHART_CONTENT_TYPE } from './xlsxChart';
 import { parseGradient, type CellGradient } from './cellLook';
 
@@ -108,6 +109,12 @@ export interface XlsxSheet {
    * written as the file's password (`password` text is not read here: hash it first).
    */
   protection?: SheetProtection;
+  /**
+   * Links on cells (`row` 0-based in `rows`): Excel's hyperlinks to an outside address. The
+   * cell keeps its own value as the text shown. Only `http`, `https` and `mailto` addresses
+   * are written.
+   */
+  hyperlinks?: Array<{ row: number; col: number; url: string; tooltip?: string }>;
 }
 
 /** A name of an `XlsxSheet` (see `definedNames`). */
@@ -499,6 +506,8 @@ function sheetXml(
   first: number;
   /** Whether a cell holds a formula. */
   formulas: boolean;
+  /** The hyperlinks written, in the order of their relationships (`rId4` on). */
+  links: NonNullable<XlsxSheet['hyperlinks']>;
   /** Whether a cell holds a dynamic-array formula (cell metadata 1). */
   dynamic: boolean;
 } {
@@ -649,6 +658,9 @@ function sheetXml(
         `<formula1>${esc(lists.formula(v.list))}</formula1></dataValidation>`
       );
     });
+  const links = (sheet.hyperlinks ?? []).filter(
+    (l) => l.row >= 0 && l.col >= 0 && l.row < sheet.rows.length && safeUrl(l.url),
+  );
   const xml =
     `${XML}<worksheet xmlns="${NS_MAIN}" xmlns:r="${NS_REL}">` +
     `<sheetPr><outlinePr summaryBelow="0"/></sheetPr>` +
@@ -663,11 +675,20 @@ function sheetXml(
     (validations.length
       ? `<dataValidations count="${validations.length}">${validations.join('')}</dataValidations>`
       : '') +
+    // relationships rId1 to rId3 are the notes' and the drawing's (see `buildWorkbook`)
+    (links.length
+      ? `<hyperlinks>${links
+          .map(
+            (l, k) =>
+              `<hyperlink ref="${colName(l.col)}${first + l.row}" r:id="rId${k + 4}"${l.tooltip ? ` tooltip="${esc(l.tooltip)}"` : ''}/>`,
+          )
+          .join('')}</hyperlinks>`
+      : '') +
     (pictures.length || charts.length ? `<drawing r:id="rId3"/>` : '') +
     // Excel draws notes from a legacy VML part; without it the comments are not shown
     (notes.length ? `<legacyDrawing r:id="rId2"/>` : '') +
     `</worksheet>`;
-  return { xml, notes, first, formulas, dynamic };
+  return { xml, notes, first, formulas, dynamic, links };
 }
 
 /**
@@ -1113,6 +1134,10 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
         `<Override PartName="/xl/drawings/drawing${no}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`,
       );
     }
+    for (const [k, l] of out.links.entries())
+      rels.push(
+        `<Relationship Id="rId${k + 4}" Type="${NS_REL}/hyperlink" Target="${esc(l.url.trim())}" TargetMode="External"/>`,
+      );
     if (rels.length)
       parts.push({
         name: `xl/worksheets/_rels/sheet${no}.xml.rels`,

@@ -263,6 +263,11 @@ export interface GridEventPayloads<T = RowData> {
     rowId: string;
     colId: string;
   };
+  /**
+   * A link cell is about to open (Ctrl+click, middle click or Ctrl+Enter): `renderer: 'link'`
+   * or a HYPERLINK formula. `cancel()` to open it yourself (a router, a dialog) or not at all.
+   */
+  beforeLinkOpen: { url: string; rowId: string; colId: string };
 
   // ---- natural-language queries
   /** `grid.ask()` or the question input got an answer: applied, or rejected with errors. */
@@ -313,7 +318,8 @@ export type CancelableEventName =
   | 'beforeSave'
   | 'beforeSort'
   | 'beforeFilter'
-  | 'beforeColumnMove';
+  | 'beforeColumnMove'
+  | 'beforeLinkOpen';
 
 /** Event names and their payloads. Subscribe with `grid.on(name, handler)`. */
 export type GridEvents<T = RowData> = {
@@ -409,6 +415,7 @@ export const GRID_EVENTS = [
   'cellFormatChanged',
   'protectionChanged',
   'protectionBlocked',
+  'beforeLinkOpen',
   'queryAnswered',
   'aiColumnFilled',
   'smartPasted',

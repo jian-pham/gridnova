@@ -17,6 +17,7 @@ import { el } from './elements';
 import { formatWithCode } from '../formula/textformat';
 import { addIcon } from './icons';
 import { applyFormat } from '../services/FormatService';
+import { cellLink, linkable, type CellLink } from '../export/links';
 
 const STATUS_TEXT = { added: 'I', changed: 'U', deleted: 'D', normal: '' } as const;
 const ROW_ACTION_TEXT = {
@@ -208,6 +209,11 @@ export function cellContent<T>(
 ): boolean {
   const col = params.column;
   const own = col.def.renderer;
+  const link = !params.node.group ? linkOf(g, params) : null;
+  if (link) {
+    target.appendChild(linkElement(g, link, own === 'link' ? link.label : null, params));
+    return false;
+  }
   const editor = typeof col.def.editor === 'string' ? col.def.editor : undefined;
   // without a renderer of their own, the multi select shows chips, the rating stars
   const name =
@@ -230,6 +236,42 @@ export function cellContent<T>(
     document.createTextNode(text ?? col.format(params.value, params, g.opts.locale)),
   );
   return false;
+}
+
+/**
+ * The link a cell shows, when it may show one: a `renderer: 'link'` column, or a formula
+ * column (with no renderer of its own) whose cell is a HYPERLINK call.
+ */
+function linkOf<T>(g: GridCore<T>, params: CellParams<T>): CellLink | null {
+  if (!linkable(g, params.column)) return null;
+  return cellLink(g.columns, params.column, params.row, params.value);
+}
+
+/**
+ * A link in a cell. It takes no tab stop (the grid moves focus by cell); a click selects the
+ * cell, Ctrl+click or Ctrl+Enter opens it (`beforeLinkOpen`). `label` null: the cell's
+ * formatted value, as other cells show it.
+ */
+function linkElement<T>(
+  g: GridCore<T>,
+  link: CellLink,
+  label: string | null,
+  params: CellParams<T>,
+): HTMLAnchorElement {
+  const a = document.createElement('a');
+  a.className = 'gn-link';
+  a.href = link.url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  a.tabIndex = -1;
+  a.draggable = false; // a press starts a range drag, not a link drag
+  a.title = `${link.url}\n${g.text('linkOpenHint')}`;
+  a.textContent =
+    label ??
+    (isErrorCode(params.value)
+      ? String(params.value)
+      : params.column.format(params.value, params, g.opts.locale) || link.url);
+  return a;
 }
 
 /** Other people on this cell (outline and name) or on its row (tint), from `setPresence`. */

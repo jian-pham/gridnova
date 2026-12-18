@@ -3481,6 +3481,20 @@
   color: var(--gn-invalid);
 }
 
+/* a link cell (`renderer: 'link'`, HYPERLINK): a click selects, Ctrl+click opens */
+.gn-link {
+  color: var(--gn-link-color, var(--gn-accent));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gn-link:hover {
+  text-decoration-thickness: 2px;
+}
+
 /* ---------- sparklines and data bars ---------- */
 /* the element a framework adapter mounts the grid in: sized here rather than with a style
    attribute, which a Content Security Policy without 'unsafe-inline' refuses */

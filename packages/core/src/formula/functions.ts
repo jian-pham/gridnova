@@ -1055,6 +1055,11 @@ const TEXT: Record<string, Fn> = {
   },
   /** Kept from 1.0: the first value that is not blank. */
   COALESCE: (...a) => a.flatMap(cells).find((v) => !isBlank(v)) ?? null,
+  /**
+   * HYPERLINK(url, [label]): the label (else the address), as Excel gives it. A cell whose
+   * formula is a HYPERLINK call shows it as a link to `url` (see `export/links.ts`).
+   */
+  HYPERLINK: (url, label) => (label === undefined ? text(check(first(url))) : check(first(label))),
 };
 
 const DATES: Record<string, Fn> = {

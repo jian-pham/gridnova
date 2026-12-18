@@ -80,6 +80,7 @@ interface SheetArgs {
   conditionalFormats: boolean;
   sparkType: 'line' | 'area' | 'bar' | 'winloss';
   protection: boolean;
+  links: boolean;
 }
 
 /** Options every sheet shares: the spreadsheet bars, notes and formatting from the controls. */
@@ -227,10 +228,27 @@ function ordersSheet(s: Scope, args: SheetArgs): Grid<Row> {
         filter: false,
       },
       { field: 'note', header: 'Note (type =…)', width: 200, formulas: true },
+      ...(args.links
+        ? [{ field: 'site', header: 'Site (link)', width: 230, renderer: 'link' as const }]
+        : []),
     ],
     rowData: makeOrders(200).map((r, i): Row => ({
       ...r,
-      note: i === 0 ? '=UPPER(customer)' : i === 1 ? '=qty / 0' : '',
+      note:
+        i === 0
+          ? '=UPPER(customer)'
+          : i === 1
+            ? '=qty / 0'
+            : args.links && i === 2
+              ? '=HYPERLINK("https://example.com/orders", "Order help")'
+              : '',
+      // the fourth address is not http, https or mailto: shown as text, never opened
+      site:
+        i === 3
+          ? 'javascript:alert(1)'
+          : i % 5 === 4
+            ? `mailto:orders+${r.id}@example.com`
+            : `https://example.com/orders/${r.id}`,
     })),
     cellNotes: [
       { rowId: 1, colId: 'qty', text: 'Waiting for the supplier' },
@@ -300,6 +318,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
     conditionalFormats: true,
     sparkType: 'area',
     protection: false,
+    links: false,
   },
   argTypes: {
     sheet: {
@@ -327,12 +346,14 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
       if: { arg: 'sheet', eq: 'orders' },
     }),
     protection: cat('Protection', { if: { arg: 'sheet', eq: 'budget' } }),
+    links: cat('Links', { if: { arg: 'sheet', eq: 'orders' } }),
   },
   parameters: params(
-    'Formulas, cell references and spreadsheet chrome: column letters, row numbers, a name box and a formula bar. Cells with a note have a corner mark (hover); with notes, right-click a cell or Shift+F2 to add one. With userFormatting, Ctrl+B / I / U and the cell menu format the selection; the buttons call setCellFormat. Copy carries the formats as HTML (paste into Excel, Calc or Sheets); with pasteFormats a paste from them keeps bold, colors, borders and number formats. With protection (budget sheet) only the quarter cells can change: the others are locked, sort and filter are allowed, and Locked in the cell menu unlocks cells while the sheet is unprotected. Pick a sheet in Controls.',
+    'Formulas, cell references and spreadsheet chrome: column letters, row numbers, a name box and a formula bar. Cells with a note have a corner mark (hover); with notes, right-click a cell or Shift+F2 to add one. With userFormatting, Ctrl+B / I / U and the cell menu format the selection; the buttons call setCellFormat. Copy carries the formats as HTML (paste into Excel, Calc or Sheets); with pasteFormats a paste from them keeps bold, colors, borders and number formats. With links (orders sheet) the Site column links each order (a link renderer) and the third Note cell is a HYPERLINK formula: a click selects, Ctrl+click or Ctrl+Enter opens (beforeLinkOpen is logged); the javascript: address stays text. With protection (budget sheet) only the quarter cells can change: the others are locked, sort and filter are allowed, and Locked in the cell menu unlocks cells while the sheet is unprotected. Pick a sheet in Controls.',
     [
       { sheet: 'orders', sparkType: 'winloss' },
       { protection: true },
+      { sheet: 'orders', links: true },
       {
         sheet: 'functions',
         columnLetters: false,
@@ -385,6 +406,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
           s.log(`protectionBlocked: ${e.action} ${e.rowId}/${e.colId}`),
         );
       }
+      grid.on('beforeLinkOpen', (e) => s.log(`beforeLinkOpen: ${e.rowId}/${e.colId} ${e.url}`));
       if (args.nameBox || args.columnLetters) {
         s.button(bar, 'Go to E7', () => s.log(`goToCell("E7") → ${grid.goToCell('E7')}`));
         s.button(bar, 'Address of focus', () => {

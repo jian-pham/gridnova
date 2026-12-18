@@ -119,6 +119,7 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
   @Output() cellFormatChanged = new EventEmitter<GridEvents<T>['cellFormatChanged']>();
   @Output() protectionChanged = new EventEmitter<GridEvents<T>['protectionChanged']>();
   @Output() protectionBlocked = new EventEmitter<GridEvents<T>['protectionBlocked']>();
+  @Output() beforeLinkOpen = new EventEmitter<GridEvents<T>['beforeLinkOpen']>();
   @Output() queryAnswered = new EventEmitter<GridEvents<T>['queryAnswered']>();
   @Output() rowsRestored = new EventEmitter<GridEvents<T>['rowsRestored']>();
   @Output() beforeRowMove = new EventEmitter<GridEvents<T>['beforeRowMove']>();

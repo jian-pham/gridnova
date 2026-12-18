@@ -44,6 +44,12 @@ export interface ImportOptions {
    */
   protection?: boolean;
   /**
+   * .xlsx: cells that link to an outside address (http, https, mailto) keep the link: a
+   * `renderer: 'link'` column gets the address, a `formulas` column a `HYPERLINK` formula
+   * with the cell's text as its label. Other columns keep the text. Default false.
+   */
+  hyperlinks?: boolean;
+  /**
    * How many lines at the top of the file are headers (with `header` not false). Default 1.
    * Over several lines (header groups), the last line names the columns and the lines above
    * name their groups, which pick between columns of the same header (`Q1 › Sales` and
@@ -60,7 +66,7 @@ export interface ImportOptions {
   names?: boolean;
   /**
    * .xlsx: `'full'` reads everything the reader can: notes, `includeCellFormats: 'full'`,
-   * `formulas`, `merges`, `freeze`, `names`, `protection` and `headerRows: 'auto'`. Options given
+   * `formulas`, `merges`, `freeze`, `names`, `protection`, `hyperlinks` and `headerRows: 'auto'`. Options given
    * beside it win.
    */
   xlsx?: 'full';

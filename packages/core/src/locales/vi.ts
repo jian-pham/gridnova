@@ -412,6 +412,7 @@ export const vi: LocaleText = {
   avatarLabel: 'Ảnh đại diện',
   protectedCell: 'Ô đang được bảo vệ. Bỏ bảo vệ trang tính để sửa.',
   menuLockCells: 'Khóa ô',
+  linkOpenHint: 'Ctrl+nhấp hoặc Ctrl+Enter để mở liên kết',
 };
 
 /** For the `locale` option: numbers and dates as written in Vietnam. */
