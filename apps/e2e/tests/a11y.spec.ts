@@ -73,3 +73,26 @@ test.describe('pop-ups', () => {
     expect(await audit(page, ['.gn-chart'])).toEqual([]);
   });
 });
+
+test.describe('keyboard resize and the live region', () => {
+  test('Alt+→ on a header widens the column and the change is read out', async ({ page }) => {
+    const grid = await openStory(page, 'grid--playground');
+    // a data column (past the check box and row number columns)
+    const head = grid.locator('.gn-header-leaf.gn-sortable').first();
+    const colId = await head.getAttribute('data-col-id');
+    const cell = grid.locator(`.gn-body .gn-row[data-r="0"] .gn-cell[data-col-id="${colId}"]`);
+    await cell.click();
+    await page.keyboard.press('ArrowUp');
+    await expect(head).toHaveClass(/gn-header-focused/);
+    const before = (await head.boundingBox())!.width;
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect.poll(async () => (await head.boundingBox())!.width).toBeCloseTo(before + 10, 0);
+    const live = grid.locator('.gn-live');
+    await expect(live).toHaveText(/pixels wide/);
+    await page.keyboard.press('Enter');
+    await expect(live).toHaveText(/^Sorted by .+, ascending/);
+    // still on the page: Alt+← is not the browser's Back here
+    await page.keyboard.press('Alt+ArrowLeft');
+    await expect(head).toHaveClass(/gn-header-focused/);
+  });
+});
