@@ -2086,9 +2086,10 @@ values: [
 ```
 
 - `v` holds every plain value and the calculated values listed before this one, as numbers or null.
+- `calculate` can also be an expression over those ids in the [formula](#formulas) syntax: `{ id: 'margin', calculate: 'revenue - cost' }`, `'IF(revenue = 0, 0, margin / revenue)'`. Names match the ids (then without case; `[Sum of x]` for ids that are not plain names), functions include the grid's own, and an unknown name, a syntax error or an error result (`#DIV/0!`) show a blank. It is worked out by the grid's formula parser, never with `eval`. Unlike a function, an expression is kept by `getState` and can be sent to a data source.
 - Subtotals and totals calculate again from the totals of those values, as Excel's calculated fields do: the total margin rate is the total margin over the total revenue, not a sum of rates.
 - A `calculate` that throws, or gives `Infinity` or `NaN`, shows a blank. `showAs` works on calculated values too.
-- Functions cannot be saved: calculated values are left out of `getState`.
+- Functions cannot be saved: calculated values given as functions are left out of `getState` (so the values after them move up one index); give an expression to keep them.
 
 ### Drill-down
 
@@ -2107,7 +2108,7 @@ grid.closePivotDrillDown();
 
 ### With a data source
 
-Calculated values, `showAs` and `hidden` values are worked out by the grid from the rows it holds, so with a `dataSource` they are left out of the request and of the pivot (with a console warning), and drill-down is not available.
+Calculated values, `showAs` and `hidden` values are worked out by the grid from the rows it holds, so with a `dataSource` they are left out of the request and of the pivot (with a console warning), and drill-down is not available, unless the data source says it works them out with `pivotSupport`: see [Pivot on the server](#pivot-on-the-server).
 
 ## Pivot on the server
 
@@ -2121,6 +2122,44 @@ const dataSource = {
   getRows: async (p) => (p.pivot ? serverPivot(await query(p.filter), p) : plainRows(p)),
 };
 ```
+
+### Shares, calculated values and drill-down on the server
+
+By default the request carries plain aggregates only. `pivotSupport` on the data source says what else the server works out; the grid then sends it instead of leaving it out:
+
+```ts
+const dataSource = {
+  pivotSupport: { showAs: true, calculate: true, drillDown: true },
+  getRows: async (p) => (p.pivot ? serverPivot(await query(p.filter), p) : plainRows(p)),
+};
+grid.setPivot({
+  rows: ['region', 'city'],
+  columns: ['orderDate:year'],
+  values: [
+    'revenue',
+    { field: 'cost', hidden: true },
+    { field: 'revenue', showAs: 'percentOfParentRow' },
+    { id: 'margin', calculate: 'revenue - cost' },
+  ],
+});
+// params.pivot.values:
+// [{ field: 'revenue', aggregate: 'sum' },
+//  { field: 'cost', aggregate: 'sum', hidden: true },
+//  { field: 'revenue', aggregate: 'sum', showAs: 'percentOfParentRow' },
+//  { field: '', aggregate: '', id: 'margin', calculate: 'revenue - cost' }]
+```
+
+| `pivotSupport` | Sent                                                                                               | The server answers                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `showAs`       | `showAs` on each value, as given (a `differenceFrom` item that is a `Date` goes as text over JSON) | the numbers as shown: the shares, running totals, differences and ranks      |
+| `calculate`    | calculated values whose `calculate` is an expression, `hidden` values, and `id` where one is set   | the expressions' results, and nothing for hidden values (they get no column) |
+| `drillDown`    | a `getRows` request with `pivotDrillDown` when a cell is drilled into                              | the source rows behind the cell                                              |
+
+- Cells, group rows (the subtotals at each `groupKeys` level) and `totals` carry the numbers as shown, under the same column ids as without `pivotSupport`. The grid formats them as it does in memory (percents for shares, whole numbers for ranks).
+- `serverPivot` answers all of it with the grid's own pivot code, so a Node server gets the same numbers as the browser would: it builds the whole pivot for each request (shares and differences read other places of it) and gives a group level the subtotals the grid's grouping would. An SQL version must follow [the same rules](#showing-values-as-shares-running-totals-differences-and-ranks): totals over every pivoted row, running totals restarting in each row group, calculated values from the totals of their inputs.
+- A calculated value given as a function is never sent (it is code in the browser): it is left out with the warning, even with `calculate` support. Without the flag for a feature, its values are left out as before.
+- Drill-down (`pivotDrillDown` on, and `drillDown` support) asks `getRows` with `params.pivot` and `params.pivotDrillDown`: `{ colId, valueIndex, rowKeys, columnKeys }` (`rowKeys` shorter for a subtotal, empty for the grand total; `columnKeys` null for a Total column). Answer with the source rows, sorted and filtered by `sort` and `filter` (the dialog grid's own, over the grid's columns), as a plain request. The built-in dialog shows them as a server grid, loading as it scrolls; its title counts the rows once `rowCount` comes. A `pivotDrillDown` function gets `rows: []` and a `dataSource` that asks for them. `getPivotCellRows` stays null with a data source.
+- `serverPivotDrillDown(rows, params)` answers a drill-down from rows in memory (`serverPivot` calls it for such requests). Keys that went through JSON are text; it compares them as the pivot's ids do, so dates match their ISO text.
 
 ## Conditional formats
 

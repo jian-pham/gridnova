@@ -1155,11 +1155,11 @@ export class Grid<T = RowData> {
    * The source rows behind a cell of the pivot shown: of the pivot row or group row `rowId`
    * (a group gives the rows of its pivot rows that pass the filters), or with `rowId` null
    * of the grand total. Null when `colId` is not a value column, outside pivot mode and with
-   * a data source.
+   * a data source (its drill-down asks the server: see `pivotSupport`).
    */
   getPivotCellRows(rowId: string | null, colId: string): T[] | null {
     const c = this.core;
-    if (!c.pivot.active) return null;
+    if (!c.pivot.active || c.server.active) return null;
     const node = rowId === null ? null : c.pipeline.rows.find((n) => n.id === rowId);
     if (node === undefined) return null;
     return c.pivot.drillParams(node, colId)?.rows ?? null;

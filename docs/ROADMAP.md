@@ -1084,6 +1084,31 @@ testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
 - **82:** the AI column can fill server rows through a `fillServer` hook (the server fills,
   the grid shows); calculated pivot values given as expression strings are kept by `getState`.
 
+Done:
+
+- **81:** `dataSource.pivotSupport = { showAs, calculate, drillDown }` says what the server
+  works out; "without an answer" was read as "without that flag", since the grid must build
+  its columns (formats, hidden values) before the first answer comes. With a flag the
+  request's values carry `showAs`, `hidden`, `id` and `calculate`; a value's `calculate` may
+  now be an expression string over the other ids (`'revenue - cost'`), parsed and run by the
+  grid's formula engine (no `eval`), in memory as on the server. Functions are never sent:
+  they are still left out with the warning. Drill-down asks `getRows` with
+  `params.pivotDrillDown = { colId, valueIndex, rowKeys, columnKeys }`; the built-in dialog
+  is a server grid over a data source that adds it, and a `pivotDrillDown` function gets that
+  `dataSource` with `rows: []`. `serverPivot` now builds the whole pivot with the in-memory
+  code and gives a group level the subtotals the grid's grouping would (with the group
+  context custom aggregates get), so a Node server shows the same numbers as the browser; a
+  test compares both grids row by row, subtotals and footer included, with every `showAs`
+  and two expressions. `serverPivotDrillDown` answers drill-downs. Fixed on the way: server
+  pivot group rows took the totals of the Total columns only on the first answer (the
+  columns came after the rows). Rejected: detecting support from the first answer (the
+  columns and formats are built before it); sending a function's source text (not
+  portable, and running it on a server is running the browser's code); a drill-down method
+  apart from `getRows` (the server already has the filtering, sorting and paging there).
+  Not done: `serverPivot` builds the whole pivot for every request (no cache, a model and
+  not an engine for large tables); dates in keys arrive as text over JSON, so the labels of
+  date-interval columns from a JSON server show ISO text, as before.
+
 ## 83–84. Accessibility (group F)
 
 - **83:** the group panel can be driven by keys (a header's menu "Group by", chips reachable

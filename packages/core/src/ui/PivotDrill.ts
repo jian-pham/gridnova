@@ -69,10 +69,11 @@ export class PivotDrill<T> {
     const head = el('div', 'gn-pivot-drill-head', dialog);
     const title = el('h2', 'gn-form-title', head);
     title.id = titleId;
-    title.textContent = g.text('pivotDrillTitle', {
-      cell: this.describe(params),
-      count: params.rows.length,
-    });
+    const cell = this.describe(params);
+    // with a data source the count comes with its first answer
+    const setTitle = (count: number | string) =>
+      (title.textContent = g.text('pivotDrillTitle', { cell, count }));
+    setTitle(params.dataSource ? '…' : params.rows.length);
     const close = el('button', 'gn-btn gn-pivot-drill-close', head) as HTMLButtonElement;
     close.type = 'button';
     close.textContent = '×';
@@ -83,7 +84,9 @@ export class PivotDrill<T> {
     const o = g.opts;
     const options: GridOptions<T> = {
       columns: readOnly(g.pivot.sourceDefs()),
-      rowData: params.rows,
+      ...(params.dataSource
+        ? { dataSource: params.dataSource, getRowId: o.getRowId }
+        : { rowData: params.rows }),
       defaultColumn: { ...o.defaultColumn, editable: false },
       localeText: o.localeText,
       locale: o.locale,
@@ -98,6 +101,10 @@ export class PivotDrill<T> {
     // the grid class itself, not an import: the core does not import its facade
     const GridClass = g.api.constructor as new (el: HTMLElement, o: GridOptions<T>) => Grid<T>;
     this.inner = new GridClass(host, options);
+    if (params.dataSource)
+      this.inner.on('rowsLoaded', (e) => {
+        if (!e.groupKeys.length && e.rowCount !== null) setTitle(e.rowCount);
+      });
 
     dialog.addEventListener('cancel', (e) => {
       e.preventDefault();
