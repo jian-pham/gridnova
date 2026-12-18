@@ -1751,23 +1751,23 @@ the merge.
 
 ## Status (round 7)
 
-| #   | Item                                                                 | Group | Status  |
-| --- | -------------------------------------------------------------------- | ----- | ------- |
-| 101 | Light entry point; heavy features registered as modules              | A     | planned |
-| 102 | Bundle size budget checked in CI                                     | A     | planned |
-| 103 | Sheet protection and locked cells                                    | B     | planned |
-| 104 | Hyperlinks: `HYPERLINK`, link cells, export and import               | B     | planned |
-| 105 | Rich text inside a cell (runs), shown, exported, imported and pasted | C     | planned |
-| 106 | A pasted table's merged areas become merges                          | C     | planned |
-| 107 | Formula functions: `INDIRECT`, `OFFSET`, `LET`, `LAMBDA` and arrays  | D     | planned |
-| 108 | Supported functions listed and checked against the Excel writer      | D     | planned |
-| 109 | Popup edit form for a row (edit and add)                             | E     | planned |
-| 110 | Form layout: field order, groups and columns                         | E     | planned |
-| 111 | Data adapters: OData v4, REST and GraphQL                            | F     | planned |
-| 112 | Saving changes through an adapter                                    | F     | planned |
-| 113 | Round 6 leftovers: grouped pushes, totals cache cap, names on cut    | G     | planned |
-| 114 | Angular signal inputs in cells, tested                               | G     | planned |
-| 115 | Eight more translations                                              | G     | planned |
+| #   | Item                                                                 | Group | Status |
+| --- | -------------------------------------------------------------------- | ----- | ------ |
+| 101 | Light entry point; heavy features registered as modules              | A     | done   |
+| 102 | Bundle size budget checked in CI                                     | A     | done   |
+| 103 | Sheet protection and locked cells                                    | B     | done   |
+| 104 | Hyperlinks: `HYPERLINK`, link cells, export and import               | B     | done   |
+| 105 | Rich text inside a cell (runs), shown, exported, imported and pasted | C     | done   |
+| 106 | A pasted table's merged areas become merges                          | C     | done   |
+| 107 | Formula functions: `INDIRECT`, `OFFSET`, `LET`, `LAMBDA` and arrays  | D     | done   |
+| 108 | Supported functions listed and checked against the Excel writer      | D     | done   |
+| 109 | Popup edit form for a row (edit and add)                             | E     | done   |
+| 110 | Form layout: field order, groups and columns                         | E     | done   |
+| 111 | Data adapters: OData v4, REST and GraphQL                            | F     | done   |
+| 112 | Saving changes through an adapter                                    | F     | done   |
+| 113 | Round 6 leftovers: grouped pushes, totals cache cap, names on cut    | G     | done   |
+| 114 | Angular signal inputs in cells, tested                               | G     | done   |
+| 115 | Eight more translations                                              | G     | done   |
 
 Left for people, as before: publishing to npm, a native-speaker review of the translations,
 screen-reader testing and an audited VPAT, opening the files in Excel itself, CI on GitHub,
