@@ -1,0 +1,5 @@
+---
+'gridnova': minor
+---
+
+Formulas: `INDIRECT` (A1 and R1C1 text, named ranges) and `OFFSET`, worked out again on every change as address formulas are; `LET`; `LAMBDA`, called where it is written (`LAMBDA(x, x * 2)(5)`), through a `LET` name, or as a function from a name that holds it (`=Tax(B2)`); `MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL`, `MAKEARRAY`; `TAKE`, `DROP`, `CHOOSEROWS`, `CHOOSECOLS`, `VSTACK`, `HSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `TEXTSPLIT`, and Excel's full arguments for `TEXTBEFORE` / `TEXTAFTER`. Array constants (`{1,2;3,4}`) and left-out arguments (`TAKE(A1:C9,,2)`) parse; an empty array is the new `#CALC!` error; `IFERROR` / `IFNA` work cell by cell on arrays; `ROW` / `COLUMN` read the cells of `INDIRECT` / `OFFSET`. Excel export writes them as Excel 365 does (`_xlfn.`, `_xlpm.` for LET names and LAMBDA parameters, a LAMBDA name called by its name); `INDIRECT` only with a constant address, moved to where the cell went, and `OFFSET` only where the cells it reaches lie in the file as in the grid. Import reads them back, except `INDIRECT` and `OFFSET`. A function an app registered under one of the new names keeps working.

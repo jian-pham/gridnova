@@ -92,7 +92,10 @@ describe('formula engine', () => {
   });
 
   it('never runs code', () => {
-    expect(run('constructor.constructor("return 1")()')).toBe('#ERROR!');
+    // a call of a call is a LAMBDA call (round 7): an unknown function, not JavaScript
+    expect(run('constructor.constructor("return 1")()')).toBe('#NAME?');
+    expect(run('constructor("return 1")')).toBe('#NAME?');
+    expect(run('__proto__(1)')).toBe('#NAME?');
     expect(run('a; b')).toBe('#ERROR!');
   });
 });

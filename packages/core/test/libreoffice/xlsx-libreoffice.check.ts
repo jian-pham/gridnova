@@ -500,6 +500,36 @@ const FUNCTIONS: Array<[string, string]> = [
   ['rangeop', 'SUM(B1:B3*C1:C3)'],
 ];
 
+/**
+ * Round 7's functions (item 107) that LibreOffice knows, each folded to one value so no
+ * result spills over the next row's formula. Over the same columns as `FUNCTIONS`. LibreOffice
+ * 26.8 has no LAMBDA (`Err:509`), so none of MAP, REDUCE, SCAN, BYROW, BYCOL, MAKEARRAY.
+ */
+const ROUND_7: Array<[string, string]> = [
+  ['LET', 'LET(x,B1,y,x*2,x+y)'],
+  ['TAKE', 'SUM(TAKE(B1:B6,2))'],
+  ['TAKE-', 'SUM(TAKE(B1:C6,-2,1))'],
+  ['DROP', 'SUM(DROP(B1:B6,4))'],
+  ['CHOOSEROWS', 'SUM(CHOOSEROWS(D1:D6,1,-1))'],
+  ['CHOOSECOLS', 'SUM(CHOOSECOLS(B1:D2,3))'],
+  ['VSTACK', 'SUM(VSTACK(B1:B2,C1:C2))'],
+  ['HSTACK', 'COLUMNS(HSTACK(B1:B2,C1:D2))'],
+  ['TOCOL', 'ROWS(TOCOL(B1:C3))'],
+  ['TOROW', 'SUM(TOROW(B1:C2,0,TRUE))'],
+  ['WRAPROWS', 'ROWS(WRAPROWS(B1:B6,4))'],
+  ['WRAPCOLS', 'INDEX(WRAPCOLS(B1:B6,4,0),3,2)'],
+  ['TEXTSPLIT', 'INDEX(TEXTSPLIT("a,b;c,d",",",";"),2,2)'],
+  ['TEXTSPLIT-empty', 'COLUMNS(TEXTSPLIT("a,,b",",",,TRUE))'],
+  ['TEXTBEFORE-case', 'TEXTBEFORE("aXbxc","x",2,1)'],
+  ['TEXTAFTER-end', 'TEXTAFTER("abc","x",-1,0,1)'],
+  ['INDIRECT', 'INDIRECT("D3")'],
+  ['INDIRECT-range', 'SUM(INDIRECT("B1:B3"))'],
+  ['OFFSET', 'OFFSET(B1,2,1)'],
+  ['OFFSET-size', 'SUM(OFFSET(B1,0,0,3,2))'],
+  ['array', 'SUM({1,2;3,4})'],
+  ['IFERROR-array', 'SUM(IFERROR(VSTACK({1,2},3),0))'],
+];
+
 interface Case {
   name: string;
   bytes: () => Uint8Array | Promise<Uint8Array>;
@@ -519,7 +549,7 @@ interface Case {
   skip?: string[];
 }
 
-const fnSheet = () => {
+const fnSheet = (list = FUNCTIONS) => {
   const x = [3, 1, 4, 1, 5, 9];
   const y = [2, 7, 1, 8, 2, 8];
   const z = [10, 20, 30, 40, 50, 60];
@@ -535,7 +565,7 @@ const fnSheet = () => {
       { field: 'w', type: 'number' },
       { field: 'r', formulas: true },
     ],
-    rowData: FUNCTIONS.map(([fn, f], i): Row => ({
+    rowData: list.map(([fn, f], i): Row => ({
       fn,
       x: x[i] ?? null,
       y: y[i] ?? null,
@@ -577,6 +607,10 @@ const CASES: Case[] = [
   {
     name: 'functions',
     bytes: () => fnSheet().getExcelBytes(),
+  },
+  {
+    name: 'functions-round7',
+    bytes: () => fnSheet(ROUND_7).getExcelBytes(),
   },
   {
     name: 'formulas-workbook',

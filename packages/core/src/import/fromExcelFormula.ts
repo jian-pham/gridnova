@@ -54,17 +54,23 @@ export interface FromExcelContext {
   definedName?(name: string): boolean;
 }
 
-/** Functions Excel has with the same meaning as the grid's: what the export writes, and back. */
-const SAME = new Set([
-  ...NATIVE,
-  ...PREFIXED,
-  'CONCATENATE',
-  'TRANSPOSE',
-  'UNIQUE',
-  'SORT',
-  'FILTER',
-  'SEQUENCE',
-]);
+/**
+ * Functions Excel has with the same meaning as the grid's: what the export writes, and back.
+ * `INDIRECT` and `OFFSET` are left out: their text and moves count in the file's cells, which
+ * are not the grid's (a header row, columns not imported).
+ */
+const SAME = new Set(
+  [
+    ...NATIVE,
+    ...PREFIXED,
+    'CONCATENATE',
+    'TRANSPOSE',
+    'UNIQUE',
+    'SORT',
+    'FILTER',
+    'SEQUENCE',
+  ].filter((name) => name !== 'INDIRECT' && name !== 'OFFSET'),
+);
 
 class Untranslatable extends Error {}
 const fail = (): never => {
@@ -154,10 +160,15 @@ function move(
   return { ...named, from: part(from), to: part(to) };
 }
 
-/** Names, functions the grid reads differently, field names that look like addresses. */
-function check(n: Node, ctx: FromExcelContext): void {
+/**
+ * Names, functions the grid reads differently, field names that look like addresses. `vars`
+ * are the LET names and LAMBDA parameters bound around the tree (upper case).
+ */
+function check(n: Node, ctx: FromExcelContext, vars: ReadonlySet<string> = new Set()): void {
   switch (n.t) {
     case 'ref':
+      // a LET name or LAMBDA parameter (a column or field spelled the same would not win)
+      if (!n.bracket && vars.has(n.name.toUpperCase())) return;
       // a defined name the grid has now, and no column or field spelled the same (it would win)
       if (n.bracket || !ctx.definedName?.(n.name) || ctx.isName(n.name)) fail();
       return;
@@ -166,17 +177,38 @@ function check(n: Node, ctx: FromExcelContext): void {
     case 'cell':
       if (n.sheet === undefined && ctx.isName(n.name)) fail();
       return;
-    case 'call':
+    case 'call': {
+      if (vars.has(n.name)) {
+        for (const a of n.args) check(a, ctx, vars);
+        return;
+      }
       if (!SAME.has(n.name) || !(n.name in BUILTIN_FUNCTIONS || n.name in LAZY_FUNCTIONS)) fail();
       if (!ctx.builtin(n.name)) fail();
-      for (const a of n.args) check(a, ctx);
+      if (n.name !== 'LET' && n.name !== 'LAMBDA') {
+        for (const a of n.args) check(a, ctx, vars);
+        return;
+      }
+      // LET(name, value, …, result) and LAMBDA(param, …, body): each name seen by what follows
+      const inner = new Set(vars);
+      const last = n.args.length - 1;
+      n.args.forEach((a, i) => {
+        const isName = i < last && (n.name === 'LAMBDA' || i % 2 === 0);
+        if (!isName) return check(a, ctx, inner);
+        if (a.t !== 'ref' || a.bracket) fail();
+        inner.add((a as { name: string }).name.toUpperCase());
+      });
+      return;
+    }
+    case 'apply':
+      check(n.fn, ctx, vars);
+      for (const a of n.args) check(a, ctx, vars);
       return;
     case 'un':
     case 'pct':
-      return check(n.a, ctx);
+      return check(n.a, ctx, vars);
     case 'bin':
-      check(n.a, ctx);
-      return check(n.b, ctx);
+      check(n.a, ctx, vars);
+      return check(n.b, ctx, vars);
     default:
       return;
   }
@@ -187,10 +219,14 @@ function outsideQuotes(src: string): string {
   return src.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'/g, (m) => ' '.repeat(m.length));
 }
 
-/** Drops the `_xlfn.` / `_xlws.` prefixes Excel gives newer functions, outside quotes. */
+/**
+ * Drops the `_xlfn.` / `_xlws.` prefixes Excel gives newer functions and the `_xlpm.` of LET
+ * names and LAMBDA parameters, outside quotes.
+ */
 function unprefixed(src: string): string {
-  return src.replace(/("(?:[^"]|"")*"|'(?:[^']|'')*')|_xlfn\.(?:_xlws\.)?|_xlws\./gi, (m, q) =>
-    q ? m : '',
+  return src.replace(
+    /("(?:[^"]|"")*"|'(?:[^']|'')*')|_xlfn\.(?:_xlws\.)?|_xlws\.|_xlpm\./gi,
+    (m, q) => (q ? m : ''),
   );
 }
 
