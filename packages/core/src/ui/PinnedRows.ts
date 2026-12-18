@@ -51,7 +51,8 @@ export class PinnedRows<T> {
     const nodes = this.nodes[side];
     const rh = g.rowHeight;
     // after the header row and, at the bottom, after the scrolling rows
-    const first = side === 'top' ? 2 : 2 + this.count('top') + g.pipeline.rows.length;
+    const head = g.frame.headerRows + 1;
+    const first = side === 'top' ? head : head + this.count('top') + g.pipeline.rows.length;
     let offset = 0;
     for (const p of PANES) {
       const pane = set[p];

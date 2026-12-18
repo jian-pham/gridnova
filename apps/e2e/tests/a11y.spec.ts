@@ -6,7 +6,8 @@ import { type IndexEntry, openStory } from './support';
 
 // axe-core (WCAG 2.0, 2.1 and 2.2, levels A and AA) over the grid in every story, and over
 // the pop-ups it opens. Only the grid is checked (.gn-root and its pop-ups), not the story's
-// own controls. Runs in Chromium only: the rules are the same in every browser.
+// own controls. Runs in every browser: the rules are the same, but what the page exposes
+// (computed roles, names, colours) comes from each engine.
 
 const indexFile = fileURLToPath(
   new URL('../../storybook/storybook-static/index.json', import.meta.url),
@@ -34,12 +35,10 @@ async function audit(page: Page, include = ['.gn-root']): Promise<string[]> {
   );
 }
 
-test.beforeEach(({ browserName }) => {
-  test.skip(browserName !== 'chromium', 'axe runs once, in Chromium');
-});
-
 for (const story of stories) {
-  test(`${story.title} / ${story.name} has no axe violations`, async ({ page }) => {
+  test(`${story.title} / ${story.name} has no axe violations`, async ({ page, browserName }) => {
+    // axe walks the page several times slower in Firefox, more so in stories that keep updating
+    test.slow(browserName === 'firefox');
     await openStory(page, story.id);
     await page.waitForTimeout(300);
     expect(await audit(page)).toEqual([]);
@@ -67,9 +66,109 @@ test.describe('pop-ups', () => {
     await page.keyboard.press('Escape');
   });
 
+  test('column groups over pinned columns, with the filter row', async ({ page }) => {
+    const grid = await openStory(page, 'grid--playground', {
+      columnGroups: 'collapsible',
+      pinnedColumns: true,
+      filterRow: true,
+    });
+    await expect(grid.locator('.gn-header-group[role="columnheader"]').first()).toBeVisible();
+    expect(await audit(page)).toEqual([]);
+  });
+
   test('a chart', async ({ page }) => {
     await openStory(page, 'spreadsheet--charts');
     await page.waitForTimeout(300);
     expect(await audit(page, ['.gn-chart'])).toEqual([]);
+  });
+});
+
+test.describe('keyboard resize and the live region', () => {
+  test('Alt+→ on a header widens the column and the change is read out', async ({ page }) => {
+    const grid = await openStory(page, 'grid--playground');
+    // a data column (past the check box and row number columns)
+    const head = grid.locator('.gn-header-leaf.gn-sortable').first();
+    const colId = await head.getAttribute('data-col-id');
+    const cell = grid.locator(`.gn-body .gn-row[data-r="0"] .gn-cell[data-col-id="${colId}"]`);
+    await cell.click();
+    await page.keyboard.press('ArrowUp');
+    await expect(head).toHaveClass(/gn-header-focused/);
+    const before = (await head.boundingBox())!.width;
+    await page.keyboard.press('Alt+ArrowRight');
+    await expect.poll(async () => (await head.boundingBox())!.width).toBeCloseTo(before + 10, 0);
+    const live = grid.locator('.gn-live');
+    await expect(live).toHaveText(/pixels wide/);
+    await page.keyboard.press('Enter');
+    await expect(live).toHaveText(/^Sorted by .+, ascending/);
+    // still on the page: Alt+← is not the browser's Back here
+    await page.keyboard.press('Alt+ArrowLeft');
+    await expect(head).toHaveClass(/gn-header-focused/);
+  });
+});
+
+test.describe('forced colors (Windows High Contrast)', () => {
+  test('focus, selection, range, check marks and icons keep system colours', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    const grid = await openStory(page, 'grid--playground', { checkboxColumn: true });
+    test.skip(
+      !(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)),
+      'this browser does not emulate forced colours',
+    );
+    // what the system colours are in this browser
+    const system = await page.evaluate(() => {
+      const probe = document.createElement('div');
+      document.body.appendChild(probe);
+      const of = (c: string) => {
+        probe.style.color = c;
+        return getComputedStyle(probe).color;
+      };
+      const out = {
+        canvas: of('Canvas'),
+        text: of('CanvasText'),
+        highlight: of('Highlight'),
+        highlightText: of('HighlightText'),
+      };
+      probe.remove();
+      return out;
+    });
+    expect(system.highlight).not.toBe(system.canvas);
+    const style = (sel: string, prop: string, pseudo?: string) =>
+      grid
+        .locator(sel)
+        .first()
+        .evaluate((el, [p, ps]) => getComputedStyle(el, ps).getPropertyValue(p), [
+          prop,
+          pseudo ?? null,
+        ] as const);
+
+    // a sort arrow: a masked background, drawn in the text colour
+    const head = grid.locator('.gn-header-leaf.gn-sortable').first();
+    await head.click();
+    await expect(grid.locator('.gn-sort').first()).toBeVisible();
+    expect(await style('.gn-sort', 'background-color', '::before')).toBe(system.text);
+
+    // the focused cell's outline and the grid's focus ring
+    const cell = grid.locator('.gn-body .gn-row[data-r="1"] .gn-cell[data-c="3"]');
+    await cell.click();
+    expect(await style('.gn-range-single', 'border-top-color')).toBe(system.highlight);
+    expect(await style('.gn-range-single', 'border-top-width')).toBe('2px');
+
+    // a range: filled with Highlight
+    await page.keyboard.press('Shift+ArrowDown');
+    expect(await style('.gn-cell-range:not(.gn-cell-range-active)', 'background-color')).toBe(
+      system.highlight,
+    );
+
+    // a checked row box: a Highlight box with a HighlightText mark
+    await grid.locator('.gn-body .gn-row[data-r="0"] .gn-checkbox').first().click();
+    const box = '.gn-body .gn-checkbox.gn-checked';
+    await expect(grid.locator(box).first()).toBeVisible();
+    // (after the box's colour transition)
+    await expect.poll(() => style(box, 'background-color')).toBe(system.highlight);
+    expect(await style(box, 'background-color', '::after')).toBe(system.highlightText);
+    // the selected row
+    await expect
+      .poll(() => style('.gn-body .gn-row-selected', 'background-color'))
+      .toBe(system.highlight);
   });
 });

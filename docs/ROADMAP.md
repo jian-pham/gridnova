@@ -738,10 +738,10 @@ every new behaviour is opt-in unless an item says it fixes a bug.
 | 57  | `applyTransaction` redraws only the rows it changed           | B     | planned |
 | 58  | Firefox: RTL resize handle, cell menu offset                  | B     | planned |
 | 59  | `print()` under a strict CSP                                  | B     | planned |
-| 60  | Live-region announcements for sort, filter and grouping       | C     | planned |
-| 61  | Column group headers for assistive technology                 | C     | planned |
-| 62  | Keyboard column resize                                        | C     | planned |
-| 63  | `forced-colors` styles                                        | C     | planned |
+| 60  | Live-region announcements for sort, filter and grouping       | C     | done    |
+| 61  | Column group headers for assistive technology                 | C     | done    |
+| 62  | Keyboard column resize                                        | C     | done    |
+| 63  | `forced-colors` styles                                        | C     | done    |
 | 64  | Excel export writes formulas                                  | D     | done    |
 | 65  | Excel export writes conditional formats as Excel rules        | D     | done    |
 | 66  | Excel import reads number formats, fonts, fills and borders   | D     | done    |
@@ -800,6 +800,50 @@ the frame can load, or a nonce from the `cspNonce` option, and add the case to t
 - **63:** `@media (forced-colors: active)` keeps focus, selection, range, borders and icons
   visible with system colors.
 Update ACCESSIBILITY.md and re-run axe.
+
+Done:
+
+- **60:** `ui/Announcer.ts`, a polite, atomic live region beside the grid (in the root, outside
+  `.gn-scroller`, whose `grid` role may own rows only), fed by the `sortChanged`,
+  `filterChanged` and `groupByChanged` events, so API calls and the toolbar are read too.
+  Messages wait 300 ms and only the last of a burst is read (typing in the filter row); the same
+  text twice gets a no-break space so it is read again. The quick filter and the advanced filter
+  count as one filter each; with a `dataSource` only the number of filters is read, the rows not
+  being known yet. Twelve `announce*` texts in all eight languages; the rows reuse
+  `statusRows` / `statusRowsFiltered`. On by default (bug-fix level accessibility, nothing
+  visible), `announcements: false` turns it off. Rejected: `role="status"` (a second status
+  region next to the saving chip, same politeness), announcing from the header and filter row
+  views (would miss API calls).
+- **61:** the header is a `rowgroup` with a `row` per group level, the column headers and the
+  filter row; each pane has its own row elements with the same `aria-rowindex`, as body rows
+  do, and only the rows it has cells for. Group cells are `columnheader`s with
+  `aria-colindex` / `aria-colspan` over their columns in that pane. The rows are size-less
+  static boxes, so the cells stay placed in the pane and nothing moves. Body, pinned and footer
+  `aria-rowindex` count the header rows (the same numbers as before without groups or a filter
+  row). This also closes the "filter row shares the header row" gap. Rejected: `aria-rowspan`
+  for a column under fewer group levels (uneven support; it sits in the column header row
+  only), `aria-owns` to make one DOM row per header row across panes (fragile when panes
+  change).
+- **62:** Alt+→ / Alt+← on a column header, 10 px a step, 50 px with Shift, within `minWidth` /
+  `maxWidth`, through `setWidth` (so `columnResized` fires and the state keeps it), read out
+  ("Amount, 140 pixels wide"). Right to left the arrows swap (the far edge is on the left).
+  New key actions `widenColumn` / `narrowColumn`, header only (the cells keep Alt+arrows).
+  Alt+← is prevented on every header cell, being the browser's Back. Not done: resizing a group
+  (its cell takes the keys and does nothing). Rejected: four actions for the two step sizes.
+- **63:** an `@media (forced-colors: active)` block at the end of `gridnova.css`: system
+  colours for the focus ring (a box shadow, dropped in forced colours), the focused cell and
+  range outline, selection and range fills, selected headers, checked boxes and their marks,
+  icons (masks painted with `background-color`, which became Canvas: white on white in the
+  emulation), corner marks, grid lines, focused menu items, the calendar's selected day and
+  progress bars. A browser test checks it with Playwright's `forcedColors` emulation, which
+  works in all three engines. Rejected: `forced-color-adjust: none` on the whole grid (would
+  keep the colours the user asked to replace).
+- axe (`a11y.spec.ts`) now runs in Chromium, Firefox and WebKit (72 tests, no violations); the
+  story audits are marked slow in Firefox, where axe takes several times longer. New checks:
+  column groups over pinned columns with the filter row, the keyboard resize with its
+  announcement, forced colours. ACCESSIBILITY.md: 1.3.1, 1.4.11, 4.1.3 and 503.2 now supported;
+  2.1.1 and 2.5.7 still partial (group panel, fill handle and row drag are pointer only). Left
+  open, needing people: screen-reader testing and the audited VPAT.
 
 ## 64–66. Excel round trip
 

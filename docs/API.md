@@ -46,6 +46,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `listView`                                                  | `{ renderer, breakpoint, rowHeight }`                                                          |                                    | Rows as cards drawn by `renderer`, below `breakpoint` px or always. See [List view](#list-view).                                                                                                                                                                                                                              |
 | `pinnedTopRowData` / `pinnedBottomRowData`                  | `T[]`                                                                                          |                                    | Rows that stay under the header / above the footer: not sorted, filtered, paged or edited.                                                                                                                                                                                                                                    |
 | `ariaLabel`                                                 | `string`                                                                                       |                                    | Accessible name of the grid.                                                                                                                                                                                                                                                                                                  |
+| `announcements`                                             | `boolean`                                                                                      | `true`                             | A polite live region reads sort, filter and grouping changes and keyboard column resizes out to screen readers. See [Accessibility](#accessibility).                                                                                                                                                                          |
 | `editable`                                                  | `boolean`                                                                                      | `false`                            | Grid-wide default for `column.editable`.                                                                                                                                                                                                                                                                                      |
 | `editType`                                                  | `'cell' \| 'row'`                                                                              | `'cell'`                           | What Enter, F2, typing and double click open: one cell's editor, or editors in every editable cell of the row, saved together as one undo step. See [Full-row editing](#full-row-editing).                                                                                                                                    |
 | `rowEditActions`                                            | `boolean`                                                                                      | `false`                            | Adds a column pinned right with an Edit button on each editable row, and Save / Cancel on the row being edited. Works with either `editType`.                                                                                                                                                                                 |
@@ -1292,36 +1293,41 @@ Ctrl is Cmd on a Mac (either works everywhere).
 
 Up on the first row moves the keyboard into the header, onto the column's header. The grid keeps the focus on its grid element (the scroller), as for cells: `aria-activedescendant` points at the header cell, which gets the class `gn-header-focused`.
 
-| Keys (in the header)  | Action                                                                     |
-| --------------------- | -------------------------------------------------------------------------- |
-| Left / Right          | The next header on the same row (a group's cell counts once)               |
-| Up / Down             | The group above / the row below; Down from a column's header to the rows   |
-| Home / End            | The first / last column                                                    |
-| Enter                 | Sort (Shift+Enter adds to the sort); on a collapsible group, open or close |
-| Space                 | The select-all checkbox                                                    |
-| Alt+Down              | The column's filter popup                                                  |
-| Shift+F10 or Menu key | The header (or header group) menu                                          |
-| Escape / Tab          | Back to the rows (Tab then moves as it does there)                         |
+| Keys (in the header)  | Action                                                                                                                                                                                                                  |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Left / Right          | The next header on the same row (a group's cell counts once)                                                                                                                                                            |
+| Up / Down             | The group above / the row below; Down from a column's header to the rows                                                                                                                                                |
+| Home / End            | The first / last column                                                                                                                                                                                                 |
+| Enter                 | Sort (Shift+Enter adds to the sort); on a collapsible group, open or close                                                                                                                                              |
+| Space                 | The select-all checkbox                                                                                                                                                                                                 |
+| Alt+Down              | The column's filter popup                                                                                                                                                                                               |
+| Alt+Right / Alt+Left  | Widen / narrow the column by 10 px (with Shift 50 px), within `minWidth` and `maxWidth`; read out ("Amount, 140 pixels wide"). Right to left the arrows swap. Not on a group's cell or a column with `resizable: false` |
+| Shift+F10 or Menu key | The header (or header group) menu                                                                                                                                                                                       |
+| Escape / Tab          | Back to the rows (Tab then moves as it does there)                                                                                                                                                                      |
 
 Down lands on the first row in view (below sticky group rows), in the same column. A click, or any move of the cell focus, leaves the header.
+
+A keyboard resize is the same as a drag: `columnResized` fires and the width is kept by `getState`. Its keys are the actions `widenColumn` and `narrowColumn` (see below); Shift with either key is the larger step. Alt+Left is the browser's Back, so the grid keeps it on any header cell.
 
 ### Custom keyboard shortcuts
 
 The command keys are named actions. `keyBindings` moves them to other keys or turns them off; the ones left out keep their keys. Moving keys (arrows, Tab, Home / End, PageUp / PageDown), Enter, Escape and Space are not actions.
 
-| Action       | Default keys           | Does                                         |
-| ------------ | ---------------------- | -------------------------------------------- |
-| `undo`       | `Mod+Z`                | Undo                                         |
-| `redo`       | `Mod+Y`, `Mod+Shift+Z` | Redo                                         |
-| `selectAll`  | `Mod+A`                | Select every cell (with range selection)     |
-| `find`       | `Mod+F`                | Open the find bar (with `findBar`)           |
-| `replace`    | `Mod+H`                | Open find and replace                        |
-| `copy`       | `Mod+C`                | Copy the range                               |
-| `cut`        | `Mod+X`                | Cut the range                                |
-| `paste`      | `Mod+V`                | Paste at the range                           |
-| `smartPaste` | `Mod+Shift+V`          | Smart paste (with the `smartPaste` option)   |
-| `clear`      | `Delete`, `Backspace`  | Clear the range                              |
-| `edit`       | `F2`                   | Edit the focused cell (Enter and typing too) |
+| Action         | Default keys                             | Does                                                          |
+| -------------- | ---------------------------------------- | ------------------------------------------------------------- |
+| `undo`         | `Mod+Z`                                  | Undo                                                          |
+| `redo`         | `Mod+Y`, `Mod+Shift+Z`                   | Redo                                                          |
+| `selectAll`    | `Mod+A`                                  | Select every cell (with range selection)                      |
+| `find`         | `Mod+F`                                  | Open the find bar (with `findBar`)                            |
+| `replace`      | `Mod+H`                                  | Open find and replace                                         |
+| `copy`         | `Mod+C`                                  | Copy the range                                                |
+| `cut`          | `Mod+X`                                  | Cut the range                                                 |
+| `paste`        | `Mod+V`                                  | Paste at the range                                            |
+| `smartPaste`   | `Mod+Shift+V`                            | Smart paste (with the `smartPaste` option)                    |
+| `clear`        | `Delete`, `Backspace`                    | Clear the range                                               |
+| `edit`         | `F2`                                     | Edit the focused cell (Enter and typing too)                  |
+| `widenColumn`  | `Alt+ArrowRight`, `Alt+Shift+ArrowRight` | On a column header: widen the column (mirrored right to left) |
+| `narrowColumn` | `Alt+ArrowLeft`, `Alt+Shift+ArrowLeft`   | On a column header: narrow the column                         |
 
 ```ts
 const grid = createGrid(el, {
@@ -2659,13 +2665,15 @@ The mouse keeps its own behaviour; pens work like fingers.
 The grid follows the ARIA grid pattern:
 
 - The scroller inside the root (`.gn-scroller`, `api.elements.scroller`) is the `grid` (a `treegrid` with tree data or grouping) and the Tab stop; it holds only the header, the rows and the footer. Toolbars, the group panel, the pager, the status bar and pop-ups sit beside it in the root. `root.focus()` passes the focus to it. Give it a name with `ariaLabel`.
-- Only rows in view exist in the page, so the grid states its full size (`aria-rowcount`, `aria-colcount`) and each row and cell its place (`aria-rowindex`, `aria-colindex`). Row 1 is the header row; the totals row is the last row.
+- Only rows in view exist in the page, so the grid states its full size (`aria-rowcount`, `aria-colcount`) and each row and cell its place (`aria-rowindex`, `aria-colindex`). The header (`rowgroup`) has a row per column group level, then the column headers, then the filter row (`filterRow`), so with no groups and no filter row the first data row is row 2; the totals row is the last row.
+- Column group headers are `columnheader`s in their own rows, with `aria-colindex` and `aria-colspan` over their columns, so a screen reader names a cell's groups with its column. A group split by pinning has a header in each pane, each spanning its own columns. The filter row's cells are `gridcell`s with the `aria-colindex` of their column.
 - The keyboard focus stays on the grid; `aria-activedescendant` points at the focused cell, so screen readers read each cell as the arrows move.
 - Selected cells and rows carry `aria-selected`. Sorted columns carry `aria-sort`. Tree and group rows carry `aria-level` and `aria-expanded`.
 - Pinned columns split a row over three elements, each a `row` with the same `aria-rowindex`; the `aria-colindex` of each cell keeps the column order.
 - Check boxes, progress bars and cell editors are named after their column (the selection column's boxes "Select row" and "Select all rows"). Expand arrows are hidden; the row or cell carries `aria-expanded`.
+- A polite live region beside the grid (`.gn-live`, visually hidden) reads out what a change did, which screen readers cannot hear from `aria-sort` or `aria-rowcount`: "Sorted by Amount, descending" (several columns joined by ", then "), "3 filters, 120 of 4,000 rows" (the quick filter and the advanced filter count as one each; with a `dataSource` only the number of filters), "Grouped by Region", and "Amount, 140 pixels wide" after a keyboard resize. Changes that come in a burst (typing in the filter row) are read once, 300 ms after the last. Texts are in `localeText` (`announce*`, and `statusRows` / `statusRowsFiltered` for the rows). On by default; `announcements: false` turns it off.
 - The default themes keep text at 4.5:1 or more. Escape hides a tooltip.
-- A browser test runs axe-core (WCAG 2.2 A and AA rules) over every story and the pop-ups. The conformance report, a self-assessment in the VPAT layout, is [ACCESSIBILITY.md](ACCESSIBILITY.md); it has not been tested with screen readers.
+- A browser test runs axe-core (WCAG 2.2 A and AA rules) over every story and the pop-ups, in Chromium, Firefox and WebKit, and checks forced-colors mode with each browser's emulation (see [Forced colors](#forced-colors-windows-high-contrast)). The conformance report, a self-assessment in the VPAT layout, is [ACCESSIBILITY.md](ACCESSIBILITY.md); it has not been tested with screen readers.
 
 ## Content Security Policy
 
@@ -2777,6 +2785,10 @@ The focused cell and a range of several cells each have one outline, drawn over 
 ```
 
 The range outline has the fill handle (a small square) on its last cell. The cell where the range started (the active cell) stays unfilled, as in Excel and AG Grid. To fill the whole range instead, set `--gn-range-active-bg: var(--gn-accent-soft)`.
+
+### Forced colors (Windows High Contrast)
+
+In a forced-colors mode the browser replaces every colour with a few system colours and drops box shadows, which would hide what the theme draws with a tint, a shadow or a masked background. Under `@media (forced-colors: active)` the stylesheet draws them again in system colours: the focus ring round the grid, the focused cell and the range outline (2px `Highlight`), selected rows, range cells and the headers of selected columns (filled with `Highlight`, text in `HighlightText`), checked boxes (a `Highlight` box with a `HighlightText` mark), grid lines (`GrayText`), icons (sort, filter, chevrons, menu marks: `CanvasText`), the corner marks of changed and invalid cells, focused menu items, the calendar's selected day and progress bars. It applies on its own, in every theme; your own CSS for these parts can use the same media query. A browser test checks it with the forced-colors emulation of Chromium, Firefox and WebKit.
 
 ### Styling the parts
 

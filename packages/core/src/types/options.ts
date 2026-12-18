@@ -277,6 +277,12 @@ export interface GridOptions<T = RowData> {
   /** Accessible name of the grid, read by screen readers ("Orders"). */
   ariaLabel?: string;
   /**
+   * A polite live region reads sort, filter and grouping changes and keyboard column resizes
+   * out to screen readers ("Sorted by Amount, descending"). Default true; false silences it.
+   * See [Accessibility](#accessibility).
+   */
+  announcements?: boolean;
+  /**
    * A bar under the grid with the row count and, for a selected range, its count, sum and
    * average, as in a spreadsheet. Default false.
    */
