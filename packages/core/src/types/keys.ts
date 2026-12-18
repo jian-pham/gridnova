@@ -18,7 +18,9 @@ export type KeyAction =
   | 'edit'
   | 'smartPaste'
   | 'widenColumn'
-  | 'narrowColumn';
+  | 'narrowColumn'
+  | 'fillDown'
+  | 'fillRight';
 
 /**
  * A key combination: modifiers and a key joined with `+`, e.g. `'Mod+Shift+F'`, `'Alt+Delete'`,

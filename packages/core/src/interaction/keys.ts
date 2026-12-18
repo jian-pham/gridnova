@@ -18,6 +18,9 @@ export const DEFAULT_KEY_BINDINGS: Readonly<Record<KeyAction, readonly KeyCombo[
   // on a column header (Shift: a larger step); right to left mirrors the arrows
   widenColumn: ['Alt+ArrowRight', 'Alt+Shift+ArrowRight'],
   narrowColumn: ['Alt+ArrowLeft', 'Alt+Shift+ArrowLeft'],
+  // in spreadsheet mode only, as in Excel
+  fillDown: ['Mod+D'],
+  fillRight: ['Mod+R'],
 };
 
 /** The actions of a column header; the cells do not take their keys. */

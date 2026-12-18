@@ -198,7 +198,7 @@ Call `p.commit()` or `p.cancel()` from the editor to close it early.
 
 **Extending:** `use(plugin)`, `registerEditor(name, factory)`, `registerRenderer(name, fn)`, `registerAggregate(name, fn)`, `registerFunction(name, fn)`, `evaluateFormula(formula, row)` (see [Formulas](#formulas)), `registerPreset(name, columnDef)`, `addHook('cell' | 'header', fn)` (returns a remover), `registerShortcut(keys, handler, { inEditors })` (returns a remover; see [Keyboard](#keyboard)), `elements` (`root`, `scroller`, `header`, `body`, `footer`). See [Extending](#extending).
 
-**Editing:** `startEditing(row?, col?)`, `stopEditing(cancel?)`, `isEditing`, `startRowEdit(id, colId?)`, `stopRowEdit(cancel?)` (false when the row is invalid and stays open), `isRowEditing` (see [Full-row editing](#full-row-editing)), `undo()`, `redo()`, `canUndo`, `canRedo`, `clearRange()`, `pasteText(tsv)`, `getSelectionText()`, `copySelection(cut?)` (copies the selected range to the system clipboard, as Ctrl+C; for a cell context menu), `pasteFromClipboard()` (the browser may ask the user first; when it refuses, or on plain http, the grid pastes its own last copy).
+**Editing:** `startEditing(row?, col?)`, `stopEditing(cancel?)`, `isEditing`, `startRowEdit(id, colId?)`, `stopRowEdit(cancel?)` (false when the row is invalid and stays open), `isRowEditing` (see [Full-row editing](#full-row-editing)), `undo()`, `redo()`, `canUndo`, `canRedo`, `clearRange()`, `fillDown()`, `fillRight()` (Excel's Fill Down / Right of the selected range; see [Cell addresses](#cell-addresses)), `pasteText(tsv)`, `getSelectionText()`, `copySelection(cut?)` (copies the selected range to the system clipboard, as Ctrl+C; for a cell context menu), `pasteFromClipboard()` (the browser may ask the user first; when it refuses, or on plain http, the grid pastes its own last copy).
 
 **Hidden rows:** `hideRows(ids)`, `showRows(ids?)` (all without ids), `getHiddenRows()`, `isRowHidden(id)`. See [Data types and hidden rows](#data-types-and-hidden-rows).
 
@@ -749,7 +749,7 @@ grid.on('pageChanged', (e) => console.log(e.page, e.pageCount, e.rowCount));
 
 ## Saving the state
 
-`getState()` returns what the user changed, as plain JSON: column order, widths, visibility and pinning, sort, filters, quick filter, advanced filter, grouping, open groups and tree rows, selected rows, focused cell and scroll position. `setState(state)` applies it back in one render; only the parts it is given change, and unknown column ids are skipped.
+`getState()` returns what the user changed, as plain JSON: column order, widths, visibility and pinning, sort, filters, quick filter, advanced filter, grouping, open groups and tree rows, selected rows, focused cell, scroll position and merged cells. `setState(state)` applies it back in one render; only the parts it is given change, and unknown column ids are skipped.
 
 ```ts
 // keep it in localStorage: restored when the grid is created, saved as the user works
@@ -782,8 +782,9 @@ createGrid(el, {
 | `page`           | The current page, from 0.                                                                                |
 | `pageSize`       | Rows per page.                                                                                           |
 | `scroll`         | `{ top, left }` in pixels.                                                                               |
+| `merges`         | Merged areas by ids, as `getMergedCells()`; only when there are any, or in spreadsheet mode.             |
 
-`persistState` keeps `columns`, `columnGroups`, `sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, `expanded` and `pageSize` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
+`persistState` keeps `columns`, `columnGroups`, `sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, `expanded`, `pageSize` and `merges` unless `parts` says otherwise; it saves 300 ms after a change and when the grid is destroyed. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus and scroll need the rows to be there, so restore those with `setState` after loading data. Unreadable or full storage is ignored. To reset, remove the key and create the grid again.
 
 ## Transactions
 
@@ -1329,6 +1330,8 @@ The command keys are named actions. `keyBindings` moves them to other keys or tu
 | `edit`         | `F2`                                     | Edit the focused cell (Enter and typing too)                  |
 | `widenColumn`  | `Alt+ArrowRight`, `Alt+Shift+ArrowRight` | On a column header: widen the column (mirrored right to left) |
 | `narrowColumn` | `Alt+ArrowLeft`, `Alt+Shift+ArrowLeft`   | On a column header: narrow the column                         |
+| `fillDown`     | `Mod+D`                                  | Fill down (in spreadsheet mode only)                          |
+| `fillRight`    | `Mod+R`                                  | Fill right (in spreadsheet mode only)                         |
 
 ```ts
 const grid = createGrid(el, {
@@ -2378,7 +2381,7 @@ Formulas are read by the grid's own parser and never run as JavaScript, so it is
 - **Operators:** `+ - * / ^`, `&` to join text, and `= <> < > <= >=` (text compares without case), and the words `AND` / `OR` (`qty > 10 AND status = "late"`). A date plus a number moves it by days; a date minus a date gives days.
 - **Functions:** about 200, listed below. Names may be in any case.
 
-A formula that fails shows an error code, styled with `.gn-cell-formula-error`: `#ERROR!` (bad syntax), `#NAME?` (unknown name or function), `#VALUE!` (text where a number is needed), `#DIV/0!`, `#NUM!` (a number out of range), `#N/A` (a lookup found nothing), `#REF!` (an address past the last column), `#CYCLE!` (a formula that uses itself, directly or through other cells). Blank values count as 0 in sums.
+A formula that fails shows an error code, styled with `.gn-cell-formula-error`: `#ERROR!` (bad syntax), `#NAME?` (unknown name or function), `#VALUE!` (text where a number is needed), `#DIV/0!`, `#NUM!` (a number out of range), `#N/A` (a lookup found nothing), `#REF!` (an address past the last column, a deleted column, or a copy moved off the sheet), `#CYCLE!` (a formula that uses itself, directly or through other cells). Blank values count as 0 in sums.
 
 Add your own functions:
 
@@ -2401,6 +2404,7 @@ Formulas may also read other rows, the way a spreadsheet does: `=B3 * C3`, `=SUM
 - A column or field of the row wins over an address with the same spelling: with a field `ab1`, `ab1` is that field.
 - When a cell changes, every formula is worked out again (results are cached until the data changes again), and the rows in view, the footer and the open charts are redrawn. Change rows in place outside the grid? Call `refreshCells()`.
 - `ROW()` and `COLUMN()` without an argument give the formula's own row and column.
+- **Copying a formula** moves its references, as in Excel. The fill handle, Fill Down / Fill Right (`grid.fillDown()`, `grid.fillRight()`; Ctrl+D / Ctrl+R in spreadsheet mode) and pasting the grid's own copy write a typed formula into each target cell with the relative parts of its addresses moved by the distance from the source cell: `=B1*C1` filled one row down is `=B2*C2`; `$` parts stay (`=$B$1*C1` → `=$B$1*C2`). The distance is counted in sheet rows and columns (data order, definition order), so it is the same after sorting. A reference moved above row 1 or left of column A becomes `#REF!`, which the formula then gives. References to other sheets (`Rates!A1`) move too; names, field names (`=qty*price`) and text in quotes are kept. A cut moves the formula unchanged and pastes once. Text pasted from outside the grid (or changed by a `beforePaste` handler) is taken as it is. A formula going into a column without `formulas` writes its result instead; a fill with no formula in its source still continues series. `shiftReferences(formula, rows, cols)` is exported for apps that copy formulas themselves.
 - A range in a cell shows its first value; functions that return ranges (`UNIQUE`, `SORT`, `FILTER`, `SEQUENCE`, `TRANSPOSE`, `INDEX` with row or column 0) are meant to feed other functions: `=COUNTA(UNIQUE(A1:A50))`.
 
 Pivot mode and the server row model do not use addresses: the pivot has no sheet. Excel export writes formulas with the addresses of the exported cells; see [Excel export](#excel-export).
@@ -2462,21 +2466,31 @@ Every part defaults to on; switch the mode or a part at any time with `setOption
 In spreadsheet mode with `editable`, right-clicking a cell offers **Insert column left**, **Insert column right** and **Delete column** (turn the sheet items off with `spreadsheet: { cellMenu: false }`). From code: `grid.insertColumn(colId, 'left' | 'right', def?)` and `grid.removeColumn(colId)`.
 
 - A new column gets a field no column or row uses yet (`col1`, `col2`…), is editable, takes formulas and is headed by its field. `spreadsheet.newColumn: (field) => Partial<ColumnDef>` changes that; `def` overrides both.
-- The columns after it move one letter on, and cell references in formulas follow, as in Excel: `=C1*D1` becomes `=D1*E1`. Deleting a column turns references to it into `#REF!` and shrinks ranges across it (`SUM(A1:C1)` → `SUM(A1:B1)`). This rewrites typed formulas (`formulas` columns) in the row data of this grid and of linked workbook sheets, and the grid's `names`; `formula` column definitions are not rewritten.
-- The rewritten formulas are written to the row objects directly: they are not edits, so they are not in `getChanges()` and cannot be undone. Inserting or deleting a column cannot be undone either.
+- The columns after it move one letter on, and cell references in formulas follow, as in Excel: `=C1*D1` becomes `=D1*E1`. Deleting a column turns references to it into `#REF!` and shrinks ranges across it (`SUM(A1:C1)` → `SUM(A1:B1)`). This rewrites typed formulas (`formulas` columns) in the row data of this grid and of linked workbook sheets (also `ThisSheet!A1` references inside this grid), the grid's `names` and the workbook's names; `formula` column definitions are not rewritten.
+- Inserting or deleting a column is **one undo step** with everything it rewrote: Ctrl+Z puts back the columns (with their pins and hidden state), the formulas, the names and the merged areas as they were. The rewritten formulas of this grid are edits: their rows are marked changed (`getChanges()`), and undo unmarks them. Those of linked sheets are written to their row objects without marking (each sheet keeps its own change tracking); undo puts them back too.
+- A merged area across the place of an inserted column takes it in, as in Excel; deleting a column takes it out of the areas over it.
 - A deleted column's values stay in the row objects. Pins, hidden columns and frozen columns are kept.
 - Events: `columnInserted` (`{ colId, field, index }`), `columnRemoved` (`{ colId, field }`), then `columnsChanged`.
 
-Rows are not inserted from this menu.
+### Insert and delete rows
+
+In spreadsheet mode with `editable` (not with a data source), the cell menu also offers **Insert row above**, **Insert row below** and **Delete row**. From code: `grid.insertRow(rowId, 'above' | 'below', data?)` → the new row node, or null.
+
+- The new row is an added row (`I` in `getChanges()`), as `addRows` makes, placed next to the row in data order (among its siblings in a tree). Its object is `data`, else `spreadsheet.newRow()`, else `{}`; give `newRow` when `getRowId` reads an id from the row.
+- Rows after it move one number on, and references follow, as in Excel: inserting above row 2 turns `=B2` into `=B3` and `=SUM(D1:D3)` into `=SUM(D1:D4)`, in this grid, linked sheets and names, as for columns. A merged area across the place takes the new row in.
+- **Delete row** deletes the rows of the selected range when the cell is in it, else the cell's row, as `deleteRows`: saved rows are marked `D` and keep their row number until saved, so references to them stay; new rows go at once, references to them become `#REF!` and those after them move up.
+- Each is one undo step with the formulas it rewrote. `addRows` and `deleteRows` from code do not rewrite references.
+- Texts: `menuInsertRowAbove`, `menuInsertRowBelow`, `menuDeleteRow` in `localeText`.
 
 ### Merge cells
 
-`mergeCells: [{ rowId, colId, rowSpan, colSpan }]` merges areas into one box; in spreadsheet mode with `editable` users select a range and choose **Merge cells** or **Unmerge cells** from the cell menu. From code: `grid.mergeCells(range?)`, `grid.unmergeCells(range?)` (default: the selected range), `grid.getMergedCells()`, `grid.setMergedCells(list)`. The event is `mergedCellsChanged`.
+`mergeCells: [{ rowId, colId, rowSpan, colSpan }]` (or `[{ rowIds, colIds }]`) merges areas into one box; in spreadsheet mode with `editable` users select a range and choose **Merge cells** or **Unmerge cells** from the cell menu. From code: `grid.mergeCells(range?)`, `grid.unmergeCells(range?)` (default: the selected range), `grid.getMergedCells()`, `grid.setMergedCells(list)`. The event is `mergedCellsChanged`.
 
 - The box shows, edits and validates the value of its top-left cell. The covered cells are not drawn, are read-only (paste, fill and Delete skip them) and copy as blank, as Excel keeps only the top-left value on screen; their data is not cleared.
 - A selection that touches a box grows to hold all of it; arrows step over it.
-- An area is anchored at a row id and a column id and covers rows and columns **in display order**: after sorting or moving columns it covers the rows and columns now next to its anchor (Excel refuses to sort merged ranges; the grid does not). It stops at the edge of its pinned side and at group rows. Merging a range across a pinned edge, or with group rows, is refused (`false`).
-- Areas are not saved in `getState`; keep `getMergedCells()` if you need them.
+- An area is kept by the **ids of its rows and columns** (`rowIds`, `colIds` in `getMergedCells()`; `rowId` / `colId` are the first of them, `rowSpan` / `colSpan` their counts). It is drawn over those of its rows and columns that show, when they are next to each other in their order on one pinned side: a filtered-out row leaves the rest merged; a sort that parts its rows or turns them around hides the area until they are back (Excel refuses to sort merged ranges; the grid does not). An area given by `rowSpan` / `colSpan` only takes the rows and columns next to its anchor in display order when the anchor first shows, stopping at the edge of its pinned side and at group rows. Merging a range across a pinned edge, or with group rows, is refused (`false`).
+- Merging and unmerging (menu, `mergeCells`, `unmergeCells`) are undo steps; `setMergedCells` and the option are not.
+- Areas are saved as the `merges` part of `getState` (and of `persistState` by default), by row and column ids; `setState({ merges })` replaces them.
 - Excel export writes them as merged cells. CSV, print, PDF and Word do not merge.
 
 ### Freeze panes

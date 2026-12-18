@@ -39,7 +39,7 @@ export class ClipboardHandler<T> {
     const range = { ...g.selection.range! };
     const text = g.clipboard.getSelectionText();
     e.clipboardData?.setData('text/plain', text);
-    g.clipboard.remember(text);
+    g.clipboard.remember(text, cut);
     if (cut) g.edits.clearRange();
     g.events.emit('copy', { range, text, cut });
   }

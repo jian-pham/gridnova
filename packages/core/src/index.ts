@@ -78,6 +78,7 @@ export {
   BUILTIN_FUNCTIONS,
   isErrorCode,
   rewriteReferences,
+  shiftReferences,
   formatReference,
   isValidName,
 } from './formula/formula';

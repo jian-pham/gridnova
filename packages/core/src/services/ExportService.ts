@@ -46,6 +46,7 @@ import { getPath, toDate, toDateInputValue, toNumber, toSerial } from '../utils/
 import { columnLetter } from '../formula/a1';
 import { columnRange } from '../ui/sparkline';
 import { rowSpanRuns, type SpanRuns } from '../model/rowspan';
+import { adjacentSpan } from './SheetService';
 
 /**
  * The other sheets of a workbook export, for formulas that read them (`Sheet2!B3`): a linked
@@ -523,7 +524,17 @@ export class ExportService<T> {
     if (!g.sheetSvc.hasMerges) return out;
     const rowAt = new Map(list.map((n, i) => [String(n.id), i]));
     const shown = g.columns.displayed;
+    const colAt = new Map(cols.map((c, i) => [c.colId, i]));
     for (const m of g.sheetSvc.getMerges()) {
+      if (m.rowIds && m.colIds) {
+        // by ids: the exported rows and columns of the area, when they lie next to each other
+        const rs = adjacentSpan(m.rowIds.map((id) => rowAt.get(String(id))));
+        const cs = adjacentSpan(m.colIds.map((id) => colAt.get(id)));
+        if (!rs || !cs) continue;
+        if (list.slice(rs[0], rs[1] + 1).some((n) => n.group || n.loading)) continue;
+        add(rs[0], cs[0], rs[1] - rs[0] + 1, cs[1] - cs[0] + 1);
+        continue;
+      }
       const row = rowAt.get(String(m.rowId));
       const col = cols.findIndex((c) => c.colId === m.colId);
       if (row === undefined || col < 0 || list[row].group || list[row].loading) continue;
