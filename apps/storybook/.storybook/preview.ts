@@ -1,5 +1,8 @@
 import type { Preview } from '@storybook/html-vite';
 import 'gridnova/style.css';
+import 'gridnova/themes/ledger.css';
+import 'gridnova/themes/paper.css';
+import 'gridnova/themes/ticker.css';
 import '../src/stories.css';
 import { cleanupStory, gridSource, LOCALES } from '../src/support';
 
@@ -37,6 +40,13 @@ const preview: Preview = {
           { value: 'gn-theme-striped', title: 'Striped' },
           { value: 'gn-theme-dark gn-theme-striped', title: 'Dark striped' },
           { value: 'gn-theme-borderless', title: 'Borderless' },
+          // the presets (gridnova/themes/*.css), light and dark
+          { value: 'gn-theme-ledger', title: 'Ledger' },
+          { value: 'gn-theme-ledger gn-theme-dark', title: 'Ledger dark' },
+          { value: 'gn-theme-paper', title: 'Paper' },
+          { value: 'gn-theme-paper gn-theme-dark', title: 'Paper dark' },
+          { value: 'gn-theme-ticker', title: 'Ticker' },
+          { value: 'gn-theme-ticker gn-theme-dark', title: 'Ticker dark' },
         ],
       },
     },

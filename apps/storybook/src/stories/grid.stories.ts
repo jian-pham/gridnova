@@ -535,7 +535,7 @@ export const ColumnTypes: StoryObj<{ typing: 'declared' | 'inferred'; tooltipDel
             width: 150,
             valueGetter: (r) => r.status,
             renderer: (p) => ({
-              html: `<span style="padding:1px 6px;border-radius:8px;background:#e0e7ff">${esc(p.value)}</span>`,
+              html: `<span style="padding:1px 6px;border-radius:8px;background:#e0e7ff;color:#1e1b4b">${esc(p.value)}</span>`,
             }),
           },
           {

@@ -43,7 +43,7 @@ export const Theming: StoryObj<ThemeArgs> = {
     fontSize: { control: { type: 'range', min: 10, max: 20, step: 1 } },
   },
   parameters: params(
-    "The built-in themes (gn-theme-dark, gn-theme-striped, gn-theme-borderless), the language and the direction are in the Storybook toolbar and apply to every story. Here: the theme's custom properties (--gn-accent, --gn-header-bg, --gn-font-size, --gn-focus-border, --gn-range-border and more) from Controls; icons replaced by any SVG; Status drawn by a renderer returning a DOM node; Region merging equal neighbours. The grid follows the ARIA grid pattern (aria-rowcount, aria-rowindex, aria-activedescendant, aria-sort, aria-invalid on the blank required customer…): the log lists the root's attributes.",
+    "The built-in themes (gn-theme-dark, gn-theme-striped, gn-theme-borderless) and the presets (Ledger, Paper and Ticker from gridnova/themes/*.css, each with its dark variant), the language and the direction are in the Storybook toolbar and apply to every story. Here: the theme's custom properties (--gn-accent, --gn-header-bg, --gn-font-size, --gn-focus-border, --gn-range-border and more) from Controls; icons replaced by any SVG; Status drawn by a renderer returning a DOM node; Region merging equal neighbours. The grid follows the ARIA grid pattern (aria-rowcount, aria-rowindex, aria-activedescendant, aria-sort, aria-invalid on the blank required customer…): the log lists the root's attributes.",
     [{ customIcons: false, fontSize: 18 }],
   ),
   render: (args, ctx) =>
