@@ -804,6 +804,17 @@ export interface ExportOptions {
    * Default `'cells'`.
    */
   formulas?: 'cells' | 'columns' | 'values';
+  /**
+   * Excel: how columns' `conditionalFormats` go in. `'styles'`: with `includeCellStyles`, each
+   * cell gets the look the rules gave it at export, as before. `'rules'`: rules Excel can
+   * work out itself become Excel conditional formatting on the column's data cells, so a
+   * value changed in Excel gets its new look: tests on the value (comparisons, between,
+   * blank, text contains / starts / ends / equals), row formulas Excel can read, color
+   * scales, and `renderer: 'bar'` data bars. A column with a rule that cannot be written
+   * (a `when` function, `stop` before another rule, `in`, `and` / `or` conditions) keeps the
+   * static styles of `includeCellStyles`. Default `'styles'`.
+   */
+  conditionalFormats?: 'styles' | 'rules';
 }
 
 /** The parts of spreadsheet mode (`spreadsheet` option); each defaults to true. */

@@ -743,7 +743,7 @@ every new behaviour is opt-in unless an item says it fixes a bug.
 | 62  | Keyboard column resize                                        | C     | planned |
 | 63  | `forced-colors` styles                                        | C     | planned |
 | 64  | Excel export writes formulas                                  | D     | done    |
-| 65  | Excel export writes conditional formats as Excel rules        | D     | planned |
+| 65  | Excel export writes conditional formats as Excel rules        | D     | done    |
 | 66  | Excel import reads number formats, fonts, fills and borders   | D     | planned |
 | 67  | Pivot `showAs`: % of parent, difference from, rank            | E     | planned |
 | 68  | Charts: keyboard access to marks; cross-filter on pivot charts | E     | planned |
@@ -818,6 +818,14 @@ Update ACCESSIBILITY.md and re-run axe.
   (dynamic array) formulas, `SUBTOTAL` formulas on group rows.
 - **65:** rule-based conditional formats (comparisons, color scales, data bars) become Excel
   conditional formatting; function rules stay static styles as today.
+  Done: opt-in `conditionalFormats: 'rules'` (default `'styles'`, the old output). Comparisons,
+  between, blank, text tests, row formulas Excel can read, color scales and `renderer: 'bar'`
+  data bars become `<conditionalFormatting>` with `dxf` styles over the data cells (group rows
+  left out), rules reversed so the grid's last rule wins as in the grid. A column with a rule
+  Excel cannot hold (`when`, `stop` before another rule, `in`, `and` / `or`) stays static as a
+  whole: mixing static and Excel rules in one column would change which look wins. The grid
+  has no top / bottom rules, so none are written. Not done: in Excel a rule's look wins over
+  the user's own cell format (the grid does it the other way round).
 - **66:** `readXlsx` reads number formats, fonts, fills, borders and theme colors into
   `cellFormats` and column formats.
 

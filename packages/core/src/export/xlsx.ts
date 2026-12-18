@@ -75,6 +75,45 @@ export interface XlsxSheet {
    * written; entries without `data` are left out. Rows with a picture grow to fit it.
    */
   images?: XlsxImage[];
+  /**
+   * Excel conditional formatting, worked out by Excel as values change: rules on a column's
+   * cells (`rows`: runs `[from, to]` 0-based in `rows`, inclusive; default every row).
+   */
+  conditionalFormats?: XlsxConditionalFormat[];
+}
+
+/** Comparisons of a `cellIs` rule. */
+export type XlsxCellIsOperator =
+  | 'greaterThan'
+  | 'greaterThanOrEqual'
+  | 'lessThan'
+  | 'lessThanOrEqual'
+  | 'equal'
+  | 'notEqual'
+  | 'between'
+  | 'notBetween';
+
+/**
+ * One Excel conditional formatting rule. `format` is what a matching cell gets (bold, italic,
+ * underline, text and fill colors); `stop` skips the rules after it where it applies.
+ * `expression` formulas are written as for the first cell of the range (`B2>C2`), and
+ * Excel moves their relative parts to each cell.
+ */
+export type XlsxConditionalRule = (
+  | { type: 'cellIs'; operator: XlsxCellIsOperator; formulas: string[] }
+  | { type: 'expression'; formula: string }
+  | { type: 'containsText' | 'notContainsText' | 'beginsWith' | 'endsWith'; text: string }
+  | { type: 'containsBlanks' | 'notContainsBlanks' }
+  /** Two or three colors from the lowest value to the highest; `min` / `max` fix the scale. */
+  | { type: 'colorScale'; colors: string[]; min?: number; max?: number }
+  | { type: 'dataBar'; color: string; min?: number; max?: number }
+) & { format?: CellFormat; stop?: boolean };
+
+/** The rules of one column, the first winning over the others where they disagree. */
+export interface XlsxConditionalFormat {
+  col: number;
+  rows?: Array<[number, number]>;
+  rules: XlsxConditionalRule[];
 }
 
 /** A picture in a cell of an `XlsxSheet`. */
@@ -147,6 +186,8 @@ class Styles {
     `<fill><patternFill patternType="solid"><fgColor rgb="FFEFF2F6"/></patternFill></fill>`,
   ];
   private readonly numFmts: string[] = [];
+  /** Formats of conditional formatting rules. */
+  private readonly dxfs: string[] = [];
   private readonly xfs = [
     `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>`,
     `<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf>`,
@@ -201,6 +242,20 @@ class Styles {
     return id;
   }
 
+  /** The id of a conditional format's look: font parts and a fill. */
+  dxf(f: CellFormat | undefined): number {
+    const color = toArgb(f?.color);
+    const fill = toArgb(f?.background);
+    const font =
+      f?.bold || f?.italic || f?.underline || color
+        ? `<font>${f?.bold ? '<b/>' : ''}${f?.italic ? '<i/>' : ''}${f?.underline ? '<u/>' : ''}` +
+          `${color ? `<color rgb="${color}"/>` : ''}</font>`
+        : '';
+    // a rule's fill is its background color, not its pattern color
+    const pattern = fill ? `<fill><patternFill><bgColor rgb="${fill}"/></patternFill></fill>` : '';
+    return this.add(this.dxfs, `<dxf>${font}${pattern}</dxf>`);
+  }
+
   private add(list: string[], xml: string): number {
     const i = list.indexOf(xml);
     return i >= 0 ? i : list.push(xml) - 1;
@@ -218,6 +273,7 @@ class Styles {
       `<top style="thin"><color rgb="FFC8CDD5"/></top><bottom style="thin"><color rgb="FFC8CDD5"/></bottom></border></borders>` +
       `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
       `<cellXfs count="${this.xfs.length}">${this.xfs.join('')}</cellXfs>` +
+      (this.dxfs.length ? `<dxfs count="${this.dxfs.length}">${this.dxfs.join('')}</dxfs>` : '') +
       `</styleSheet>`
     );
   }
@@ -379,6 +435,7 @@ function sheetXml(
     (merges.length
       ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
       : '') +
+    conditionalXml(sheet, first, styles) +
     (validations.length
       ? `<dataValidations count="${validations.length}">${validations.join('')}</dataValidations>`
       : '') +
@@ -387,6 +444,83 @@ function sheetXml(
     (notes.length ? `<legacyDrawing r:id="rId2"/>` : '') +
     `</worksheet>`;
   return { xml, notes, first, formulas };
+}
+
+/** A text for a formula: in quotes, quotes doubled. */
+const quoted = (s: string) => `"${s.replace(/"/g, '""')}"`;
+
+/** The `<conditionalFormatting>` parts of a sheet; priorities count from 1 in the sheet. */
+function conditionalXml(sheet: XlsxSheet, first: number, styles: Styles): string {
+  let priority = 0;
+  const out: string[] = [];
+  const last = first + sheet.rows.length - 1;
+  for (const cf of sheet.conditionalFormats ?? []) {
+    if (cf.col < 0 || !cf.rules.length) continue;
+    const col = colName(cf.col);
+    const runs = (cf.rows ?? [[0, sheet.rows.length - 1]])
+      .map(([a, b]) => [first + Math.max(0, a), Math.min(last, first + b)])
+      .filter(([a, b]) => a <= b);
+    if (!runs.length) continue;
+    const sqref = runs
+      .map(([a, b]) => (a === b ? `${col}${a}` : `${col}${a}:${col}${b}`))
+      .join(' ');
+    // the first cell of the range: relative references are written for it
+    const cell = `${col}${runs[0][0]}`;
+    const rules = cf.rules.map((rule) => {
+      const head = (type: string, extra = '') =>
+        `<cfRule type="${type}"${rule.type !== 'colorScale' && rule.type !== 'dataBar' ? ` dxfId="${styles.dxf(rule.format)}"` : ''}` +
+        ` priority="${++priority}"${rule.stop ? ' stopIfTrue="1"' : ''}${extra}>`;
+      const formula = (f: string) => `<formula>${esc(f)}</formula>`;
+      const value = (v: number | undefined, kind: 'min' | 'max') =>
+        v === undefined ? `<cfvo type="${kind}"/>` : `<cfvo type="num" val="${v}"/>`;
+      switch (rule.type) {
+        case 'cellIs':
+          return `${head('cellIs', ` operator="${rule.operator}"`)}${rule.formulas.map(formula).join('')}</cfRule>`;
+        case 'expression':
+          return `${head('expression')}${formula(rule.formula)}</cfRule>`;
+        case 'containsText':
+        case 'notContainsText':
+        case 'beginsWith':
+        case 'endsWith': {
+          // SEARCH reads * ? ~ as wildcards: ~ keeps them as they are
+          const search = quoted(rule.text.replace(/[~*?]/g, (c) => `~${c}`));
+          const text = quoted(rule.text);
+          const test = {
+            containsText: `NOT(ISERROR(SEARCH(${search},${cell})))`,
+            notContainsText: `ISERROR(SEARCH(${search},${cell}))`,
+            beginsWith: `LEFT(${cell},LEN(${text}))=${text}`,
+            endsWith: `RIGHT(${cell},LEN(${text}))=${text}`,
+          }[rule.type];
+          const operator = rule.type === 'notContainsText' ? 'notContains' : rule.type;
+          return `${head(rule.type, ` operator="${operator}" text="${esc(rule.text)}"`)}${formula(test)}</cfRule>`;
+        }
+        case 'containsBlanks':
+          return `${head(rule.type)}${formula(`LEN(${cell})=0`)}</cfRule>`;
+        case 'notContainsBlanks':
+          return `${head(rule.type)}${formula(`LEN(${cell})>0`)}</cfRule>`;
+        case 'colorScale': {
+          const colors = rule.colors.map(toArgb);
+          if (colors.length < 2 || colors.length > 3 || colors.some((c) => !c)) return '';
+          const mid = colors.length === 3 ? `<cfvo type="percent" val="50"/>` : '';
+          return (
+            `${head('colorScale')}<colorScale>${value(rule.min, 'min')}${mid}${value(rule.max, 'max')}` +
+            `${colors.map((c) => `<color rgb="${c}"/>`).join('')}</colorScale></cfRule>`
+          );
+        }
+        case 'dataBar': {
+          const color = toArgb(rule.color);
+          if (!color) return '';
+          return (
+            `${head('dataBar')}<dataBar>${value(rule.min, 'min')}${value(rule.max, 'max')}` +
+            `<color rgb="${color}"/></dataBar></cfRule>`
+          );
+        }
+      }
+    });
+    if (rules.some(Boolean))
+      out.push(`<conditionalFormatting sqref="${sqref}">${rules.join('')}</conditionalFormatting>`);
+  }
+  return out.join('');
 }
 
 /** The comments part of a sheet's notes. */
