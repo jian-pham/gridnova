@@ -14,7 +14,7 @@ import type {
   TreeDataOptions,
 } from '../types';
 import type { Column, ColumnModel } from './ColumnModel';
-import { ColumnTotals, computeAggregates } from './aggregate';
+import { ColumnTotals, computeAggregates, keptNumbers, TOTALS_CACHE_SIZE } from './aggregate';
 import { matches, matchesAdvanced, pruneAdvanced } from './filter';
 import { cloneRow, compareValues, isBlank, valuesEqual } from '../utils/value';
 import { compareNodes, numberLike, sortNodes, sortOrder, type SortMode, type Sorter } from './sort';
@@ -43,6 +43,61 @@ interface MovedRows<T> {
   idx: number[] | null;
   /** The changed rows that were or are in `source`: index in `roots`, counted in totals now. */
   counted: Array<{ node: RowNode<T>; index: number; counted: boolean }>;
+}
+
+/**
+ * A group the last grouped pass drew, kept so a push can move just the changed rows
+ * (`moveGrouped`): its rows in data order with their indexes in `roots`, its totals by
+ * `ColumnTotals` (positions are places in `nodes`), and below it either its subgroups (an
+ * open group above the last level) or its rows as drawn (an open group of the last level).
+ */
+interface GroupEntry<T> {
+  /** The group row (kept in `groupCache`) and its total row under an open group. */
+  row: RowNode<T>;
+  total: RowNode<T> | null;
+  depth: number;
+  /** The bucket key (`String` of the value, `\u0000` for a blank) and the first row's value. */
+  k: string;
+  key: any;
+  nodes: RowNode<T>[];
+  idx: number[];
+  /** Rows not deleted: the group's `leafCount`. */
+  live: number;
+  totals: ColumnTotals<T> | null;
+  children: GroupEntry<T>[] | null;
+  byK: Map<string, GroupEntry<T>> | null;
+  /** Rows as drawn under an open group of the last level, with their indexes in `roots`. */
+  sorted: RowNode<T>[] | null;
+  sortedIdx: number[] | null;
+  /** How the last sort compared each sorted column in this group; null: not sorted. */
+  modes: SortMode[] | null;
+}
+
+/** The groups of the last grouped pass, for the next push (`moveGrouped`). */
+interface Grouped<T> {
+  key: string;
+  groupCols: Column<T>[];
+  aggCols: Column<T>[];
+  aggregates: unknown;
+  top: GroupEntry<T>[];
+  byK: Map<string, GroupEntry<T>>;
+  /** Deleted rows among the filtered ones (none: `leaves` is a copy of the filtered list). */
+  deleted: number;
+}
+
+/** What `group` records for `Grouped` while it builds the groups of a push. */
+interface GroupRecord<T> {
+  /** Each grouped row's index in `roots`; null: the rows are all roots, in order. */
+  idx: number[] | null;
+  aggCols: Column<T>[];
+  top: GroupEntry<T>[];
+  /** False once a group could not be kept (a custom aggregate): nothing is kept then. */
+  ok: boolean;
+}
+
+/** The bucket key of a group value, as `group` buckets rows. */
+function bucketKey(key: unknown): string {
+  return isBlank(key) ? '\u0000' : typeof key === 'string' ? key : String(key);
 }
 
 /** Rows that passed a flat filter pass, with their indexes in `roots` (null: all roots, in order). */
@@ -102,6 +157,66 @@ function lowerBound(list: number[], value: number): number {
   return lo;
 }
 
+/**
+ * Where row `c` sits in a sorted list, found by binary search on the values each row had
+ * before the change (`old`), as the last sort ordered them; -1 when it is not there.
+ */
+function findSorted<T>(
+  data: RowNode<T>[],
+  sorters: Sorter<T>[],
+  modes: SortMode[],
+  c: RowNode<T>,
+  old: (n: RowNode<T>) => T,
+): number {
+  const oc = old(c);
+  let lo = 0;
+  let hi = data.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const x = data[mid];
+    if (compareNodes(sorters, modes, x, old(x), c, oc) < 0) lo = mid + 1;
+    else hi = mid;
+  }
+  let pos = data.indexOf(c, lo);
+  if (pos < 0 && lo > 0) pos = data.lastIndexOf(c, lo - 1);
+  return pos;
+}
+
+/**
+ * Where rows go back into a sorted list (`data`, each row's index in `roots` in `dataIdx`)
+ * from which the rows at the positions `out` were taken: by binary search on their new
+ * values among the rows that stay, ties by place in `roots` (`r`) as the stable full sort
+ * breaks them. Sorts `back`; the result is in the order `rebuild` takes.
+ */
+function placeSorted<T>(
+  data: RowNode<T>[],
+  dataIdx: number[],
+  out: Set<number>,
+  back: RowNode<T>[],
+  r: (c: RowNode<T>) => number,
+  sorters: Sorter<T>[],
+  modes: SortMode[],
+): Array<{ at: number; value: RowNode<T>; r: number }> {
+  back.sort((a, b) => compareNodes(sorters, modes, a, a.data, b, b.data) || r(a) - r(b));
+  return back.map((c) => {
+    const rc = r(c);
+    let lo = 0;
+    let hi = data.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      // a row taken out reads as the nearest row before it that stays (none: not below)
+      let at = mid;
+      while (at >= 0 && out.has(at)) at--;
+      const x = data[at];
+      const below =
+        at >= 0 && (compareNodes(sorters, modes, x, x.data, c, c.data) || dataIdx[at] - rc) < 0;
+      if (below) lo = mid + 1;
+      else hi = mid;
+    }
+    return { at: lo, value: c, r: rc };
+  });
+}
+
 /** What a custom aggregate is told about the grand total: no group. */
 const grandContext = (): AggregateContext => ({ groupColIds: [], groupKeys: [] });
 
@@ -149,6 +264,11 @@ export interface PipelineInput<T> {
   totalLabel?: (groupLabel: string | null) => string;
   /** Named aggregates (built-in and registered). */
   aggregates?: Record<string, AggregateFn<any>>;
+  /**
+   * Most numbers the totals kept for pushes may hold (`totalsCacheSize`); above it a push
+   * adds the totals up from the rows. Default `TOTALS_CACHE_SIZE`.
+   */
+  totalsCacheSize?: number;
   /** Text of a cell, as shown to the user. Used for text filters. */
   textOf: (col: Column<T>, node: RowNode<T>) => string;
   /** Lower-cased text of all `cols` for the quick filter (may be cached). */
@@ -225,6 +345,8 @@ export class RowModel<T = RowData> {
     size: number;
     totals: ColumnTotals<T>;
   } | null = null;
+  /** The groups of the last grouped pass of a push, kept for the next push (`moveGrouped`). */
+  private grouped: Grouped<T> | null = null;
   /** The last flat totals: a new sort of the same rows keeps them. */
   private lastTotals: {
     key: string;
@@ -307,6 +429,9 @@ export class RowModel<T = RowData> {
 
   setData(rows: T[]): void {
     this.version++;
+    // what was kept for pushes is for rows that are gone
+    this.columnTotals = null;
+    this.grouped = null;
     this.byId.clear();
     this.groupCache.clear();
     this.roots = this.build(rows, 'normal');
@@ -741,7 +866,12 @@ export class RowModel<T = RowData> {
     // totals do not depend on order; reading rows in data order is much faster than sorted order
     let totalSource: RowNode<T>[] | null = null;
 
+    // kept for one pass to the next only by the pushes that use them
+    const lastGrouped = this.grouped;
+    this.grouped = null;
+    const cacheSize = input.totalsCacheSize ?? TOTALS_CACHE_SIZE;
     if (this.tree) {
+      this.columnTotals = null;
       // a node is shown if it or one of its descendants passes; matching branches open up
       const visible = new Map<RowNode<T>, RowNode<T>[]>();
       const keep = (n: RowNode<T>): boolean => {
@@ -820,8 +950,28 @@ export class RowModel<T = RowData> {
         changed && !groupCols.length
           ? this.moveChanged(changed, rest, sortRest, quick, plain, passes, sorters)
           : null;
+      // the same for a grouped list, from the groups the last push kept
+      const groupKey = `${sortRest}|${groupCols.map((c) => c.colId).join(',')}|${input.groupTotalRow ?? ''}`;
+      const groupAggCols = groupCols.length ? columns.all.filter((c) => c.def.aggregate) : [];
+      const movedGroups =
+        changed && lastGrouped && !groupFilters.length && !input.groupFilter
+          ? this.moveGrouped(
+              lastGrouped,
+              changed,
+              { from: `${changed.from}|${groupKey}`, to: `${this.version}|${groupKey}` },
+              rest,
+              quick,
+              plain,
+              passes,
+              sorters,
+              groupCols,
+              groupAggCols,
+              input,
+            )
+          : null;
       let filtered: RowNode<T>[];
       if (moved) filtered = moved.source;
+      else if (movedGroups) filtered = movedGroups.source;
       else {
         const prev = this.lastFilter;
         const narrow =
@@ -843,16 +993,75 @@ export class RowModel<T = RowData> {
         }
         this.lastFilter = { key, quick, passed: filtered, idx };
       }
-      if (groupCols.length) {
+      const totalsKey = `${key}|${quick.join(' ')}`;
+      if (movedGroups) {
+        rows = movedGroups.rows;
+        rowNumbers = movedGroups.rowNumbers;
+        leaves = movedGroups.leaves;
+        totalSource = leaves;
+        totals = this.movedTotals(
+          movedGroups,
+          groupAggCols,
+          input,
+          {
+            from: `${changed!.from}|${rest}|${quick.join(' ')}`,
+            to: totalsKey,
+            count: leaves.length,
+          },
+          cacheSize,
+        );
+      } else if (groupCols.length) {
+        this.columnTotals = null;
         // Group the rows in data order and sort only the rows of open groups: reading
         // 100k rows in sorted (scattered) order is several times slower.
         const kept =
           groupFilters.length || input.groupFilter
             ? this.keepGroups(filtered, groupCols, input, groupFilters)
             : filtered;
-        for (const n of kept) if (n.state !== 'deleted') leaves.push(n);
+        let deleted = 0;
+        for (const n of kept) {
+          if (n.state !== 'deleted') leaves.push(n);
+          else deleted++;
+        }
         totalSource = leaves;
-        this.group(kept, groupCols, input, rows, sorters, sortList);
+        // a push: keep the groups (and the footer's numbers) so the next push moves only its
+        // rows, unless that would hold more numbers than `totalsCacheSize`
+        const keep =
+          !!changed &&
+          kept === filtered &&
+          (keptNumbers(groupAggCols, kept.length) + kept.length) * groupCols.length +
+            keptNumbers(groupAggCols, this.roots.length) <=
+            cacheSize;
+        const record: GroupRecord<T> | null = keep
+          ? { idx: this.lastFilter!.idx, aggCols: groupAggCols, top: [], ok: true }
+          : null;
+        this.group(kept, groupCols, input, rows, sorters, sortList, record);
+        if (record?.ok) {
+          const index = (list: GroupEntry<T>[]) => {
+            const map = new Map<string, GroupEntry<T>>();
+            for (const e of list) {
+              map.set(e.k, e);
+              if (e.children) e.byK = index(e.children);
+            }
+            return map;
+          };
+          this.grouped = {
+            key: `${this.version}|${groupKey}`,
+            groupCols,
+            aggCols: groupAggCols,
+            aggregates: input.aggregates,
+            top: record.top,
+            byK: index(record.top),
+            deleted,
+          };
+          totals = this.movedTotals(
+            { source: filtered, data: filtered, idx: record.idx, counted: [] },
+            groupAggCols,
+            input,
+            { from: '', to: totalsKey, count: leaves.length },
+            cacheSize,
+          );
+        }
       } else {
         const sortKey = `${this.version}|${sortRest}`;
         const cached = this.lastSorted;
@@ -888,16 +1097,21 @@ export class RowModel<T = RowData> {
         rowNumbers = numbers;
         // totals do not depend on the order: a new sort keeps them
         const aggCols = columns.all.filter((c) => c.def.aggregate);
-        const totalsKey = `${key}|${quick.join(' ')}`;
         const last = this.lastTotals;
         // moved rows: the kept column numbers move by the difference where that is exact,
         // else add up again without reading the rows (same order, same rounding)
         const kept = moved
-          ? this.movedTotals(moved, aggCols, input, {
-              from: `${changed!.from}|${rest}|${quick.join(' ')}`,
-              to: totalsKey,
-              count: totalSource.length,
-            })
+          ? this.movedTotals(
+              moved,
+              aggCols,
+              input,
+              {
+                from: `${changed!.from}|${rest}|${quick.join(' ')}`,
+                to: totalsKey,
+                count: totalSource.length,
+              },
+              cacheSize,
+            )
           : null;
         if (!moved && this.columnTotals?.key !== totalsKey) this.columnTotals = null;
         if (kept) totals = kept;
@@ -1010,19 +1224,8 @@ export class RowModel<T = RowData> {
     const out = new Set<number>();
     for (const c of list) {
       let pos: number;
-      if (sorted) {
-        const oc = old(c);
-        let lo = 0;
-        let hi = data.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >>> 1;
-          const x = data[mid];
-          if (compareNodes(sorters, modes, x, old(x), c, oc) < 0) lo = mid + 1;
-          else hi = mid;
-        }
-        pos = data.indexOf(c, lo);
-        if (pos < 0 && lo > 0) pos = data.lastIndexOf(c, lo - 1);
-      } else pos = plain ? -1 : source.indexOf(c);
+      if (sorted) pos = findSorted(data, sorters, modes, c, old);
+      else pos = plain ? -1 : source.indexOf(c);
       if (pos < 0) continue;
       rootIdx.set(c, sorted ? dataIdx![pos] : srcIdx![pos]);
       if (sorted) out.add(pos);
@@ -1069,26 +1272,7 @@ export class RowModel<T = RowData> {
     let newDataIdx = dataIdx;
     if (sorted) {
       // where their new values go, among the rows that stay; ties by place in `roots`
-      const r = (c: RowNode<T>) => rootIdx.get(c)!;
-      back.sort((a, b) => compareNodes(sorters, modes, a, a.data, b, b.data) || r(a) - r(b));
-      const put = back.map((c) => {
-        const rc = r(c);
-        let lo = 0;
-        let hi = data.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >>> 1;
-          // a row taken out reads as the nearest row before it that stays (none: not below)
-          let at = mid;
-          while (at >= 0 && out.has(at)) at--;
-          const x = data[at];
-          const below =
-            at >= 0 &&
-            (compareNodes(sorters, modes, x, x.data, c, c.data) || dataIdx![at] - rc) < 0;
-          if (below) lo = mid + 1;
-          else hi = mid;
-        }
-        return { at: lo, value: c, r: rc };
-      });
+      const put = placeSorted(data, dataIdx!, out, back, (c) => rootIdx.get(c)!, sorters, modes);
       const gone = [...out].sort((a, b) => a - b);
       newData = rebuild(data, gone, put);
       newDataIdx = rebuild(
@@ -1112,6 +1296,322 @@ export class RowModel<T = RowData> {
   }
 
   /**
+   * The grouped pass for rows whose values alone changed (`noteChanged`), from the groups the
+   * last pass of a push kept (`grouped`): each changed row is found in its groups by its old
+   * values, tested against the filters again and put into its groups by its new ones; only
+   * the groups it left, joined or stayed in change. Their rows move with `rebuild`, their drawn
+   * rows by binary search as in `moveChanged`, and their totals by `ColumnTotals` (by the
+   * difference where that is exact, else added up again from the kept numbers in data order),
+   * so the result is the very rows, groups and numbers of a full pass. Null, and the full pass
+   * runs, when that is not known: a group would appear or empty, a closed group's subgroups
+   * kept in `groupCache` might empty, a sort mode might change, a changed row is deleted.
+   */
+  private moveGrouped(
+    cache: Grouped<T>,
+    changed: ChangedRows<T>,
+    keys: { from: string; to: string },
+    rest: string,
+    quick: string[],
+    plain: boolean,
+    passes: (n: RowNode<T>) => boolean,
+    sorters: Sorter<T>[],
+    groupCols: Column<T>[],
+    aggCols: Column<T>[],
+    input: PipelineInput<T>,
+  ): (MovedRows<T> & { rows: RowNode<T>[]; rowNumbers: number[]; leaves: RowNode<T>[] }) | null {
+    const pf = this.lastFilter;
+    const { nodes, before } = changed;
+    if (changed.to !== this.version || !pf || !before || nodes.size > MOVE_LIMIT) return null;
+    if (cache.key !== keys.from || pf.key !== `${changed.from}|${rest}`) return null;
+    if (!plain && !pf.idx) return null;
+    const same = (a: Column<T>[], b: Column<T>[]) =>
+      a.length === b.length && a.every((c, i) => c === b[i]);
+    if (cache.aggregates !== input.aggregates) return null;
+    if (!same(cache.groupCols, groupCols) || !same(cache.aggCols, aggCols)) return null;
+    const last = groupCols.length - 1;
+    const old = (n: RowNode<T>): T => before.get(n) ?? n.data;
+    const pathOf = (data: T) => groupCols.map((c) => bucketKey(c.read(data)));
+    // the groups a row with these keys is in, as far as the last pass built them
+    const chainOf = (path: string[]): GroupEntry<T>[] | null => {
+      const chain: GroupEntry<T>[] = [];
+      let map: Map<string, GroupEntry<T>> | null = cache.byK;
+      for (let d = 0; d <= last && map; d++) {
+        const e = map.get(path[d]);
+        if (!e) return null;
+        chain.push(e);
+        map = e.byK;
+      }
+      return chain;
+    };
+
+    interface Move {
+      c: RowNode<T>;
+      /** Index in `roots`. */
+      r: number;
+      /** Place in the group's `nodes` before the change (stay, leave). */
+      pos: number;
+      /** Place in the group's drawn rows before the change (stay, leave; sorted groups). */
+      shown: number;
+    }
+    const plans = new Map<GroupEntry<T>, { stay: Move[]; leave: Move[]; join: Move[] }>();
+    const planOf = (e: GroupEntry<T>) => {
+      let p = plans.get(e);
+      if (!p) plans.set(e, (p = { stay: [], leave: [], join: [] }));
+      return p;
+    };
+    const srcIdx = pf.idx;
+    const source = pf.passed;
+    const leaveSrc: number[] = [];
+    const joinSrc: Array<{ at: number; value: RowNode<T>; r: number }> = [];
+    const counted: MovedRows<T>['counted'] = [];
+    const levels: Array<{ node: RowNode<T>; level: number }> = [];
+
+    for (const c of nodes) {
+      if (!before.has(c) || c.state === 'deleted' || c.parent) return null;
+      const oldPath = pathOf(old(c));
+      const oldChain = chainOf(oldPath);
+      // where the row was: found in the deepest group the last pass built on its old path
+      let r = -1;
+      let was = false;
+      let wasIn: GroupEntry<T> | null = null;
+      if (oldChain) {
+        const e = oldChain[oldChain.length - 1];
+        if (e.sorted && e.modes) {
+          const at = findSorted(e.sorted, sorters, e.modes, c, old);
+          if (at >= 0) r = e.sortedIdx![at];
+        } else {
+          const at = e.nodes.indexOf(c);
+          if (at >= 0) r = e.idx[at];
+        }
+        was = r >= 0;
+        if (was) wasIn = e;
+      }
+      if (plain && !was) return null; // every row is grouped: the kept groups do not match
+      const now = plain || passes(c);
+      if (!was && !now) continue;
+      if (!was) {
+        r = this.roots.indexOf(c);
+        if (r < 0) return null;
+        // it was among the filtered rows after all: the groups kept do not match them
+        if (!plain && source[lowerBound(srcIdx!, r)] === c) return null;
+      }
+      const newPath = now ? pathOf(c.data) : null;
+      const newChain = newPath ? chainOf(newPath) : [];
+      if (!newChain) return null; // a group would appear
+      const samePath = was && now && oldPath.every((k, d) => k === newPath![d]);
+      if (was && !samePath && wasIn!.depth < last) {
+        // it leaves subgroups of a closed group: one kept in `groupCache` might empty
+        let id = wasIn!.row.id;
+        const data = old(c);
+        for (let d = wasIn!.depth + 1; d <= last; d++) {
+          const v = groupCols[d].read(data);
+          // as `group` names them: the parent's id is the path
+          id = `__group:${id}/${groupCols[d].colId}=${isBlank(v) ? '' : String(v)}`;
+          if (this.groupCache.has(id)) return null;
+        }
+      }
+      const before0 = new Set(was ? oldChain! : []);
+      for (const e of newChain) {
+        if (before0.has(e)) planOf(e).stay.push({ c, r, pos: -1, shown: -1 });
+        else planOf(e).join.push({ c, r, pos: -1, shown: -1 });
+      }
+      if (was) {
+        const after = new Set(newChain);
+        for (const e of oldChain!)
+          if (!after.has(e)) planOf(e).leave.push({ c, r, pos: -1, shown: -1 });
+      }
+      counted.push({ node: c, index: r, counted: now });
+      if (was !== now && !plain) {
+        const at = lowerBound(srcIdx!, r);
+        if (now) joinSrc.push({ at, value: c, r });
+        else if (source[at] === c) leaveSrc.push(at);
+        else return null;
+      }
+      if (now) {
+        const deepest = newChain[newChain.length - 1];
+        const shown = deepest.depth === last && deepest.row.expanded;
+        levels.push({ node: c, level: shown ? last + 1 : 0 });
+      }
+    }
+
+    // check every group before changing any
+    for (const [e, p] of plans) {
+      if (e.nodes.length - p.leave.length + p.join.length === 0) return null; // a group empties
+      for (const m of [...p.stay, ...p.leave]) {
+        m.pos = lowerBound(e.idx, m.r);
+        if (e.nodes[m.pos] !== m.c) return null;
+      }
+      const drawnSorted = e.depth === last && e.row.expanded && sorters.length > 0;
+      if (!drawnSorted) continue;
+      if (!e.modes) return null; // a group of one row: its sort modes are not known
+      const movers = [...p.stay, ...p.join].map((m) => m.c);
+      for (let s = 0; s < sorters.length; s++) {
+        const { col } = sorters[s];
+        const mode = e.modes[s];
+        const numeric = movers.every((n) => numberLike(col.read(n.data)));
+        if (mode === 'numbers' && !numeric) return null;
+        // text stays text while a changed row in the group still holds text; otherwise (rows
+        // that left included) every value may now be a number
+        if (mode === 'text' && numeric) return null;
+      }
+      for (const m of [...p.stay, ...p.leave]) {
+        m.shown = findSorted(e.sorted!, sorters, e.modes, m.c, old);
+        if (m.shown < 0) return null;
+      }
+    }
+
+    // move the rows of each group touched, and its totals
+    const resort = new Set<GroupEntry<T>[]>();
+    const parents = new Map<GroupEntry<T>, GroupEntry<T>[]>();
+    const walk = (list: GroupEntry<T>[]) => {
+      for (const e of list) {
+        parents.set(e, list);
+        if (e.children) walk(e.children);
+      }
+    };
+    walk(cache.top);
+    for (const [e, p] of plans) {
+      const byR = (a: Move, b: Move) => a.r - b.r;
+      const leavePos = p.leave.map((m) => m.pos).sort((a, b) => a - b);
+      const joins = p.join.sort(byR).map((m) => ({ at: lowerBound(e.idx, m.r), m }));
+      const nodesNow = rebuild(
+        e.nodes,
+        leavePos,
+        joins.map((j) => ({ at: j.at, value: j.m.c })),
+      );
+      const idxNow = rebuild(
+        e.idx,
+        leavePos,
+        joins.map((j) => ({ at: j.at, value: j.m.r })),
+      );
+      if (e.totals) {
+        e.totals.update(p.leave.map((m) => ({ node: m.c, index: m.pos, counted: false })));
+        e.totals.resize(
+          leavePos,
+          joins.map((j) => j.at),
+        );
+        e.totals.update(
+          [...p.stay, ...p.join].map((m) => ({
+            node: m.c,
+            index: lowerBound(idxNow, m.r),
+            counted: true,
+          })),
+        );
+      }
+      if (e.sorted) {
+        if (!sorters.length) {
+          e.sorted = nodesNow;
+          e.sortedIdx = idxNow;
+        } else {
+          const out = new Set([...p.stay, ...p.leave].map((m) => m.shown));
+          const rOf = new Map([...p.stay, ...p.join].map((m) => [m.c, m.r]));
+          const put = placeSorted(
+            e.sorted,
+            e.sortedIdx!,
+            out,
+            [...rOf.keys()],
+            (c) => rOf.get(c)!,
+            sorters,
+            e.modes!,
+          );
+          const gone = [...out].sort((a, b) => a - b);
+          e.sorted = rebuild(e.sorted, gone, put);
+          e.sortedIdx = rebuild(
+            e.sortedIdx!,
+            gone,
+            put.map((q) => ({ at: q.at, value: q.r })),
+          );
+        }
+      }
+      const firstBefore = e.nodes[0];
+      e.nodes = nodesNow;
+      e.idx = idxNow;
+      e.live += p.join.length - p.leave.length;
+      const col = groupCols[e.depth];
+      // the group's value is its first row's: a new first row, or a changed one, may change it
+      // and the place of the group among groups whose values tie
+      if (nodesNow[0] !== firstBefore || nodes.has(nodesNow[0])) {
+        e.key = col.read(nodesNow[0].data);
+        resort.add(parents.get(e)!);
+      }
+      const label = isBlank(e.key) ? '(blank)' : col.format(e.key, { value: e.key } as any);
+      const aggregatesOut: Record<string, any> = {};
+      e.totals?.write(aggregatesOut, e.live);
+      e.row.group = {
+        field: col.field ?? col.colId,
+        colId: col.colId,
+        key: e.key,
+        label,
+        leafCount: e.live,
+        leaves: e.nodes,
+        aggregates: aggregatesOut,
+      };
+      if (e.total) e.total.group = { ...e.row.group, label: input.totalLabel?.(label) ?? label };
+    }
+    for (const list of resort) {
+      // as the full pass orders them: groups in the order their first rows come, then sorted
+      // (stably) by value
+      const col = groupCols[list[0].depth];
+      const dir = sorters.find((s) => s.col === col)?.dir ?? 1;
+      list.sort((a, b) => a.idx[0] - b.idx[0]);
+      list.sort((a, b) => compareValues(a.key, b.key, col.type) * dir);
+    }
+    for (const { node, level } of levels) node.level = level;
+
+    let newSource = source;
+    let newSrcIdx = srcIdx;
+    if (leaveSrc.length || joinSrc.length) {
+      leaveSrc.sort((a, b) => a - b);
+      joinSrc.sort((a, b) => a.r - b.r);
+      newSource = rebuild(source, leaveSrc, joinSrc);
+      newSrcIdx = rebuild(
+        srcIdx!,
+        leaveSrc,
+        joinSrc.map((j) => ({ at: j.at, value: j.r })),
+      );
+    }
+    this.lastFilter = { key: `${this.version}|${rest}`, quick, passed: newSource, idx: newSrcIdx };
+    cache.key = keys.to;
+    this.grouped = cache;
+
+    // the rows as drawn, numbered as `compute` numbers them (group and total rows 0)
+    const rows: RowNode<T>[] = [];
+    const rowNumbers: number[] = [];
+    let no = 0;
+    const emit = (list: GroupEntry<T>[]) => {
+      for (const e of list) {
+        rows.push(e.row);
+        rowNumbers.push(0);
+        if (e.row.expanded) {
+          if (e.children) emit(e.children);
+          else
+            for (const n of e.sorted ?? e.nodes) {
+              rows.push(n);
+              rowNumbers.push(++no);
+            }
+        }
+        if (e.total) {
+          rows.push(e.total);
+          rowNumbers.push(0);
+        }
+      }
+    };
+    emit(cache.top);
+    const leaves = cache.deleted
+      ? newSource.filter((n) => n.state !== 'deleted')
+      : newSource.slice();
+    return {
+      source: newSource,
+      data: newSource,
+      idx: newSrcIdx,
+      counted,
+      rows,
+      rowNumbers,
+      leaves,
+    };
+  }
+
+  /**
    * Footer totals after `moveChanged`, from the column numbers kept since the last push
    * (`ColumnTotals`): the same numbers a full pass gives, without reading every row. The
    * first push after any other change reads the rows once to keep them. Null when a column
@@ -1122,9 +1622,15 @@ export class RowModel<T = RowData> {
     aggCols: Column<T>[],
     input: PipelineInput<T>,
     keys: { from: string; to: string; count: number },
+    cacheSize: number,
   ): Record<string, any> | null {
     if (!aggCols.length) return null;
     const size = this.roots.length;
+    if (keptNumbers(aggCols, size) > cacheSize) {
+      // more numbers than the app allows to keep: the full pass adds the rows up
+      this.columnTotals = null;
+      return null;
+    }
     const kept = this.columnTotals;
     let totals: ColumnTotals<T> | null;
     if (
@@ -1234,21 +1740,35 @@ export class RowModel<T = RowData> {
     groupCols: Column<T>[],
     input: PipelineInput<T>,
     out: RowNode<T>[],
-    sorters: Array<{ col: Column<T>; dir: number }>,
+    sorters: Sorter<T>[],
     sortList: (list: RowNode<T>[]) => RowNode<T>[],
+    record: GroupRecord<T> | null = null,
   ): void {
     const aggCols = input.columns.all.filter((c) => c.def.aggregate);
     const used = new Set<string>();
-    const build = (list: RowNode<T>[], depth: number, path: string, parent?: RowNode<T>) => {
+    const build = (
+      list: RowNode<T>[],
+      depth: number,
+      path: string,
+      parent?: RowNode<T>,
+      // recording: the rows' indexes in `roots`, and where the groups made here go
+      listIdx?: number[] | null,
+      into?: GroupEntry<T>[],
+    ) => {
       const col = groupCols[depth];
-      const buckets = new Map<string, { key: any; nodes: RowNode<T>[] }>();
+      const buckets = new Map<
+        string,
+        { key: any; k: string; nodes: RowNode<T>[]; idx: number[] }
+      >();
       const read = col.read;
-      for (const n of list) {
+      for (let i = 0; i < list.length; i++) {
+        const n = list[i];
         const key = read(n.data);
         const k = isBlank(key) ? '\u0000' : typeof key === 'string' ? key : String(key);
         let b = buckets.get(k);
-        if (!b) buckets.set(k, (b = { key, nodes: [] }));
+        if (!b) buckets.set(k, (b = { key, k, nodes: [], idx: [] }));
         b.nodes.push(n);
+        if (into) b.idx.push(listIdx ? listIdx[i] : i);
       }
       const sorter = sorters.find((s) => s.col === col);
       const groups = [...buckets.values()].sort(
@@ -1289,11 +1809,61 @@ export class RowModel<T = RowData> {
           aggregates: aggregatesOut,
         };
         out.push(g);
+        const entry: GroupEntry<T> | null =
+          into && record!.ok
+            ? {
+                row: g,
+                total: null,
+                depth,
+                k: b.k,
+                key: b.key,
+                nodes: b.nodes,
+                idx: b.idx,
+                live: liveCount,
+                totals: null,
+                children: null,
+                byK: null,
+                sorted: null,
+                sortedIdx: null,
+                modes: null,
+              }
+            : null;
+        if (entry && aggCols.length) {
+          const nodes = b.nodes;
+          entry.totals = ColumnTotals.build(aggCols, input.aggregates, nodes.length, (visit) => {
+            for (let i = 0; i < nodes.length; i++)
+              if (nodes[i].state !== 'deleted') visit(nodes[i], i);
+          });
+          if (!entry.totals) record!.ok = false;
+        }
+        if (entry) into!.push(entry);
         if (depth + 1 < groupCols.length) {
-          if (g.expanded) build(b.nodes, depth + 1, id, g);
-          else markUsed(b.nodes, depth + 1, id);
+          if (g.expanded) {
+            if (entry) entry.children = [];
+            build(b.nodes, depth + 1, id, g, b.idx, entry?.children ?? undefined);
+          } else markUsed(b.nodes, depth + 1, id);
         } else if (g.expanded) {
-          for (const n of sortList(b.nodes)) {
+          let shown: RowNode<T>[];
+          if (entry && sorters.length && b.nodes.length >= 2) {
+            // the same order as `sortList`, with what moving a row later needs
+            const { order, modes } = sortOrder(b.nodes, sorters);
+            shown = new Array<RowNode<T>>(order.length);
+            const shownIdx = new Array<number>(order.length);
+            for (let i = 0; i < order.length; i++) {
+              shown[i] = b.nodes[order[i]];
+              shownIdx[i] = b.idx[order[i]];
+            }
+            entry.sorted = shown;
+            entry.sortedIdx = shownIdx;
+            entry.modes = modes;
+          } else {
+            shown = sortList(b.nodes);
+            if (entry && !sorters.length) {
+              entry.sorted = b.nodes;
+              entry.sortedIdx = b.idx;
+            }
+          }
+          for (const n of shown) {
             n.level = depth + 1;
             out.push(n);
           }
@@ -1320,6 +1890,7 @@ export class RowModel<T = RowData> {
           f.level = depth;
           f.group = { ...g.group, label: input.totalLabel?.(label) ?? label };
           out.push(f);
+          if (entry) entry.total = f;
         }
       }
     };
@@ -1344,7 +1915,7 @@ export class RowModel<T = RowData> {
       }
     };
     for (const n of data) n.level = 0;
-    build(data, 0, '');
+    build(data, 0, '', undefined, record?.idx, record?.top);
     for (const id of [...this.groupCache.keys()]) if (!used.has(id)) this.groupCache.delete(id);
   }
 }

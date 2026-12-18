@@ -418,6 +418,13 @@ export interface GridOptions<T = RowData> {
    * for `'pinnedBottom'`. Default: none (the footer as `footer` says).
    */
   grandTotalRow?: 'top' | 'bottom' | 'pinnedBottom';
+  /**
+   * Most numbers (8 bytes each) the grid keeps between value pushes so the footer and group
+   * totals move by the difference instead of reading every row: one per row and aggregate
+   * column, and per row and grouping level in a grouped list. Above it a push adds the totals
+   * up from the rows, as any other change does. Default 16,777,216 (128 MB); `0` keeps none.
+   */
+  totalsCacheSize?: number;
   groupBy?: string[];
   /**
    * A bar above the header: drag a column header onto it to group rows by that column;

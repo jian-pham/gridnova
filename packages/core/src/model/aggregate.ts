@@ -169,6 +169,19 @@ function numberOf(raw: unknown): number {
   return n === null ? NaN : n;
 }
 
+/**
+ * Default of `totalsCacheSize`: the most numbers the totals kept for pushes may hold (8 bytes
+ * each, so 128 MB), well above a million rows with a few aggregate columns.
+ */
+export const TOTALS_CACHE_SIZE = 2 ** 24;
+
+/** The numbers `ColumnTotals` keeps for `rows` rows: one per row and built-in non-count column. */
+export function keptNumbers<T>(aggCols: Column<T>[], rows: number): number {
+  let cols = 0;
+  for (const c of aggCols) if (c.def.aggregate !== 'count') cols++;
+  return cols * rows;
+}
+
 /** Above this, a sum of whole numbers may round on the way: it is worked out again instead. */
 const EXACT = 2 ** 53;
 
@@ -318,6 +331,35 @@ export class ColumnTotals<T> {
         if (has && now > s.max) s.max = now;
       }
       if (sumDirty || extremeDirty) ColumnTotals.rescan(s);
+    }
+  }
+
+  /**
+   * Rows taken out of the list (`drop`, positions ascending, already at NaN through `update`)
+   * and rows coming in (`add`, a NaN slot before the item at each position, ascending), as
+   * `rebuild` moves a group's rows. A NaN slot is not counted, so no total changes, and the
+   * other numbers keep their order: a later pass over the array adds them up as before.
+   */
+  resize(drop: number[], add: number[]): void {
+    for (const s of this.cols) {
+      const old = s.values;
+      const v = new Float64Array(old.length - drop.length + add.length);
+      let w = 0;
+      let d = 0;
+      let a = 0;
+      for (let o = 0; o <= old.length; o++) {
+        while (a < add.length && add[a] === o) {
+          v[w++] = NaN;
+          a++;
+        }
+        if (o === old.length) break;
+        if (d < drop.length && drop[d] === o) {
+          d++;
+          continue;
+        }
+        v[w++] = old[o];
+      }
+      s.values = v;
     }
   }
 
