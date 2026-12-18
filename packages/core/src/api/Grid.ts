@@ -738,12 +738,12 @@ export class Grid<T = RowData> {
 
   /**
    * Moves the focused row (with the selected rows when it is one of them) one place up or
-   * down among its siblings, as a row drag would: one undo step, `beforeRowMove` and
+   * down among its siblings, or to the top or bottom of them, as a row drag would: one undo step, `beforeRowMove` and
    * `rowsMoved` fire, and the move is read out. Alt+Shift+Up / Down when a column has
    * `rowDrag`. False when the rows cannot move (sorted, grouped, server rows, already first
    * or last).
    */
-  moveFocusedRows(direction: 'up' | 'down'): boolean {
+  moveFocusedRows(direction: 'up' | 'down' | 'top' | 'bottom'): boolean {
     return this.core.data.moveFocusedRows(direction);
   }
 

@@ -189,6 +189,41 @@ test.describe('keyboard paths for the drags', () => {
     expect(await focused()).toBe(name);
   });
 
+  test('Column width… opens a dialog that sets the width, by keys alone', async ({ page }) => {
+    const grid = await openStory(page, 'grid--playground');
+    const head = grid.locator('.gn-header-leaf.gn-sortable').first();
+    await head.click({ button: 'right' });
+    await page.locator('.gn-menu-item[data-id="columnWidth"]').click();
+    const dialog = grid.locator('.gn-width-dialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute('role', 'dialog');
+    await expect(dialog.locator('input')).toBeFocused();
+    expect(await audit(page, ['.gn-width-dialog'])).toEqual([]);
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('234');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect.poll(async () => (await head.boundingBox())!.width).toBeCloseTo(234, 0);
+    await expect(grid.locator('.gn-live')).toHaveText(/234 pixels wide/);
+  });
+
+  test('a right click on a row handle moves the row without a drag', async ({ page }) => {
+    const grid = await openStory(page, 'data--group-tree-pivot', { mode: 'tree', rowDrag: true });
+    // Platform, the first of three teams under Engineering
+    const first = grid.locator('.gn-body .gn-row[data-r="2"]');
+    const name = await first.locator('.gn-cell').first().textContent();
+    await first.locator('.gn-row-drag').click({ button: 'right' });
+    const menu = page.locator('.gn-menu').first();
+    await expect(menu.locator('.gn-menu-item[data-id="moveRowUp"]')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(await audit(page, ['.gn-menu'])).toEqual([]);
+    await menu.locator('.gn-menu-item[data-id="moveRowDown"]').click();
+    await expect(grid.locator('.gn-live')).toHaveText(/^Row moved to position \d+ of \d+$/);
+    await expect(first.locator('.gn-cell').first()).not.toHaveText(name!);
+  });
+
   test('Shift+F10 opens the cell menu, with Fill series', async ({ page }) => {
     const grid = await openStory(page, 'spreadsheet--spreadsheet');
     await grid.locator('.gn-body .gn-row[data-r="1"] .gn-cell[data-c="2"]').click();

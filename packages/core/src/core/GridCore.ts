@@ -73,6 +73,7 @@ import { GroupPanel } from '../ui/GroupPanel';
 import { CellFlash } from '../ui/CellFlash';
 import { NoteService } from '../services/NoteService';
 import { NoteEditor } from '../ui/NoteEditor';
+import { ColumnWidthDialog } from '../ui/ColumnWidthDialog';
 import { FormatService } from '../services/FormatService';
 import { AlignService } from '../services/AlignService';
 import { SheetBar } from '../ui/SheetBar';
@@ -202,6 +203,8 @@ export class GridCore<T = RowData> {
   /** Cell notes and their editor. */
   readonly notes: NoteService<T>;
   readonly noteEditor: NoteEditor<T>;
+  /** The header menu's "Column width…" dialog. */
+  readonly widthDialog: ColumnWidthDialog<T>;
   /** Cell formats set by the user or by code. */
   readonly formats: FormatService<T>;
   /** Grids whose columns follow this one's (`alignedGrids`). */
@@ -273,6 +276,7 @@ export class GridCore<T = RowData> {
     this.flash = new CellFlash(this);
     this.notes = new NoteService(this);
     this.noteEditor = new NoteEditor(this);
+    this.widthDialog = new ColumnWidthDialog(this);
     this.formats = new FormatService(this);
     this.align = new AlignService(this);
     this.toolbar = new Toolbar(this);
@@ -561,6 +565,7 @@ export class GridCore<T = RowData> {
     this.form.close();
     this.menu.close();
     this.noteEditor.close(false);
+    this.widthDialog.close(false);
     this.filterMenu.close();
     this.filterBuilder.close();
     this.pivotDrill.close();

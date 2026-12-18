@@ -10,6 +10,7 @@ import {
   type FormulaScope,
 } from '../formula/formula';
 import type { CellAddress } from '../formula/a1';
+import type { History } from './History';
 import { treeFormatter } from '../editing/treeSelect';
 import { fileText } from '../editing/fileInput';
 import {
@@ -53,6 +54,8 @@ export interface SheetLinks {
   saveNames?(): () => void;
   /** Makes every sheet work its formulas out again (after their cells changed in place). */
   recalculate?(): void;
+  /** The undo history of a linked sheet's grid, for rewriting the formulas it keeps. */
+  historyOf?(model: ColumnModel<any>): History | undefined;
 }
 
 /** A leaf column, resolved from a ColumnDef. */

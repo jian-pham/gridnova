@@ -2453,6 +2453,43 @@
   font-size: 12px;
 }
 
+/* ------------------------------------------------------------ column width dialog */
+
+.gn-width-dialog {
+  position: fixed;
+  z-index: 1050;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 200px;
+  padding: 8px;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  box-shadow: var(--gn-shadow-lg);
+  font-family: var(--gn-font);
+  font-size: 12px;
+}
+
+.gn-width-input {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: 4px;
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font: inherit;
+}
+
+.gn-width-input[aria-invalid='true'] {
+  border-color: var(--gn-invalid);
+}
+
+.gn-width-hint {
+  color: var(--gn-fg-muted);
+}
+
 /* ------------------------------------------------------------ cell formats (menu) */
 
 .gn-swatch {

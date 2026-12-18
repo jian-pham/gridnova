@@ -5,6 +5,9 @@ import type { CellUpdate } from './EditService';
 
 export type RowRef<T> = string | number | T | RowNode<T>;
 
+/** Where a row move by keys or the row menu goes: one place, or to the end of its siblings. */
+export type RowMoveDirection = 'up' | 'down' | 'top' | 'bottom';
+
 /** Rows: load, add, delete, read and write values, change sets. */
 export class DataService<T> {
   constructor(private readonly g: GridCore<T>) {}
@@ -138,57 +141,48 @@ export class DataService<T> {
 
   /**
    * Row drag by keys: moves the focused row one place up or down among its siblings (past the
-   * next sibling in view), with the selected rows when it is selected, else with the rows of
-   * the range it is in. Only the focused row's siblings move (tree data keeps its levels).
-   * The focus and the range follow the rows; the move is read out.
+   * next sibling in view), or to the top or bottom of them, with the selected rows when it is
+   * selected, else with the rows of the range it is in. Only the focused row's siblings move
+   * (tree data keeps its levels). The focus and the range follow the rows; the move is read
+   * out.
    */
-  moveFocusedRows(direction: 'up' | 'down'): boolean {
+  moveFocusedRows(direction: RowMoveDirection): boolean {
+    const f = this.g.selection.focus;
+    return !!f && this.moveRowsAt(f.rowIndex, f.colIndex, direction);
+  }
+
+  /** Whether `moveRowsAt` would move anything (for a menu item's disabled state). */
+  canMoveRowsAt(rowIndex: number, colIndex: number, direction: RowMoveDirection): boolean {
+    return !!this.rowMovePlan(rowIndex, colIndex, direction);
+  }
+
+  /**
+   * `moveFocusedRows` for the row at a display position, as if the focus were on its cell at
+   * `colIndex` (the row menu's items): the focus goes to the moved row.
+   */
+  moveRowsAt(rowIndex: number, colIndex: number, direction: RowMoveDirection): boolean {
     const { g } = this;
-    const f = g.selection.focus;
-    if (!f || !g.canMoveRows) return false;
-    const focused = g.display.rows[f.rowIndex];
-    if (!focused || focused.group || focused.loading || focused.pinned) return false;
-    const range = g.selection.range;
-    const inRange =
-      !!range && range.endRow > range.startRow && g.selection.inRange(f.rowIndex, f.colIndex);
-    const picked = focused.selected
-      ? g.select.selectedNodes()
-      : inRange
-        ? g.display.rows.slice(range!.startRow, range!.endRow + 1)
-        : [focused];
-    const along = new Set(picked.filter((n) => n.parent === focused.parent && !n.group));
-    along.add(focused);
-    const siblings = focused.parent ? focused.parent.children! : g.rows.roots;
-    const moving = siblings.filter((n) => along.has(n));
-    // the next sibling the user can see: a filtered-out one would make the move look void
-    const shown = g.pipeline.rows;
-    const up = direction === 'up';
-    let target: RowNode<T> | undefined;
-    const from = siblings.indexOf(moving[up ? 0 : moving.length - 1]);
-    for (let i = from + (up ? -1 : 1); i >= 0 && i < siblings.length; i += up ? -1 : 1) {
-      const s = siblings[i];
-      if (!along.has(s) && shown.includes(s)) {
-        target = s;
-        break;
-      }
-    }
-    if (!target || !this.moveRows(moving, target, up ? 'before' : 'after')) return false;
+    const plan = this.rowMovePlan(rowIndex, colIndex, direction);
+    if (!plan) return false;
+    const { focused, moving, target, inRange, range } = plan;
+    const after = direction === 'down' || direction === 'bottom';
+    if (!this.moveRows(moving, target, after ? 'after' : 'before')) return false;
     // the focus stays on its row; a range of rows follows them
     const at = g.view.reveal(focused);
     if (at >= 0) {
-      if (inRange) {
+      if (inRange && range) {
         const rows = moving.map((n) => g.view.reveal(n)).filter((i) => i >= 0);
         g.selection.setRange(
           {
             startRow: Math.min(...rows),
             endRow: Math.max(...rows),
-            startCol: range!.startCol,
-            endCol: range!.endCol,
+            startCol: range.startCol,
+            endCol: range.endCol,
           },
-          { rowIndex: at, colIndex: f.colIndex },
+          { rowIndex: at, colIndex },
         );
         g.select.afterChange();
-      } else g.select.setFocus({ rowIndex: at, colIndex: f.colIndex }, false);
+      } else g.select.setFocus({ rowIndex: at, colIndex }, false);
     }
     const list = focused.parent ? focused.parent.children! : g.rows.roots;
     const position = g.announcer.number(list.indexOf(moving[0]) + 1);
@@ -203,6 +197,41 @@ export class DataService<T> {
           }),
     );
     return true;
+  }
+
+  /** The rows a move by keys or the row menu takes, and the sibling they go past; or null. */
+  private rowMovePlan(rowIndex: number, colIndex: number, direction: RowMoveDirection) {
+    const { g } = this;
+    if (!g.canMoveRows) return null;
+    const focused = g.display.rows[rowIndex];
+    if (!focused || focused.group || focused.loading || focused.pinned) return null;
+    const range = g.selection.range;
+    const inRange =
+      !!range && range.endRow > range.startRow && g.selection.inRange(rowIndex, colIndex);
+    const picked = focused.selected
+      ? g.select.selectedNodes()
+      : inRange
+        ? g.display.rows.slice(range!.startRow, range!.endRow + 1)
+        : [focused];
+    const along = new Set(picked.filter((n) => n.parent === focused.parent && !n.group));
+    along.add(focused);
+    const siblings = focused.parent ? focused.parent.children! : g.rows.roots;
+    const moving = siblings.filter((n) => along.has(n));
+    // the sibling the user can see: a filtered-out one would make the move look void
+    const shown = new Set(g.pipeline.rows);
+    const visible = (s: RowNode<T>) => !along.has(s) && shown.has(s);
+    const first = siblings.indexOf(moving[0]);
+    const last = siblings.indexOf(moving[moving.length - 1]);
+    let target: RowNode<T> | undefined;
+    if (direction === 'up') target = siblings.slice(0, first).reverse().find(visible);
+    else if (direction === 'down') target = siblings.slice(last + 1).find(visible);
+    else if (direction === 'top') target = siblings.slice(0, first).find(visible);
+    else
+      target = siblings
+        .slice(last + 1)
+        .reverse()
+        .find(visible);
+    return target ? { focused, moving, target, inRange, range } : null;
   }
 
   restoreRows(target?: RowRef<T>[]): void {

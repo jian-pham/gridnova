@@ -37,7 +37,13 @@ export type HistoryEntry =
    * A change to the sheet itself (its columns, merged cells, names, other sheets' formulas),
    * replayed by the service that made it.
    */
-  | { kind: 'sheet'; undo: () => void; redo: () => void }
+  | {
+      kind: 'sheet';
+      undo: () => void;
+      redo: () => void;
+      /** Rewrites the formula texts the entry keeps (`History.rewriteFormulas`). */
+      rewrite?: (fn: FormulaTextRewrite) => void;
+    }
   /** Steps made as one (`History.batch`): undone last to first, redone first to last. */
   | { kind: 'batch'; entries: HistoryEntry[] }
   | {
@@ -45,6 +51,20 @@ export type HistoryEntry =
       marked: RowNode<any>[];
       removed: Array<{ node: RowNode<any>; index: number }>;
     };
+
+/**
+ * Where a formula text kept by an undo entry lives: `owner` is the column model of its sheet
+ * (default the grid whose history it is; null for the workbook's names), `colId` its column
+ * (a cell value), `name` true for a name's formula.
+ */
+export interface FormulaTextPlace {
+  owner?: unknown;
+  colId?: string;
+  name?: boolean;
+}
+
+/** Gives a kept formula text as it reads now, or the text itself when it is not to change. */
+export type FormulaTextRewrite = (text: string, where: FormulaTextPlace) => string;
 
 /** Undo / redo stacks. Entries are applied by the grid, which knows how to replay them. */
 export class History {
@@ -150,6 +170,25 @@ export class History {
       list.map(keep).filter((e): e is HistoryEntry => e !== null);
     this.undoStack = clean(this.undoStack);
     this.redoStack = clean(this.redoStack);
+  }
+
+  /**
+   * Rewrites the formula texts the entries keep, before and after, after a change that is not
+   * an undo step moved what they point at (rows the server added or removed): an undo then
+   * writes each reference as it stands now. `fn` decides which texts change.
+   */
+  rewriteFormulas(fn: FormulaTextRewrite): void {
+    const visit = (e: HistoryEntry): void => {
+      if (e.kind === 'cells') {
+        for (const c of e.changes) {
+          if (typeof c.oldValue === 'string') c.oldValue = fn(c.oldValue, { colId: c.colId });
+          if (typeof c.newValue === 'string') c.newValue = fn(c.newValue, { colId: c.colId });
+        }
+      } else if (e.kind === 'sheet') e.rewrite?.(fn);
+      else if (e.kind === 'batch') e.entries.forEach(visit);
+    };
+    this.undoStack.forEach(visit);
+    this.redoStack.forEach(visit);
   }
 
   clear(): void {

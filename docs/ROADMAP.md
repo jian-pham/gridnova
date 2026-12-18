@@ -1621,3 +1621,66 @@ Done:
   the cells are, so an undo writes the reference as it stands now.
 - **100:** cutting cells in one sheet and pasting in another rewrites the formulas of every
   linked sheet that pointed at the cut cells, as Excel does.
+
+Done (98): every drag has a single-pointer way, so ACCESSIBILITY.md 2.5.7 now supports.
+**Rows:** a right click on a row's handle opens Move up, Move down, Move to top and Move to
+bottom (`moveRowUp` …), the same items join the cell menu where the grid shows one and the
+row-number menu of spreadsheet mode; they move the row with the selected rows or the range's
+rows, as Alt+Shift+↑ / ↓ do (one path: `DataService.moveRowsAt`, which the keys use too), are
+disabled where nothing can move and read the move out. `moveFocusedRows` takes `'top'` /
+`'bottom'` too. Only where a column has `rowDrag` and rows can move; a right click elsewhere
+in a row is the browser's as before. **Columns:** the header menu has Move left / Move right
+(as seen, swapped right to left; within the column's pane, hidden columns stepped over, not
+for `movable: false`) and Column width…, a small dialog under the header: a number field with
+the column's `minWidth` / `maxWidth` as `min` / `max` and the range as its description, Enter
+or OK sets the width within the limits through `setColumnWidth` and reads it out, Escape /
+Cancel / a click outside leave it, Tab stays inside, a wrong entry stays open with
+`aria-invalid`. **Fill handle:** a right click on it opens Fill series for the range (before,
+only a cell menu the grid showed anyway had it). Thirteen new texts in the eight languages.
+Unit tests 15 new (one header-menu list updated for the three new items); browser tests: the
+dialog by keys alone with axe, and the handle's menu with axe, in Chromium, Firefox and WebKit.
+Rejected: a cell menu on every cell of a row-drag grid (it would take the browser's menu away
+from cells that never had one), a click without movement on the handle opening the menu (a
+press that slips a few pixels would start a drag instead), a slider in the header menu (no
+exact value, and a drag again). Not done: a single-pointer way to drop rows on another grid
+(`addRowDropTarget`): the app's part, through `moveRows` / `addRows`; the floating chart panel
+moves only by a drag of its header (it closes with ×, and `container` places it).
+
+Done (99): a transaction's untracked rewrite (`SheetService.afterServerRows`) now also runs the
+same reference change over what an undo or a revert would write back: `History.rewriteFormulas`
+walks the undo and redo stacks of this grid and of every linked sheet (`SheetLinks.historyOf`),
+rewriting the old and new texts of cell entries (only in `formulas` columns, so text that
+looks like a formula stays) and the texts that `sheet` entries keep through a new `rewrite`
+hook (other sheets' cells of a column insert, the grid's names of its snapshot). A text
+counts as this sheet's own where it lives here (references without a sheet name) and by name
+elsewhere, as for the cells. The saved values of changed rows (`node.original`) move too, so
+`revertChanges()` reads right; before, they moved only where the cell had not been edited.
+Checked over random sequences of edits, server inserts and removes (seeded, 40 + 30 + 30
+runs): a cell edited and undone reads as a control cell with the same formula that was never
+edited, also after redo and undo again, after a revert, and across sheets. Rejected: undo
+entries that keep row ids instead of texts (every entry kind and the redo path would change
+for one case), dropping the history on a transaction (loses the user's work). Not done: the
+workbook's names kept by a column insert's undo snapshot (a closure of `saveNames`) are not
+rewritten.
+
+Done (100): a cut pasted into another linked sheet now moves the cells for the formulas that
+read them. The cut keeps each cell's row and column (also a cut without formulas, which was
+not kept before); the paste works out where each went in sheet places, and
+`SheetService.pasteCut` points every reference to a cut cell, in each linked sheet's formulas,
+in the target grid's names and in the workbook's names, at its new place: without a sheet name
+in the target sheet, with the target's name elsewhere, `$` kept. A range moves when all its
+cells were cut and moved by the same distance; one only partly cut stays, as in Excel. A
+formula pasted with the cut that reads another cut cell reads it where it went. Undo, decided:
+one undo step of the target grid holds the paste, its own rewritten cells (edits, marked
+changed) and the other sheets' rewritten cells (written in place, not marked, put back by the
+same step), the same split as an inserted column since round 4. The cut itself, the cleared
+cells, stays an undo step of the source grid, as before. Rejected: an undo entry per grid
+(Ctrl+Z in the target would leave the other sheets pointing at cells that are back where they
+were, or blank, until the user undid in each sheet in the right order, which nothing tells
+them); marking the other sheets' rewritten cells changed (their undo is not theirs, and an
+undo in the target would have to unmark rows in grids it does not own). Six tests: three
+sheets, ranges whole and partial, `$` parts, names, undo and redo, single cell over a range,
+copy and grids outside the workbook unchanged. Not done: the source grid's own `names` (only
+its column model's copy is reachable from the target), and a cut and paste inside one sheet,
+which still moves only the pasted formulas (the item was about sheets; the same call would
+cover it).
