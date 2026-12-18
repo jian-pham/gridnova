@@ -2735,6 +2735,10 @@ The focused cell and a range of several cells each have one outline, drawn over 
 
 The range outline has the fill handle (a small square) on its last cell. The cell where the range started (the active cell) stays unfilled, as in Excel and AG Grid. To fill the whole range instead, set `--gn-range-active-bg: var(--gn-accent-soft)`.
 
+### Forced colors (Windows High Contrast)
+
+In a forced-colors mode the browser replaces every colour with a few system colours and drops box shadows, which would hide what the theme draws with a tint, a shadow or a masked background. Under `@media (forced-colors: active)` the stylesheet draws them again in system colours: the focus ring round the grid, the focused cell and the range outline (2px `Highlight`), selected rows, range cells and the headers of selected columns (filled with `Highlight`, text in `HighlightText`), checked boxes (a `Highlight` box with a `HighlightText` mark), grid lines (`GrayText`), icons (sort, filter, chevrons, menu marks: `CanvasText`), the corner marks of changed and invalid cells, focused menu items, the calendar's selected day and progress bars. It applies on its own, in every theme; your own CSS for these parts can use the same media query. A browser test checks it with Chromium's forced-colors emulation.
+
 ### Styling the parts
 
 Every element the grid draws has a class starting with `gn-`, so any part can be restyled from the page's own CSS, after `gridnova.css`. Menus, drop-downs, calendars and dialogs open inside the grid's root, so they are styled the same way. A test checks that no part is left without a class.
