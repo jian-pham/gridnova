@@ -107,6 +107,12 @@ export type {
   XlsxReadOptions,
   XlsxReadSheet,
 } from './import/readXlsx';
+export { importWorkbook } from './api/importWorkbook';
+export type {
+  WorkbookImportResult,
+  WorkbookImportSheet,
+  WorkbookImportTarget,
+} from './api/importWorkbook';
 export { loadImages, fetchImage } from './export/images';
 export type { ImageLoader } from './export/images';
 export type {

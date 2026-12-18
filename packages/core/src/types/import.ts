@@ -45,6 +45,12 @@ export interface ImportOptions {
   xlsx?: 'full';
 }
 
+/** How `importWorkbook` puts the sheets of a file into grids. */
+export interface WorkbookImportOptions extends Omit<ImportOptions, 'sheet' | 'separator'> {
+  /** Options of single sheets by their name in the file (case ignored), over the others. */
+  sheets?: Record<string, Omit<ImportOptions, 'sheet' | 'separator'>>;
+}
+
 /** What an import did. Rows are tracked as changes (I / U / D), so `save()` sends them. */
 export interface ImportResult {
   added: number;

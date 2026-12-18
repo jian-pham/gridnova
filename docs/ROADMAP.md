@@ -1063,6 +1063,16 @@ testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
   import keeps the values of formulas that use them).
 - **70:** `importWorkbook(bytes, grids | factory)`: each sheet into a grid of a workbook, so
   `Sheet2!A1` references work after the import.
+  Done: `importWorkbook(data, target, options?)` in `api/importWorkbook.ts`; `target` is a
+  workbook (`createWorkbook` / `linkSheets`, sheets by name), `{ name: grid }`, `[grid]` or
+  a factory given `{ name, index, headers, sheet }`. Every sheet is read first (the factory
+  needs the headers), each is imported with its formulas deferred, then the formulas of every
+  sheet are written with the other sheets' places, `Sheet!` mapped to the target grid's name
+  in its workbook. Grids not linked yet join the workbook of the others, else a new
+  `SheetLinker` returned as `links`. Defaults to `xlsx: 'full'` (a new function, so no
+  default changes); `sheets: { name: options }` per sheet. Rejected: one undo step across
+  grids (each grid has its own history), so in each grid the rows are a step and the formulas
+  the next.
 - **71:** font names and sizes, pattern fills (as their foreground color) into cell formats;
   cell formats drawn in print, PDF and Word exports.
 

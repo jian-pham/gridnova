@@ -1843,6 +1843,39 @@ const result = await grid.importFile(file, {
 - Not read: header rows over several lines (only the first row names the columns, so a file with header groups needs `header: false` or `columns`), defined names (formulas using them keep their values), charts and pictures.
 - `readXlsxSheetNames(bytes)` lists the sheets (hidden ones too); `readXlsxSheet(bytes, { sheet? })` returns `{ name, cells, notes, formats }`, with notes and formats by place in `cells`; `readXlsxSheet(bytes, { formats: 'full' })` reads formats as `includeCellFormats: 'full'` does and adds `columnFormats`, the styles of whole columns. `{ formulas: true }` adds `formulas` (`{ row, col, formula, rows?, cols? }`, the formula as the file has it, `B2*C2`, shared ones given to each cell, `rows` / `cols` for an array formula over several cells), `{ merges: true }` adds `merges` (`{ row, col, rows, cols }`) and `{ freeze: true }` adds `freeze` (`{ rows, columns }`, header rows counted; absent without frozen panes).
 
+### Importing a workbook
+
+`importWorkbook(bytes, target, options?)` imports every sheet of an `.xlsx` file into a grid, and links the grids as the sheets of one workbook, so that a formula that reads another sheet (`Rates!B2`) reads that sheet's grid. Each sheet is imported as `importFile` does it; the formulas are written once every sheet's rows are in, with references to other sheets pointing to their grids under their names in the workbook.
+
+```ts
+import { createWorkbook, importWorkbook, linkSheets } from 'gridnova';
+
+// grids made from the file: the factory sees each sheet's headers first
+const book = createWorkbook(el, { sheets: [] });
+const { sheets } = await importWorkbook(file, (sheet) =>
+  book.addSheet(sheet.name, {
+    columns: sheet.headers.map((h) => ({ field: String(h), formulas: true })),
+    editable: true,
+    spreadsheet: true,
+  }),
+);
+
+// or into grids you have: a workbook's sheets by name, `{ Orders: grid }` or `[grid, grid]`
+await importWorkbook(bytes, linkSheets({ Orders: orders, Rates: rates }), { mode: 'replace' });
+```
+
+| `target`                                    |                                                                                                       |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| a workbook (`createWorkbook`, `linkSheets`) | Each sheet into the workbook's sheet of the same name (case ignored); sheets without one are left out |
+| `{ [sheetName]: grid }`                     | By name in the file (case ignored)                                                                    |
+| `[grid, grid, …]`                           | In the file's order; a missing entry leaves the sheet out                                             |
+| `(sheet) => grid \| null`                   | Called for each sheet with `{ name, index, headers, sheet }` (`sheet` as `readXlsxSheet` read it)     |
+
+- The data is `Uint8Array`, `ArrayBuffer` or a `Blob` / `File`. It resolves to `{ sheets: [{ name, grid, result }], links }`: `result` is the sheet's `ImportResult`, null for a sheet left out.
+- Grids that are not sheets of a workbook yet are linked by their names in the file: into the workbook the other grids belong to (a factory that calls `book.addSheet`), else into a new one, returned as `links` (`links.dispose()` unlinks them). A grid whose name is taken stays on its own, and references to it keep their values.
+- Options are those of `importFile` (not `sheet` or `separator`), for every sheet, with `sheets: { Rates: { mode: 'replace' } }` over them for single sheets. The default is everything (`xlsx: 'full'`); `{ includeNotes: false }` and the like leave parts out.
+- Each grid keeps its own undo history: in a grid, the rows (with merges and panes) are one undo step and the formulas the next.
+
 ## Printing
 
 `grid.print()` prints the displayed rows of every page through a hidden frame, so the page itself does not change. It works under a strict Content Security Policy (see [Content Security Policy](#content-security-policy)). Column headers (with header groups) repeat at the top of each printed page; group rows and the totals row are included and numbers stay right-aligned.
@@ -2562,7 +2595,7 @@ book.exportExcel('book'); // one .xlsx, a sheet per grid
 
 `linkSheets({ Orders: gridA, Rates: gridB })` links grids made elsewhere (no tabs) and returns the same linking object (`link`, `unlink`, `rename`, `defineName`, `dispose`). A reference to a sheet that is not linked gives `#REF!`. The tab texts are `workbookTabs`, `workbookAddSheet`, `workbookRenameSheet` and `workbookSheetName` (`Sheet{n}`), passed as `localeText` in the workbook options.
 
-Limits: sheets stay separate grids (each with its own options, undo history and change tracking); `rewriteReferences(formula, fn)` is exported for apps that store formulas elsewhere.
+Limits: sheets stay separate grids (each with its own options, undo history and change tracking); `rewriteReferences(formula, fn)` is exported for apps that store formulas elsewhere. To open an `.xlsx` file as a workbook, with its formulas across sheets, see [Importing a workbook](#importing-a-workbook).
 
 ## Sparklines and data bars
 
