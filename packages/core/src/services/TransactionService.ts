@@ -12,6 +12,7 @@ import type { EditSession } from '../editing/CellEditing';
 import type { GridCore } from '../core/GridCore';
 import { rowsEqual } from '../model/RowModel';
 import { kindOf } from '../ui/CellFlash';
+import { usesColumnRange } from '../ui/conditional';
 import { isSame } from '../utils/value';
 
 interface Written<T> {
@@ -84,12 +85,10 @@ export class TransactionService<T> {
       else adds.push(row);
     }
     const updated = new Set<RowNode<T>>();
-    const snap =
-      light || keep
-        ? g.view.snapshotAggregates(
-            updates.map((row) => this.find(row)).filter((n): n is RowNode<T> => !!n),
-          )
-        : null;
+    // totals move by the difference when the rows stay where they are
+    const snap = g.view.snapshotAggregates(
+      updates.map((row) => this.find(row)).filter((n): n is RowNode<T> => !!n),
+    );
     for (const row of updates) {
       const node = this.find(row);
       if (!node) {
@@ -106,14 +105,26 @@ export class TransactionService<T> {
 
     g.rows.touch();
     g.view.forgetText(result.updated);
+    const inPlace = !result.added.length && !result.removed.length;
+    // data bars and color scales of a column depend on all its values: every row in view
+    const redraw = this.wholeColumns(written) ? 'all' : result.updated;
     if (keep) {
       // a refresh would close what the user is typing in: redraw the other rows only; the
       // edited row follows when its editor closes, and sorting catches up on the next refresh
       g.view.updateAggregates(snap);
-      g.renderer.invalidateRows(result.updated.filter((n) => !open!.has(n)));
-    } else if (light && !result.added.length && !result.removed.length) {
+      g.renderer.updateRows(
+        redraw === 'all' ? redraw : result.updated.filter((n) => !open!.has(n)),
+      );
+    } else if (light && inPlace) {
       g.view.updateAggregates(snap);
-      g.renderer.invalidateRows(result.updated);
+      g.renderer.updateRows(redraw);
+    } else if (inPlace && g.view.keepsRows(this.fieldsOf(updates))) {
+      // values only, in fields no sort, filter or grouping reads: no pass over the rows
+      g.view.updateAggregates(snap);
+      g.renderer.updateRows(redraw);
+    } else if (inPlace) {
+      // the rows are worked out again; when none moved, the changed ones are drawn in place
+      g.renderer.recomputeInPlace(redraw);
     } else g.renderer.refresh();
     this.flash(options, written, result.added);
     if (result.removed.length) g.events.emit('rowsRemoved', { nodes: result.removed });
@@ -149,6 +160,7 @@ export class TransactionService<T> {
     }
     const written: Written<T>[] = [];
     const conflicts: Conflict<T>[] = [];
+    const snap = g.view.snapshotAggregates(byNode.keys());
     for (const [node, partial] of byNode)
       this.write(node, partial as Partial<T>, written, conflicts);
     const open = this.openDrafts();
@@ -158,10 +170,17 @@ export class TransactionService<T> {
     if (!result.updated.length) return result;
     g.rows.touch();
     g.view.forgetText(result.updated);
-    // a refresh would close what the user is typing in: redraw the other rows only; the
-    // edited row follows when its editor closes, and sorting catches up on the next refresh
-    if (open.size) g.renderer.invalidateRows(result.updated.filter((n) => !open.has(n)));
-    else g.renderer.refresh();
+    const redraw = this.wholeColumns(written) ? 'all' : result.updated;
+    if (open.size) {
+      // working the rows out again would close what the user is typing in: redraw the other
+      // rows only; the edited row follows when its editor closes, and sorting catches up on
+      // the next refresh
+      g.view.updateAggregates(snap);
+      g.renderer.updateRows(redraw === 'all' ? redraw : result.updated.filter((n) => !open.has(n)));
+    } else if (g.view.keepsRows(new Set([...byNode.values()].flatMap((p) => Object.keys(p))))) {
+      g.view.updateAggregates(snap);
+      g.renderer.updateRows(redraw);
+    } else g.renderer.recomputeInPlace(redraw);
     this.flash(options, written, []);
     for (const c of conflicts) g.events.emit('cellConflict', c);
     g.events.emit('transactionApplied', { added: [], updated: result.updated, removed: [] });
@@ -375,6 +394,24 @@ export class TransactionService<T> {
       else delete node.errors[colId];
     }
     if (!Object.keys(node.errors).length) node.errors = undefined;
+  }
+
+  /** The top-level fields a transaction's updates write. */
+  private fieldsOf(updates: Array<Partial<T>>): Set<string> {
+    const out = new Set<string>();
+    for (const row of updates) for (const key of Object.keys(row as object)) out.add(key);
+    return out;
+  }
+
+  /** True when a written cell's column draws from all its values (data bars, color scales). */
+  private wholeColumns(written: Written<T>[]): boolean {
+    const seen = new Set<string>();
+    for (const w of written) {
+      if (seen.has(w.colId)) continue;
+      seen.add(w.colId);
+      if (usesColumnRange(this.g.dataColumn(w.colId))) return true;
+    }
+    return false;
   }
 
   private flash(options: TransactionOptions, written: Written<T>[], added: RowNode<T>[]): void {

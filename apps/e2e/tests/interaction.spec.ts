@@ -505,21 +505,31 @@ test.describe('check boxes and radio buttons', () => {
 });
 
 test.describe('live updates', () => {
+  test('a double click opens the editor while the server pushes prices', async ({ page }) => {
+    const grid = await openStory(page, 'data--live-updates', { tickMs: 50 });
+    const ci = await colIndex(grid, 'Price');
+    const editor = grid.locator('.gn-editor');
+    // pushes write prices of the first twenty rows in place: the cells stay the same elements
+    await cell(grid, 3, ci).evaluate((el) => ((el as unknown as { kept: boolean }).kept = true));
+    await expect(grid.locator('.gn-cell-flash').first()).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(
+      await cell(grid, 3, ci).evaluate((el) => !!(el as unknown as { kept?: boolean }).kept),
+    ).toBe(true);
+    // Playwright's own double click waits for an element that stays: it used to be replaced
+    // by the next push now and then; now every one opens the editor on a ticking cell
+    for (let i = 0; i < 5; i++) {
+      await cell(grid, i, ci).dblclick();
+      await expect(editor).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(editor).toHaveCount(0);
+    }
+  });
+
   test('the editor stays open while the server pushes prices', async ({ page }) => {
     const grid = await openStory(page, 'data--live-updates', { tickMs: 100 });
     const c = cell(grid, 2, await colIndex(grid, 'Customer'));
-    // each applyTransaction draws the rows in view again, so at 100 ms the cell element is
-    // replaced between the clicks of a double click now and then, and Playwright's own click
-    // waits for an element that stays: press where it is, as a person does, and edit with Enter
-    const ci = await colIndex(grid, 'Customer');
-    const at = await grid.evaluate((root, ci) => {
-      const r = root
-        .querySelector(`.gn-body .gn-row[data-r="2"] .gn-cell[data-c="${ci}"]`)!
-        .getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-    }, ci);
-    await page.mouse.click(at.x, at.y);
-    await page.keyboard.press('Enter');
+    await c.dblclick();
     const editor = grid.locator('.gn-editor');
     await expect(editor).toBeFocused();
     await page.keyboard.press('Control+A');

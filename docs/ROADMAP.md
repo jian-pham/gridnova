@@ -730,22 +730,22 @@ every new behaviour is opt-in unless an item says it fixes a bug.
 
 ## Status (round 4)
 
-| #   | Item                                                          | Group | Status  |
-| --- | ------------------------------------------------------------- | ----- | ------- |
-| 54  | Fill and paste shift relative A1 references                   | A     | planned |
-| 55  | Undo for inserting / deleting columns and merging             | A     | planned |
-| 56  | Insert rows from the cell menu; merged areas in the state     | A     | planned |
-| 57  | `applyTransaction` redraws only the rows it changed           | B     | planned |
-| 58  | Firefox: RTL resize handle, cell menu offset                  | B     | planned |
-| 59  | `print()` under a strict CSP                                  | B     | planned |
-| 60  | Live-region announcements for sort, filter and grouping       | C     | planned |
-| 61  | Column group headers for assistive technology                 | C     | planned |
-| 62  | Keyboard column resize                                        | C     | planned |
-| 63  | `forced-colors` styles                                        | C     | planned |
-| 64  | Excel export writes formulas                                  | D     | planned |
-| 65  | Excel export writes conditional formats as Excel rules        | D     | planned |
-| 66  | Excel import reads number formats, fonts, fills and borders   | D     | planned |
-| 67  | Pivot `showAs`: % of parent, difference from, rank            | E     | planned |
+| #   | Item                                                           | Group | Status  |
+| --- | -------------------------------------------------------------- | ----- | ------- |
+| 54  | Fill and paste shift relative A1 references                    | A     | planned |
+| 55  | Undo for inserting / deleting columns and merging              | A     | planned |
+| 56  | Insert rows from the cell menu; merged areas in the state      | A     | planned |
+| 57  | `applyTransaction` redraws only the rows it changed            | B     | done    |
+| 58  | Firefox: RTL resize handle, cell menu offset                   | B     | planned |
+| 59  | `print()` under a strict CSP                                   | B     | planned |
+| 60  | Live-region announcements for sort, filter and grouping        | C     | planned |
+| 61  | Column group headers for assistive technology                  | C     | planned |
+| 62  | Keyboard column resize                                         | C     | planned |
+| 63  | `forced-colors` styles                                         | C     | planned |
+| 64  | Excel export writes formulas                                   | D     | planned |
+| 65  | Excel export writes conditional formats as Excel rules         | D     | planned |
+| 66  | Excel import reads number formats, fonts, fills and borders    | D     | planned |
+| 67  | Pivot `showAs`: % of parent, difference from, rank             | E     | planned |
 | 68  | Charts: keyboard access to marks; cross-filter on pivot charts | E     | planned |
 
 Left for people, as in round 3: screen-reader testing and an audited VPAT; a native-speaker
@@ -779,6 +779,23 @@ replaced between the two clicks of a double click. Rows that only changed values
 in place (as `viewportSource` does); adds, removes and moves still lay out again. Bench the
 1M-row push case before and after.
 
+Done: `viewportSource` did not update in place either: it rebuilt the changed rows' elements.
+Now a changed row's cells are drawn afresh and written into the elements already there (classes,
+attributes, CSSOM styles, children; a running flash keeps its start), so no element under the
+pointer is replaced; the header is not touched. The row pipeline is skipped when no sort, column
+filter or grouping reads a written field (plain fields only; no quick or advanced filter, tree,
+pivot, sheet formulas): totals move by the difference. Otherwise the rows are worked out again and
+drawn in place when none moved, laid out again when one did. `applyRemoteChanges` and the
+viewport feed take the same path. Rows with merged cells, `autoHeight` or `rowStyle` are still
+rebuilt, and mounted framework cells get a new element. A new e2e test double-clicks Price cells
+with pushes every 50 ms: it timed out before (the element never stayed) and passes in the three
+browsers. Bench (`pnpm --filter gridnova-e2e bench`, 20 prices a frame at 1M rows): a push took
+54 ms unsorted and 156 ms sorted by another column, now 3.6 and 3.0 ms, and builds 0 rows instead
+of 56; sorted by the pushed column it still sorts the million rows (360–460 ms, noise of a busy
+machine). Rejected: diffing the new row's HTML against the old (a string per cell, and listeners
+on cell content would be lost); skipping the pipeline only when nothing is sorted (a sort on a
+column the push does not write is the common live-price case).
+
 ## 58. Firefox fixes
 
 In right to left the column resize handle does not get the mouse (marked `test.fail`); the cell
@@ -799,14 +816,14 @@ the frame can load, or a nonce from the `cspNonce` option, and add the case to t
   announced; configurable through `keyBindings`.
 - **63:** `@media (forced-colors: active)` keeps focus, selection, range, borders and icons
   visible with system colors.
-Update ACCESSIBILITY.md and re-run axe.
+  Update ACCESSIBILITY.md and re-run axe.
 
 ## 64–66. Excel round trip
 
 - **64:** cells holding a formula are written as `<f>` with the cached result, A1 references
   mapped to the exported columns and rows (field-name formulas translated to A1 when every
   field is exported, else the value only). Column `formula`s optional (`formulas: 'values' |
-  'cells'`).
+'cells'`).
 - **65:** rule-based conditional formats (comparisons, color scales, data bars) become Excel
   conditional formatting; function rules stay static styles as today.
 - **66:** `readXlsx` reads number formats, fonts, fills, borders and theme colors into
@@ -815,6 +832,6 @@ Update ACCESSIBILITY.md and re-run axe.
 ## 67–68. Pivot and charts
 
 - **67:** `showAs: 'percentOfParentRow' | 'percentOfParentColumn' | { differenceFrom } |
-  'rank'`.
+'rank'`.
 - **68:** chart marks reachable by keyboard (arrows between marks, Enter cross-filters), and
   `crossFilter` on pivot charts (a category filters every row field it is made of).

@@ -297,6 +297,51 @@ export class ViewService<T> {
     for (const n of nodes) this.quickText.delete(n);
   }
 
+  /**
+   * True when new values in these top-level fields cannot move, hide or regroup a row: every
+   * sort, column filter and grouping reads a plain field (no getter, formula, formatter,
+   * comparator or row-dependent options) outside them, and nothing reads the whole row
+   * (quick filter, advanced filter, tree data, pivot, formulas over cells, group filters).
+   * Then values pushed from outside need no pass of the row pipeline: totals are moved by
+   * the difference and the rows drawn again where they are.
+   */
+  keepsRows(fields: Set<string>): boolean {
+    const { g } = this;
+    const st = g.state;
+    if (
+      g.server.active ||
+      g.pivot.active ||
+      g.rows.isTree ||
+      g.columns.formulas.usesCells ||
+      st.quickFilter.trim() ||
+      st.advancedFilter ||
+      g.opts.groupFilter ||
+      g.opts.groupAggFiltering
+    )
+      return false;
+    const plain = (colId: string) => {
+      const col = g.columns.get(colId);
+      const d = col?.def;
+      return (
+        !!d &&
+        !!d.field &&
+        !d.field.includes('.') &&
+        !fields.has(d.field) &&
+        d.formula === undefined &&
+        !d.formulas &&
+        !d.valueGetter &&
+        !d.formatter &&
+        !d.comparator &&
+        !col.dynamicOptions
+      );
+    };
+    return (
+      st.sort.every((s) => plain(s.colId)) &&
+      Object.keys(st.filter).every(plain) &&
+      g.opts.groupBy.every(plain)
+    );
+  }
+
   // ------------------------------------------------------------ totals
 
   private aggregateColumns(): Column<T>[] {
