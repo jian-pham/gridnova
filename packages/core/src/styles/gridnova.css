@@ -5000,8 +5000,8 @@ gn-grid {
 }
 
 .gn-cal-outside {
+  /* muted, not faded: faded text fell under 4.5:1 (WCAG 1.4.3) */
   color: var(--gn-fg-subtle);
-  opacity: 0.6;
 }
 
 .gn-cal-today {
