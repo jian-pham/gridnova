@@ -6,7 +6,8 @@ import { type IndexEntry, openStory } from './support';
 
 // axe-core (WCAG 2.0, 2.1 and 2.2, levels A and AA) over the grid in every story, and over
 // the pop-ups it opens. Only the grid is checked (.gn-root and its pop-ups), not the story's
-// own controls. Runs in Chromium only: the rules are the same in every browser.
+// own controls. Runs in every browser: the rules are the same, but what the page exposes
+// (computed roles, names, colours) comes from each engine.
 
 const indexFile = fileURLToPath(
   new URL('../../storybook/storybook-static/index.json', import.meta.url),
@@ -34,12 +35,10 @@ async function audit(page: Page, include = ['.gn-root']): Promise<string[]> {
   );
 }
 
-test.beforeEach(({ browserName }) => {
-  test.skip(browserName !== 'chromium', 'axe runs once, in Chromium');
-});
-
 for (const story of stories) {
-  test(`${story.title} / ${story.name} has no axe violations`, async ({ page }) => {
+  test(`${story.title} / ${story.name} has no axe violations`, async ({ page, browserName }) => {
+    // axe walks the page several times slower in Firefox, more so in stories that keep updating
+    test.slow(browserName === 'firefox');
     await openStory(page, story.id);
     await page.waitForTimeout(300);
     expect(await audit(page)).toEqual([]);
