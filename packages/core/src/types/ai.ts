@@ -4,6 +4,7 @@
  */
 import type { RowData } from './common';
 import type { QueryColumn } from './query';
+import type { DataSourceParams } from './server';
 
 // ------------------------------------------------------------------ AI column
 
@@ -35,10 +36,47 @@ export interface AiFillRequest<T = RowData> {
  */
 export type AiFillResult = unknown[] | Record<string, unknown>;
 
+/**
+ * What an AI column's `fillServer` gets: rows of a `dataSource` for the server to fill and
+ * store, the loaded ones or every row of the grid's query.
+ */
+export interface AiServerFillRequest {
+  colId: string;
+  /** The column's header text. */
+  header: string;
+  /** The column's prompt (`ai.prompt`, or the one `setAiPrompt` set). */
+  prompt?: string;
+  /** The column's field: where the server writes the values. */
+  field: string;
+  /**
+   * Ids of the rows to fill: rows drawn without a value, or asked again. Absent: every row
+   * `query` matches (only those without a value unless `refill`).
+   */
+  rowIds?: string[];
+  /** Fill rows that have a value too: the column is filled again (prompt changed, Fill again). */
+  refill: boolean;
+  /** The rows the grid shows, as a data source request names them. */
+  query: Pick<DataSourceParams, 'sort' | 'filter' | 'quickFilter' | 'advancedFilter' | 'groupBy'>;
+  /** The grid's columns, as the query assistant sees them: to describe a row to the model. */
+  columns: QueryColumn[];
+  /** Aborted when the column is filled again, the rows change or the grid is destroyed. */
+  signal: AbortSignal;
+}
+
 /** `ColumnDef.ai`: the column's values come from a hook, row by row. */
 export interface AiColumnOptions<T = RowData> {
-  /** Gets values for a batch of rows, typically from the app's language model. */
-  fill: (request: AiFillRequest<T>) => AiFillResult | Promise<AiFillResult>;
+  /**
+   * Gets values for a batch of rows, typically from the app's language model. Optional with
+   * `fillServer` and a data source.
+   */
+  fill?: (request: AiFillRequest<T>) => AiFillResult | Promise<AiFillResult>;
+  /**
+   * With a `dataSource`: the server fills the rows and stores the values, the grid shows
+   * them. Used instead of `fill` while the grid has a data source. Resolve when done; the
+   * grid then loads its rows again. Values or errors by row id (as `fill` returns them) show
+   * at once; a row left out is read from the server.
+   */
+  fillServer?: (request: AiServerFillRequest) => AiFillResult | void | Promise<AiFillResult | void>;
   /** The instruction for the model, passed to `fill` (the grid does not read it). */
   prompt?: string;
   /** Rows per call. Default 20. */

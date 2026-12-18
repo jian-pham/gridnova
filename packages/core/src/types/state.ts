@@ -18,7 +18,10 @@ export interface ColumnStateItem {
  * Every part is optional: `setState` applies only the parts it is given.
  */
 export interface GridState {
-  /** Pivot mode's settings, or null when off. Functions in it are not kept. */
+  /**
+   * Pivot mode's settings, or null when off. Functions in it (`filter`, custom aggregates,
+   * `calculate` functions) are not kept; `calculate` expression strings are.
+   */
   pivot?: PivotConfig | null;
   /** Data columns in order (pinned columns keep their side). */
   columns?: ColumnStateItem[];

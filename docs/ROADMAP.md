@@ -1108,6 +1108,21 @@ Done:
   Not done: `serverPivot` builds the whole pivot for every request (no cache, a model and
   not an engine for large tables); dates in keys arrive as text over JSON, so the labels of
   date-interval columns from a JSON server show ISO text, as before.
+- **82:** `ai.fillServer`, used instead of `fill` while the grid has a `dataSource` (`fill`
+  becomes optional). Rows drawn blank go as `rowIds` in batches, as with `fill`;
+  `fillAiColumn` sends the grid's query instead (sort, filters, quick and advanced filter,
+  grouping) for the server to fill every row it matches, and `refillAiColumn` /
+  `setAiPrompt` / Fill again the same with `refill: true`. The server stores the values; the
+  grid then reloads its rows with `purge: false`, or shows at once the values and errors it
+  returns by row id. Loaded rows waiting show the loading state, a thrown error marks them
+  failed. A row the server left blank is remembered and not asked again until a refill, or
+  every reload would ask for it again. Rejected: the grid paging through every server row and
+  calling `fill` (a million model calls from a browser tab, values lost on reload); a
+  `fillServer` that streams values back (the data source already reads stored rows).
+  `getState` keeps pivot values whose `calculate` is an expression string (item 81), and
+  `setState` puts them back; functions are still left out, so a value after one still moves
+  down one index when the state comes back. Not done: no progress for a whole-query fill
+  beyond the loaded rows' loading state.
 
 ## 83–84. Accessibility (group F)
 

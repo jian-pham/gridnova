@@ -513,6 +513,32 @@ rowIds?)` (every row when no ids are given), with `grid.setAiPrompt(colId, promp
 - `request.columns` describes the grid's columns as `queryAssistant` gets them, so the app can
   tell the model what a row's fields mean. Send no more to a model than the app allows.
 
+#### Filled on the server
+
+With a `dataSource` the grid holds only the loaded rows. `fillServer` lets the server fill and store the values instead, for the loaded rows or every row of the query; the grid shows them:
+
+```ts
+{
+  field: 'sentiment',
+  ai: {
+    prompt: 'Is the customer happy, neutral or angry? One word.',
+    async fillServer({ rowIds, refill, query, prompt, field, signal }) {
+      await fetch('/api/orders/fill', {
+        method: 'POST',
+        body: JSON.stringify({ rowIds, refill, query, prompt, field }),
+        signal,
+      }); // the server runs the model and saves the values
+    },
+  },
+}
+```
+
+- While the grid has a `dataSource`, `fillServer` is used instead of `fill` (`fill` is then optional); with `rowData` it is not used.
+- **Rows drawn without a value** are sent as `rowIds` in batches, as for `fill`. **`fillAiColumn(colId)`** sends no `rowIds`: fill every row `query` matches (`sort`, `filter`, `quickFilter`, `advancedFilter`, `groupBy`, as a data source request has them) that has no value. **`refillAiColumn(colId)`**, `setAiPrompt` and **Fill again** send no `rowIds` and `refill: true`: fill every row again. `refillAiColumn(colId, ids)` and edits of a `dependsOn` column send those ids.
+- **The answer.** Resolve when the values are stored; the grid then loads its rows again (`refreshServerRows({ purge: false })`, so the rows stay on screen until the new ones come). To show values at once, return them by row id (or in the order of `rowIds`), as `fill` does: when every asked row has its value nothing is loaded again. An `Error` or `{ error }` for a row marks that cell failed; a thrown error marks every waiting loaded row.
+- **States** are as for `fill`: loaded rows waiting for the server show as loading (all loaded rows while the column is filled again), failed rows show `aiError`. `fillAiColumn` resolves when the server is done; `aiColumnFilled` gives the loaded rows it covered.
+- A row the server was asked for and left blank is not asked again (it loads again after every fill, and would be asked forever) until the column is filled again, `refillAiColumn` names it, or the rows are replaced.
+
 ### Smart paste
 
 `smartPaste` turns free text (an e-mail, an address block, a chat message) into rows. The
@@ -775,7 +801,7 @@ createGrid(el, {
 | `quickFilter`    | The quick filter text.                                                                                   |
 | `advancedFilter` | As `getAdvancedFilter()`: the cross-column filter, or `null`.                                            |
 | `groupBy`        | Grouped column ids.                                                                                      |
-| `pivot`          | Pivot mode's settings, or `null` when off. Functions in them (`filter`, custom aggregates) are not kept. |
+| `pivot`          | Pivot mode's settings, or `null` when off. Functions are not kept; `calculate` expressions are.          |
 | `expanded`       | Ids of the open group rows and tree rows. On restore the others are closed.                              |
 | `selectedRows`   | Ids of the selected rows.                                                                                |
 | `focusedCell`    | `{ rowId, colId }` or `null`.                                                                            |
