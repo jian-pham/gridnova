@@ -1359,6 +1359,8 @@ const grid = createGrid(el, { columns, rowData, modules: [excelModule, pdfModule
 - The framework packages (`gridnova-react`, `-vue`, `-angular`, `-svelte`, `-element`) import `gridnova`, so they have every module; they have no lite build.
 - `gridnova`'s entry file is listed in `sideEffects` (package.json): its import registers the modules, which a bundler must keep.
 
+What each costs is under [Bundle size](#bundle-size).
+
 ## Keyboard
 
 | Keys                                                          | Action                                                          |
@@ -3065,6 +3067,28 @@ What changed, none of it visible in the API:
 - Built-in totals (`sum`, `avg`, `min`, `max`) are worked out in one pass over the rows; footer totals are kept while only the order changes.
 - Number and date formatting reuses one `Intl` formatter per column and remembers recent results; Excel export looks styles up once per column; the zip CRC reads four bytes at a time.
 - Editing under `treeData: { aggregateParents: true }` moves the totals of the edited row's parents instead of working the whole tree out again, unless a sort or filter is active (rows may then move).
+
+### Bundle size
+
+`pnpm --filter gridnova size` (also part of `pnpm test`) bundles a minimal app per entry point with esbuild (ES modules, unused code dropped, minified), from the source, and fails when one is larger than its budget in `packages/core/size-budget.json` (the size when set, plus 5 %). An app that only calls `createGrid`:
+
+| Entry point                                         | Minified |     Gzip |
+| --------------------------------------------------- | -------: | -------: |
+| `gridnova`, before the split (round 6)              | 725.4 KB | 241.6 KB |
+| `gridnova`                                          | 723.7 KB | 241.3 KB |
+| `gridnova/lite`                                     | 533.0 KB | 171.4 KB |
+| `gridnova/lite` + `excelModule`                     | 590.7 KB | 193.5 KB |
+| `gridnova/lite` + `pdfModule`                       | 555.2 KB | 181.5 KB |
+| `gridnova/lite` + `wordModule`                      | 546.4 KB | 176.8 KB |
+| `gridnova/lite` + `chartsModule`                    | 568.0 KB | 184.6 KB |
+| `gridnova/lite` + `pivotModule`                     | 542.8 KB | 175.5 KB |
+| `gridnova/lite` + `formulaModule`                   | 557.6 KB | 180.0 KB |
+| `gridnova/lite` + `clipboardHtmlModule`             | 542.0 KB | 174.9 KB |
+| `gridnova/lite` + `aiModule`                        | 562.1 KB | 180.0 KB |
+| `gridnova/lite` + every module (`gridnova/modules`) | 723.7 KB | 241.8 KB |
+| `gridnova/locales/vi` (one translation)             |  17.7 KB |   5.3 KB |
+
+KB are 1,024 bytes; gzip at level 9. The light grid is 26 % smaller (29 % gzipped) than the full one, and a module costs about what it brings, so an app pays for the features it imports. What `gridnova/lite` still holds is the grid itself and the features that stay in it: the largest parts are the body and the row and column models, the CSV and print export with the code they share with the file writers (about 27 KB), merged cells, freeze panes and named ranges (about 17 KB), the date picker (about 14 KB), the side panel, server rows and the English texts (about 12 KB each). Grids built for size alone (about 100 KB) carry far less: splitting those out further is left for later.
 
 ### Scroll frame times in a browser
 

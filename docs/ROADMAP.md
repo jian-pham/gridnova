@@ -1815,6 +1815,13 @@ subclass of its own, and the grids `createWorkbook` and `importWorkbook` make wo
 `gridnova/modules` file only (bundlers without tree shaking, and Vite's dev pre-bundling, would
 load every module).
 
+Done (102): `packages/core/scripts/check-size.mjs` bundles a minimal app per entry point with
+esbuild from the source (`gridnova`, `gridnova/lite`, the lite grid with each module and with
+all of them, a translation), measures minified and gzip (level 9) and fails over the budget in
+`packages/core/size-budget.json` (the size when set plus 5 %); it ends `pnpm test`, so CI runs
+it, and `pnpm size` runs it alone. Numbers in API.md, Performance → Bundle size. From the
+source, not `dist/`, so the check needs no build: the built files measure within 0.1 %.
+
 ## 103–104. Protection and hyperlinks (group B)
 
 - **103:** `protection` (option and `protectSheet` / `unprotectSheet`): under protection,

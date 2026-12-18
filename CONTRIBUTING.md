@@ -34,6 +34,10 @@ pnpm --filter gridnova check:libreoffice   # exported .xlsx files opened in Libr
 
 Run the bench before and after changes to sorting, filtering, grouping or editing, and mention the numbers in the pull request.
 
+### Bundle size
+
+`pnpm test` ends with `pnpm --filter gridnova size` (`packages/core/scripts/check-size.mjs`): it bundles a minimal app per entry point (`gridnova`, `gridnova/lite`, `gridnova/lite` with each module, a translation) with esbuild and fails when one is over its budget in `packages/core/size-budget.json`. A change that makes the grid larger on purpose raises the budget in the same commit and says why; `node scripts/check-size.mjs --write` sets every budget to the size now plus 5 %.
+
 ### Feature modules
 
 Heavy features (file writers and readers, charts, pivot, formula functions, AI hooks, rich clipboard) stay out of `gridnova/lite`: the core reaches them only through `GridCore.need(name)` (`core/modules.ts`), and only `src/modules/*.ts` imports their code. A new export goes in `src/index.ts` and, unless it is heavy, in `src/lite.ts` too (heavy ones in their module's entry point); `test/lite.test.ts` fails until it is in one of them.

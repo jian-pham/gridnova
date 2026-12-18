@@ -283,7 +283,11 @@ importers:
         version: 0.16.4
     publishDirectory: dist
 
-  packages/core: {}
+  packages/core:
+    devDependencies:
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
 
   packages/element:
     devDependencies:
