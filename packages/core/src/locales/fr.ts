@@ -255,6 +255,7 @@ export const fr: LocaleText = {
   responsiveDetailLabel: 'Colonnes masquées',
   formLookupNoResults: 'Aucun résultat',
   formLookupNoMatch: 'Choisissez l’une des suggestions',
+  formChecking: 'Vérification…',
   columnGroupExpand: 'Développer {group}',
   columnGroupCollapse: 'Réduire {group}',
   chartArea: 'Aires',

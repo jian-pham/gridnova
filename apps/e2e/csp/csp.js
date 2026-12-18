@@ -146,6 +146,19 @@
       .querySelector('.gn-row-form')
       ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
   );
+  // the form's layout (fields per line, spans) goes in as custom properties through the CSSOM
+  await step('row form with layout', () => {
+    void grid.openRowForm(grid.getNodeAt(0).id, {
+      layout: { columns: 3, groups: [{ title: 'Sales', fields: ['region', 'product'] }] },
+    });
+    const form = document.querySelector('.gn-row-form');
+    if (!form?.querySelector('fieldset legend')) throw new Error('no group');
+  });
+  await step('close row form with layout', () =>
+    document
+      .querySelector('.gn-row-form')
+      ?.dispatchEvent(new Event('cancel', { cancelable: true })),
+  );
   await step('tooltip', async () => {
     const cell = host.querySelector('.gn-body .gn-cell[data-c="2"]');
     cell.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));

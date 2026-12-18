@@ -254,6 +254,7 @@ export const zh: LocaleText = {
   responsiveDetailLabel: '隐藏的列',
   formLookupNoResults: '没有匹配项',
   formLookupNoMatch: '请从建议中选择一项',
+  formChecking: '正在检查…',
   columnGroupExpand: '展开 {group}',
   columnGroupCollapse: '折叠 {group}',
   chartArea: '面积图',

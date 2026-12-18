@@ -255,6 +255,7 @@ export const de: LocaleText = {
   responsiveDetailLabel: 'Ausgeblendete Spalten',
   formLookupNoResults: 'Keine Treffer',
   formLookupNoMatch: 'Wählen Sie einen der Vorschläge',
+  formChecking: 'Wird geprüft…',
   columnGroupExpand: '{group} aufklappen',
   columnGroupCollapse: '{group} zuklappen',
   chartArea: 'Fläche',

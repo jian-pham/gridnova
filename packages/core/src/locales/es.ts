@@ -256,6 +256,7 @@ export const es: LocaleText = {
   responsiveDetailLabel: 'Columnas ocultas',
   formLookupNoResults: 'No hay coincidencias',
   formLookupNoMatch: 'Elija una de las sugerencias',
+  formChecking: 'Comprobando…',
   columnGroupExpand: 'Expandir {group}',
   columnGroupCollapse: 'Contraer {group}',
   chartArea: 'Área',

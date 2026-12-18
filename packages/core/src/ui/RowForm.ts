@@ -1,18 +1,32 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { OptionList, RowNode, SelectControl, SelectItem, SelectOption } from '../types';
+import type {
+  OptionList,
+  RowFormLayout,
+  RowNode,
+  SelectControl,
+  SelectItem,
+  SelectOption,
+} from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { CellUpdate } from '../services/EditService';
 import { normalizeOptions } from '../model/ColumnModel';
-import { cloneRow, isSame, toDateInputValue } from '../utils/value';
+import { cloneRow, toDateInputValue } from '../utils/value';
 import { el, placeFixed } from './elements';
 import { createSelect } from './Select';
 import { attachNumberInput, formatNumberForEdit } from '../editing/numberInput';
+import { editorField, usesColumnEditor } from './rowFormEditor';
+import { listedIds, planSections, sectionElement, spanOf } from './rowFormLayout';
+import { RowFormChecks, sameValue } from './rowFormChecks';
 
 export interface RowFormOptions<T> {
   title?: string;
   /** Starting values for a new row. */
   initial?: Partial<T>;
+  /** Column id of the field that gets the keyboard first (default: the first one). */
+  focus?: string;
+  /** Layout for this form, in place of the grid's `form` option. */
+  layout?: RowFormLayout;
 }
 
 interface Field<T> {
@@ -20,6 +34,10 @@ interface Field<T> {
   read: () => any;
   input: HTMLElement;
   error: HTMLElement;
+  /** Puts the keyboard in the field. */
+  focus: () => void;
+  /** Marks the field invalid or not. */
+  mark: (invalid: boolean) => void;
   /** Lists the choices again after another field changed (`options` as a function). */
   refresh?: () => void;
   /** A message when the field cannot give a value (a lookup text that names no option). */
@@ -29,47 +47,101 @@ interface Field<T> {
 }
 
 let lookupSeq = 0;
+let formSeq = 0;
+
+/** The controls Tab stops at in the form, in order: enabled, shown, not taken out. */
+function tabStops(root: HTMLElement): HTMLElement[] {
+  const all = root.querySelectorAll<HTMLElement>(
+    'input, select, textarea, button, [tabindex]:not([tabindex="-1"])',
+  );
+  return [...all].filter(
+    (e) =>
+      e.tabIndex >= 0 &&
+      !(e as HTMLInputElement).disabled &&
+      e.getClientRects().length > 0 &&
+      !e.closest('[inert]'),
+  );
+}
 
 /**
- * A dialog to add or edit one row, built from the column definitions.
- * Uses the same validation as cell editing; saving goes through the normal edit path (undoable).
+ * A dialog to add or edit one row, built from the column definitions, laid out by the `form`
+ * option (order, groups, fields per line). Uses the same validation as cell editing, and waits
+ * for `asyncValidator` answers before it closes; saving goes through the normal edit path (one
+ * undo step).
  */
 export class RowForm<T> {
   private dialog: HTMLDialogElement | null = null;
   private disposers: Array<() => void> = [];
+  /** Resolves the open form's promise with null when it closes another way (a new form, destroy). */
+  private settle: (() => void) | null = null;
 
   constructor(private readonly g: GridCore<T>) {}
 
-  /** Columns shown in the form. */
-  fields(): Column<T>[] {
+  get isOpen(): boolean {
+    return !!this.dialog;
+  }
+
+  /** Columns shown in the form, in column order. */
+  fields(layout: RowFormLayout | undefined = this.g.opts.form): Column<T>[] {
+    const listed = listedIds(layout);
     return this.g.columns.all.filter((c) => {
       if (!c.isData || c.def.form === false) return false;
       if (!c.def.field && !c.def.valueSetter) return false; // computed columns
-      return !c.hidden || c.def.form !== undefined;
+      return !c.hidden || c.def.form !== undefined || listed.has(c.colId);
     });
   }
 
-  open(node: RowNode<T> | null, options: RowFormOptions<T> = {}): Promise<T | null> {
+  /**
+   * Opens the form. `initialKey`: the key typed on a cell with `editType: 'form'`, which goes
+   * into the field of `options.focus` as it would into the cell's editor.
+   */
+  open(
+    node: RowNode<T> | null,
+    options: RowFormOptions<T> = {},
+    initialKey?: string,
+  ): Promise<T | null> {
     const { g } = this;
     this.close();
     g.editing.commitQuietly();
+    if (!g.events.ask('beforeRowForm', { node, colId: options.focus })) {
+      return Promise.resolve(null);
+    }
     const isNew = !node;
     const draft: T = node ? cloneRow(node.data) : ({ ...(options.initial ?? {}) } as T);
+    const layout = options.layout ?? g.opts.form;
+    const id = `gn-form-${++formSeq}`;
 
-    const dialog = el('dialog', 'gn-dialog', g.root) as HTMLDialogElement;
+    const dialog = el('dialog', 'gn-dialog gn-row-form', g.root) as HTMLDialogElement;
     this.dialog = dialog;
-    dialog.setAttribute(
-      'aria-label',
-      options.title ?? g.text(isNew ? 'formAddTitle' : 'formEditTitle'),
-    );
+    const title = options.title ?? g.text(isNew ? 'formAddTitle' : 'formEditTitle');
+    dialog.setAttribute('aria-label', title);
     const form = el('form', 'gn-form', dialog);
     form.noValidate = true;
-    el('h2', 'gn-form-title', form).textContent = dialog.getAttribute('aria-label');
+    el('h2', 'gn-form-title', form).textContent = title;
     const body = el('div', 'gn-form-body', form);
     const rowError = el('p', 'gn-form-row-error', form);
     rowError.hidden = true;
 
-    const fields = this.fields().map((col) => this.field(body, col, draft, node, isNew));
+    const sections = planSections(this.fields(layout), layout);
+    const widest = Math.max(...sections.map((s) => s.columns), 1);
+    dialog.style.setProperty('--gn-form-columns', String(widest));
+    const fields: Field<T>[] = [];
+    for (const section of sections) {
+      const parent = sectionElement(body, section, sections.length === 1);
+      for (const col of section.cols) {
+        const key = col.colId === options.focus ? initialKey : undefined;
+        const f = this.field(parent, col, draft, node, isNew, `${id}-${fields.length}`, key);
+        const span = spanOf(col, section.columns);
+        if (span > 1) {
+          f.input.closest('.gn-field')?.setAttribute('data-span', String(span));
+          (f.input.closest('.gn-field') as HTMLElement | null)?.style.setProperty(
+            '--gn-field-span',
+            String(span),
+          );
+        }
+        fields.push(f);
+      }
+    }
     for (const f of fields) if (f.dispose) this.disposers.push(f.dispose);
     if (fields.some((f) => f.refresh)) {
       // a choice can depend on another field (country → port): follow the form, not the row
@@ -79,6 +151,8 @@ export class RowForm<T> {
       });
     }
 
+    const status = el('p', 'gn-form-status', form);
+    status.setAttribute('role', 'status');
     const actions = el('div', 'gn-form-actions', form);
     const cancel = el('button', 'gn-btn', actions);
     cancel.type = 'button';
@@ -87,12 +161,68 @@ export class RowForm<T> {
     submit.type = 'submit';
     submit.textContent = g.text('formSave');
 
+    const checks = new RowFormChecks(g, node);
+    this.disposers.push(() => checks.stop());
+    const cols = fields.map((f) => f.col);
+
     return new Promise<T | null>((resolve) => {
+      this.settle = () => resolve(null);
       const done = (row: T | null) => {
+        this.settle = null;
         this.close();
         g.grid.focus({ preventScroll: true });
         g.events.emit('rowFormClose', { node, row });
         resolve(row);
+      };
+      const setBusy = (on: boolean) => {
+        form.classList.toggle('gn-form-checking', on);
+        if (on) form.setAttribute('aria-busy', 'true');
+        else form.removeAttribute('aria-busy');
+        status.textContent = on ? g.text('formChecking') : '';
+      };
+      /** Shows the messages; true when there are none. */
+      const show = (errors: Record<string, string>): boolean => {
+        let first: Field<T> | null = null;
+        for (const f of fields) {
+          const msg = errors[f.col.colId] ?? '';
+          f.error.textContent = msg;
+          f.mark(!!msg);
+          if (msg && !first) first = f;
+        }
+        rowError.textContent = errors._row ?? '';
+        rowError.hidden = !errors._row;
+        if (!Object.keys(errors).length) return true;
+        (first as Field<T> | null)?.focus();
+        return false;
+      };
+      /** Checks the form, waits for the server's checks, then writes. */
+      const save = () => {
+        if (checks.running) return;
+        for (const f of fields) f.col.setValue(draft, f.read());
+        const errors = g.edits.validateRow(draft);
+        for (const f of fields) {
+          const msg = f.check?.();
+          if (msg && !errors[f.col.colId]) errors[f.col.colId] = msg;
+        }
+        // answers already got for these values still count
+        for (const [k, v] of Object.entries(checks.known(cols, draft))) errors[k] ??= v;
+        if (!show(errors)) return;
+        const pending = checks.pending(cols, draft);
+        if (!pending.length) return finish();
+        setBusy(true);
+        void checks.run(pending, draft).then((found) => {
+          if (!found || this.dialog !== dialog) return; // closed meanwhile
+          setBusy(false);
+          // typed on while waiting: check what the form holds now
+          if (fields.some((f) => !sameValue(f.read(), f.col.getValue(draft)))) return save();
+          if (show(found)) finish();
+        });
+      };
+      const finish = () => {
+        const saved = this.apply(node, draft, fields, checks);
+        if (!saved) return done(null);
+        g.events.emit('rowFormSaved', { node: saved, row: saved.data, isNew });
+        done(saved.data);
       };
       cancel.addEventListener('click', () => done(null));
       dialog.addEventListener('cancel', (e) => {
@@ -101,48 +231,62 @@ export class RowForm<T> {
       });
       form.addEventListener('submit', (e) => {
         e.preventDefault();
-        for (const f of fields) f.col.setValue(draft, f.read());
-        const errors = g.edits.validateRow(draft);
-        for (const f of fields) {
-          const msg = f.check?.();
-          if (msg && !errors[f.col.colId]) errors[f.col.colId] = msg;
+        save();
+      });
+      // Tab stays in the form: from the last control to the first and back (a modal dialog
+      // alone lets it out to the browser's own controls)
+      dialog.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab' || e.defaultPrevented) return;
+        const stops = tabStops(form);
+        if (!stops.length) return;
+        const at = stops.indexOf(document.activeElement as HTMLElement);
+        const last = stops.length - 1;
+        if (e.shiftKey ? at <= 0 : at === last || at < 0) {
+          e.preventDefault();
+          stops[e.shiftKey ? last : 0].focus();
         }
-        let first: HTMLElement | null = null;
-        for (const f of fields) {
-          const msg = errors[f.col.colId] ?? '';
-          f.error.textContent = msg;
-          f.input.classList.toggle('gn-invalid', !!msg);
-          f.input.setAttribute('aria-invalid', String(!!msg));
-          if (msg && !first) first = f.input;
-        }
-        rowError.textContent = errors._row ?? '';
-        rowError.hidden = !errors._row;
-        if (Object.keys(errors).length) {
-          first?.focus();
-          return;
-        }
-        done(this.apply(node, draft, fields));
+      });
+      // Enter in an editor that is no text box (stars, a slider) saves, as Enter in the cell
+      form.addEventListener('keydown', (e) => {
+        const t = e.target as HTMLElement;
+        if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing) return;
+        if (!t.closest('.gn-field-editor') || t.matches('input, textarea, button, select')) return;
+        e.preventDefault();
+        save();
       });
 
       if (typeof dialog.showModal === 'function') dialog.showModal();
       else dialog.setAttribute('open', '');
       g.events.emit('rowFormOpen', { node });
-      (
-        fields.find((f) => !(f.input as HTMLInputElement).disabled)?.input as
-          HTMLElement | undefined
-      )?.focus();
+      const enabled = fields.filter((f) => !(f.input as HTMLInputElement).disabled);
+      (enabled.find((f) => f.col.colId === options.focus) ?? enabled[0])?.focus();
     });
   }
 
-  /** Writes the form values: a new row, or one undo step on the existing row. */
-  private apply(node: RowNode<T> | null, draft: T, fields: Field<T>[]): T {
+  /**
+   * Writes the form values: a new row, or one undo step on the existing row. Null when a
+   * `beforeRowsAdd` handler refused the new row.
+   */
+  private apply(
+    node: RowNode<T> | null,
+    draft: T,
+    fields: Field<T>[],
+    checks: RowFormChecks<T>,
+  ): RowNode<T> | null {
     const { g } = this;
-    if (!node) return g.data.addRows([draft], {})[0].data;
+    const cols = fields.map((f) => f.col);
+    if (!node) {
+      const added = g.data.addRows([draft], {})[0];
+      if (added) checks.handOver(added, cols, added.data);
+      return added ?? null;
+    }
+    // the answers got in the form go first, so the write does not ask again
+    checks.handOver(node, cols, draft);
     const items: CellUpdate<T>[] = fields
       .map((f) => ({ node, col: f.col, value: f.col.getValue(draft) }))
-      .filter((u) => !isSame(u.col.getValue(node.data), u.value));
+      .filter((u) => !sameValue(u.col.getValue(node.data), u.value));
     g.edits.apply(items, 'form');
-    return node.data;
+    return node;
   }
 
   private field(
@@ -151,18 +295,55 @@ export class RowForm<T> {
     draft: T,
     node: RowNode<T> | null,
     isNew: boolean,
+    id: string,
+    initialKey?: string,
   ): Field<T> {
     const { g } = this;
     const opts = col.def.form || {};
-    const wrap = el('label', `gn-field gn-field-${col.type}`, parent);
+    const readOnly =
+      !isNew && node ? !g.isEditable(node, col, -1) && col.def.editable === false : false;
+    // the column's own editor (several controls, buttons): a labelled group, not a <label>
+    const own = !readOnly && usesColumnEditor(col);
+    const wrap = el(own ? 'div' : 'label', `gn-field gn-field-${col.type}`, parent);
     if (opts.span === 2) wrap.classList.add('gn-field-wide');
     const label = el('span', 'gn-field-label', wrap);
     label.textContent = col.header;
+    label.id = `${id}-label`;
     if (col.def.required) el('span', 'gn-required', label).textContent = '*';
+    const errorId = `${id}-error`;
+    if (own) {
+      wrap.classList.add('gn-field-own');
+      wrap.setAttribute('role', 'group');
+      wrap.setAttribute('aria-labelledby', label.id);
+      const f = editorField(g, wrap, col, draft, node, this.dialog ?? g.root, initialKey);
+      const control = f.input;
+      if (opts.placeholder) {
+        const box = control.matches('input, textarea')
+          ? control
+          : control.querySelector('input, textarea');
+        if (box && !(box as HTMLInputElement).placeholder)
+          (box as HTMLInputElement).placeholder = opts.placeholder;
+      }
+      control.dataset.name = col.colId;
+      const error = el('span', 'gn-field-error', wrap);
+      error.id = errorId;
+      error.setAttribute('aria-live', 'polite');
+      f.mark(false, errorId);
+      return {
+        col,
+        read: f.read,
+        get input() {
+          return f.input;
+        },
+        error,
+        focus: f.focus,
+        mark: (invalid) => f.mark(invalid, errorId),
+        refresh: f.refresh,
+        dispose: f.dispose,
+      };
+    }
 
     const value = col.getValue(draft);
-    const readOnly =
-      !isNew && node ? !g.isEditable(node, col, -1) && col.def.editable === false : false;
     let input: HTMLElement;
     let control: SelectControl | undefined;
     let read: () => any;
@@ -250,6 +431,7 @@ export class RowForm<T> {
           decimals: col.def.numberFormat?.maximumFractionDigits,
           ...col.def.numberInput,
         });
+        if (initialKey !== undefined && /^[\d.,-]$/.test(initialKey)) n.value = initialKey;
         input = n;
         read = () => num.read();
         break;
@@ -259,6 +441,8 @@ export class RowForm<T> {
         t.type = 'text';
         // a lookup column shows the label: parse turns it back into the value
         t.value = value == null ? '' : col.labelled ? col.labelOf(value, draft) : String(value);
+        // a key typed on the cell (`editType: 'form'`) replaces the text, as in the cell
+        if (initialKey !== undefined) t.value = initialKey;
         input = t;
         read = () => col.parse(t.value, draft);
       }
@@ -274,8 +458,23 @@ export class RowForm<T> {
     }
     if (!input.parentNode) wrap.appendChild(input);
     const error = el('span', 'gn-field-error', wrap);
+    error.id = errorId;
     error.setAttribute('aria-live', 'polite');
-    return { col, read, input, error, refresh, check, dispose };
+    input.setAttribute('aria-describedby', errorId);
+    const field = input;
+    const mark = (invalid: boolean) => {
+      field.classList.toggle('gn-invalid', invalid);
+      field.setAttribute('aria-invalid', String(invalid));
+    };
+    const focus = () => {
+      field.focus();
+      // after a typed key the caret goes after it
+      if (initialKey !== undefined && field instanceof HTMLInputElement && field.type === 'text') {
+        const end = field.value.length;
+        field.setSelectionRange(end, end);
+      }
+    };
+    return { col, read, input, error, focus, mark, refresh, check, dispose };
   }
 
   /**
@@ -466,6 +665,9 @@ export class RowForm<T> {
   }
 
   close(): void {
+    const settle = this.settle;
+    this.settle = null;
+    settle?.();
     for (const dispose of this.disposers) dispose();
     this.disposers = [];
     if (!this.dialog) return;

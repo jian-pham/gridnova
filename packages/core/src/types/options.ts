@@ -15,6 +15,7 @@ import type { GridApi } from '../api/Grid';
 import type { QueryAssistant } from './query';
 import type { SmartPasteHandler } from './ai';
 import type { ImageLoader } from '../export/images';
+import type { RowFormLayout } from './form';
 
 export interface TreeDataOptions<T = RowData> {
   /** Field that holds child rows (nested data). Default `children`. */
@@ -356,9 +357,16 @@ export interface GridOptions<T = RowData> {
   /**
    * What Enter, F2, typing and double click open: `cell` (default) one cell's editor; `row`
    * editors in every editable cell of the row, checked and saved together as one undo step
-   * (Enter), or cancelled together (Escape). See [Full-row editing](#full-row-editing).
+   * (Enter), or cancelled together (Escape); `form` the row form (`openRowForm`) on that
+   * row, with the keyboard in that column's field. See [Full-row editing](#full-row-editing)
+   * and [Row form](#row-form).
    */
-  editType?: 'cell' | 'row';
+  editType?: 'cell' | 'row' | 'form';
+  /**
+   * Layout of the row form (`openRowForm`, `editType: 'form'`): field order, groups with
+   * titles, fields per line. Columns hidden in the grid show in the form when listed here.
+   */
+  form?: RowFormLayout;
   /**
    * Adds a column pinned right with an Edit button on each row, and Save / Cancel on the row
    * being edited (full-row editing, whatever `editType` is). Default false.
