@@ -57,6 +57,16 @@ export interface SheetLinks {
   recalculate?(): void;
   /** The undo history of a linked sheet's grid, for rewriting the formulas it keeps. */
   historyOf?(model: ColumnModel<any>): History | undefined;
+  /**
+   * A linked sheet's grid's own names (its `names` option): `get` reads them, `set` puts
+   * new ones in and into its formulas (undefined: none).
+   */
+  namesOf?(model: ColumnModel<any>):
+    | {
+        get(): Record<string, string> | undefined;
+        set(names: Record<string, string> | undefined): void;
+      }
+    | undefined;
 }
 
 /** A leaf column, resolved from a ColumnDef. */

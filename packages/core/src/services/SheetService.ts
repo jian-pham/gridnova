@@ -477,8 +477,9 @@ export class SheetService<T> {
 
   /**
    * Pastes cells cut in another linked sheet (`source`), as Excel moves them: `paste` writes
-   * them here, then every reference to a cut cell, in any linked sheet, in this grid's names
-   * and in the workbook's, points at the cell it went to (`moves`, sheet places). A range
+   * them here, then every reference to a cut cell, in any linked sheet, in this grid's names,
+   * the source grid's names and the workbook's, points at the cell it went to (`moves`,
+   * sheet places). A range
    * moves when all its cells were cut and moved by the same distance. One undo step of this
    * grid: its rewritten cells are edits (marked changed), those of the other sheets are
    * written without marking, as for an inserted column. `paste` returns whether it wrote.
@@ -548,9 +549,41 @@ export class SheetService<T> {
         g.opts.names = next;
         this.applyFormulaOptions();
       }
+      this.rewriteSourceNames(source, follow(source));
       this.rewriteLinked(follow, follow(null), true);
       this.redrawValues();
       return true;
+    });
+  }
+
+  /**
+   * The source grid's own names after a cut moved cells out of it, reached through the sheet
+   * links (`namesOf`); an entry of this grid's undo step puts them back, as the other sheets'
+   * cells are.
+   */
+  private rewriteSourceNames(source: ColumnModel<any>, fn: Rewrite): void {
+    const { g } = this;
+    const names = g.columns.links?.namesOf?.(source);
+    const before = names?.get();
+    if (!names || !before) return;
+    const after: Record<string, string> = {};
+    let changed = false;
+    for (const [key, formula] of Object.entries(before)) {
+      after[key] = rewriteText(String(formula), fn);
+      if (after[key] !== String(formula)) changed = true;
+    }
+    if (!changed) return;
+    const kept = { before: { ...before }, after };
+    names.set({ ...after });
+    g.history.push({
+      kind: 'sheet',
+      undo: () => names.set({ ...kept.before }),
+      redo: () => names.set({ ...kept.after }),
+      rewrite: (rewrite) => {
+        for (const shape of [kept.before, kept.after])
+          for (const [key, text] of Object.entries(shape))
+            shape[key] = rewrite(text, { owner: source, name: true });
+      },
     });
   }
 

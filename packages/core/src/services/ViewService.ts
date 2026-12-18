@@ -101,6 +101,7 @@ export class ViewService<T> {
       quickTextOf: (node, cols) => this.quickTextOf(node, cols),
       hidden: withHidden ? undefined : this.hiddenRows,
       hiddenVersion: this.hiddenVersion,
+      totalsCacheSize: g.opts.totalsCacheSize,
     };
   }
 

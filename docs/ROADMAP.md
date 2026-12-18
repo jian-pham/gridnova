@@ -2106,3 +2106,68 @@ Docs: API.md, Saving through an adapter.
 - **115:** eight more locales (Portuguese (Brazil), Italian, Dutch, Polish, Russian, Turkish,
   Indonesian, Thai), each its own entry point, key sets checked like the others; a note that
   they await a native-speaker review.
+
+Done (113): **Grouped pushes.** The first value push into a grouped list (`groupBy`, no
+`groupAggFiltering` filters on totals, no `groupFilter`) runs the full pass and keeps, for every
+group it draws, its rows in data order with their places in `roots`, a `ColumnTotals` over
+them and, for an open group of the last level, its drawn order and sort modes
+(`RowModel.grouped`). The next pushes (`moveGrouped`) find each changed row in its groups by
+its old values (`TransactionService` now keeps the old copies for grouped grids too), test the
+filters again and put it into the groups of its new values; only the groups it left, joined or
+stayed in change: rows by `rebuild`, drawn rows by binary search (`findSorted` /
+`placeSorted`, now shared with `moveChanged`), totals through `ColumnTotals.update` and a new
+`resize` that moves only uncounted slots, so a total moves by the difference where exact and is
+added up again from the kept numbers in data order otherwise. A group whose first row changed
+takes that row's value as its key and is placed again among its siblings as the stable full
+sort places it. The footer reuses the flat `ColumnTotals`; the pass numbers the rows itself
+(the generic loop was most of what was left). It falls back to the full pass when a group would
+appear or empty, when a row moves between subgroups of a closed group that `groupCache` still
+remembers (one might empty), when a sort mode might change, for a deleted changed row, and on
+the first push after anything else. A seeded test pushes 300 times (30 seeds: one or two levels,
+open, closed and partly open groups, total rows, filters, deleted rows, sorts by the pushed and
+other columns) into a grid and a twin that works every row out after each push, and compares
+rows, levels, row numbers, every group's key, label, count, rows, totals and `avgCounts`, the
+footer and the group cache, numbers by `Object.is` (pushes into fields nothing reads keep the
+light path of round 5, rounded, and are compared to 9 digits); mutations of five steps fail it
+and two targeted tests hold the remaining guards (one caught a wrong subgroup id). Bench
+(Chromium, 1M rows, grouped by region, every group open, sorted by price, 20 prices a frame,
+new case in `apps/e2e/bench`): median call 1,344 → 43.8 / 43.1 ms in two runs, p95 1,519 →
+58 / 56 ms; the flat cases unchanged. **Cap.** `totalsCacheSize` (default 2^24 numbers, 128
+MB, far above a million rows with a few aggregate columns) caps the kept numbers of both caches;
+above it the push adds up the rows as before. Both caches are dropped on any pass that does not
+use them (tree data, a grouped full pass, new data), not only when the flat path next runs.
+**Names on cut.** A cut pasted into another linked sheet rewrites the source grid's own `names`
+too: `SheetLinks.namesOf(model)` (new) reaches a linked grid's names through the workbook, and
+an entry in the target grid's undo step puts them back (its texts follow later server inserts
+like the other kept formulas). Rejected: rewriting the source names from the source grid on its
+next refresh (the cut and the paste would be two undo steps in two grids); Kahan sums for
+groups (rounds differently from the full pass, as in 93); keeping groups across opening and
+closing (the full pass owns that state). Not done: a push that empties or creates a group still
+runs the full pass; a cut and paste inside one sheet still moves only the pasted formulas.
+
+Done (114): the Angular adapter's tests compile the components of `packages/angular/test/aot`
+with `ngc` (full AOT, the `@angular/compiler-cli` of the package) in a Vitest global setup,
+into `test/aot/dist`, and `test/signals.test.ts` imports the compiled file: a cell component
+whose five inputs are all `input()` (one aliased, two with `numberAttribute` /
+`booleanAttribute`, one `input.required`). Three tests: the class carries `ɵcmp` and
+`reflectComponentType` reports every input as a signal input; the inputs are set, aliases and
+transforms included; on the same component element, inputs a new `ngCell` leaves out return to
+their initial values and come back when set again, while the required one keeps its last value.
+The reset code of 95 already handled signal inputs (read through the signal), so no change was
+needed there; disabling that read fails the third test. An input with a `transform` is reset
+through `setInput`, so it gets the transform of its initial value, as documented. Rejected: the
+Analog Vite plugin (a new dependency, and an AOT compile in Vite's dev mode, not the `ngc` an
+app's build runs); compiling every adapter test AOT (the JIT tests define their components
+inline beside the tests, which keeps them readable); the compiler's JIT transform
+(`angularJitApplicationTransform`), which the item ruled out by asking for AOT. Costs about ten
+seconds per run of the Angular tests (11 tests, 5 files).
+
+Done (115): Portuguese (Brazil), Italian, Dutch, Polish, Russian, Turkish, Indonesian and Thai,
+each its own entry point (`gridnova/locales/pt-BR`, exported as `ptBR` because an identifier
+cannot hold the hyphen; `it`, `nl`, `pl`, `ru`, `tr`, `id`, `th`) in the build, the package
+exports and the Storybook language menu. The key-set test covers all fifteen (62 tests; a code
+with a region is the locale itself). Counted texts in Polish and Russian put the number after a
+colon or in brackets, since `{count}` cannot choose between their plural forms; Turkish
+sentences never hang a suffix on a placeholder. API.md marks the eight as awaiting a
+native-speaker review. Keys other round 7 groups add are not in these files yet: they are
+filled in at the merge.

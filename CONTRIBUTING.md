@@ -58,6 +58,16 @@ folder). Run it after changing `export/xlsx.ts`, `excelFormula.ts` or `xlsxChart
 LibreOffice is not Excel: it proves the files are well-formed and computed alike, not that
 Excel shows them the same.
 
+### Angular tests: JIT and AOT
+
+The Angular adapter's tests (`packages/angular/test`) compile their components at run time
+(JIT, `test/setup.ts` loads `@angular/compiler`). Signal inputs (`input()`) are inputs only
+after the compiler's transform, which JIT does not run, so a component that uses them goes in
+`test/aot/`: the tests' global setup (`test/aot/compile.ts`) compiles that folder with `ngc`
+(full AOT, as an app's build) into `test/aot/dist`, and a test imports the compiled file
+(`test/signals.test.ts` shows how: the path is built at run time, the type comes from the
+source). It adds about ten seconds to the package's test run.
+
 ## Storybook
 
 `apps/storybook` (package `gridnova-storybook`) uses `@storybook/html-vite`: the stories call
