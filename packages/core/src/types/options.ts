@@ -7,6 +7,7 @@ import type { DataSource, ViewportSource } from './server';
 import type { PivotConfig, PivotDrillDownParams } from './pivot';
 import type { CellFormatEntry, CellNote, UserFormattingOptions } from './cells';
 import type { GridPlugin } from '../core/plugin';
+import type { GridModule } from '../core/modules';
 import type { LocaleText } from '../core/locale';
 import type { KeyBindings } from './keys';
 import type { GridComponents } from './controls';
@@ -670,6 +671,12 @@ export interface GridOptions<T = RowData> {
   rowStyle?: (node: RowNode<T>) => CellStyle | undefined;
   /** Plugins, set up in order when the grid is created. */
   plugins?: GridPlugin<T>[];
+  /**
+   * Feature modules for this grid (`gridnova/lite`): `[excelModule, pdfModule, …]` from
+   * `gridnova/modules`. The `gridnova` entry registers every module, so it needs none.
+   * Read when the grid is created. See [Light entry point](#light-entry-point).
+   */
+  modules?: GridModule[];
   /**
    * Cross-field validation, run with the column validators. Return messages keyed by
    * column id (or `_row` for the row as a whole).

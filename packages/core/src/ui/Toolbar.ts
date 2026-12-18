@@ -200,7 +200,11 @@ export class Toolbar<T> {
       print: () => void api.print(opts.print),
     };
     const items: MenuItem[] = [];
-    for (const format of o.exportFormats ?? DEFAULT_FORMATS) {
+    // by default, the file formats whose module the grid has (all of them from `gridnova`)
+    const formats =
+      o.exportFormats ??
+      DEFAULT_FORMATS.filter((f) => f === 'csv' || f === 'print' || g.modules.has(f));
+    for (const format of formats) {
       const action = run[format];
       if (action)
         items.push({ id: `export:${format}`, label: g.text(EXPORT_TEXT[format]), action });

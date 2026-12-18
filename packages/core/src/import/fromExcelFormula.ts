@@ -4,7 +4,7 @@
  * grid would work out differently is left out (the cell keeps the value Excel saved).
  */
 import { BUILTIN_FUNCTIONS, parseFormula, rewriteReferences, type Node } from '../formula/formula';
-import { LAZY_FUNCTIONS } from '../formula/functions';
+import { LAZY_FUNCTIONS } from '../formula/library';
 import type { CellAddress } from '../formula/a1';
 import { NATIVE, PREFIXED } from '../export/excelFormula';
 

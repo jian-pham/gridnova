@@ -1,4 +1,10 @@
-// Public entry point. Everything exported here is the supported API.
+// Public entry point. Everything exported here is the supported API. It registers every
+// feature module, so grids made from here have all features; gridnova/lite (lite.ts) is the
+// same grid without them.
+import { registerModules } from './core/modules';
+import { allModules } from './modules';
+
+registerModules(...allModules);
 
 export { createGrid } from './api/createGrid';
 export { Grid } from './api/Grid';
@@ -133,5 +139,20 @@ export type {
   XlsxChartRange,
   XlsxChartSeries,
 } from './export/xlsx';
+
+// feature modules (registered above; gridnova/lite takes them in `modules`)
+export { registerModules } from './core/modules';
+export type { GridModule, GridModuleName } from './core/modules';
+export {
+  allModules,
+  excelModule,
+  pdfModule,
+  wordModule,
+  chartsModule,
+  pivotModule,
+  formulaModule,
+  clipboardHtmlModule,
+  aiModule,
+} from './modules';
 
 export * from './types';

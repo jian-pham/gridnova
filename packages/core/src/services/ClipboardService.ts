@@ -5,12 +5,7 @@ import { toEventChanges, type CellUpdate } from './EditService';
 import { parseDelimited, toDelimited } from '../export/delimited';
 import { toDate, toDateInputValue, toSerial } from '../utils/value';
 import { rewriteReferences } from '../formula/formula';
-import {
-  matchesText,
-  parseClipboardHtml,
-  toClipboardHtml,
-  type ClipboardHtmlCell,
-} from '../export/clipboardHtml';
+import { matchesText, type ClipboardHtmlCell } from '../export/clipboardHtml';
 import { columnNumFmt } from './ExportService';
 
 /**
@@ -166,7 +161,7 @@ export class ClipboardService<T> {
     if (!g.selection.range) return '';
     const range = { ...g.selection.range };
     const text = this.getSelectionText();
-    const html = this.getSelectionHtml();
+    const html = this.copyHtml();
     const copied = this.captureFormulas(text, cut);
     await this.write(text, html);
     this.copied = copied;
@@ -273,6 +268,7 @@ export class ClipboardService<T> {
    */
   getSelectionHtml(): string {
     const { g } = this;
+    const { toClipboardHtml } = g.need('clipboardHtml');
     const r = g.selection.range;
     if (!r) return '';
     const dataCols = (from: number, to: number) => {
@@ -313,6 +309,11 @@ export class ClipboardService<T> {
     return toClipboardHtml(out);
   }
 
+  /** The HTML a copy puts next to the text: none without the rich clipboard module. */
+  copyHtml(): string | null {
+    return this.g.modules.has('clipboardHtml') ? this.getSelectionHtml() : null;
+  }
+
   /**
    * A copied cell: its text, its format, and its number for Excel (`x:num`). The column's
    * number format and the number go along only without a `formatter` (whose text Excel would
@@ -350,7 +351,10 @@ export class ClipboardService<T> {
     const r = g.selection.range;
     if (!r) return;
     const parsed = parseDelimited(text);
-    const read = html && this.wantsFormats() ? parseClipboardHtml(html) : null;
+    const read =
+      html && this.wantsFormats() && g.modules.has('clipboardHtml')
+        ? g.need('clipboardHtml').parseClipboardHtml(html)
+        : null;
     const formats = read && matchesText(read, parsed) ? read.formats : null;
     const ask: { range: typeof r; data: string[][]; formats: (CellFormat | null)[][] | null } = {
       range: { ...r },

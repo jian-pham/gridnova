@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['bench/**/*.perf.ts'],
+    setupFiles: ['test/setup.ts'],
     testTimeout: 600_000,
   },
 });

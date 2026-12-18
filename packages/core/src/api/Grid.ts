@@ -74,16 +74,14 @@ import { assignOptions } from '../core/options';
 import type { XlsxSheet } from '../export/xlsx';
 import { parseCombo } from '../interaction/keys';
 import { Column } from '../model/ColumnModel';
-import {
-  openRangeChart,
-  openPivotChart,
-  type PivotChartHandle,
-  type PivotChartOptions,
-  rangeChartData,
-  type RangeChartData,
-  type RangeChartHandle,
-  type RangeChartOptions,
+import type {
+  PivotChartHandle,
+  PivotChartOptions,
+  RangeChartData,
+  RangeChartHandle,
+  RangeChartOptions,
 } from '../ui/RangeChart';
+import { setupModule } from '../core/modules';
 import type { FormulaFunction } from '../formula/formula';
 import type { GridPlugin } from '../core/plugin';
 import type { CellHook, CellRendererFn, HeaderHook } from '../core/Registry';
@@ -110,6 +108,8 @@ export class Grid<T = RowData> {
   private readonly core: GridCore<T>;
 
   constructor(container: HTMLElement, options: GridOptions<T>) {
+    // before the core: the formula module fills the function library its models copy
+    options.modules?.forEach(setupModule);
     const core = (this.core = new GridCore<T>(this, container, options));
     // events emitted while a method of this API runs get origin 'api'
     for (const key of Object.getOwnPropertyNames(Grid.prototype)) {
@@ -1155,7 +1155,7 @@ export class Grid<T = RowData> {
    * follows edits of its cells; `close()` removes it. Null when there is no range.
    */
   openChart(options: RangeChartOptions = {}): RangeChartHandle | null {
-    return openRangeChart(this.core, options);
+    return this.core.need('charts').openRangeChart(this.core, options);
   }
 
   /**
@@ -1164,13 +1164,13 @@ export class Grid<T = RowData> {
    * there are column fields). Null when there is no pivot to chart.
    */
   openPivotChart(options: PivotChartOptions<T> = {}): PivotChartHandle<T> | null {
-    return openPivotChart(this.core, options);
+    return this.core.need('charts').openPivotChart(this.core, options);
   }
 
   /** The numbers a chart of the range would show, to draw with a chart library of your own. */
   getChartData(range?: CellRange): RangeChartData | null {
     const r = range ?? this.core.selection.range;
-    return r ? rangeChartData(this.core, r) : null;
+    return r ? this.core.need('charts').rangeChartData(this.core, r) : null;
   }
 
   // ================================================================ pivot
@@ -1504,7 +1504,9 @@ export class Grid<T = RowData> {
   // ================================================================ options and lifecycle
 
   /** Changes options after creation. Columns and rows have their own methods. */
-  setOptions(options: Partial<Omit<GridOptions<T>, 'columns' | 'rowData' | 'plugins'>>): void {
+  setOptions(
+    options: Partial<Omit<GridOptions<T>, 'columns' | 'rowData' | 'plugins' | 'modules'>>,
+  ): void {
     const { core } = this;
     core.editing.commitQuietly();
     const structural = [

@@ -38,6 +38,46 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./lite": {
+      "types": "./dist/lite.d.ts",
+      "import": "./dist/lite.js"
+    },
+    "./modules": {
+      "types": "./dist/modules.d.ts",
+      "import": "./dist/modules.js"
+    },
+    "./modules/excel": {
+      "types": "./dist/modules/excel.d.ts",
+      "import": "./dist/modules/excel.js"
+    },
+    "./modules/pdf": {
+      "types": "./dist/modules/pdf.d.ts",
+      "import": "./dist/modules/pdf.js"
+    },
+    "./modules/word": {
+      "types": "./dist/modules/word.d.ts",
+      "import": "./dist/modules/word.js"
+    },
+    "./modules/charts": {
+      "types": "./dist/modules/charts.d.ts",
+      "import": "./dist/modules/charts.js"
+    },
+    "./modules/pivot": {
+      "types": "./dist/modules/pivot.d.ts",
+      "import": "./dist/modules/pivot.js"
+    },
+    "./modules/formulas": {
+      "types": "./dist/modules/formulas.d.ts",
+      "import": "./dist/modules/formulas.js"
+    },
+    "./modules/clipboard-html": {
+      "types": "./dist/modules/clipboard-html.d.ts",
+      "import": "./dist/modules/clipboard-html.js"
+    },
+    "./modules/ai": {
+      "types": "./dist/modules/ai.d.ts",
+      "import": "./dist/modules/ai.js"
+    },
     "./locales/vi": {
       "import": {
         "types": "./dist/locales/vi.d.ts",
@@ -118,7 +158,11 @@
   "unpkg": "./dist/gridnova.global.js",
   "jsdelivr": "./dist/gridnova.global.js",
   "sideEffects": [
-    "*.css"
+    "*.css",
+    "./dist/index.js",
+    "./dist/index.cjs",
+    "./dist/gridnova.global.js",
+    "./src/index.ts"
   ],
   "files": [
     "dist",
@@ -126,7 +170,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsup && node scripts/copy-css.mjs",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsup && node scripts/copy-css.mjs",
     "dev": "tsup --watch",
     "test": "vitest run",
     "test:watch": "vitest",

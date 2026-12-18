@@ -15,13 +15,12 @@ import type {
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { toDelimited } from '../export/delimited';
-import { buildDocx, DOCX_MIME, type DocxLayout } from '../export/docx';
-import { buildPdf, loadFonts, type PdfImage } from '../export/pdf/pdf';
+import { DOCX_MIME, type DocxLayout } from '../export/docx';
+import type { PdfImage } from '../export/pdf/pdf';
 
 import { cssBorder, type PrintAlign, type PrintRow, type PrintTable } from '../export/pdf/table';
 import { formatWithCode } from '../formula/textformat';
 import {
-  buildXlsx,
   sheetNames,
   toArgb,
   XLSX_MIME,
@@ -34,16 +33,9 @@ import {
   type XlsxFormulaCell,
   type XlsxSheet,
 } from '../export/xlsx';
-import {
-  sheetLayout,
-  toExcelFormula,
-  type ExcelFormula,
-  type ExcelFormulaContext,
-  type SheetLayout,
-} from '../export/excelFormula';
+import type { ExcelFormula, ExcelFormulaContext, SheetLayout } from '../export/excelFormula';
 import type { ColumnModel } from '../model/ColumnModel';
 import { isErrorCode, isValidName } from '../formula/formula';
-import { loadImages } from '../export/images';
 import { conditionalFormat, type ColorMix } from '../ui/conditional';
 import { srcOf } from '../ui/renderers/media';
 import { downloadBlob } from '../ui/elements';
@@ -103,6 +95,11 @@ const SUBTOTAL_CODES: Record<string, number> = { sum: 9, avg: 1, count: 3, min: 
 /** CSV and Excel export of what is displayed. */
 export class ExportService<T> {
   constructor(private readonly g: GridCore<T>) {}
+
+  /** The Excel module's writers (`gridnova/modules/excel`); throws without it. */
+  private get xl() {
+    return this.g.need('excel');
+  }
 
   private columns(o: ExportOptions): Column<T>[] {
     const { g } = this;
@@ -192,12 +189,12 @@ export class ExportService<T> {
 
   /** .xlsx bytes: header groups, group rows (outlined), totals, number and date formats. */
   excel(o: ExportOptions = {}): Uint8Array {
-    return buildXlsx(this.sheet(o));
+    return this.xl.buildXlsx(this.sheet(o));
   }
 
   /** `excel`, with the pictures of `includeImages` loaded and placed. */
   async excelAsync(o: ExportOptions = {}): Promise<Uint8Array> {
-    return buildXlsx(await this.sheetAsync(o));
+    return this.xl.buildXlsx(await this.sheetAsync(o));
   }
 
   /**
@@ -207,7 +204,7 @@ export class ExportService<T> {
   async sheetAsync(o: ExportOptions = {}, book?: WorkbookFormulaLinks): Promise<XlsxSheet> {
     const built = this.build(o, book);
     const plain = built.sheet;
-    const sheet = o.includeImages ? await loadImages(plain, o.loadImage) : plain;
+    const sheet = o.includeImages ? await this.xl.loadImages(plain, o.loadImage) : plain;
     if (!o.charts?.length) return sheet;
     // each chart in a row of its own, after an empty row
     const rows = [...sheet.rows];
@@ -346,7 +343,7 @@ export class ExportService<T> {
       const k = n.group ? undefined : index.get(n.data);
       if (k !== undefined) rowOut[k] = first + i;
     });
-    return sheetLayout(
+    return this.xl.sheetLayout(
       model.sheetColumns.map((c) => cols.indexOf(c)),
       rowOut,
     );
@@ -399,7 +396,7 @@ export class ExportService<T> {
       busy.add(key);
       let fx: ExcelFormula | null;
       try {
-        fx = toExcelFormula(entry.formula, ctx);
+        fx = this.xl.toExcelFormula(entry.formula, ctx);
       } finally {
         busy.delete(key);
       }
@@ -473,6 +470,7 @@ export class ExportService<T> {
       // a column or field of the row wins over a name, as in the grid
       definedName: (name) => (names && !isField(name) ? names.lookup(name) : null),
     };
+    const { toExcelFormula } = this.xl;
     return (src, at) => {
       here = at;
       return toExcelFormula(src, ctx);
@@ -619,6 +617,7 @@ export class ExportService<T> {
     o: ExportOptions,
     book: WorkbookFormulaLinks | undefined,
   ): { sheet: XlsxSheet; cols: Column<T>[]; list: RowNode<T>[] } {
+    void this.xl; // an Excel sheet: fails at once without the module
     const { g } = this;
     const cols = this.columns(o);
     const formatted = o.formatted ?? false;
@@ -1228,6 +1227,7 @@ ${[...looks].map(([css, n]) => `td.f-${n} { ${css} }`).join('\n')}
 
   /** `pdf`, with `charts` drawn on pages after the table. */
   async pdfAsync(o: PdfOptions = {}): Promise<Uint8Array> {
+    this.g.need('pdf');
     const images: PdfImage[] = [];
     for (const chart of o.charts ?? []) {
       const canvas = await chart.toCanvas(2);
@@ -1249,6 +1249,7 @@ ${[...looks].map(([css, n]) => `td.f-${n} { ${css} }`).join('\n')}
 
   /** PDF bytes of the same table `print()` prints. */
   pdf(o: PdfOptions = {}, images?: PdfImage[]): Uint8Array {
+    const { buildPdf, loadFonts } = this.g.need('pdf');
     const fonts = o.fonts ? loadFonts(o.fonts, o.subsetFonts !== false) : undefined;
     // a check mark only when the font has one; Helvetica (WinAnsi) does not
     const check = fonts?.regular?.hasChar('\u2713') ? '\u2713' : this.g.text('yes');
@@ -1267,6 +1268,7 @@ ${[...looks].map(([css, n]) => `td.f-${n} { ${css} }`).join('\n')}
 
   /** .docx bytes of the same table `print()` prints, with cell formats and page numbers. */
   word(o: WordOptions = {}): Uint8Array {
+    const { buildDocx } = this.g.need('word');
     // the page label with Word fields where {page} and {pages} stand
     const marked = this.g.text('pdfPageNumber', { page: '\ue000', pages: '\ue001' });
     const pageLabel: NonNullable<DocxLayout['pageLabel']> = [];

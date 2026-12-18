@@ -34,6 +34,10 @@ pnpm --filter gridnova check:libreoffice   # exported .xlsx files opened in Libr
 
 Run the bench before and after changes to sorting, filtering, grouping or editing, and mention the numbers in the pull request.
 
+### Feature modules
+
+Heavy features (file writers and readers, charts, pivot, formula functions, AI hooks, rich clipboard) stay out of `gridnova/lite`: the core reaches them only through `GridCore.need(name)` (`core/modules.ts`), and only `src/modules/*.ts` imports their code. A new export goes in `src/index.ts` and, unless it is heavy, in `src/lite.ts` too (heavy ones in their module's entry point); `test/lite.test.ts` fails until it is in one of them.
+
 ### Excel files in LibreOffice
 
 `check:libreoffice` (`packages/core/test/libreoffice/xlsx-libreoffice.check.ts`) writes a file for every
@@ -180,7 +184,8 @@ Publishing stays with the owner; these checks make sure a release would ship wha
 `packages/core/src` is split into layers. Higher layers call lower ones, never the reverse.
 
 - `api/`: the public `Grid` class and `createGrid`. A thin facade where every method calls into the modules below. Add new public methods here.
-- `core/`: `GridCore` (owns state and wires the modules), resolved options, the `Registry` (editors, renderers, aggregates, presets, hooks), plugins and locale text.
+- `core/`: `GridCore` (owns state and wires the modules), resolved options, the `Registry` (editors, renderers, aggregates, presets, hooks), plugins, feature modules (`modules.ts`) and locale text.
+- `modules/`: the feature modules of `gridnova/lite` (`gridnova/modules/<name>`), the only files that import the heavy code.
 - `services/`: behavior without DOM: data, editing and validation, selection, columns, view (sort/filter/group), clipboard, export, save.
 - `ui/`: DOM rendering only: `Frame` (layout, panes, overlay), `HeaderView`, `BodyView`, `CellView`, `FooterView`, `RowForm`, `Renderer` (batches repaints) and the `elements.ts` helpers.
 - `interaction/`: mouse, header, keyboard and clipboard handlers that turn DOM events into service calls.

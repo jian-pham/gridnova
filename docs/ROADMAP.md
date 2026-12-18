@@ -1787,6 +1787,34 @@ Safari on a Mac.
   gzip size, and fails above a budget written in the repo; it runs in `pnpm test` (or its own
   CI step). API.md's Performance section gives the numbers.
 
+Done (101): `gridnova/lite` exports the grid without eight feature modules, each with an entry
+point of its own (`gridnova/modules/excel`, `pdf`, `word`, `charts`, `pivot`, `formulas`,
+`clipboard-html`, `ai`; all at once from `gridnova/modules`), passed in the new `modules`
+option or to `registerModules`. No file moved: the services stay in the core and reach a
+module's code through `GridCore.need(name)` (`core/modules.ts`), which throws an error naming
+the import; only `src/modules/*.ts` imports the heavy files. The AI services are stand-ins
+without their module (reads used on every render answer "off", the rest throws), and the
+options that need it (`smartPaste`, `queryAssistant`, a column with `ai`) throw at creation.
+The formula functions moved behind a shared library (`formula/library.ts`) the formula module
+fills, so formulas in a lite grid still work out operators, references and registered
+functions, a built-in name gives `#NAME?` and the grid warns once. Copy and paste fall back to
+plain text without the rich clipboard module, and the toolbar's Export menu lists only the
+formats the grid can write. `gridnova` registers every module on import (its entry file is in
+`sideEffects`, or Rollup drops the call: the stories caught it) and is otherwise unchanged; a
+test checks every export of `gridnova` is in `gridnova/lite` or `gridnova/modules`. The lite
+entry and the modules are ES modules only: they share chunks with `gridnova`, which a CommonJS
+build cannot (each file would carry its own grid and module registry). Minimal app: 725.4 →
+533.0 KB minified, 241.6 → 171.4 KB gzipped (−27 % / −29 %). Not split, so still in the lite
+grid: CSV export and printing (`ExportService`, 27 KB, shared with the file writers; splitting
+it needs that file restructured, which groups B and C edit this round), spreadsheet mode's
+merges, freeze panes and names (`SheetService`, 17 KB, read on every render), the pivot's state
+(`PivotService`, 7 KB, read across the core) and CSV import. Adapters keep importing `gridnova`.
+Rejected: modules by grid option only, without a registry (`gridnova` would need a `Grid`
+subclass of its own, and the grids `createWorkbook` and `importWorkbook` make would lack them); dynamic
+`import()` of the writers (every export method would turn async: an API change); one
+`gridnova/modules` file only (bundlers without tree shaking, and Vite's dev pre-bundling, would
+load every module).
+
 ## 103–104. Protection and hyperlinks (group B)
 
 - **103:** `protection` (option and `protectSheet` / `unprotectSheet`): under protection,
