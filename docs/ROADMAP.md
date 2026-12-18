@@ -1841,6 +1841,24 @@ Safari on a Mac.
 - **112:** `save()` through the same adapter: inserts, updates and deletes as OData requests
   (or `$batch`), REST calls or GraphQL mutations, with the server's errors on the rows.
 
+**Done (111).** `gridnova/adapters` is a tsup entry of its own (`src/adapters`, `exports` and
+check-packs list it; check-packs also fails if `odataSource` shows up in `dist/index.*` or the
+script-tag build). All three sources share one translation: the grid's request becomes a
+`FilterNode` tree with the grid's own meaning (text ignoring case, a date's equals as its local
+day, `in` with blanks, combined filters by part kind, the filter builder's groups, open group
+keys, `parentField` for tree levels), which OData writes as `$filter` / `$apply` and REST and
+GraphQL send as JSON. OData literals are typed by `columns` / `fields` and checked (a value or
+property name that is not of its type throws); `in` is written as `eq … or` unless `useIn`
+(4.01). Group levels use `$apply=filter/groupby/aggregate` with the count in `__count`;
+`totals: true` asks `$apply=aggregate` per top-level block. Set-filter values are `in` lists,
+and `getFilterValues(colId)` fetches distinct values for `filterValues` (the grid has no
+function form; adding one was out of scope). Reads pass the grid's signal and retry only when
+`retry` is set (the grid has no retries of its own). Pivot requests are refused by OData. The
+story `Data › Data adapters` runs the three against a pretend server in the page that parses
+the OData it gets, and a Storybook test checks each translation round trip against the same
+filter in memory. Standalone the entry is 18 KB minified (7 KB gzip). Docs: API.md, Data
+adapters.
+
 ## 113–115. Leftovers and translations (group G)
 
 - **113:** a push into a grouped, sorted grid moves only the changed rows and its group totals

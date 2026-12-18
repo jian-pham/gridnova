@@ -108,6 +108,16 @@
         "default": "./dist/locales/es.cjs"
       }
     },
+    "./adapters": {
+      "import": {
+        "types": "./dist/adapters.d.ts",
+        "default": "./dist/adapters.js"
+      },
+      "require": {
+        "types": "./dist/adapters.d.cts",
+        "default": "./dist/adapters.cjs"
+      }
+    },
     "./style.css": "./dist/gridnova.css",
     "./gridnova.css": "./dist/gridnova.css",
     "./themes/ledger.css": "./dist/themes/ledger.css",

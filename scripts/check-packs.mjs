@@ -16,7 +16,10 @@ import { gunzipSync } from 'node:zlib';
 const root = new URL('..', import.meta.url);
 const packagesDir = new URL('packages/', root);
 
-/** What each package must ship beyond the common checks: [description, test on file list]. */
+/**
+ * What each package must ship beyond the common checks: [description, test on the file list
+ * and the files' contents by path].
+ */
 const EXTRA = {
   gridnova: [
     ['the CSS (dist/gridnova.css)', (f) => f.has('dist/gridnova.css')],
@@ -25,6 +28,15 @@ const EXTRA = {
       `the ${t} theme (dist/themes/${t}.css)`,
       (f) => f.has(`dist/themes/${t}.css`),
     ]),
+    ['the adapters entry (dist/adapters.js)', (f) => f.has('dist/adapters.js')],
+    // gridnova/adapters is its own entry: the main bundle and the script-tag build leave it out
+    [
+      'a main bundle without the adapters (odataSource is in index.js or the script build)',
+      (_, files) =>
+        !['dist/index.js', 'dist/index.cjs', 'dist/gridnova.global.js'].some((p) =>
+          files.get(p)?.toString('utf8').includes('odataSource'),
+        ),
+    ],
   ],
   'gridnova-element': [['the script-tag build', (f) => f.has('dist/gridnova-element.global.js')]],
   'gridnova-svelte': [['the component', (f) => f.has('dist/GridNova.svelte')]],
@@ -102,7 +114,7 @@ function check(dir, out) {
   const raw = files.get('package.json').toString('utf8');
   if (raw.includes('workspace:')) problems.push('a "workspace:" version is left in package.json');
   for (const [what, test] of EXTRA[pkg.name] ?? [])
-    if (!test(names)) problems.push(`missing ${what}`);
+    if (!test(names, files)) problems.push(`missing ${what}`);
   return { name: pkg.name, file: info.filename, count: names.size, problems };
 }
 

@@ -1,0 +1,149 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { DataSourceParams, DataSourceResult } from '../types';
+import { Fields, getPath } from './fields';
+import { AdapterError, Http, errorMessage, httpText, readBody } from './http';
+import { restParts, type RestRequestParts } from './rest';
+import type { AdapterOptions, AdapterSource } from './types';
+
+/** The variables a GraphQL read sends, before `variables` changes them. */
+export type GraphQLReadVariables = Omit<RestRequestParts, 'sort' | 'page' | 'pageSize'> & {
+  sort: Array<{ field: string; dir: 'ASC' | 'DESC' }>;
+};
+
+/** `graphqlSource` options. */
+export interface GraphQLSourceOptions<T> extends AdapterOptions<T> {
+  /** The GraphQL endpoint. */
+  url: string;
+  /**
+   * The query that reads rows. It gets the variables `offset`, `limit`, `sort`
+   * (`[{ field, dir: 'ASC' | 'DESC' }]`), `filter` (every filter as one tree), `search`,
+   * `groupBy`, `aggregates` and `parentId`; declare the ones it uses (or map them with `variables`).
+   */
+  query: string;
+  operationName?: string;
+  /** Turns the variables into what the schema takes (a Hasura `where`, a Prisma `orderBy`, …). */
+  variables?: (
+    variables: GraphQLReadVariables,
+    params: DataSourceParams,
+  ) => Record<string, unknown>;
+  /** Where the rows are in `data` (`'orders.nodes'`). Default: the first field, or its `nodes` / `items` / `rows` / `edges`. */
+  rowsPath?: string;
+  /** Where the row count is in `data` (`'orders.totalCount'`). Default: next to the rows, `totalCount` / `total` / `count`. */
+  countPath?: string;
+  /** Where the footer totals are in `data`. */
+  totalsPath?: string;
+  /** Reads `data` yourself instead. */
+  parse?: (data: any, params: DataSourceParams) => DataSourceResult<T>;
+  /** The query that lists a column's distinct values: it gets `field`; the answer is its first field, a list. */
+  valuesQuery?: string;
+}
+
+/** The value at `a.b.c` of `data`. */
+function at(data: any, path: string): any {
+  return path.split('.').reduce((cur, k) => (cur == null ? undefined : cur[k]), data);
+}
+
+function firstField(data: any): any {
+  if (!data || typeof data !== 'object') return undefined;
+  const k = Object.keys(data)[0];
+  return k === undefined ? undefined : data[k];
+}
+
+function parseDefault<T>(data: any, options: GraphQLSourceOptions<T>): DataSourceResult<T> {
+  let container: any;
+  let rows: any;
+  if (options.rowsPath) rows = at(data, options.rowsPath);
+  else {
+    container = firstField(data);
+    if (Array.isArray(container)) rows = container;
+    else if (container && typeof container === 'object') {
+      rows = container.nodes ?? container.items ?? container.rows;
+      if (!rows && Array.isArray(container.edges)) rows = container.edges.map((e: any) => e?.node);
+    }
+  }
+  if (!Array.isArray(rows))
+    throw new AdapterError('[gridnova] graphqlSource: no rows in the answer', 200, data);
+  const result: DataSourceResult<T> = { rows };
+  const count = options.countPath
+    ? at(data, options.countPath)
+    : container && !Array.isArray(container)
+      ? (container.totalCount ?? container.total ?? container.count)
+      : undefined;
+  if (typeof count === 'number') result.rowCount = count;
+  const totals = options.totalsPath ? at(data, options.totalsPath) : container?.totals;
+  if (totals && typeof totals === 'object') result.totals = totals;
+  return result;
+}
+
+/**
+ * A `dataSource` over a GraphQL endpoint: the app gives the query and where the rows are; the
+ * grid's request goes as variables.
+ */
+export function graphqlSource<T = any>(options: GraphQLSourceOptions<T>): AdapterSource<T> {
+  const fields = new Fields(options);
+  const http = new Http(options);
+
+  /** Posts a GraphQL request; `errors` in the answer throw. */
+  async function post(
+    query: string,
+    variables: Record<string, unknown>,
+    signal: AbortSignal | undefined,
+    read: boolean,
+    operationName?: string,
+  ): Promise<{ res: Response; body: any }> {
+    const res = await http.send(
+      options.url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ query, variables, ...(operationName ? { operationName } : {}) }),
+        signal,
+      },
+      read,
+    );
+    return { res, body: await readBody(res) };
+  }
+
+  async function read(
+    query: string,
+    variables: Record<string, unknown>,
+    signal?: AbortSignal,
+    name?: string,
+  ) {
+    const { res, body } = await post(query, variables, signal, true, name);
+    if (!res.ok || body?.errors?.length)
+      throw new AdapterError(errorMessage(body) ?? httpText(res), res.status, body);
+    return body?.data;
+  }
+
+  async function getRows(params: DataSourceParams): Promise<DataSourceResult<T>> {
+    const parts = restParts(params, options, fields);
+    const built: GraphQLReadVariables = {
+      offset: parts.offset,
+      limit: parts.limit,
+      sort: parts.sort.map((s) => ({ field: s.field, dir: s.dir === 'desc' ? 'DESC' : 'ASC' })),
+      filter: parts.filter,
+      search: parts.search,
+      groupBy: parts.groupBy,
+      aggregates: parts.aggregates,
+      parentId: parts.parentId,
+      pivot: parts.pivot,
+    };
+    const variables = options.variables ? options.variables(built, params) : { ...built };
+    const data = await read(options.query, variables, params.signal, options.operationName);
+    const result = options.parse ? options.parse(data, params) : parseDefault(data, options);
+    return { ...result, rows: result.rows.map((r) => fields.fromServer<T>(r)) };
+  }
+
+  async function getFilterValues(colId: string, opts: { signal?: AbortSignal } = {}) {
+    if (!options.valuesQuery)
+      throw new AdapterError('[gridnova] graphqlSource needs `valuesQuery` for filter values');
+    const f = fields.get(colId);
+    const data = await read(options.valuesQuery, { field: f.name }, opts.signal);
+    const list = firstField(data);
+    return Array.isArray(list)
+      ? list.map((v) => (v && typeof v === 'object' ? (v.value ?? getPath(v, f.name)) : v))
+      : [];
+  }
+  return { getRows, getFilterValues };
+}

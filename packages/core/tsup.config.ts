@@ -13,6 +13,8 @@ export default defineConfig([
       'locales/fr': 'src/locales/fr.ts',
       'locales/de': 'src/locales/de.ts',
       'locales/es': 'src/locales/es.ts',
+      // data sources over OData, REST and GraphQL: gridnova/adapters
+      adapters: 'src/adapters/index.ts',
     },
     format: ['esm', 'cjs'],
     dts: true,

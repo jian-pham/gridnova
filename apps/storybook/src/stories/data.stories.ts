@@ -6,6 +6,8 @@ import {
   type PivotConfig,
   type PivotShowAs,
 } from 'gridnova';
+import { graphqlSource, odataSource, restSource } from 'gridnova/adapters';
+import { adapterServer } from '../demos/adapter-server';
 import { fakeServer, fakeTreeServer, folderChildren, type FolderRow } from '../fake-server';
 import {
   delay,
@@ -13,6 +15,7 @@ import {
   makeTree,
   money,
   mount,
+  orderColumns,
   params,
   PRODUCTS,
   REGIONS,
@@ -20,6 +23,7 @@ import {
   STATUSES,
   type Row,
   type Scope,
+  withoutFields,
 } from '../support';
 
 const meta: Meta = { title: 'Data' };
@@ -473,6 +477,92 @@ export const ServerData: StoryObj<ServerArgs> = {
         const update = table.slice(0, 3).map((r) => ({ id: r.id, qty: ++r.qty }));
         grid.applyServerTransaction({ update }, { flash: true });
       });
+      grid.on('rowsLoadError', (e) => s.log(`rowsLoadError ${String(e.error)}`));
+    }),
+};
+
+// ------------------------------------------------------------------ data adapters
+
+interface AdapterArgs {
+  protocol: 'odata' | 'rest' | 'graphql';
+  grouped: boolean;
+  latency: number;
+}
+
+const GQL_ORDERS = `query Orders($offset: Int, $limit: Int, $sort: [Sort!], $filter: JSON, $search: String, $groupBy: String, $aggregates: [Aggregate!]) {
+  orders(offset: $offset, limit: $limit, sort: $sort, filter: $filter, search: $search, groupBy: $groupBy, aggregates: $aggregates) { nodes totalCount }
+}`;
+
+export const DataAdapters: StoryObj<AdapterArgs> = {
+  name: 'Data adapters',
+  args: { protocol: 'odata', grouped: false, latency: 300 },
+  argTypes: {
+    protocol: {
+      control: {
+        type: 'inline-radio',
+        labels: { odata: 'OData v4', rest: 'REST', graphql: 'GraphQL' },
+      },
+      options: ['odata', 'rest', 'graphql'],
+    },
+    latency: { control: { type: 'range', min: 0, max: 2000, step: 100 } },
+  },
+  parameters: params(
+    'gridnova/adapters: odataSource, restSource and graphqlSource make the dataSource from a URL. A pretend server in the page answers their requests (the log shows each one: the sort, filters, filter builder, quick filter, paging and group rows as OData $filter / $apply, REST query parameters or GraphQL variables).',
+    [
+      { protocol: 'rest', latency: 0 },
+      { protocol: 'graphql', latency: 0, grouped: true },
+      { protocol: 'odata', grouped: true, latency: 0 },
+    ],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const table = makeOrders(2000);
+      const fetch = adapterServer(table, {
+        latency: args.latency,
+        log: (line) => s.log(line),
+      });
+      const cols = withoutFields(orderColumns, 'vip');
+      // the date column holds days: an Edm.Date on the OData side
+      const shared = {
+        columns: cols,
+        fields: { date: { type: 'date' as const } },
+        fetch,
+        quickFilterFields: ['code', 'customer'],
+      };
+      const source =
+        args.protocol === 'odata'
+          ? odataSource<Row>({ ...shared, url: '/odata/Orders' })
+          : args.protocol === 'rest'
+            ? restSource<Row>({ ...shared, url: '/api/orders' })
+            : graphqlSource<Row>({
+                ...shared,
+                url: '/graphql',
+                query: GQL_ORDERS,
+              });
+      const grid = s.grid<Row>({
+        columns: cols,
+        getRowId: (r) => r.id,
+        dataSource: source,
+        serverBlockSize: 50,
+        filterRow: true,
+        filterBuilder: true,
+        groupBy: args.grouped ? ['region'] : undefined,
+        getChildCount: args.grouped ? (g) => g.__count : undefined,
+      });
+      if (args.protocol !== 'graphql') {
+        // the region list of the filter popup, from the server
+        source
+          .getFilterValues('region')
+          .then((values) => {
+            s.log(`getFilterValues('region') → ${JSON.stringify(values)}`);
+            grid.setColumns(
+              cols.map((c) => (c.field === 'region' ? { ...c, filterValues: values } : c)),
+            );
+          })
+          .catch((e) => s.log(`getFilterValues failed: ${String(e)}`));
+      }
+      s.button(bar, 'Filter builder…', () => grid.openFilterBuilder());
       grid.on('rowsLoadError', (e) => s.log(`rowsLoadError ${String(e.error)}`));
     }),
 };

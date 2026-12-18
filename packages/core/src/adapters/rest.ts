@@ -1,0 +1,214 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { DataSourceParams, DataSourceResult } from '../types';
+import { Fields, getPath, type ResolvedField } from './fields';
+import { requestFilter } from './filterTree';
+import { AdapterError, Http, httpText, readBody } from './http';
+import type { AdapterOptions, AdapterSource, FilterNode } from './types';
+
+/** What a REST read sends, before `query` or `request` change it. */
+export interface RestRequestParts {
+  /** First row wanted (from 0) and how many. */
+  offset: number;
+  limit: number;
+  /** Page number from 1 and its size (`paging: 'page'`). */
+  page: number;
+  pageSize: number;
+  /** Server names and directions. */
+  sort: Array<{ field: string; dir: 'asc' | 'desc' }>;
+  /** Every filter as one tree (see `FilterNode`), or null. */
+  filter: FilterNode | null;
+  /** The quick filter, when `quickFilterFields` does not take it. */
+  search: string | null;
+  /** At a group level: the field the server groups by, and the totals it gives each group. */
+  groupBy: string | null;
+  aggregates: Array<{ field: string; aggregate: string }> | null;
+  /** A tree level's parent id, when `parentField` does not filter on it. */
+  parentId: string | null;
+  /** Pivot mode: the grid's pivot request, as it is. */
+  pivot: DataSourceParams['pivot'] | null;
+}
+
+/** `restSource` options. */
+export interface RestSourceOptions<T> extends AdapterOptions<T> {
+  /** The collection's URL: `/api/orders`. */
+  url: string;
+  /**
+   * `'GET'` (default) sends the request as query parameters; `'POST'` sends the
+   * {@link RestRequestParts} as a JSON body, for filters too long for a URL.
+   */
+  method?: 'GET' | 'POST';
+  /** `'offset'` (default) sends `offset` and `limit`; `'page'` sends `page` (from 1) and `pageSize`. */
+  paging?: 'offset' | 'page';
+  /**
+   * Query parameter names for GET, by part: `{ offset: 'skip', limit: 'take' }`. `false` leaves
+   * one out. The filter goes as JSON, the sort as `name,-qty`.
+   */
+  params?: Partial<Record<keyof RestRequestParts, string | false>>;
+  /** Changes the query parameters of a GET before it goes (rename, add, turn the tree into your syntax). */
+  query?: (
+    query: Record<string, string>,
+    parts: RestRequestParts,
+    params: DataSourceParams,
+  ) => Record<string, string>;
+  /** The whole request, for anything the other options cannot say. The signal is added. */
+  request?: (
+    parts: RestRequestParts,
+    params: DataSourceParams,
+  ) => { url: string; init?: RequestInit };
+  /**
+   * Reads the answer. Default: an array of rows, or an object with `rows` / `items` / `data` /
+   * `value` / `results` and `total` / `totalCount` / `count` / `rowCount` (else the
+   * `X-Total-Count` header) and `totals`.
+   */
+  parse?: (body: any, response: Response, params: DataSourceParams) => DataSourceResult<T>;
+  /** The URL that lists a column's distinct values. Default: the URL with `?distinct=<field>`. */
+  valuesUrl?: (field: string, colId: string) => string;
+}
+
+const ROW_KEYS = ['rows', 'items', 'data', 'value', 'results'];
+const COUNT_KEYS = ['total', 'totalCount', 'count', 'rowCount', '@odata.count'];
+
+/** The parts of a REST read. */
+export function restParts<T>(
+  params: DataSourceParams,
+  options: Pick<RestSourceOptions<T>, 'quickFilterFields' | 'parentField'>,
+  fields: Fields,
+): RestRequestParts {
+  const { node, search } = requestFilter(params, fields, options);
+  const limit = Math.max(0, params.endRow - params.startRow);
+  const level = params.groupKeys?.length ?? 0;
+  const groupId = params.groupBy?.[level];
+  const group: ResolvedField | undefined = groupId !== undefined ? fields.get(groupId) : undefined;
+  const aggs = group ? fields.aggregates().filter((f) => f.colId !== group.colId) : [];
+  return {
+    offset: params.startRow,
+    limit,
+    page: limit ? Math.floor(params.startRow / limit) + 1 : 1,
+    pageSize: limit,
+    sort: params.sort.map((s) => ({ field: fields.name(s.colId), dir: s.dir })),
+    filter: node,
+    search: search ?? null,
+    groupBy: group ? group.name : null,
+    aggregates: aggs.length
+      ? aggs.map((f) => ({ field: f.name, aggregate: f.aggregate as string }))
+      : null,
+    parentId: options.parentField ? null : (params.parentId ?? null),
+    pivot: params.pivot ?? null,
+  };
+}
+
+/** The query parameters of a GET. */
+function queryOf<T>(
+  parts: RestRequestParts,
+  options: RestSourceOptions<T>,
+): Record<string, string> {
+  const names = options.params ?? {};
+  const out: Record<string, string> = {};
+  const put = (part: keyof RestRequestParts, value: string | null | undefined) => {
+    const name = names[part] === undefined ? part : names[part];
+    if (name === false || value == null || value === '') return;
+    out[name] = value;
+  };
+  if (options.paging === 'page') {
+    put('page', String(parts.page));
+    put('pageSize', String(parts.pageSize));
+  } else {
+    put('offset', String(parts.offset));
+    put('limit', String(parts.limit));
+  }
+  put('sort', parts.sort.map((s) => (s.dir === 'desc' ? `-${s.field}` : s.field)).join(','));
+  put('filter', parts.filter && JSON.stringify(parts.filter));
+  put('search', parts.search);
+  put('groupBy', parts.groupBy);
+  put('aggregates', parts.aggregates?.map((a) => `${a.field}:${a.aggregate}`).join(','));
+  put('parentId', parts.parentId);
+  put('pivot', parts.pivot && JSON.stringify(parts.pivot));
+  return out;
+}
+
+function withParams(url: string, query: Record<string, string>): string {
+  const s = new URLSearchParams(query).toString();
+  return s ? `${url}${url.includes('?') ? '&' : '?'}${s}` : url;
+}
+
+/** The default reading of an answer. */
+function parseDefault<T>(body: any, res: Response): DataSourceResult<T> {
+  let rows: any[] | undefined;
+  let count: unknown;
+  let totals: Record<string, unknown> | undefined;
+  if (Array.isArray(body)) rows = body;
+  else if (body && typeof body === 'object') {
+    const k = ROW_KEYS.find((key) => Array.isArray(body[key]));
+    rows = k ? body[k] : undefined;
+    count = COUNT_KEYS.map((key) => body[key]).find((v) => v != null);
+    if (body.totals && typeof body.totals === 'object') totals = body.totals;
+  }
+  if (!rows)
+    throw new AdapterError('[gridnova] restSource: no rows in the answer', res.status, body);
+  count ??= res.headers.get('X-Total-Count');
+  const result: DataSourceResult<T> = { rows };
+  const n = typeof count === 'string' && count.trim() !== '' ? Number(count) : count;
+  if (typeof n === 'number' && Number.isFinite(n)) result.rowCount = n;
+  if (totals) result.totals = totals;
+  return result;
+}
+
+/**
+ * A `dataSource` over a REST collection. A GET carries `offset`, `limit`, `sort` (`name,-qty`),
+ * `filter` (every filter as a JSON tree), `search`, and at group levels `groupBy` and
+ * `aggregates`; `params`, `query`, `request` and `parse` map it to the API.
+ */
+export function restSource<T = any>(options: RestSourceOptions<T>): AdapterSource<T> {
+  const fields = new Fields(options);
+  const http = new Http(options);
+  const url = options.url.replace(/\/+$/, '');
+
+  async function getRows(params: DataSourceParams): Promise<DataSourceResult<T>> {
+    const parts = restParts(params, options, fields);
+    let target: string;
+    let init: RequestInit;
+    if (options.request) {
+      const r = options.request(parts, params);
+      target = r.url;
+      init = r.init ?? {};
+    } else if (options.method === 'POST') {
+      target = url;
+      init = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(parts),
+      };
+    } else {
+      const q = queryOf(parts, options);
+      target = withParams(url, options.query ? options.query(q, parts, params) : q);
+      init = {};
+    }
+    const res = await http.send(
+      target,
+      {
+        ...init,
+        headers: { Accept: 'application/json', ...(init.headers as Record<string, string>) },
+        signal: params.signal,
+      },
+      true,
+    );
+    const body = await readBody(res);
+    if (!res.ok) throw new AdapterError(httpText(res), res.status, body);
+    const result = (options.parse ?? parseDefault)(body, res, params) as DataSourceResult<T>;
+    return { ...result, rows: result.rows.map((r) => fields.fromServer<T>(r)) };
+  }
+
+  async function getFilterValues(colId: string, opts: { signal?: AbortSignal } = {}) {
+    const f = fields.get(colId);
+    const target = options.valuesUrl
+      ? options.valuesUrl(f.name, colId)
+      : withParams(url, { distinct: f.name });
+    const body: any = await http.json(target, {
+      headers: { Accept: 'application/json' },
+      signal: opts.signal,
+    });
+    const list: any[] = Array.isArray(body) ? body : Array.isArray(body?.values) ? body.values : [];
+    return list.map((v) => (v && typeof v === 'object' ? getPath(v, f.name) : v));
+  }
+  return { getRows, getFilterValues };
+}
