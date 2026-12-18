@@ -32,12 +32,32 @@ interface SheetShape<T> {
   /** The leaf definitions in order, to tell whether the columns changed. */
   leaves: ColumnDef<T>[];
   columns: ColumnDef<T>[];
-  states: Map<string, { pinned: Column<T>['pinned']; hidden: boolean }>;
+  /** What the user changed on each column: pin, visibility and width. */
+  states: Map<string, ColumnLook<T>>;
+  /** Column ids in the user's order (moved columns), specials included. */
+  order: string[];
   merges: Merge[];
   names: Record<string, string> | undefined;
   /** Puts the workbook's names back. */
   workbook?: () => void;
 }
+
+/** A column's pin, visibility and width, kept through rebuilding the columns and undo. */
+interface ColumnLook<T> {
+  pinned: Column<T>['pinned'];
+  hidden: boolean;
+  width: number;
+  baseWidth: number;
+  flexLocked: boolean;
+}
+
+const lookOf = <T>(c: Column<T>): ColumnLook<T> => ({
+  pinned: c.pinned,
+  hidden: !!c.hidden,
+  width: c.width,
+  baseWidth: c.baseWidth,
+  flexLocked: c.flexLocked,
+});
 
 type Rewrite = (ref: FormulaReference) => FormulaReference | '#REF!' | null;
 
@@ -134,9 +154,8 @@ export class SheetService<T> {
     return {
       leaves: leafDefs(g.opts.columns),
       columns: cloneTree(g.opts.columns),
-      states: new Map(
-        g.columns.all.map((c) => [c.colId, { pinned: c.pinned, hidden: !!c.hidden }]),
-      ),
+      states: new Map(g.columns.all.map((c) => [c.colId, lookOf(c)])),
+      order: g.columns.all.map((c) => c.colId),
       merges: this.merges.map(copyMerge),
       names: g.opts.names ? { ...g.opts.names } : undefined,
       workbook: g.columns.links?.saveNames?.(),
@@ -153,7 +172,7 @@ export class SheetService<T> {
     const merged = JSON.stringify(this.merges) !== JSON.stringify(shape.merges);
     this.merges = shape.merges.map(copyMerge);
     if (!sameList(leafDefs(g.opts.columns), shape.leaves))
-      this.rebuildColumns(cloneTree(shape.columns), shape.states);
+      this.rebuildColumns(cloneTree(shape.columns), shape.states, shape.order);
     if (merged) this.mergesChanged();
     this.redrawValues();
   }
@@ -246,14 +265,15 @@ export class SheetService<T> {
   }
 
   /**
-   * Sets the columns again, keeping what the user changed (pins, hidden columns, freeze), or
-   * the pins and hidden columns of `states` (undo).
+   * Sets the columns again, keeping what the user changed (pins, hidden columns, widths, the
+   * order of moved columns, freeze), or those of `states` and `order` (undo). A column
+   * that is new takes its definition's width and goes after the column before it in the
+   * definitions.
    */
   private rebuildColumns(
     columns: ColumnDef<T>[],
-    states: SheetShape<T>['states'] = new Map(
-      this.g.columns.all.map((c) => [c.colId, { pinned: c.pinned, hidden: !!c.hidden }]),
-    ),
+    states: SheetShape<T>['states'] = new Map(this.g.columns.all.map((c) => [c.colId, lookOf(c)])),
+    order: string[] = this.g.columns.all.map((c) => c.colId),
   ): void {
     const { g } = this;
     g.editing.commitQuietly();
@@ -261,10 +281,19 @@ export class SheetService<T> {
     g.cols.setup();
     for (const c of g.columns.all) {
       const k = states.get(c.colId);
-      if (!k) continue;
+      if (!k) {
+        // new: its own width, not that of an older column that had the same id
+        c.width = c.baseWidth = c.def.width ?? 120;
+        c.flexLocked = false;
+        continue;
+      }
       c.pinned = k.pinned;
       c.hidden = k.hidden;
+      c.width = k.width;
+      c.baseWidth = k.baseWidth;
+      c.flexLocked = k.flexLocked;
     }
+    g.columns.all = inOrder(g.columns.all, order);
     g.columns.refresh();
     g.view.forgetText();
     g.renderer.refresh();
@@ -807,6 +836,22 @@ export function adjacentSpan(indexes: Array<number | undefined>): [number, numbe
   if (!found.length) return null;
   for (let i = 1; i < found.length; i++) if (found[i] !== found[i - 1] + 1) return null;
   return [found[0], found[found.length - 1]];
+}
+
+/**
+ * Columns (in definition order) put in the order of `ids`; a column not in it goes right
+ * after the column before it in the definitions (first when there is none).
+ */
+function inOrder<T>(all: Column<T>[], ids: string[]): Column<T>[] {
+  const rank = new Map(ids.map((id, i) => [id, i]));
+  const out = all.filter((c) => rank.has(c.colId));
+  out.sort((a, b) => rank.get(a.colId)! - rank.get(b.colId)!);
+  all.forEach((c, i) => {
+    if (rank.has(c.colId)) return;
+    const before = all[i - 1];
+    out.splice(before ? out.indexOf(before) + 1 : 0, 0, c);
+  });
+  return out;
 }
 
 /** The leaf column definitions in sheet order. */

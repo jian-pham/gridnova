@@ -139,6 +139,45 @@ describe('undo of inserting and deleting columns', () => {
   });
 });
 
+describe('column widths and order through inserting, deleting and undo', () => {
+  const order = (grid: Grid<Row>) => (grid as any).core.columns.all.map((c: any) => c.colId);
+  const width = (grid: Grid<Row>, id: string) =>
+    grid.getColumns().find((c) => c.colId === id)?.width;
+
+  it('gives an inserted column the default width and keeps the others', () => {
+    const grid = make({ defaultColumn: { width: 90 } });
+    grid.setColumnWidth('qty', 200);
+    grid.moveColumn('total', 0);
+    const id = grid.insertColumn('qty', 'right')!;
+    expect(width(grid, id)).toBe(90);
+    expect(width(grid, 'qty')).toBe(200);
+    // a moved column stays where the user put it; the new one follows its left neighbour
+    expect(order(grid)).toEqual(['total', 'item', 'qty', id, 'price']);
+    grid.undo();
+    expect(order(grid)).toEqual(['total', 'item', 'qty', 'price']);
+    expect(width(grid, 'qty')).toBe(200);
+    grid.redo();
+    expect(order(grid)).toEqual(['total', 'item', 'qty', id, 'price']);
+  });
+
+  it('gives back the width, place, pin and visibility of a deleted column', () => {
+    const grid = make();
+    grid.setColumnWidth('price', 230);
+    grid.moveColumn('price', 0);
+    grid.setColumnPinned('qty', 'left');
+    grid.setColumnVisible('item', false);
+    const before = order(grid);
+    grid.removeColumn('price');
+    expect(order(grid)).not.toContain('price');
+    grid.undo();
+    expect(order(grid)).toEqual(before);
+    expect(width(grid, 'price')).toBe(230);
+    const cols = grid.getColumns();
+    expect(cols.find((c) => c.colId === 'qty')?.pinned).toBe('left');
+    expect(cols.find((c) => c.colId === 'item')?.hidden).toBe(true);
+  });
+});
+
 describe('undo of merging', () => {
   it('merges and unmerges as undo steps', () => {
     const grid = make();
