@@ -1403,6 +1403,27 @@ formats when `userFormatting` (or a new `pasteFormats`) is on. Opt-in for paste;
 HTML always (it changes nothing for apps that read the text). Sanitised: no script, no styles
 outside a list.
 
+Done: `export/clipboardHtml.ts` writes and reads the table. Copy (the copy event, and
+`copySelection` through a `ClipboardItem` where the browser has one) writes Excel's own form:
+inline CSS, `mso-number-format` (the cell's code, else the column's `numberFormat` or ISO dates
+when no `formatter` makes the text), `x:num` so Excel stores numbers and dates (serials), not
+text, and `colspan` / `rowspan`. `pasteFormats` defaults to `userFormatting`: a grid that lets
+users format cells takes formats from a paste, any other grid pastes text as before. Paste reads
+inline styles, `<style>` rules for `td` and classes (Excel's `.xl65`), `<b>` / `<i>` / `<u>` /
+`<font>` round the whole text, `bgcolor`, Calc's `sdnum` and Sheets' `data-sheets-numberformat`;
+the source's normal cell style (Calibri 11, Liberation Sans, Arial 10, Sheets' gray lines) and a
+number's right alignment are app defaults, not formats. Formats replace the cell's (Excel's
+Paste all) and go in with the values as one undo step; `beforePaste` gets `formats`. Fixtures
+of the three apps' clipboard HTML, written from their documented and observed output, are in
+`test/fixtures/clipboard`. Found on the way: WebKit checks a strict CSP against `style`
+attributes even inside a `DOMParser` document, so `<style>` blocks are cut out and `style`
+attributes renamed before parsing (the CSP page now pastes with formats). Rejected: reading the
+values from the HTML (`x:num`) as well (the text is what every app agrees on, and a paste whose
+HTML differs from its text must stay a text paste); formulas in the HTML (`x:fmla`), for the
+reason of item 54. Not done: merged areas in a pasted table are not merged in the grid (the
+covered cells take the area's format); rich text inside a cell (part bold) is not read; the
+fixtures were not captured from live apps on this machine.
+
 ## 91–92. Filter and status bar (group D)
 
 - **91:** a date column's value list groups years → months → days with tri-state checkboxes,
