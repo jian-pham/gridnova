@@ -101,7 +101,8 @@ export class Announcer<T> {
     });
   }
 
-  private number(n: number): string {
+  /** A count written in the grid's locale. */
+  number(n: number): string {
     return n.toLocaleString(this.g.opts.locale);
   }
 

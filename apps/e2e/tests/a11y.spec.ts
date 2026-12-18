@@ -111,6 +111,60 @@ test.describe('keyboard resize and the live region', () => {
   });
 });
 
+test.describe('keyboard paths for the drags', () => {
+  test('the group panel is a toolbar: arrows, Alt+arrows reorder, Delete ungroups', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, 'data--group-tree-pivot');
+    const panel = grid.locator('.gn-group-panel');
+    await expect(panel).toHaveAttribute('role', 'toolbar');
+    const chips = panel.locator('.gn-group-chip-label');
+    await expect(chips).toHaveText(['Region', 'Product']);
+    // one Tab stop: the first chip's ×
+    await expect(panel.locator('.gn-group-chip-remove[tabindex="0"]')).toHaveCount(1);
+    await panel.locator('.gn-group-chip-remove').first().focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Alt+ArrowLeft');
+    await expect(chips).toHaveText(['Product', 'Region']);
+    const live = grid.locator('.gn-live');
+    await expect(live).toHaveText('Grouped by Product, Region');
+    // the keyboard stayed on the moved chip
+    await expect(page.locator(':focus')).toHaveAttribute('aria-label', /Product/);
+    expect(await audit(page)).toEqual([]);
+    await page.keyboard.press('Delete');
+    await expect(chips).toHaveText(['Region']);
+    await expect(live).toHaveText('Grouped by Region');
+  });
+
+  test('Alt+Shift+↓ moves a tree row and says where it went', async ({ page }) => {
+    const grid = await openStory(page, 'data--group-tree-pivot', { mode: 'tree', rowDrag: true });
+    await grid.locator('.gn-body .gn-row[data-r="1"] .gn-cell').first().click();
+    const focused = () =>
+      grid.evaluate((root) => {
+        const s = root.querySelector('.gn-scroller')!;
+        const id = s.getAttribute('aria-activedescendant');
+        return id ? root.querySelector('#' + CSS.escape(id))?.textContent : null;
+      });
+    const name = await focused();
+    await page.keyboard.press('Alt+Shift+ArrowDown');
+    await expect(grid.locator('.gn-live')).toHaveText(/^Row moved to position \d+ of \d+$/);
+    // the focus went with the row
+    expect(await focused()).toBe(name);
+  });
+
+  test('Shift+F10 opens the cell menu, with Fill series', async ({ page }) => {
+    const grid = await openStory(page, 'spreadsheet--spreadsheet');
+    await grid.locator('.gn-body .gn-row[data-r="1"] .gn-cell[data-c="2"]').click();
+    await page.keyboard.press('Shift+F10');
+    const menu = page.locator('.gn-menu').first();
+    await expect(menu).toBeVisible();
+    await expect(menu.locator('.gn-menu-item[data-id="fillSeries"]')).toHaveText(/Fill series/);
+    expect(await audit(page, ['.gn-menu'])).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+  });
+});
+
 test.describe('forced colors (Windows High Contrast)', () => {
   test('focus, selection, range, check marks and icons keep system colours', async ({ page }) => {
     await page.emulateMedia({ forcedColors: 'active' });
