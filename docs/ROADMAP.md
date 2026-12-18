@@ -1076,6 +1076,20 @@ testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
   into the sorted order) instead of sorting all rows again. Bench before / after at 1M rows.
 - **80:** the frame-time bench runs in Firefox and WebKit too; numbers in API.md, Performance.
 
+Done (78): `BodyView.updateNodes` no longer rebuilds these rows. Merged cells: the merge runs are
+worked out again and compared with the ones drawn; while they are the same the cells are written
+in place (a value that joins or splits a merge still builds every row again). `rowStyle`: the
+new style is written into the kept row elements, properties the old one set taken off and the
+grid's own position and height put back. `autoHeight`: a row is measured again only when one of
+its `autoHeight` cells changed content. Mounted content: `MountedContent` takes an optional
+`update(el)` (backward compatible); a cell drawn for an update collects its `{ mount }` content
+instead of mounting it, offers it to the content already in the cell, and keeps that content's
+element (and focus) when `update` returns true; otherwise the old content is cleaned up and the
+new one mounted into the same cell element, which also stays. React re-renders the same portal,
+Vue patches the vnode, Svelte sets the props of the same component (a `$state` props object),
+Angular sets the inputs of the same component. Tests: 6 in core, one each for React and Vue
+(the same element shows the new value).
+
 Done (79): `applyTransaction` and `applyRemoteChanges` tell the row model which rows changed
 (`noteChanged`); when the last pass saw the rows just before the push, a flat list (no grouping,
 tree or pivot, no formulas over cells) takes each changed row out of the sorted list (found by

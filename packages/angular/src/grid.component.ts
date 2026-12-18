@@ -181,6 +181,11 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
   private destroyed = false;
   /** Cell components waiting to be created, see `mountCell`. */
   private pending: Array<{ cell: NgCell; el: HTMLElement; ref?: ComponentRef<unknown> }> = [];
+  /** The cell component in each element, so a pushed value can update its inputs. */
+  private mountedCells = new WeakMap<
+    HTMLElement,
+    { cell: NgCell; el: HTMLElement; ref?: ComponentRef<unknown> }
+  >();
   private flushScheduled = false;
 
   /** The grid API (`save`, `getChanges`, `openRowForm`, …), or null before the first render. */
@@ -300,11 +305,13 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
       mount: (el) => {
         const item: (typeof this.pending)[number] = { cell: out, el };
         this.pending.push(item);
+        this.mountedCells.set(el, item);
         if (!this.flushScheduled) {
           this.flushScheduled = true;
           queueMicrotask(() => this.flushCells());
         }
         return () => {
+          this.mountedCells.delete(el);
           const i = this.pending.indexOf(item);
           if (i >= 0) this.pending.splice(i, 1);
           if (item.ref) {
@@ -312,6 +319,20 @@ export class GnGridComponent<T = RowData> implements OnChanges, OnDestroy {
             item.ref.destroy();
           }
         };
+      },
+      // the same component in the cell: set the new inputs, the instance stays
+      update: (el) => {
+        const item = this.mountedCells.get(el);
+        if (!item || item.cell.component !== out.component) return false;
+        item.cell = out;
+        const ref = item.ref;
+        if (ref) {
+          this.zone.run(() => {
+            for (const [key, value] of Object.entries(out.inputs)) ref.setInput(key, value);
+            ref.changeDetectorRef.detectChanges();
+          });
+        }
+        return true;
       },
     };
   }

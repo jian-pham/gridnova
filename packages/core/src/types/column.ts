@@ -171,6 +171,16 @@ export type CellRendererResult =
  */
 export interface MountedContent {
   mount: (el: HTMLElement) => void | (() => void);
+  /**
+   * Optional. When a pushed value redraws a cell in place (`applyTransaction`,
+   * `applyRemoteChanges`, `viewportSource`), the grid first offers the new content to
+   * the element where the cell's earlier content was mounted: show yourself in `el`
+   * (e.g. new props for the same component) and return true, and that content stays,
+   * its cleanup still to run when the cell goes. Return false, or leave `update` out, and
+   * the earlier content is cleaned up and this one mounted anew (in the same cell
+   * element). The React, Vue, Svelte and Angular wrappers provide it.
+   */
+  update?: (el: HTMLElement) => boolean;
 }
 
 /** Inline styles: CSS properties in camelCase, or custom properties like `--my-color`. */

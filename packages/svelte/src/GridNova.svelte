@@ -34,12 +34,28 @@
   // read during init: contexts set by the parents, handed to components mounted in cells
   const contexts = getAllContexts();
 
+  /** The component in each cell element and its (reactive) props, for updates in place. */
+  const mounted = new WeakMap<HTMLElement, { component: unknown; props: Record<string, unknown> }>();
+
   const adaptContent = (out: unknown): CellRendererResult => {
     if (!isCell(out)) return out as CellRendererResult;
     return {
       mount: (el) => {
-        const instance = mount(out.component, { target: el, props: out.props, context: contexts });
-        return () => void unmount(instance);
+        const props = $state({ ...out.props });
+        const instance = mount(out.component, { target: el, props, context: contexts });
+        mounted.set(el, { component: out.component, props });
+        return () => {
+          mounted.delete(el);
+          void unmount(instance);
+        };
+      },
+      // the same component in the cell: new props, the component keeps its state
+      update: (el) => {
+        const m = mounted.get(el);
+        if (!m || m.component !== out.component) return false;
+        for (const k of Object.keys(m.props)) if (!(k in out.props)) delete m.props[k];
+        Object.assign(m.props, out.props);
+        return true;
       },
     };
   };
