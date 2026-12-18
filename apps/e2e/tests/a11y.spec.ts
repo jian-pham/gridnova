@@ -46,7 +46,12 @@ for (const story of stories) {
 }
 
 test.describe('pop-ups', () => {
-  test('the filter popup, the header menu, the cell editor and a chart', async ({ page }) => {
+  test('the filter popup, the header menu, the cell editor and a chart', async ({
+    page,
+    browserName,
+  }) => {
+    // four axe passes: 12-16 s alone in Firefox and WebKit, over 30 s with every worker busy
+    test.slow(browserName !== 'chromium');
     const grid = await openStory(page, 'editing--editing');
     const head = grid.locator('.gn-header-leaf').nth(3);
     await head.hover();
