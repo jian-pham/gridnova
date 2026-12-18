@@ -999,3 +999,104 @@ Done:
   Chromium, Firefox and WebKit, axe on the focused chart. Not done: screen-reader testing of
   the announcements (left for people, as the rest of ACCESSIBILITY.md); the heatmap's Up /
   Down move across series (its columns), not down its rows.
+
+---
+
+# Round 5: the Excel round trip, themes and what round 4 left
+
+What round 4 wrote down as not done, plus one gap found after it: the Excel export writes
+formulas, merges, frozen panes and dropdowns, but the import reads none of them back. Built on
+`feat/round-5-gaps` in seven parallel groups, each in its own worktree and branch. The rules
+above still apply: every new behaviour is opt-in unless an item says it fixes a bug. Groups add
+a "Done:" paragraph under their own items and leave the status table to the merge.
+
+## Status (round 5)
+
+| #   | Item                                                                                           | Group | Status  |
+| --- | ---------------------------------------------------------------------------------------------- | ----- | ------- |
+| 69  | Excel import reads formulas, merges and frozen panes                                           | A     | planned |
+| 70  | Excel import of a whole workbook into linked grids                                             | A     | planned |
+| 71  | Excel import reads font names and sizes and pattern fills; cell formats in print, PDF and Word | A     | planned |
+| 72  | Excel export: defined names, spill formulas, `SUBTOTAL` on group rows                          | B     | planned |
+| 73  | Native Excel charts for bar, line and pie                                                      | B     | planned |
+| 74  | Formulas pasted between grids of a workbook                                                    | C     | planned |
+| 75  | Row-number menu, inserting several rows                                                        | C     | planned |
+| 76  | `addRows` / `deleteRows` from code rewrite references                                          | C     | planned |
+| 77  | Column widths and order kept through insert / delete and undo                                  | C     | planned |
+| 78  | In-place updates for merged, `autoHeight`, `rowStyle` and mounted cells                        | D     | planned |
+| 79  | A push into a sorted column moves only the rows it changed                                     | D     | planned |
+| 80  | Frame-time bench in Firefox and WebKit                                                         | D     | planned |
+| 81  | Pivot `showAs`, calculated values and drill-down with a `dataSource`                           | E     | planned |
+| 82  | AI column over server rows; calculated pivot values in the state                               | E     | planned |
+| 83  | Keyboard for the group panel, the fill handle and row drag                                     | F     | planned |
+| 84  | Keyboard resize of column groups; heatmap arrows down its rows                                 | F     | planned |
+| 85  | Built-in theme presets                                                                         | G     | planned |
+
+Left for people: publishing to npm, a native-speaker review of the translations, screen-reader
+testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
+
+## 69–71. Excel import (group A)
+
+- **69:** `readXlsx` / `importFile` read `<f>` as formulas (A1 references mapped back to the
+  grid's columns and rows, Excel-only functions kept as values), merged ranges into merged
+  areas, and frozen rows and columns into freeze panes. Opt-in (`formulas: true`,
+  `merges: true`, `freeze: true` or one `'full'`), so existing imports do not change.
+- **70:** `importWorkbook(bytes, grids | factory)`: each sheet into a grid of a workbook, so
+  `Sheet2!A1` references work after the import.
+- **71:** font names and sizes, pattern fills (as their foreground color) into cell formats;
+  cell formats drawn in print, PDF and Word exports.
+
+## 72–73. Excel export (group B)
+
+- **72:** the grid's and the workbook's named ranges written as `<definedNames>`, formulas that
+  use them kept as formulas; spilling formulas as dynamic-array formulas (`_xlfn` and the
+  `cm` metadata Excel 365 needs, a plain value for older readers); group rows get `SUBTOTAL`
+  formulas over their rows when the export writes formulas.
+- **73:** bar, line, pie (and combo of bar + line) charts open on the grid exported as native
+  DrawingML charts that follow edits in Excel; the other kinds stay pictures. Opt-in
+  (`charts: 'native'`).
+
+## 74–77. Spreadsheet (group C)
+
+- **74:** copying in one grid of a workbook and pasting into another moves the formulas (sheet
+  references adjusted), not their text.
+- **75:** a context menu on row numbers (insert above / below, delete, hide), and inserting as
+  many rows as are selected.
+- **76:** `addRows` / `deleteRows` / `applyTransaction` shift the A1 references of formulas
+  that point below the change, as the menu does.
+- **77:** an inserted column takes a default width; delete and undo give back the old width,
+  order, pin and visibility.
+
+## 78–80. Performance (group D)
+
+- **78:** value pushes update rows with merged cells, `autoHeight` (re-measured only when the
+  text changed) and `rowStyle` in place; mounted framework cells get the new value through
+  their mount's update path instead of a new element.
+- **79:** a push into a sorted (or filtered) column moves only the changed rows (binary insert
+  into the sorted order) instead of sorting all rows again. Bench before / after at 1M rows.
+- **80:** the frame-time bench runs in Firefox and WebKit too; numbers in API.md, Performance.
+
+## 81–82. Pivot and server (group E)
+
+- **81:** the `dataSource` request carries `showAs`, `calculate` (as a description the server
+  can evaluate: inputs and an expression string) and a drill-down request; a server that
+  answers them gets the same display as in memory. Without an answer, the current warning.
+- **82:** the AI column can fill server rows through a `fillServer` hook (the server fills,
+  the grid shows); calculated pivot values given as expression strings are kept by `getState`.
+
+## 83–84. Accessibility (group F)
+
+- **83:** the group panel can be driven by keys (a header's menu "Group by", chips reachable
+  and removable by keys, reorder with Alt+arrows); Ctrl+D / Ctrl+R style fill and a "Fill
+  series" menu item as the keyboard path for the fill handle; Alt+Shift+Up/Down moves the
+  focused rows (row drag). Update WCAG 2.1.1 and 2.5.7 in ACCESSIBILITY.md.
+- **84:** Alt+arrows on a column group header resize its columns in proportion; in the heatmap
+  Up / Down move down its rows.
+
+## 85. Theme presets (group G)
+
+A few complete themes beside the default, each a class on the root and its own entry point
+(`gridnova/themes/<name>.css`, tree-shaken like the locales): e.g. a neutral business theme,
+a Material-like one, a compact data-dense one, each with a dark variant. Every part (header,
+menus, editors, charts, toolbar, side panel) checked; axe contrast passes in each. A theme
+switcher in Storybook.
