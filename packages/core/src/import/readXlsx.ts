@@ -1,6 +1,7 @@
 /** Reads a sheet of an .xlsx file: rows of cell values, and its notes and cell formats. */
 import type { CellFormat } from '../types/cells';
 import { fromSerial } from '../utils/value';
+import { shiftReferences } from '../formula/formula';
 
 export type ImportCell = string | number | boolean | Date | null;
 
@@ -61,7 +62,7 @@ const first = (node: ParentNode, name: string) =>
 
 /** "B12" → [11, 1]. */
 function cellRef(ref: string): [number, number] {
-  const m = /^([A-Z]+)(\d+)$/.exec(ref);
+  const m = /^\$?([A-Z]+)\$?(\d+)$/.exec(ref);
   if (!m) return [-1, -1];
   let col = 0;
   for (const ch of m[1]) col = col * 26 + ch.charCodeAt(0) - 64;
@@ -87,6 +88,28 @@ export interface XlsxReadOptions {
    * formats, borders, and the styles of whole columns and rows on the cells that have none.
    */
   formats?: 'basic' | 'full';
+  /**
+   * Also read the formulas of `<f>` cells into `formulas`, as Excel stores them (shared
+   * formulas given to each cell). The cells keep the results Excel saved. Default false.
+   */
+  formulas?: boolean;
+  /** Also read merged ranges into `merges`. Default false. */
+  merges?: boolean;
+  /** Also read frozen panes into `freeze`. Default false. */
+  freeze?: boolean;
+}
+
+/**
+ * A formula of a cell (`row` and `col` 0-based in `cells`), as Excel stores it: without
+ * `=`, addresses of the file (`B2*C2`), newer functions with their `_xlfn.` prefix.
+ * `rows` / `cols` give the size of an array formula over more than one cell.
+ */
+export interface XlsxReadFormula {
+  row: number;
+  col: number;
+  formula: string;
+  rows?: number;
+  cols?: number;
 }
 
 /** A sheet as `readXlsxSheet` reads it. `row` and `col` are 0-based places in `cells`. */
@@ -103,6 +126,15 @@ export interface XlsxReadSheet {
   formats: Array<{ row: number; col: number; format: CellFormat }>;
   /** With `formats: 'full'`: the formats of whole columns (`<col style>`), by place from 0. */
   columnFormats?: Array<{ col: number; format: CellFormat }>;
+  /** With `formulas: true`: the cells that hold a formula. */
+  formulas?: XlsxReadFormula[];
+  /** With `merges: true`: merged ranges, `rows` × `cols` cells from `row` / `col` (0-based). */
+  merges?: Array<{ row: number; col: number; rows: number; cols: number }>;
+  /**
+   * With `freeze: true`: the rows above and the columns left of the frozen panes, header rows
+   * included. Absent when the sheet has no frozen panes.
+   */
+  freeze?: { rows: number; columns: number };
 }
 
 const bytesOf = (data: Uint8Array | ArrayBuffer) =>
@@ -443,6 +475,9 @@ export async function readXlsxSheet(
       for (let k = min; k <= max; k++) if (k > 0) columnStyle[k - 1] = style;
     }
   const written = new Set<string>();
+  const formulas: XlsxReadFormula[] = [];
+  // the first cell of each shared formula, by its `si`
+  const shared = new Map<string, { formula: string; row: number; col: number }>();
   for (const row of all(doc, 'row')) {
     let r = Number(row.getAttribute('r') ?? rows.length + 1) - 1;
     if (!(r >= 0)) r = rows.length;
@@ -475,6 +510,10 @@ export async function readXlsxSheet(
       }
       line[ci] = value;
       width = Math.max(width, ci + 1);
+      if (options.formulas && ci >= 0) {
+        const fx = formulaOf(first(c, 'f'), r, ci, shared);
+        if (fx) formulas.push(fx);
+      }
       const own = c.getAttribute('s');
       const style = own !== null ? Number(own) : (rowStyle[r] ?? columnStyle[ci] ?? 0);
       const format = cellFormats.get(style);
@@ -515,7 +554,68 @@ export async function readXlsxSheet(
       .join('');
     if (value.trim()) notes.push({ row, col, text: value });
   }
-  return full
+  const result: XlsxReadSheet = full
     ? { name: picked.name, cells: out, notes, formats, columnFormats }
     : { name: picked.name, cells: out, notes, formats };
+  if (options.formulas) result.formulas = formulas;
+  if (options.merges)
+    result.merges = all(doc, 'mergeCell').flatMap((m) => {
+      const area = rangeRef(m.getAttribute('ref') ?? '');
+      return area && area.rows * area.cols > 1 ? [area] : [];
+    });
+  const pane = options.freeze ? all(doc, 'pane')[0] : undefined;
+  const state = pane?.getAttribute('state');
+  if (pane && (state === 'frozen' || state === 'frozenSplit')) {
+    const split = (name: string) =>
+      Math.max(0, Math.floor(Number(pane.getAttribute(name) ?? 0)) || 0);
+    result.freeze = { rows: split('ySplit'), columns: split('xSplit') };
+  }
+  return result;
+}
+
+/** "B2:C4" (or one cell) → its first cell and size; null when it is not a range. */
+function rangeRef(ref: string): { row: number; col: number; rows: number; cols: number } | null {
+  const [a, b = a] = ref.split(':');
+  const [r0, c0] = cellRef(a);
+  const [r1, c1] = cellRef(b);
+  if (r0 < 0 || c0 < 0 || r1 < 0 || c1 < 0) return null;
+  return {
+    row: Math.min(r0, r1),
+    col: Math.min(c0, c1),
+    rows: Math.abs(r1 - r0) + 1,
+    cols: Math.abs(c1 - c0) + 1,
+  };
+}
+
+/**
+ * The formula of a cell's `<f>`: its text, a shared formula's text moved from its first cell
+ * to this one (as Excel moves it), or null for none (and for data tables).
+ */
+function formulaOf(
+  f: Element | null,
+  row: number,
+  col: number,
+  shared: Map<string, { formula: string; row: number; col: number }>,
+): XlsxReadFormula | null {
+  if (!f) return null;
+  const type = f.getAttribute('t') ?? 'normal';
+  if (type === 'dataTable') return null;
+  const text = (f.textContent ?? '').trim();
+  if (type === 'shared') {
+    const si = f.getAttribute('si') ?? '';
+    if (text) {
+      shared.set(si, { formula: text, row, col });
+      return { row, col, formula: text };
+    }
+    const base = shared.get(si);
+    if (!base) return null;
+    return { row, col, formula: shiftReferences(base.formula, row - base.row, col - base.col) };
+  }
+  if (!text) return null;
+  if (type === 'array') {
+    const area = rangeRef(f.getAttribute('ref') ?? '');
+    if (area && area.rows * area.cols > 1)
+      return { row, col, formula: text, rows: area.rows, cols: area.cols };
+  }
+  return { row, col, formula: text };
 }

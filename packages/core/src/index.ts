@@ -101,7 +101,12 @@ export type {
   WorkbookEvents,
 } from './api/workbookView';
 export { readXlsx, readXlsxSheet, readXlsxSheetNames } from './import/readXlsx';
-export type { ImportCell, XlsxReadOptions, XlsxReadSheet } from './import/readXlsx';
+export type {
+  ImportCell,
+  XlsxReadFormula,
+  XlsxReadOptions,
+  XlsxReadSheet,
+} from './import/readXlsx';
 export { loadImages, fetchImage } from './export/images';
 export type { ImageLoader } from './export/images';
 export type {

@@ -55,7 +55,7 @@ export interface ExcelFormula {
 }
 
 /** Functions Excel has under the same name and with the same meaning. */
-const NATIVE = new Set(
+export const NATIVE = new Set(
   (
     'SUM SUMSQ PRODUCT SUMPRODUCT ABS SIGN SQRT SQRTPI POWER EXP LN LOG LOG10 PI MOD QUOTIENT ' +
     'INT TRUNC ROUND ROUNDUP ROUNDDOWN MROUND CEILING FLOOR EVEN ODD GCD LCM FACT FACTDOUBLE ' +
@@ -74,7 +74,7 @@ const NATIVE = new Set(
 );
 
 /** Functions newer than the file format: Excel stores them with the `_xlfn.` prefix. */
-const PREFIXED = new Set(
+export const PREFIXED = new Set(
   (
     'CONCAT TEXTJOIN IFS MAXIFS MINIFS SWITCH XOR IFNA DAYS ISOWEEKNUM XLOOKUP XMATCH ' +
     'NUMBERVALUE UNICHAR UNICODE COMBINA TEXTBEFORE TEXTAFTER MODE.SNGL RANK.EQ RANK.AVG ' +

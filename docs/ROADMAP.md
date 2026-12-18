@@ -1041,6 +1041,26 @@ testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
   grid's columns and rows, Excel-only functions kept as values), merged ranges into merged
   areas, and frozen rows and columns into freeze panes. Opt-in (`formulas: true`,
   `merges: true`, `freeze: true` or one `'full'`), so existing imports do not change.
+  Done: `importFile` options `formulas`, `merges`, `freeze` and `xlsx: 'full'` (all of
+  them plus notes and `includeCellFormats: 'full'`; options beside it win); `readXlsxSheet`
+  takes the same three and returns the formulas as the file has them, the merged ranges and
+  the panes. The reverse of the export's translation lives in `import/fromExcelFormula.ts`:
+  the text is rewritten reference by reference (file column to the column it was matched to,
+  file row to the sheet row of the node it landed on, ranges only while their places stay side
+  by side, rows past the file running on under the last), then parsed by the grid's own parser
+  and checked: functions must be ones the export trusts (`NATIVE` / `PREFIXED`, now exported)
+  and not replaced by the app; names, tables, array constants, other sheets and `^` where
+  Excel's left-to-right and minus-first grouping differs from the grid's keep the value.
+  Shared formulas are moved to each cell when read; a multi-cell array formula goes into its
+  first cell and blanks the rest, so it spills. Formulas go only into `formulas` columns and
+  are written after the rows land (`edits.apply`), batched with the rows, merges and panes as
+  one undo step. Rejected: predicting the sheet row of rows still to be added (update and
+  replace modes move rows), and checking `^` by re-emitting the tree (redundant brackets
+  would refuse good formulas). To prove the round trip the export's `freezePinnedColumns`
+  also freezes the grid's frozen rows (`frozenRows` on `XlsxSheet`); without it the file
+  only freezes the header row, as before. Not done: header rows over several lines (a file
+  with header groups still needs `header: false`), defined names (group B writes them; the
+  import keeps the values of formulas that use them).
 - **70:** `importWorkbook(bytes, grids | factory)`: each sheet into a grid of a workbook, so
   `Sheet2!A1` references work after the import.
 - **71:** font names and sizes, pattern fills (as their foreground color) into cell formats;

@@ -457,6 +457,9 @@ export class ExportService<T> {
     // the columns pinned left, while they come first
     let frozenColumns = 0;
     if (o.freezePinnedColumns) while (cols[frozenColumns]?.pinned === 'left') frozenColumns++;
+    // and the grid's frozen rows (`freeze.rows`): the first rows in view, as exported
+    const frozenRows =
+      o.freezePinnedColumns && !o.onlySelected ? Math.min(g.sheetSvc.frozenRows, list.length) : 0;
     const validations = o.includeDropdowns
       ? cols.flatMap((c, col) => {
           const editor = c.def.editor;
@@ -485,6 +488,7 @@ export class ExportService<T> {
       cellFormats: formats,
       ...(merges.length ? { merges } : {}),
       ...(frozenColumns ? { frozenColumns } : {}),
+      ...(frozenRows ? { frozenRows } : {}),
       ...(validations.length ? { validations } : {}),
       ...(images.length ? { images } : {}),
       ...(conditional.formats.length ? { conditionalFormats: conditional.formats } : {}),

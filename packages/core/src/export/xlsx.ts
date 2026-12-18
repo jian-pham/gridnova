@@ -64,6 +64,8 @@ export interface XlsxSheet {
   merges?: Array<{ row: number; col: number; rows: number; cols?: number }>;
   /** Columns frozen at the left, beside the frozen header rows. Default 0. */
   frozenColumns?: number;
+  /** Data rows frozen at the top, under the header rows (which are always frozen). Default 0. */
+  frozenRows?: number;
   /**
    * Dropdowns (data validation lists) on whole columns, from the first data row down. Short
    * lists are written in the rule; longer ones, or items with a comma or quote, go to a hidden
@@ -475,7 +477,8 @@ function sheetXml(
   const notes = (sheet.notes ?? [])
     .filter((n) => n.text && n.row >= 0 && n.col >= 0)
     .map((n) => ({ ...n, row: first - 1 + n.row, ref: `${colName(n.col)}${first + n.row}` }));
-  const frozen = headerRows.length;
+  const frozen =
+    headerRows.length + Math.max(0, Math.min(sheet.frozenRows ?? 0, sheet.rows.length - 1));
   const frozenCols = Math.max(0, Math.min(sheet.frozenColumns ?? 0, sheet.columns.length - 1));
   const pane = frozenCols
     ? `<pane xSplit="${frozenCols}" ySplit="${frozen}" topLeftCell="${colName(frozenCols)}${frozen + 1}" activePane="bottomRight" state="frozen"/>` +

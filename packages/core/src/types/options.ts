@@ -786,7 +786,10 @@ export interface ExportOptions {
    * down. A combo column also takes other text. Default false.
    */
   includeDropdowns?: boolean;
-  /** Excel: freezes the columns pinned left, beside the frozen header rows. Default false. */
+  /**
+   * Excel: freezes the columns pinned left, beside the frozen header rows, and the grid's
+   * frozen rows (`freeze.rows`, not with `onlySelected`) under the header. Default false.
+   */
   freezePinnedColumns?: boolean;
   /**
    * Excel: pictures of `renderer: 'image'` columns in their cells, instead of their address.
