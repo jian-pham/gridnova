@@ -1012,25 +1012,25 @@ a "Done:" paragraph under their own items and leave the status table to the merg
 
 ## Status (round 5)
 
-| #   | Item                                                                                           | Group | Status  |
-| --- | ---------------------------------------------------------------------------------------------- | ----- | ------- |
-| 69  | Excel import reads formulas, merges and frozen panes                                           | A     | planned |
-| 70  | Excel import of a whole workbook into linked grids                                             | A     | planned |
-| 71  | Excel import reads font names and sizes and pattern fills; cell formats in print, PDF and Word | A     | planned |
-| 72  | Excel export: defined names, spill formulas, `SUBTOTAL` on group rows                          | B     | planned |
-| 73  | Native Excel charts for bar, line and pie                                                      | B     | planned |
-| 74  | Formulas pasted between grids of a workbook                                                    | C     | planned |
-| 75  | Row-number menu, inserting several rows                                                        | C     | planned |
-| 76  | `addRows` / `deleteRows` from code rewrite references                                          | C     | planned |
-| 77  | Column widths and order kept through insert / delete and undo                                  | C     | planned |
-| 78  | In-place updates for merged, `autoHeight`, `rowStyle` and mounted cells                        | D     | planned |
-| 79  | A push into a sorted column moves only the rows it changed                                     | D     | planned |
-| 80  | Frame-time bench in Firefox and WebKit                                                         | D     | planned |
-| 81  | Pivot `showAs`, calculated values and drill-down with a `dataSource`                           | E     | planned |
-| 82  | AI column over server rows; calculated pivot values in the state                               | E     | planned |
-| 83  | Keyboard for the group panel, the fill handle and row drag                                     | F     | planned |
-| 84  | Keyboard resize of column groups; heatmap arrows down its rows                                 | F     | planned |
-| 85  | Built-in theme presets                                                                         | G     | planned |
+| #   | Item                                                                                           | Group | Status |
+| --- | ---------------------------------------------------------------------------------------------- | ----- | ------ |
+| 69  | Excel import reads formulas, merges and frozen panes                                           | A     | done   |
+| 70  | Excel import of a whole workbook into linked grids                                             | A     | done   |
+| 71  | Excel import reads font names and sizes and pattern fills; cell formats in print, PDF and Word | A     | done   |
+| 72  | Excel export: defined names, spill formulas, `SUBTOTAL` on group rows                          | B     | done   |
+| 73  | Native Excel charts for bar, line and pie                                                      | B     | done   |
+| 74  | Formulas pasted between grids of a workbook                                                    | C     | done   |
+| 75  | Row-number menu, inserting several rows                                                        | C     | done   |
+| 76  | `addRows` / `deleteRows` from code rewrite references                                          | C     | done   |
+| 77  | Column widths and order kept through insert / delete and undo                                  | C     | done   |
+| 78  | In-place updates for merged, `autoHeight`, `rowStyle` and mounted cells                        | D     | done   |
+| 79  | A push into a sorted column moves only the rows it changed                                     | D     | done   |
+| 80  | Frame-time bench in Firefox and WebKit                                                         | D     | done   |
+| 81  | Pivot `showAs`, calculated values and drill-down with a `dataSource`                           | E     | done   |
+| 82  | AI column over server rows; calculated pivot values in the state                               | E     | done   |
+| 83  | Keyboard for the group panel, the fill handle and row drag                                     | F     | done   |
+| 84  | Keyboard resize of column groups; heatmap arrows down its rows                                 | F     | done   |
+| 85  | Built-in theme presets                                                                         | G     | done   |
 
 Left for people: publishing to npm, a native-speaker review of the translations, screen-reader
 testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
