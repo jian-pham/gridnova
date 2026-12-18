@@ -44,6 +44,8 @@ if (!grid.validate().length) {
 
 The container needs a height. Without a bundler you can load it from a CDN: `https://unpkg.com/gridnova` exposes `window.GridNova.createGrid`.
 
+`gridnova/lite` is the same grid without the heavy features (Excel, PDF and Word files, charts, pivot, formula functions, AI hooks, rich clipboard), about a quarter smaller; add the ones you use as modules: `createGrid(el, { …, modules: [excelModule] })` with `import { excelModule } from 'gridnova/modules/excel'`. See [Light entry point](docs/API.md#light-entry-point).
+
 ### React
 
 ```tsx

@@ -16,6 +16,7 @@
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "check:packs": "node scripts/check-packs.mjs",
+    "size": "pnpm --filter gridnova size",
     "format": "prettier --write .",
     "changeset": "changeset",
     "version-packages": "changeset version",

@@ -39,10 +39,10 @@ export class ClipboardHandler<T> {
     e.preventDefault();
     const range = { ...g.selection.range! };
     const text = g.clipboard.getSelectionText();
-    // the formats go along as HTML; apps that read the text see the text as before
-    const html = g.clipboard.getSelectionHtml();
+    // the formats go along as HTML (rich clipboard module); apps that read the text see the text
+    const html = g.clipboard.copyHtml();
     e.clipboardData?.setData('text/plain', text);
-    e.clipboardData?.setData('text/html', html);
+    if (html !== null) e.clipboardData?.setData('text/html', html);
     g.clipboard.remember(text, cut, html);
     if (cut) g.edits.clearRange();
     g.events.emit('copy', { range, text, cut });

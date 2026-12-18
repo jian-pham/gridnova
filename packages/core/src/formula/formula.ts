@@ -12,7 +12,8 @@ import {
   truthy,
   withSerialDates,
 } from './values';
-import { FUNCTIONS, LAZY_FUNCTIONS, type LazyContext } from './functions';
+import { FUNCTIONS, LAZY_FUNCTIONS } from './library';
+import type { LazyContext } from './functions';
 import { columnLetter, MAX_COLUMNS, parseAddress, type CellAddress } from './a1';
 
 export { FormulaError, isErrorCode } from './values';

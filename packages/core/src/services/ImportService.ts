@@ -10,21 +10,10 @@ import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { CellUpdate } from './EditService';
 import { parseDelimited } from '../export/delimited';
-import {
-  readXlsxSheet,
-  type ImportCell,
-  type XlsxReadName,
-  type XlsxReadSheet,
-} from '../import/readXlsx';
-import {
-  fromExcelFormula,
-  fromExcelName,
-  importedPlaces,
-  type FromExcelContext,
-  type ImportedSheetPlaces,
-} from '../import/fromExcelFormula';
+import type { ImportCell, XlsxReadName, XlsxReadSheet } from '../import/readXlsx';
+import type { FromExcelContext, ImportedSheetPlaces } from '../import/fromExcelFormula';
 import { BUILTIN_FUNCTIONS, isValidName } from '../formula/formula';
-import { LAZY_FUNCTIONS } from '../formula/functions';
+import { LAZY_FUNCTIONS } from '../formula/library';
 import { isSame, toDateInputValue } from '../utils/value';
 
 /** What a sheet of a file brings besides its cells, by place in its table of cells. */
@@ -95,7 +84,7 @@ export class ImportService<T> {
     const name = (file.name ?? '').toLowerCase();
     const zipped = bytes[0] === 0x50 && bytes[1] === 0x4b; // "PK"
     if (zipped || name.endsWith('.xlsx'))
-      return readXlsxSheet(bytes, {
+      return this.g.need('excel').readXlsxSheet(bytes, {
         sheet,
         formats: o.includeCellFormats === 'full' ? 'full' : 'basic',
         formulas: !!o.formulas,
@@ -332,7 +321,7 @@ export class ImportService<T> {
       const node = landed.get(i);
       return node ? (index.get(node.data) ?? -1) : -1;
     });
-    return importedPlaces(
+    return this.g.need('excel').importedPlaces(
       cols.map((c) => (c ? model.sheetColumns.indexOf(c) : -1)),
       rows,
     );
@@ -374,6 +363,7 @@ export class ImportService<T> {
     const done = new Map<string, { name: string; formula: string }>();
     const known = new Set(shared);
     const ctx = this.context(places, ownName, other, known);
+    const { fromExcelName } = g.need('excel');
     let todo = names.filter((n) => isValidName(n.name) && !g.columns.isFieldName(n.name));
     for (let progress = true; progress && todo.length;) {
       progress = false;
@@ -421,6 +411,7 @@ export class ImportService<T> {
   ): void {
     const { g } = this;
     const ctx = this.context(places, ownName, other, names);
+    const { fromExcelFormula } = g.need('excel');
     const items: CellUpdate<T>[] = [];
     for (const f of formulas) {
       const node = landed.get(f.row);

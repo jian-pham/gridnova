@@ -107,6 +107,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `localeText`                                                | `Partial<LocaleText>`                                                                          | English                            | UI text: `noRows`, `total`, `required`, `filterPlaceholder`, `saving`, `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `confirmDelete`, and more. Seven translations ship as `gridnova/locales/<code>`: see [Translations](#translations).                                                                         |
 | `loading`                                                   | `boolean \| string`                                                                            | `false`                            | A spinner over the body and `aria-busy` on the grid; a string replaces `localeText.loading`. See [Loading overlay](#loading-overlay).                                                                                                                                                                                         |
 | `plugins`                                                   | `GridPlugin[]`                                                                                 |                                    | Run at creation. See [Extending](#extending).                                                                                                                                                                                                                                                                                 |
+| `modules`                                                   | `GridModule[]`                                                                                 |                                    | Feature modules for `gridnova/lite`, read at creation; `gridnova` registers them all. See [Light entry point](#light-entry-point).                                                                                                                                                                                            |
 | `rowValidator`                                              | `(row) => Record<colId, message> \| void`                                                      |                                    | Cross-field checks, run together with the column validators.                                                                                                                                                                                                                                                                  |
 | `validateRowOnEdit`                                         | `boolean`                                                                                      | `false`                            | Check the whole row, `rowValidator` included, after each change to it.                                                                                                                                                                                                                                                        |
 | `validationMode`                                            | `'blocking' \| 'highlight'`                                                                    |                                    | What happens to a value that fails its checks: `blocking` does not write it, `highlight` writes it and marks the cell. Unset: the cell editor blocks, other writes highlight. See [Validation rules](#validation-rules).                                                                                                      |
@@ -1325,6 +1326,40 @@ createGrid(el, {
   localeText: { noRows: 'Không có dữ liệu', total: 'Tổng', required: '{column} là bắt buộc' },
 });
 ```
+
+## Light entry point
+
+`gridnova` brings every feature. `gridnova/lite` is the same grid without the heavy ones (rows, columns, sorting, filters, selection, editing and its controls, keyboard, ARIA, themes, grouping, tree data, server data, CSV export and import, printing all stay); each heavy feature is a module the app passes in:
+
+```ts
+import { createGrid } from 'gridnova/lite';
+import { excelModule } from 'gridnova/modules/excel';
+import { pdfModule } from 'gridnova/modules/pdf';
+
+const grid = createGrid(el, { columns, rowData, modules: [excelModule, pdfModule] });
+```
+
+| Module                | Entry point                       | Brings                                                                                   |
+| --------------------- | --------------------------------- | ---------------------------------------------------------------------------------------- |
+| `excelModule`         | `gridnova/modules/excel`          | Excel export and workbooks, .xlsx import (`importFile`, `importWorkbook`, `readXlsx`, …) |
+| `pdfModule`           | `gridnova/modules/pdf`            | PDF export                                                                               |
+| `wordModule`          | `gridnova/modules/word`           | Word export                                                                              |
+| `chartsModule`        | `gridnova/modules/charts`         | `openChart`, `openPivotChart`, `getChartData`; `pivotChartData`                          |
+| `pivotModule`         | `gridnova/modules/pivot`          | Pivot mode (`pivot`, `setPivot`); `serverPivot`, `PivotCache`, …                         |
+| `formulaModule`       | `gridnova/modules/formulas`       | The built-in functions (SUM, IF, VLOOKUP, …); `formulaFunctionNames`                     |
+| `clipboardHtmlModule` | `gridnova/modules/clipboard-html` | Copying and pasting HTML tables with formats; `toClipboardHtml`, `parseClipboardHtml`    |
+| `aiModule`            | `gridnova/modules/ai`             | AI columns, smart paste, `ask`, `setQuery` / `getQuery`, agent tools; `agentToolsAs`     |
+
+- **A missing module throws.** A method whose module the grid does not have throws an error that names the import to add (`gridnova: the pdf module (PDF export) is not registered for this grid. Add \`import { pdfModule } from 'gridnova/modules/pdf'\` …`); so do the options that need one at creation (`smartPaste`, `queryAssistant`, a column with `ai`). The toolbar's Export menu lists only the formats the grid can write, unless `exportFormats` names them.
+- **Formulas without `formulaModule`** still work out operators, references, names and functions added with `registerFunction`; a built-in function gives `#NAME?`, and the grid warns once in the console when its columns use formulas.
+- **Copy without `clipboardHtmlModule`** puts the text only on the clipboard, and paste reads the text only (no formats, no HTML tables).
+- **`registerModules(...modules)`** registers modules for every grid made afterwards; `modules` adds to them for one grid. `gridnova` calls it with every module (`allModules`) when imported, so an app that imports `gridnova` anywhere has them in its lite grids too. The formula functions are shared: once a grid got `formulaModule`, every grid has them.
+- `gridnova/modules` exports every module and helper at once (`allModules` too); with a bundler that drops unused code, importing one module from there costs the same as from its own entry point.
+- `gridnova/lite` and the modules are ES modules only (no `require`): they share their code with each other and with `gridnova` through chunk files, which a CommonJS build cannot do.
+- The framework packages (`gridnova-react`, `-vue`, `-angular`, `-svelte`, `-element`) import `gridnova`, so they have every module; they have no lite build.
+- `gridnova`'s entry file is listed in `sideEffects` (package.json): its import registers the modules, which a bundler must keep.
+
+What each costs is under [Bundle size](#bundle-size).
 
 ## Keyboard
 
@@ -3032,6 +3067,28 @@ What changed, none of it visible in the API:
 - Built-in totals (`sum`, `avg`, `min`, `max`) are worked out in one pass over the rows; footer totals are kept while only the order changes.
 - Number and date formatting reuses one `Intl` formatter per column and remembers recent results; Excel export looks styles up once per column; the zip CRC reads four bytes at a time.
 - Editing under `treeData: { aggregateParents: true }` moves the totals of the edited row's parents instead of working the whole tree out again, unless a sort or filter is active (rows may then move).
+
+### Bundle size
+
+`pnpm --filter gridnova size` (also part of `pnpm test`) bundles a minimal app per entry point with esbuild (ES modules, unused code dropped, minified), from the source, and fails when one is larger than its budget in `packages/core/size-budget.json` (the size when set, plus 5 %). An app that only calls `createGrid`:
+
+| Entry point                                         | Minified |     Gzip |
+| --------------------------------------------------- | -------: | -------: |
+| `gridnova`, before the split (round 6)              | 725.4 KB | 241.6 KB |
+| `gridnova`                                          | 723.7 KB | 241.3 KB |
+| `gridnova/lite`                                     | 533.0 KB | 171.4 KB |
+| `gridnova/lite` + `excelModule`                     | 590.7 KB | 193.5 KB |
+| `gridnova/lite` + `pdfModule`                       | 555.2 KB | 181.5 KB |
+| `gridnova/lite` + `wordModule`                      | 546.4 KB | 176.8 KB |
+| `gridnova/lite` + `chartsModule`                    | 568.0 KB | 184.6 KB |
+| `gridnova/lite` + `pivotModule`                     | 542.8 KB | 175.5 KB |
+| `gridnova/lite` + `formulaModule`                   | 557.6 KB | 180.0 KB |
+| `gridnova/lite` + `clipboardHtmlModule`             | 542.0 KB | 174.9 KB |
+| `gridnova/lite` + `aiModule`                        | 562.1 KB | 180.0 KB |
+| `gridnova/lite` + every module (`gridnova/modules`) | 723.7 KB | 241.8 KB |
+| `gridnova/locales/vi` (one translation)             |  17.7 KB |   5.3 KB |
+
+KB are 1,024 bytes; gzip at level 9. The light grid is 26 % smaller (29 % gzipped) than the full one, and a module costs about what it brings, so an app pays for the features it imports. What `gridnova/lite` still holds is the grid itself and the features that stay in it: the largest parts are the body and the row and column models, the CSV and print export with the code they share with the file writers (about 27 KB), merged cells, freeze panes and named ranges (about 17 KB), the date picker (about 14 KB), the side panel, server rows and the English texts (about 12 KB each). Grids built for size alone (about 100 KB) carry far less: splitting those out further is left for later.
 
 ### Scroll frame times in a browser
 
