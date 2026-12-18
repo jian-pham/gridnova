@@ -21,6 +21,10 @@ const EXTRA = {
   gridnova: [
     ['the CSS (dist/gridnova.css)', (f) => f.has('dist/gridnova.css')],
     ['the script-tag build', (f) => f.has('dist/gridnova.global.js')],
+    ...['ledger', 'paper', 'ticker'].map((t) => [
+      `the ${t} theme (dist/themes/${t}.css)`,
+      (f) => f.has(`dist/themes/${t}.css`),
+    ]),
   ],
   'gridnova-element': [['the script-tag build', (f) => f.has('dist/gridnova-element.global.js')]],
   'gridnova-svelte': [['the component', (f) => f.has('dist/GridNova.svelte')]],
