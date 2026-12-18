@@ -41,6 +41,18 @@ class BadgeComponent {
 }
 
 @Component({
+  selector: 'test-tag',
+  standalone: true,
+  template: '<b class="tag" [attr.data-tone]="tone">{{ value }}</b>',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class TagComponent {
+  @Input() value = '';
+  // an alias: `ngCell` and the reset use the name the template binds
+  @Input('tagTone') tone = 'plain';
+}
+
+@Component({
   selector: 'test-host',
   standalone: true,
   imports: [GnGridComponent],
@@ -151,5 +163,32 @@ describe('<gn-grid>', () => {
     app!.destroy();
     app = null;
     expect(hostEl.querySelector('.badge')).toBeNull();
+  });
+
+  it('resets the inputs a new ngCell leaves out, keeping the component', async () => {
+    const ref = await render((host) => {
+      host.columns = [
+        {
+          field: 'name',
+          renderer: (p) =>
+            p.value === 'Ann'
+              ? ngCell(TagComponent, { value: p.value, tagTone: 'hot' })
+              : ngCell(TagComponent, { value: p.value }),
+        },
+      ];
+    });
+    const tag = () => hostEl.querySelector('.gn-cell[data-c="0"] .tag')!;
+    const first = tag();
+    expect(first.getAttribute('data-tone')).toBe('hot');
+    ref.instance.grid.api!.applyTransaction({ update: [{ id: 1, name: 'Ann B' }] });
+    await settle();
+    // the same element: the inputs left out are back at the component's own values
+    expect(tag()).toBe(first);
+    expect(first.textContent).toBe('Ann B');
+    expect(first.getAttribute('data-tone')).toBe('plain');
+    ref.instance.grid.api!.applyTransaction({ update: [{ id: 1, name: 'Ann' }] });
+    await settle();
+    expect(tag()).toBe(first);
+    expect(first.getAttribute('data-tone')).toBe('hot');
   });
 });

@@ -72,7 +72,7 @@ The grid API (`save`, `getChanges`, `openRowForm`, `setSortModel`, …) is `api`
 
 ## Components in cells
 
-Return `ngCell(Component, inputs)` from a `renderer`, `headerRenderer` or `detailRenderer`. Inputs are set with `setInput`, and the component gets its dependencies from where `<gn-grid>` sits in your app (providers of parent components included). It is created when the cell is drawn and destroyed when the cell leaves (scrolling, sorting, new data). Renderers can still return text, DOM nodes or `{ html }`.
+Return `ngCell(Component, inputs)` from a `renderer`, `headerRenderer` or `detailRenderer`. Inputs are set with `setInput`, and the component gets its dependencies from where `<gn-grid>` sits in your app (providers of parent components included). It is created when the cell is drawn and destroyed when the cell leaves (scrolling, sorting, new data). Renderers can still return text, DOM nodes or `{ html }`. When a pushed value (`applyTransaction`) redraws the cell, the same component instance gets the new inputs; an input the previous `ngCell` set and the new one leaves out goes back to the value the component had when it was created, as a prop left out does in React, Vue and Svelte.
 
 ## Icons
 

@@ -1457,6 +1457,16 @@ built per push 56 → 0.3, a call 42 / 45 → 34 / 28 ms. Rejected: keeping rows
 morphing every cell into whatever row now sits there (a row element would change identity,
 which is what the double-click fix of 57 relies on not happening).
 
+Done (95): the Angular wrapper reads each cell component's inputs right after `createComponent`
+and before any `setInput` (`reflectComponentType` gives the inputs, by the name `setInput`
+takes; a signal input is read through its signal, a required one has nothing to read and is not
+reset). On an update, an input the previous `ngCell` set and the new one leaves out is set back
+to that value before the new inputs go in. An adapter test flips an aliased input on and off on
+the same component element. Not tested: signal inputs (the adapter tests run Angular in JIT
+without the compiler transform that makes `input()` an input). Rejected: resetting to
+`undefined` (a component's default would be lost, unlike React's defaults or Svelte's fallback
+values).
+
 ## 96–97. Server (group F)
 
 - **96:** `serverPivot` caches its model per query (keyed by the request, invalidated by a
