@@ -53,12 +53,57 @@ describe('accessibility', () => {
     expect(attr('.gn-body .gn-row', 'aria-rowindex').sort()).toEqual(['4', '4', '5', '5']);
     expect(attr('.gn-body .gn-cell', 'aria-colindex').sort()).toEqual(['1', '1', '2', '2']);
     const header = host.querySelector('.gn-header')!;
-    expect(header.getAttribute('role')).toBe('row');
+    expect(header.getAttribute('role')).toBe('rowgroup');
+    expect(attr('.gn-header .gn-header-row', 'role')).toEqual(['row', 'row']);
+    expect(attr('.gn-header .gn-header-row', 'aria-rowindex')).toEqual(['1', '1']);
     expect(attr('.gn-header-leaf', 'aria-colindex')).toEqual(['1', '2']);
     expect(attr('.gn-pane', 'role').every((v) => v === 'presentation')).toBe(true);
     const footer = host.querySelector('.gn-footer')!;
     expect(footer.getAttribute('aria-rowindex')).toBe('7');
     expect(attr('.gn-footer-cell', 'role')).toEqual(['gridcell', 'gridcell']);
+  });
+
+  it('gives column groups and the filter row header rows of their own', () => {
+    grid = make({
+      columns: [
+        { field: 'name', pinned: 'left' },
+        {
+          header: 'Stock',
+          children: [
+            { header: 'Counts', children: [{ field: 'qty', aggregate: 'sum' }, { field: 'id' }] },
+            { field: 'name', colId: 'label' },
+          ],
+        },
+      ],
+      filterRow: true,
+    });
+    const r = gridEl();
+    // two group levels, the column headers, the filter row, 5 rows, the totals row
+    expect(r.getAttribute('aria-rowcount')).toBe('10');
+    const rowsOf = (level: string) => [
+      ...host.querySelectorAll<HTMLElement>(`.gn-header-row[aria-rowindex="${level}"]`),
+    ];
+    // the pinned column has no groups: only the center pane has the group rows
+    expect(rowsOf('1')).toHaveLength(1);
+    const stock = rowsOf('1')[0].querySelector('.gn-header-group')!;
+    expect(stock.getAttribute('role')).toBe('columnheader');
+    expect(stock.textContent).toBe('Stock');
+    expect(stock.getAttribute('aria-colindex')).toBe('2');
+    expect(stock.getAttribute('aria-colspan')).toBe('3');
+    const counts = rowsOf('2')[0].querySelector('.gn-header-group')!;
+    expect(counts.textContent).toBe('Counts');
+    expect(counts.getAttribute('aria-colindex')).toBe('2');
+    expect(counts.getAttribute('aria-colspan')).toBe('2');
+    // every pane has the column header row and the filter row
+    expect(rowsOf('3')).toHaveLength(2);
+    expect(
+      rowsOf('3').flatMap((row) => [...row.children].map((c) => c.getAttribute('aria-colindex'))),
+    ).toEqual(['1', '2', '3', '4']);
+    expect(
+      rowsOf('4').flatMap((row) => [...row.children].map((c) => c.getAttribute('role'))),
+    ).toEqual(['gridcell', 'gridcell', 'gridcell', 'gridcell']);
+    expect(attr('.gn-body .gn-row[data-r="0"]', 'aria-rowindex')).toEqual(['5', '5']);
+    expect(host.querySelector('.gn-footer')!.getAttribute('aria-rowindex')).toBe('10');
   });
 
   it('points at the focused cell and marks the selected range', () => {

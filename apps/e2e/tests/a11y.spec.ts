@@ -67,6 +67,16 @@ test.describe('pop-ups', () => {
     await page.keyboard.press('Escape');
   });
 
+  test('column groups over pinned columns, with the filter row', async ({ page }) => {
+    const grid = await openStory(page, 'grid--playground', {
+      columnGroups: 'collapsible',
+      pinnedColumns: true,
+      filterRow: true,
+    });
+    await expect(grid.locator('.gn-header-group[role="columnheader"]').first()).toBeVisible();
+    expect(await audit(page)).toEqual([]);
+  });
+
   test('a chart', async ({ page }) => {
     await openStory(page, 'spreadsheet--charts');
     await page.waitForTimeout(300);

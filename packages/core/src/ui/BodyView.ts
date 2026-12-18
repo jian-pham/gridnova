@@ -698,9 +698,13 @@ export class BodyView<T> {
     const node = g.display.rows[index];
     const top = g.heights.top(index);
     const rh = g.heights.cellHeight(index);
-    // after the header row, counting the rows of earlier pages
+    // after the header rows, counting the rows of earlier pages
     const ariaIndex =
-      2 + g.pinned.count('top') + index + (g.opts.pagination ? g.state.page * g.state.pageSize : 0);
+      g.frame.headerRows +
+      1 +
+      g.pinned.count('top') +
+      index +
+      (g.opts.pagination ? g.state.page * g.state.pageSize : 0);
     const view: RowView<T> = {
       node,
       spans: this.colSpans(index),

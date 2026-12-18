@@ -85,9 +85,9 @@ export class Frame<T> {
     this.footer = this.paneSet('gn-footer');
     this.pinnedTop.el.setAttribute('role', 'rowgroup');
     this.pinnedBottom.el.setAttribute('role', 'rowgroup');
-    // the header and footer are one row each; their panes only split it for pinning
-    this.header.el.setAttribute('role', 'row');
-    this.header.el.setAttribute('aria-rowindex', '1');
+    // the header holds a row per group level, the column headers and the filter row
+    // (HeaderView); the footer is one row, its panes only split it for pinning
+    this.header.el.setAttribute('role', 'rowgroup');
     this.body.el.setAttribute('role', 'rowgroup');
     this.footer.el.setAttribute('role', 'row');
     this.overlay = el('div', 'gn-overlay', this.root);
@@ -263,13 +263,22 @@ export class Frame<T> {
     const rows = g.pipeline.rows.length;
     r.setAttribute('role', g.hierarchical ? 'treegrid' : 'grid');
     const pinned = g.pinned.count('top') + g.pinned.count('bottom');
-    r.setAttribute('aria-rowcount', String(1 + pinned + rows + (g.showFooter ? 1 : 0)));
+    const head = this.headerRows;
+    r.setAttribute('aria-rowcount', String(head + pinned + rows + (g.showFooter ? 1 : 0)));
     r.setAttribute('aria-colcount', String(g.columns.displayed.length));
     const multi = g.opts.enableRangeSelection || g.opts.rowSelection === 'multiple';
     r.setAttribute('aria-multiselectable', String(!!multi));
     if (g.opts.ariaLabel) r.setAttribute('aria-label', g.opts.ariaLabel);
     else r.removeAttribute('aria-label');
-    this.footer.el.setAttribute('aria-rowindex', String(2 + pinned + rows));
+    this.footer.el.setAttribute('aria-rowindex', String(head + 1 + pinned + rows));
+  }
+
+  /**
+   * Rows of the header for assistive technology: one per column group level, the column
+   * headers, and the filter row. The first body row comes after them.
+   */
+  get headerRows(): number {
+    return this.g.columns.headerDepth + (this.g.opts.filterRow ? 1 : 0);
   }
 
   /** Height of the frozen rows at the top of the body (`freeze.rows`), else 0. */

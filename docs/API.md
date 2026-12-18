@@ -2614,7 +2614,8 @@ The mouse keeps its own behaviour; pens work like fingers.
 The grid follows the ARIA grid pattern:
 
 - The scroller inside the root (`.gn-scroller`, `api.elements.scroller`) is the `grid` (a `treegrid` with tree data or grouping) and the Tab stop; it holds only the header, the rows and the footer. Toolbars, the group panel, the pager, the status bar and pop-ups sit beside it in the root. `root.focus()` passes the focus to it. Give it a name with `ariaLabel`.
-- Only rows in view exist in the page, so the grid states its full size (`aria-rowcount`, `aria-colcount`) and each row and cell its place (`aria-rowindex`, `aria-colindex`). Row 1 is the header row; the totals row is the last row.
+- Only rows in view exist in the page, so the grid states its full size (`aria-rowcount`, `aria-colcount`) and each row and cell its place (`aria-rowindex`, `aria-colindex`). The header (`rowgroup`) has a row per column group level, then the column headers, then the filter row (`filterRow`), so with no groups and no filter row the first data row is row 2; the totals row is the last row.
+- Column group headers are `columnheader`s in their own rows, with `aria-colindex` and `aria-colspan` over their columns, so a screen reader names a cell's groups with its column. A group split by pinning has a header in each pane, each spanning its own columns. The filter row's cells are `gridcell`s with the `aria-colindex` of their column.
 - The keyboard focus stays on the grid; `aria-activedescendant` points at the focused cell, so screen readers read each cell as the arrows move.
 - Selected cells and rows carry `aria-selected`. Sorted columns carry `aria-sort`. Tree and group rows carry `aria-level` and `aria-expanded`.
 - Pinned columns split a row over three elements, each a `row` with the same `aria-rowindex`; the `aria-colindex` of each cell keeps the column order.

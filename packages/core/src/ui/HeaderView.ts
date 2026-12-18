@@ -77,13 +77,26 @@ export class HeaderView<T> {
       // cover the scrolled headers under the pinned panes all the way down
       pane.style.height = `${g.frame.lettersHeight + this.height}px`;
       const cols = g.columns.panes[p];
-      this.renderGroups(pane, cols, levels, offsets[p]);
+      // one `row` per header row (group levels, column headers, filter row), as the body's rows:
+      // each pane has its own, with the same aria-rowindex. Made when a cell needs it, so a pane
+      // has no empty rows. They take no room: the cells are placed in the pane.
+      const rows: HTMLElement[] = [];
+      const rowOf = (level: number) => (rows[level] ??= this.headerRow(pane, level));
+      this.renderGroups(rowOf, cols, levels, offsets[p]);
       if (g.frame.lettersHeight) this.renderLetters(pane, cols, offsets[p]);
       cols.forEach((col, i) => {
-        pane.appendChild(this.leafCell(col, offsets[p] + i, levels));
-        if (g.opts.filterRow) pane.appendChild(this.filterCell(col, levels));
+        rowOf(levels.length - 1).appendChild(this.leafCell(col, offsets[p] + i, levels));
+        if (g.opts.filterRow)
+          rowOf(levels.length).appendChild(this.filterCell(col, offsets[p] + i, levels));
       });
     }
+  }
+
+  private headerRow(pane: HTMLElement, level: number): HTMLElement {
+    const row = el('div', 'gn-header-row', pane);
+    row.setAttribute('role', 'row');
+    row.setAttribute('aria-rowindex', String(level + 1));
+    return row;
   }
 
   /** A header flag of a column or group, else the one in `defaultColumn`. */
@@ -165,7 +178,7 @@ export class HeaderView<T> {
 
   /** Header groups, merged over neighbouring columns that share the same group. */
   private renderGroups(
-    pane: HTMLElement,
+    rowOf: (level: number) => HTMLElement,
     cols: Column<T>[],
     levels: number[],
     offset: number,
@@ -184,11 +197,15 @@ export class HeaderView<T> {
           seg.width += col.width;
           seg.cell.style.width = `${seg.width}px`;
           seg.cell.dataset.c1 = String(ci); // last display column under this group cell
+          seg.cell.setAttribute('aria-colspan', String(ci - Number(seg.cell.dataset.c0) + 1));
           return;
         }
-        const cell = el('div', 'gn-header-cell gn-header-group', pane);
-        // a band over its columns, not a column: the column headers are the header row
-        cell.setAttribute('role', 'presentation');
+        const cell = el('div', 'gn-header-cell gn-header-group', rowOf(level));
+        // the header of the columns under it (in this pane): a screen reader names it with
+        // the column header when it reads a cell of one of them
+        cell.setAttribute('role', 'columnheader');
+        cell.setAttribute('aria-colindex', String(ci + 1));
+        cell.setAttribute('aria-colspan', '1');
         cell.dataset.c0 = cell.dataset.c1 = String(ci);
         cell.style.left = `${col.left}px`;
         cell.style.width = `${col.width}px`;
@@ -287,10 +304,11 @@ export class HeaderView<T> {
     return cell;
   }
 
-  private filterCell(col: Column<T>, levels: number[]): HTMLElement {
+  private filterCell(col: Column<T>, colIndex: number, levels: number[]): HTMLElement {
     const fc = el('div', 'gn-filter-cell');
-    // the filter row shares the header row: its cells are grid cells there
+    // a row of its own under the column headers, of grid cells holding the inputs
     fc.setAttribute('role', 'gridcell');
+    fc.setAttribute('aria-colindex', String(colIndex + 1));
     fc.style.left = `${col.left}px`;
     fc.style.width = `${col.width}px`;
     fc.style.top = `${this.g.frame.lettersHeight + sum(levels, 0, levels.length)}px`;
