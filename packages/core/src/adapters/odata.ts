@@ -2,8 +2,17 @@
 import type { DataSourceParams, DataSourceResult } from '../types';
 import { dayText, Fields, getPath, toDate, toNumber, type ResolvedField } from './fields';
 import { requestFilter } from './filterTree';
-import { AdapterError, Http } from './http';
-import type { AdapterOptions, AdapterSource, FieldType, FilterLeaf, FilterNode } from './types';
+import { AdapterError, Http, httpText, readBody } from './http';
+import { keyType, rowErrors, runOps, saveHandler, saveTexts } from './save';
+import type {
+  AdapterOptions,
+  AdapterSource,
+  FieldType,
+  FilterLeaf,
+  FilterNode,
+  SaveOperation,
+  SaveOutcome,
+} from './types';
 
 /** `odataSource` options. */
 export interface ODataSourceOptions<T> extends AdapterOptions<T> {
@@ -23,6 +32,16 @@ export interface ODataSourceOptions<T> extends AdapterOptions<T> {
   totals?: boolean;
   /** Where a group row carries its row count (`$count as …`), for `getChildCount`. Default `'__count'`. */
   countField?: string;
+  /** Saves in one `$batch` request: `'json'` (OData 4.01; also `true`) or `'multipart'` (4.0). Default: one request per row. */
+  batch?: boolean | 'json' | 'multipart';
+  /** The `$batch` URL. Default: the service root (the URL without its entity set) and `/$batch`. */
+  batchUrl?: string;
+  /** A batch is one change set: all of it is applied or none. Default true. */
+  atomic?: boolean;
+  /** How an update is sent. Default `'PATCH'` (the changed row's fields). */
+  updateMethod?: 'PATCH' | 'PUT';
+  /** Requests sent at once when saving without a batch. Default 4. */
+  concurrency?: number;
 }
 
 // ------------------------------------------------------------------ literals and names
@@ -263,15 +282,169 @@ function cleanRow(row: any): any {
   return out;
 }
 
+// ------------------------------------------------------------------ saves
+
+/** `(5)`, `('a''b')` or `(OrderId=5,Line=2)`. */
+function keySegment(op: SaveOperation<unknown>, fields: Fields): string {
+  const entries = Object.entries(op.key);
+  const lit = (name: string, v: unknown) => {
+    if (v === undefined || v === null || v === '')
+      throw new AdapterError(`[gridnova] the row ${op.rowId} has no key ${name}`);
+    return encodeURIComponent(odataLiteral(v, keyType(fields, name, v))).replace(/%27/g, "'");
+  };
+  if (entries.length === 1) return `(${lit(entries[0][0], entries[0][1])})`;
+  return `(${entries.map(([n, v]) => `${odataName(n)}=${lit(n, v)}`).join(',')})`;
+}
+
+interface PlannedRequest {
+  method: string;
+  /** Relative to the entity set's URL: `''` or `(5)`. */
+  path: string;
+  headers: Record<string, string>;
+  body?: unknown;
+}
+
+function plan(op: SaveOperation<unknown>, fields: Fields, options: ODataSourceOptions<any>) {
+  const etag = (op.row as any)['@odata.etag'];
+  const headers: Record<string, string> = {};
+  if (etag && op.kind !== 'insert') headers['If-Match'] = String(etag);
+  if (op.kind === 'insert')
+    return {
+      method: 'POST',
+      path: '',
+      headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      body: op.body,
+    };
+  const path = keySegment(op, fields);
+  if (op.kind === 'delete') return { method: 'DELETE', path, headers };
+  return {
+    method: options.updateMethod ?? 'PATCH',
+    path,
+    headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: op.body,
+  };
+}
+
+/** How one response of a save went. */
+function outcome<T>(
+  status: number,
+  body: unknown,
+  fields: Fields,
+  options: AdapterOptions<T>,
+  statusText = '',
+): SaveOutcome<T> {
+  if (status >= 200 && status < 300) {
+    const values =
+      body && typeof body === 'object' ? fields.fromServer<T>(cleanRow(body)) : undefined;
+    return values && Object.keys(values).length ? { ok: true, values } : { ok: true };
+  }
+  if (status === 424) return { ok: false, skipped: true };
+  const fallback = saveTexts(options).failed(httpText({ status, statusText }));
+  return { ok: false, errors: rowErrors(body, fields, fallback) };
+}
+
+const CRLF = '\r\n';
+
+/** A multipart/mixed `$batch` body: one change set when atomic, else one part per request. */
+function multipartBody(requests: PlannedRequest[], entitySet: string, atomic: boolean) {
+  const id = Math.random().toString(36).slice(2);
+  const batch = `batch_${id}`;
+  const changeset = `changeset_${id}`;
+  const part = (r: PlannedRequest, i: number) =>
+    [
+      'Content-Type: application/http',
+      'Content-Transfer-Encoding: binary',
+      `Content-ID: ${i + 1}`,
+      '',
+      `${r.method} ${entitySet}${r.path} HTTP/1.1`,
+      ...Object.entries(r.headers).map(([k, v]) => `${k}: ${v}`),
+      '',
+      r.body === undefined ? '' : JSON.stringify(r.body),
+    ].join(CRLF);
+  let body: string;
+  if (atomic) {
+    const inner = requests.map((r, i) => `--${changeset}${CRLF}${part(r, i)}`).join(CRLF);
+    body =
+      `--${batch}${CRLF}Content-Type: multipart/mixed; boundary=${changeset}${CRLF}${CRLF}` +
+      `${inner}${CRLF}--${changeset}--${CRLF}--${batch}--${CRLF}`;
+  } else {
+    body =
+      requests.map((r, i) => `--${batch}${CRLF}${part(r, i)}`).join(CRLF) +
+      `${CRLF}--${batch}--${CRLF}`;
+  }
+  return { body, contentType: `multipart/mixed; boundary=${batch}` };
+}
+
+interface BatchResponse {
+  id?: string;
+  status: number;
+  statusText?: string;
+  body: unknown;
+}
+
+function boundaryOf(contentType: string | null): string | undefined {
+  const m = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType ?? '');
+  return m ? (m[1] ?? m[2]) : undefined;
+}
+
+/** Splits a head (header lines) from what follows the first empty line. */
+function splitHead(text: string): [Record<string, string>, string, string] {
+  const m = /\r?\n\r?\n/.exec(text);
+  const head = m ? text.slice(0, m.index) : text;
+  const rest = m ? text.slice(m.index + m[0].length) : '';
+  const lines = head.split(/\r?\n/);
+  const headers: Record<string, string> = {};
+  let first = '';
+  lines.forEach((line, i) => {
+    const c = line.indexOf(':');
+    if (c > 0 && !/^HTTP\//i.test(line))
+      headers[line.slice(0, c).trim().toLowerCase()] = line.slice(c + 1).trim();
+    else if (i === 0) first = line;
+  });
+  return [headers, rest, first];
+}
+
+/** The responses in a multipart `$batch` answer, change sets opened. */
+export function parseMultipart(text: string, boundary: string): BatchResponse[] {
+  const out: BatchResponse[] = [];
+  const parts = text.split(
+    new RegExp(`--${boundary.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:--)?`),
+  );
+  for (const raw of parts) {
+    const part = raw.replace(/^\r?\n/, '');
+    if (!part.trim()) continue;
+    const [mime, content] = splitHead(part);
+    const type = mime['content-type'] ?? '';
+    if (/^multipart\/mixed/i.test(type)) {
+      const inner = boundaryOf(type);
+      if (inner) out.push(...parseMultipart(content, inner));
+      continue;
+    }
+    const [, body, statusLine] = splitHead(content);
+    const m = /^HTTP\/[\d.]+\s+(\d{3})\s*(.*)$/i.exec(statusLine.trim());
+    if (!m) continue;
+    const trimmed = body.trim();
+    let parsed: unknown = trimmed || undefined;
+    try {
+      parsed = trimmed ? JSON.parse(trimmed) : undefined;
+    } catch {
+      // text body
+    }
+    out.push({ id: mime['content-id'], status: Number(m[1]), statusText: m[2], body: parsed });
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ the source
 
 /**
  * A `dataSource` over an OData v4 entity set: sort, filters, the filter builder, paging,
- * counts, group rows (`$apply`) and tree levels are sent as OData query options.
+ * counts, group rows (`$apply`) and tree levels are sent as OData query options. `save`
+ * sends the changes as OData requests or one `$batch`.
  *
  * ```ts
- * const orders = odataSource({ url: '/odata/Orders', columns });
- * createGrid(el, { columns, dataSource: orders, getRowId: (r) => r.Id });
+ * const orders = odataSource({ url: '/odata/Orders', columns, key: 'Id' });
+ * createGrid(el, { columns, dataSource: orders, onSave: orders.save, getRowId: (r) => r.Id });
  * ```
  */
 export function odataSource<T = any>(options: ODataSourceOptions<T>): AdapterSource<T> {
@@ -344,5 +517,119 @@ export function odataSource<T = any>(options: ODataSourceOptions<T>): AdapterSou
     return list.map((r) => getPath(r, f.name));
   }
 
-  return { getRows, getFilterValues };
+  async function sendEach(ops: SaveOperation<T>[]) {
+    const texts = saveTexts(options);
+    return runOps(ops, options.concurrency ?? 4, async (op): Promise<SaveOutcome<T>> => {
+      let r: PlannedRequest;
+      try {
+        r = plan(op as SaveOperation<unknown>, fields, options);
+      } catch (error) {
+        return { ok: false, errors: [{ message: (error as Error).message }] };
+      }
+      let res: Response;
+      try {
+        res = await http.send(url + r.path, {
+          method: r.method,
+          headers: { ...accept, ...r.headers },
+          body: r.body === undefined ? undefined : JSON.stringify(r.body),
+        });
+      } catch {
+        return { ok: false, errors: [{ message: texts.network() }] };
+      }
+      return outcome(res.status, await readBody(res), fields, options, res.statusText);
+    });
+  }
+
+  async function sendBatch(ops: SaveOperation<T>[]) {
+    const out = new Map<SaveOperation<T>, SaveOutcome<T>>();
+    const texts = saveTexts(options);
+    const planned: Array<[SaveOperation<T>, PlannedRequest]> = [];
+    for (const op of ops) {
+      try {
+        planned.push([op, plan(op as SaveOperation<unknown>, fields, options)]);
+      } catch (error) {
+        out.set(op, { ok: false, errors: [{ message: (error as Error).message }] });
+      }
+    }
+    if (out.size || !planned.length) {
+      // a row that cannot be sent stops an atomic batch before it goes
+      for (const [op] of planned) out.set(op, { ok: false, skipped: true });
+      return out;
+    }
+    // deletes, then updates, then inserts, as without a batch
+    const order = { delete: 0, update: 1, insert: 2 };
+    planned.sort((a, b) => order[a[0].kind] - order[b[0].kind]);
+    const atomic = options.atomic !== false;
+    const entitySet = url.slice(url.lastIndexOf('/') + 1);
+    const batchUrl = options.batchUrl ?? `${url.slice(0, url.lastIndexOf('/'))}/$batch`;
+    const multipart = options.batch === 'multipart';
+    let res: Response;
+    try {
+      if (multipart) {
+        const { body, contentType } = multipartBody(
+          planned.map((p) => p[1]),
+          entitySet,
+          atomic,
+        );
+        res = await http.send(batchUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': contentType, Accept: 'multipart/mixed' },
+          body,
+        });
+      } else {
+        const requests = planned.map(([, r], i) => ({
+          id: String(i + 1),
+          method: r.method,
+          url: `${entitySet}${r.path}`,
+          headers: r.headers,
+          ...(r.body === undefined ? {} : { body: r.body }),
+          ...(atomic ? { atomicityGroup: 'changes' } : {}),
+        }));
+        res = await http.send(batchUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...accept },
+          body: JSON.stringify({ requests }),
+        });
+      }
+    } catch {
+      for (const [op] of planned)
+        out.set(op, { ok: false, errors: [{ message: texts.network() }] });
+      return out;
+    }
+    let responses: BatchResponse[] = [];
+    if (multipart && res.ok) {
+      const boundary = boundaryOf(res.headers.get('Content-Type'));
+      responses = boundary ? parseMultipart(await res.text(), boundary) : [];
+    } else {
+      const body: any = await readBody(res);
+      if (!res.ok) {
+        // the batch as a whole was refused
+        for (const [op] of planned)
+          out.set(op, outcome(res.status, body, fields, options, res.statusText));
+        return out;
+      }
+      responses = Array.isArray(body?.responses) ? body.responses : [];
+    }
+    const byId = new Map(responses.filter((r) => r.id != null).map((r) => [String(r.id), r]));
+    const failedAll =
+      responses.length < planned.length ? responses.find((r) => r.status >= 400) : undefined;
+    planned.forEach(([op], i) => {
+      const r = byId.get(String(i + 1)) ?? (failedAll ? undefined : responses[i]);
+      if (r) out.set(op, outcome(r.status, r.body, fields, options, r.statusText));
+      else if (failedAll && failedAll.id != null) out.set(op, { ok: false, skipped: true });
+      else if (failedAll)
+        // a change set that failed answers once for all its requests, naming none
+        out.set(
+          op,
+          outcome(failedAll.status, failedAll.body, fields, options, failedAll.statusText),
+        );
+      else out.set(op, { ok: false, errors: [{ message: texts.notApplied() }] });
+    });
+    return out;
+  }
+
+  const save = saveHandler<T>(fields, options, (ops) =>
+    options.batch ? sendBatch(ops) : sendEach(ops),
+  );
+  return { getRows, save, getFilterValues };
 }

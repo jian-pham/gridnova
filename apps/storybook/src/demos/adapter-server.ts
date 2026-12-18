@@ -1,7 +1,8 @@
 /**
  * A pretend backend for the data adapter story, behind a `fetch` of its own: it speaks enough
- * OData v4 (`$filter`, `$orderby`, `$skip`, `$top`, `$count`, `$apply`), REST (the
- * `restSource` defaults) and GraphQL (the story's query) to answer `odataSource`, `restSource` and `graphqlSource` over an in-memory
+ * OData v4 (`$filter`, `$orderby`, `$skip`, `$top`, `$count`, `$apply`, entity requests and a
+ * JSON `$batch`), REST (the `restSource` defaults) and GraphQL (the story's query and
+ * mutations) to answer `odataSource`, `restSource` and `graphqlSource` over an in-memory
  * table. Nothing leaves the browser.
  */
 import type { FilterNode } from 'gridnova/adapters';
@@ -249,9 +250,10 @@ function groupRows(
   });
 }
 
-/** How slow the pretend server is, and where it logs each request. */
+/** What the pretend server checks on save: a quantity over `maxQty` is refused. */
 export interface AdapterServerOptions {
   latency: number;
+  maxQty: number;
   log: (line: string) => void;
 }
 
@@ -262,9 +264,53 @@ const json = (body: unknown, status = 200) =>
   });
 
 /**
- * The server: `fetch` answers `/odata/Orders`, `/api/orders` and `/graphql` from `table`.
+ * The server: `fetch` answers `/odata/Orders…`, `/odata/$batch`, `/api/orders…` and
+ * `/graphql` from `table`, which saves change.
  */
 export function adapterServer(table: Row[], options: AdapterServerOptions) {
+  let nextId = Math.max(0, ...table.map((r) => Number(r.id) || 0)) + 1;
+
+  const invalid = (row: Row) =>
+    row.qty != null && Number(row.qty) > options.maxQty
+      ? `Qty must be at most ${options.maxQty} (the server says)`
+      : null;
+
+  /** Applies one change; returns [status, body]. */
+  function change(
+    method: string,
+    id: number | null,
+    body: Row | undefined,
+    style: 'odata' | 'rest',
+  ): [number, unknown] {
+    const problem = body && invalid(body);
+    if (problem)
+      return style === 'odata'
+        ? [
+            400,
+            {
+              error: {
+                code: 'validation',
+                message: problem,
+                details: [{ target: 'qty', message: problem }],
+              },
+            },
+          ]
+        : [422, { title: 'Validation failed', errors: { qty: [problem] } }];
+    if (method === 'POST') {
+      const row = { ...body, id: nextId++ };
+      table.unshift(row);
+      return [201, row];
+    }
+    const at = table.findIndex((r) => r.id === id);
+    if (at < 0) return [404, { error: { message: `No order ${id}` } }];
+    if (method === 'DELETE') {
+      table.splice(at, 1);
+      return [204, undefined];
+    }
+    table[at] = { ...table[at], ...body, id: table[at].id };
+    return [200, table[at]];
+  }
+
   function odataRead(url: URL): Response {
     const q = url.searchParams;
     let rows = table;
@@ -345,6 +391,24 @@ export function adapterServer(table: Row[], options: AdapterServerOptions) {
 
   function graphql(body: { query: string; variables: Record<string, any> }): Response {
     const v = body.variables ?? {};
+    const fail = (message: string) =>
+      json({ data: null, errors: [{ message, extensions: { field: 'qty' } }] });
+    if (/addOrder/.test(body.query)) {
+      const problem = invalid(v.input);
+      if (problem) return fail(problem);
+      const [, row] = change('POST', null, v.input, 'rest');
+      return json({ data: { addOrder: row } });
+    }
+    if (/updateOrder/.test(body.query)) {
+      const problem = invalid(v.input);
+      if (problem) return fail(problem);
+      const [, row] = change('PATCH', Number(v.key), v.input, 'rest');
+      return json({ data: { updateOrder: row } });
+    }
+    if (/deleteOrder/.test(body.query)) {
+      change('DELETE', Number(v.key), undefined, 'rest');
+      return json({ data: { deleteOrder: true } });
+    }
     let rows = table.filter(treePredicate(v.filter ?? null));
     if (v.search) {
       const s = String(v.search).toLowerCase();
@@ -374,16 +438,51 @@ export function adapterServer(table: Row[], options: AdapterServerOptions) {
     });
   }
 
+  function batch(body: {
+    requests: Array<{ id: string; method: string; url: string; body?: Row }>;
+  }) {
+    // all or nothing, as an atomicity group: check every request first
+    const failed = body.requests.find((r) => r.body && invalid(r.body));
+    if (failed)
+      return json({
+        responses: body.requests.map((r) =>
+          r === failed
+            ? {
+                id: r.id,
+                status: 400,
+                body: { error: { message: invalid(r.body!), target: 'qty' } },
+              }
+            : { id: r.id, status: 424 },
+        ),
+      });
+    return json({
+      responses: body.requests.map((r) => {
+        const id = /\((\d+)\)/.exec(r.url)?.[1];
+        const [status, answer] = change(r.method, id ? Number(id) : null, r.body, 'odata');
+        return { id: r.id, status, ...(answer === undefined ? {} : { body: answer }) };
+      }),
+    });
+  }
+
   const fetchFn = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input), 'http://pretend.server');
     const method = init.method ?? 'GET';
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
     options.log(`${method} ${decodeURIComponent(url.pathname + url.search)}`);
     await delay(options.latency, init.signal ?? undefined);
+    const odataEntity = /^\/odata\/Orders\((\d+)\)$/.exec(url.pathname);
+    const restEntity = /^\/api\/orders\/(\d+)$/.exec(url.pathname);
     try {
+      if (url.pathname === '/odata/$batch') return batch(body);
       if (url.pathname === '/graphql') return graphql(body);
-      if (url.pathname === '/odata/Orders' && method === 'GET') return odataRead(url);
-      if (url.pathname === '/api/orders' && method === 'GET') return restRead(url);
+      if (url.pathname === '/odata/Orders')
+        return method === 'GET'
+          ? odataRead(url)
+          : json(...swap(change('POST', null, body, 'odata')));
+      if (odataEntity) return json(...swap(change(method, Number(odataEntity[1]), body, 'odata')));
+      if (url.pathname === '/api/orders')
+        return method === 'GET' ? restRead(url) : json(...swap(change('POST', null, body, 'rest')));
+      if (restEntity) return json(...swap(change(method, Number(restEntity[1]), body, 'rest')));
       return json({ error: { message: `No route ${url.pathname}` } }, 404);
     } catch (error) {
       return json({ error: { message: String((error as Error).message) } }, 400);
@@ -391,3 +490,5 @@ export function adapterServer(table: Row[], options: AdapterServerOptions) {
   }) as typeof fetch;
   return fetchFn;
 }
+
+const swap = ([status, body]: [number, unknown]): [unknown, number] => [body, status];

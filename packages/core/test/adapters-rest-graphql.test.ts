@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ColumnDef } from '../src';
+import type { ColumnDef, SavePayload } from '../src';
 import { AdapterError, graphqlSource, restSource } from '../src/adapters';
 import { mockFetch, request } from './helpers/mockFetch';
 
@@ -15,6 +15,9 @@ const columns: ColumnDef<Order>[] = [
   { field: 'qty', type: 'number', aggregate: 'sum' },
   { field: 'region', type: 'select' },
 ];
+
+const payload = (rows: Array<Partial<Order> & { _status: 'I' | 'U' | 'D' }>) =>
+  ({ added: [], changed: [], deleted: [], rows }) as unknown as SavePayload<Order>;
 
 const params = (url: string) => Object.fromEntries(new URL(url, 'http://x.test').searchParams);
 
@@ -167,6 +170,89 @@ describe('restSource reads', () => {
   });
 });
 
+describe('restSource saves', () => {
+  it('sends POST, PATCH and DELETE per row and writes back what the server answers', async () => {
+    const { fetch, calls } = mockFetch((req) =>
+      req.method === 'POST'
+        ? { status: 201, body: { id: 70, customer: 'New', createdBy: 'server' } }
+        : { status: 204 },
+    );
+    const source = restSource<Order>({ url: '/api/orders', columns, fetch, keyFromServer: true });
+    const r = await source.save(
+      payload([
+        { id: -1, customer: 'New', _status: 'I' },
+        { id: 5, qty: 3, _status: 'U' },
+        { id: 6, _status: 'D' },
+      ]),
+    );
+    expect(calls.map((c) => `${c.method} ${c.url} ${c.text}`)).toEqual([
+      'DELETE /api/orders/6 ',
+      'PATCH /api/orders/5 {"id":5,"qty":3}',
+      'POST /api/orders {"customer":"New"}',
+    ]);
+    // fields the row does not have (createdBy) are not written into it
+    expect(r).toEqual({ updates: [{ rowId: '-1', values: { id: 70, customer: 'New' } }] });
+  });
+
+  it('maps validation problem details and error lists to cells', async () => {
+    const { fetch } = mockFetch((req) =>
+      req.url.endsWith('/5')
+        ? {
+            status: 422,
+            body: {
+              title: 'One or more validation errors occurred.',
+              errors: { Qty: ['Must be positive', 'Must be whole'], '': ['Row is locked'] },
+            },
+          }
+        : { status: 400, body: { errors: [{ field: 'customer', message: 'Unknown' }] } },
+    );
+    const source = restSource<Order>({ url: '/api/orders', columns, fetch, updateMethod: 'PUT' });
+    expect(
+      await source.save(
+        payload([
+          { id: 5, qty: -1, _status: 'U' },
+          { id: 6, customer: '?', _status: 'U' },
+        ]),
+      ),
+    ).toEqual({
+      errors: [
+        { rowId: '5', colId: 'qty', message: 'Must be positive' },
+        { rowId: '5', colId: 'qty', message: 'Must be whole' },
+        { rowId: '5', message: 'Row is locked' },
+        { rowId: '6', colId: 'customer', message: 'Unknown' },
+      ],
+    });
+  });
+
+  it('takes the app’s save requests and refuses a kind turned off', async () => {
+    const { fetch, calls } = mockFetch(() => ({ status: 200, body: { ok: true } }));
+    const source = restSource<Order>({
+      url: '/api/orders',
+      fetch,
+      saveRequests: {
+        update: {
+          method: 'POST',
+          url: (op) => `/api/orders/${op.rowId}/revise`,
+          body: (op) => ({ changes: op.body }),
+        },
+        delete: false,
+      },
+    });
+    const r = await source.save(
+      payload([
+        { id: 1, qty: 2, _status: 'U' },
+        { id: 2, _status: 'D' },
+      ]),
+    );
+    expect(calls.map((c) => `${c.method} ${c.url} ${c.text}`)).toEqual([
+      'POST /api/orders/1/revise {"changes":{"id":1,"qty":2}}',
+    ]);
+    expect(r).toEqual({
+      errors: [{ rowId: '2', message: 'Could not save the row (405 Method Not Allowed)' }],
+    });
+  });
+});
+
 describe('graphqlSource', () => {
   const query = 'query Orders($offset: Int, $limit: Int) { orders { nodes { id } totalCount } }';
 
@@ -251,9 +337,55 @@ describe('graphqlSource', () => {
     ).rejects.toThrow('Cannot query field "x"');
   });
 
-  it('needs a query for filter values', async () => {
+  it('saves with one mutation per row, errors on the fields they name', async () => {
+    const { fetch, calls } = mockFetch((req) => {
+      const { variables } = req.body as { variables: { key?: number; input?: Partial<Order> } };
+      if (variables.input?.qty === -1)
+        return {
+          body: {
+            data: null,
+            errors: [{ message: 'Qty must be positive', extensions: { field: 'input.qty' } }],
+          },
+        };
+      if (variables.input && variables.key === undefined)
+        return { body: { data: { addOrder: { id: 99, customer: variables.input.customer } } } };
+      return { body: { data: { removeOrder: true } } };
+    });
+    const source = graphqlSource<Order>({
+      url: '/g',
+      query: 'q',
+      columns,
+      fetch,
+      mutations: {
+        insert: 'mutation($input: OrderIn!) { addOrder(input: $input) { id customer } }',
+        update:
+          'mutation($key: ID!, $input: OrderIn!) { setOrder(id: $key, input: $input) { id } }',
+        delete: 'mutation($key: ID!) { removeOrder(id: $key) }',
+      },
+    });
+    const r = await source.save(
+      payload([
+        { id: -1, customer: 'N', _status: 'I' },
+        { id: 3, qty: -1, _status: 'U' },
+        { id: 4, _status: 'D' },
+      ]),
+    );
+    expect(calls.map((c) => (c.body as { variables: unknown }).variables)).toEqual([
+      { key: 4 },
+      { key: 3, input: { id: 3, qty: -1 } },
+      { input: { id: -1, customer: 'N' } },
+    ]);
+    expect(r).toEqual({
+      errors: [{ rowId: '3', colId: 'qty', message: 'Qty must be positive' }],
+    });
+  });
+
+  it('needs a mutation for each kind of change it saves, and a query for values', async () => {
     const { fetch } = mockFetch(() => ({ body: { data: {} } }));
     const source = graphqlSource<Order>({ url: '/g', query: 'q', fetch });
+    await expect(source.save(payload([{ id: 1, _status: 'U' }]))).rejects.toThrow(
+      /mutations.update/,
+    );
     await expect(source.getFilterValues('region')).rejects.toThrow(/valuesQuery/);
     const values = mockFetch(() => ({ body: { data: { regions: [{ value: 'N' }, 'S'] } } }));
     expect(

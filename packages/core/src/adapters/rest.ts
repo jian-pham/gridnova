@@ -3,7 +3,14 @@ import type { DataSourceParams, DataSourceResult } from '../types';
 import { Fields, getPath, type ResolvedField } from './fields';
 import { requestFilter } from './filterTree';
 import { AdapterError, Http, httpText, readBody } from './http';
-import type { AdapterOptions, AdapterSource, FilterNode } from './types';
+import { rowErrors, runOps, saveHandler, saveTexts } from './save';
+import type {
+  AdapterOptions,
+  AdapterSource,
+  FilterNode,
+  SaveOperation,
+  SaveOutcome,
+} from './types';
 
 /** What a REST read sends, before `query` or `request` change it. */
 export interface RestRequestParts {
@@ -26,6 +33,16 @@ export interface RestRequestParts {
   parentId: string | null;
   /** Pivot mode: the grid's pivot request, as it is. */
   pivot: DataSourceParams['pivot'] | null;
+}
+
+/** A save request for one row. */
+export interface RestCall<T> {
+  /** Default: POST for inserts, `updateMethod` for updates, DELETE. */
+  method?: string;
+  /** Default: the URL for inserts, the URL and `/<key>` (several keys: `/<k1>/<k2>`) for the others. */
+  url?: (op: SaveOperation<T>) => string;
+  /** Default: the row as JSON (none for a delete). */
+  body?: (op: SaveOperation<T>) => unknown;
 }
 
 /** `restSource` options. */
@@ -61,6 +78,16 @@ export interface RestSourceOptions<T> extends AdapterOptions<T> {
    * `X-Total-Count` header) and `totals`.
    */
   parse?: (body: any, response: Response, params: DataSourceParams) => DataSourceResult<T>;
+  /** Save requests per kind of change; `false` refuses that kind. */
+  saveRequests?: {
+    insert?: RestCall<T> | false;
+    update?: RestCall<T> | false;
+    delete?: RestCall<T> | false;
+  };
+  /** How an update is sent by default. Default `'PATCH'`. */
+  updateMethod?: 'PATCH' | 'PUT';
+  /** Requests sent at once when saving. Default 4. */
+  concurrency?: number;
   /** The URL that lists a column's distinct values. Default: the URL with `?distinct=<field>`. */
   valuesUrl?: (field: string, colId: string) => string;
 }
@@ -156,7 +183,8 @@ function parseDefault<T>(body: any, res: Response): DataSourceResult<T> {
 /**
  * A `dataSource` over a REST collection. A GET carries `offset`, `limit`, `sort` (`name,-qty`),
  * `filter` (every filter as a JSON tree), `search`, and at group levels `groupBy` and
- * `aggregates`; `params`, `query`, `request` and `parse` map it to the API.
+ * `aggregates`; `params`, `query`, `request` and `parse` map it to the API. `save` sends
+ * POST, PATCH and DELETE per row.
  */
 export function restSource<T = any>(options: RestSourceOptions<T>): AdapterSource<T> {
   const fields = new Fields(options);
@@ -210,5 +238,56 @@ export function restSource<T = any>(options: RestSourceOptions<T>): AdapterSourc
     const list: any[] = Array.isArray(body) ? body : Array.isArray(body?.values) ? body.values : [];
     return list.map((v) => (v && typeof v === 'object' ? getPath(v, f.name) : v));
   }
-  return { getRows, getFilterValues };
+
+  function keyPath(op: SaveOperation<T>): string {
+    return Object.values(op.key)
+      .map((v) => encodeURIComponent(String(v)))
+      .join('/');
+  }
+
+  async function send(ops: SaveOperation<T>[]) {
+    const texts = saveTexts(options);
+    return runOps(ops, options.concurrency ?? 4, async (op): Promise<SaveOutcome<T>> => {
+      const custom = options.saveRequests?.[op.kind];
+      if (custom === false)
+        return { ok: false, errors: [{ message: texts.failed('405 Method Not Allowed') }] };
+      const method =
+        custom?.method ??
+        (op.kind === 'insert'
+          ? 'POST'
+          : op.kind === 'delete'
+            ? 'DELETE'
+            : (options.updateMethod ?? 'PATCH'));
+      const target = custom?.url
+        ? custom.url(op)
+        : op.kind === 'insert'
+          ? url
+          : `${url}/${keyPath(op)}`;
+      const body = custom?.body ? custom.body(op) : op.kind === 'delete' ? undefined : op.body;
+      let res: Response;
+      try {
+        res = await http.send(target, {
+          method,
+          headers: {
+            Accept: 'application/json',
+            ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+          },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+      } catch {
+        return { ok: false, errors: [{ message: texts.network() }] };
+      }
+      const answer: any = await readBody(res);
+      if (res.ok) {
+        const values =
+          answer && typeof answer === 'object' && !Array.isArray(answer)
+            ? fields.fromServer<T>(answer)
+            : undefined;
+        return values ? { ok: true, values } : { ok: true };
+      }
+      return { ok: false, errors: rowErrors(answer, fields, texts.failed(httpText(res))) };
+    });
+  }
+
+  return { getRows, getFilterValues, save: saveHandler<T>(fields, options, send) };
 }

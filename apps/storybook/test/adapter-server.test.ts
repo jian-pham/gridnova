@@ -5,7 +5,7 @@
  * differently, fails here.
  */
 import { describe, expect, it } from 'vitest';
-import type { DataSourceParams, FilterModel } from 'gridnova';
+import type { DataSourceParams, FilterModel, SavePayload, SaveResponse } from 'gridnova';
 import { graphqlSource, odataSource, restSource } from 'gridnova/adapters';
 import { adapterServer } from '../src/demos/adapter-server';
 import { makeOrders, orderColumns, type Row } from '../src/support';
@@ -13,20 +13,27 @@ import { makeOrders, orderColumns, type Row } from '../src/support';
 const all = makeOrders(300);
 
 function sources(table: Row[]) {
-  const fetch = adapterServer(table, { latency: 0, log: () => {} });
+  const fetch = adapterServer(table, { latency: 0, maxQty: 100, log: () => {} });
   const shared = {
     columns: orderColumns,
     fields: { date: { type: 'date' as const } },
     fetch,
     quickFilterFields: ['code', 'customer'],
+    keyFromServer: true,
   };
   return {
     odata: odataSource<Row>({ ...shared, url: '/odata/Orders' }),
+    odataBatch: odataSource<Row>({ ...shared, url: '/odata/Orders', batch: true }),
     rest: restSource<Row>({ ...shared, url: '/api/orders' }),
     graphql: graphqlSource<Row>({
       ...shared,
       url: '/graphql',
       query: 'query { orders }',
+      mutations: {
+        insert: 'mutation { addOrder }',
+        update: 'mutation { updateOrder }',
+        delete: 'mutation { deleteOrder }',
+      },
     }),
   };
 }
@@ -126,5 +133,73 @@ describe.each(['odata', 'rest', 'graphql'] as const)('%s through the story serve
     });
     const inGroup = await source.getRows(request({ groupBy: ['region'], groupKeys: ['North'] }));
     expect(inGroup.rowCount).toBe(north.length);
+  });
+
+  it('saves, and puts the server’s refusal on the cell', async () => {
+    const table = all.slice(0, 5).map((r) => ({ ...r }));
+    const source = sources(table)[kind];
+    const refused = String(table[1].id); // the table changes as it saves
+    const payload = (rows: Row[]) =>
+      ({ added: [], changed: [], deleted: [], rows }) as unknown as SavePayload<Row>;
+    const r = await source.save(
+      payload([
+        { ...table[0], qty: 7, _status: 'U' },
+        { ...table[1], qty: 500, _status: 'U' },
+        { ...table[2], _status: 'D' },
+        { id: -1, code: 'SO-NEW', customer: 'New', qty: 2, _status: 'I' },
+      ]),
+    );
+    expect(r).toEqual({
+      errors: [
+        {
+          rowId: refused,
+          colId: 'qty',
+          message: 'Qty must be at most 100 (the server says)',
+        },
+      ],
+    });
+    expect(table.find((x) => x.id === all[0].id)?.qty).toBe(7);
+    expect(table.some((x) => x.id === all[2].id)).toBe(false);
+    expect(table[0]).toMatchObject({ code: 'SO-NEW', id: 6 });
+    // fixed: only that row goes again, and the new row's server id comes back
+    const again = await source.save(
+      payload([
+        { ...all[0], qty: 7, _status: 'U' },
+        { ...all[1], qty: 50, _status: 'U' },
+        { ...all[2], _status: 'D' },
+        { id: -1, code: 'SO-NEW', customer: 'New', qty: 2, _status: 'I' },
+      ]),
+    );
+    expect((again as SaveResponse<Row>).updates).toContainEqual({
+      rowId: '-1',
+      values: { id: 6, code: 'SO-NEW', customer: 'New', qty: 2 },
+    });
+    expect(table.find((x) => x.id === all[1].id)?.qty).toBe(50);
+    expect(table.filter((x) => x.code === 'SO-NEW')).toHaveLength(1);
+  });
+});
+
+describe('an OData $batch through the story server', () => {
+  it('is all or nothing', async () => {
+    const table = all.slice(0, 3).map((r) => ({ ...r }));
+    const { odataBatch } = sources(table);
+    const payload = {
+      added: [],
+      changed: [],
+      deleted: [],
+      rows: [
+        { ...table[0], qty: 9, _status: 'U' },
+        { ...table[1], qty: 900, _status: 'U' },
+      ],
+    } as unknown as SavePayload<Row>;
+    const r = await odataBatch.save(payload);
+    expect((r as SaveResponse<Row>).errors).toEqual([
+      {
+        rowId: String(table[1].id),
+        colId: 'qty',
+        message: 'Qty must be at most 100 (the server says)',
+      },
+    ]);
+    expect(table[0].qty).toBe(all[0].qty);
   });
 });

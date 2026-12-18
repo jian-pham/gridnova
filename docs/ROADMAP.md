@@ -1859,6 +1859,21 @@ the OData it gets, and a Storybook test checks each translation round trip again
 filter in memory. Standalone the entry is 18 KB minified (7 KB gzip). Docs: API.md, Data
 adapters.
 
+**Done (112).** `source.save` is a `SaveHandler`. OData sends `POST` / `PATCH` (or `PUT`) /
+`DELETE` with `If-Match` and `Prefer: return=representation`, or one `$batch` (JSON 4.01 or
+multipart 4.0, atomic by default); REST sends one call per row (`saveRequests` to change them);
+GraphQL one mutation per row. Answers go back as `updates` (only fields the row or columns
+have); errors are mapped to cells from OData `details[].target`, problem details `errors`,
+error lists and GraphQL `extensions.field`. Because the grid commits nothing when a save has
+errors, a non-atomic save that half succeeds would send the successful rows again; the
+handler remembers them and skips or converts them (an insert becomes an update under the
+server's key) on the next save. Three new `localeText` keys in all eight locales; their
+English defaults come from the core's `DEFAULT_LOCALE_TEXT`, which takes the standalone entry
+to 40 KB minified (14 KB gzip), a chunk an app shares with the main bundle. Not done:
+retries for saves, a save abort signal (the grid's `SaveHandler` has none), OData deep
+inserts; a multipart answer without `Content-ID`s is matched to the requests by order.
+Docs: API.md, Saving through an adapter.
+
 ## 113–115. Leftovers and translations (group G)
 
 - **113:** a push into a grouped, sorted grid moves only the changed rows and its group totals

@@ -4,7 +4,15 @@ import type {
   DataSourceParams,
   DataSourceResult,
   FilterPart,
+  SaveHandler,
+  SaveRow,
 } from '../types';
+import type { LocaleText } from '../core/locale';
+
+/** The texts an adapter shows: any `localeText` (the grid's) has them. */
+export type LocaleTextLike = Partial<
+  Pick<LocaleText, 'saveRequestFailed' | 'saveNetworkFailed' | 'saveNotApplied'>
+>;
 
 /**
  * How a field is typed on the server: it decides how a value is written in a query (OData
@@ -93,11 +101,51 @@ export interface AdapterOptions<T> {
    * `parentId` as it is, and OData cannot load tree levels.
    */
   parentField?: string;
+  /**
+   * The key field(s) of a row, for saving: updates and deletes name the row by them. Default `'id'`.
+   */
+  key?: string | string[];
+  /**
+   * The row id the grid knows a row by (the grid's `getRowId`), for the errors of a save.
+   * Default: the key's value (several keys: their values joined by `|`).
+   */
+  getRowId?: (row: T) => string | number;
+  /** The server creates the key: inserts are sent without it. Default false. */
+  keyFromServer?: boolean;
+  /** Fields never sent in a save (computed or read-only ones), by column id. */
+  readOnlyFields?: string[];
+  /**
+   * Texts of a save error that the server sent no message for: pass the grid's `localeText`
+   * (`gridnova/locales/vi`, say). Default English.
+   */
+  localeText?: LocaleTextLike;
 }
 
-/** A data source made by an adapter: `getRows` and the filter values. */
+/** A row to save, as the adapters see it. */
+export interface SaveOperation<T> {
+  kind: 'insert' | 'update' | 'delete';
+  /** The row as the grid has it (`_status` included). */
+  row: SaveRow<T>;
+  /** The id the grid knows it by. */
+  rowId: string;
+  /** The key value(s), by server name: one entry per key field. */
+  key: Record<string, unknown>;
+  /** The body to send (server names; `_status`, annotations and read-only fields left out). */
+  body: Record<string, unknown>;
+}
+
+/** What sending one save operation gave. */
+export type SaveOutcome<T> =
+  | { ok: true; values?: Partial<T> }
+  | { ok: false; errors: Array<{ colId?: string; message: string }> }
+  /** Not applied, through no fault of its own (another request of an atomic batch failed). */
+  | { ok: false; skipped: true };
+
+/** A data source made by an adapter: `getRows`, a save handler and the filter values. */
 export interface AdapterSource<T> extends DataSource<T> {
   getRows(params: DataSourceParams): Promise<DataSourceResult<T>>;
+  /** For the grid's `onSave` (or `grid.save(source.save)`): sends the changes. */
+  save: SaveHandler<T>;
   /** The distinct values of a column, for its `filterValues` (the filter popup's list). */
   getFilterValues(colId: string, options?: { signal?: AbortSignal }): Promise<unknown[]>;
 }

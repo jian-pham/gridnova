@@ -87,7 +87,7 @@ import 'gridnova/style.css';
 - **Columns:** resize, drag to reorder, show/hide, pin, `flex` widths, auto-size, custom renderers, formatters and cell classes.
 - **Data:** multi-column sort (Shift+click), a filter row (`>10`, `1..5`, `>10 & <50`, `<0 | >100`, `^start`, `=exact`, `!not`), an Excel-style filter popup (conditions plus a searchable value list), a quick filter, an Excel-style fill handle (copy or continue a series), typed values (text, number, date, boolean, select).
 - **Tooltips:** cell and header tooltips (cut-off text, fixed text or a function), validation messages on hover and keyboard focus.
-- **Server-side data:** a `dataSource` loads rows in blocks as they scroll into view, with sort, filters, quick filter and grouping done on the server; editing and save still work. `gridnova/adapters` makes the data source for OData v4, REST and GraphQL servers.
+- **Server-side data:** a `dataSource` loads rows in blocks as they scroll into view, with sort, filters, quick filter and grouping done on the server; editing and save still work. `gridnova/adapters` makes the data source and the save handler for OData v4, REST and GraphQL servers.
 - **Pages:** optional pagination with a page bar (rows per page, first / previous / next / last, go to page).
 - **State:** save and restore column layout, sort, filters, grouping and open rows as JSON (`getState` / `setState`), or keep it in `localStorage` with `persistState`.
 - **Selection:** focused cell, range selection with mouse or keyboard, row selection with a checkbox column, and whole rows via the row-number column.

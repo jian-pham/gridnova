@@ -11,6 +11,7 @@ import {
   type ODataSourceOptions,
 } from '../src/adapters';
 import { Fields } from '../src/adapters/fields';
+import { vi as viText } from '../src/locales/vi';
 import { mockFetch, queryOf, request } from './helpers/mockFetch';
 
 interface Order {
@@ -436,6 +437,329 @@ describe('odataSource reads', () => {
   });
 });
 
+// ------------------------------------------------------------------ saves
+
+type SaveRows = Parameters<ReturnType<typeof odataSource<Order>>['save']>[0];
+const payload = (rows: Array<Partial<Order> & { _status: 'I' | 'U' | 'D' }>): SaveRows =>
+  ({ added: [], changed: [], deleted: [], rows }) as unknown as SaveRows;
+
+describe('odataSource saves', () => {
+  it('sends inserts, updates and deletes, with ETags, and writes the answers back', async () => {
+    const { fetch, calls } = mockFetch((req) => {
+      if (req.method === 'POST')
+        return { status: 201, body: { ...(req.body as object), id: 501, '@odata.etag': 'W/"9"' } };
+      if (req.method === 'PATCH') return { status: 204 };
+      return { status: 204 };
+    });
+    const source = odataSource<Order>({
+      url: '/odata/Orders',
+      columns,
+      fetch,
+      keyFromServer: true,
+      readOnlyFields: ['qty'],
+    });
+    const response = await source.save(
+      payload([
+        { id: -1, customer: 'New', qty: 1, shipped: new Date(Date.UTC(2026, 0, 2)), _status: 'I' },
+        {
+          id: 7,
+          customer: "O'Neil",
+          qty: 2,
+          _status: 'U',
+          ...({ '@odata.etag': 'W/"3"' } as object),
+        },
+        { id: 8, customer: 'Gone', _status: 'D' },
+      ]),
+    );
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      'DELETE /odata/Orders(8)',
+      'PATCH /odata/Orders(7)',
+      'POST /odata/Orders',
+    ]);
+    const [, patch, post] = calls;
+    expect(patch.headers.get('If-Match')).toBe('W/"3"');
+    expect(patch.body).toEqual({ id: 7, customer: "O'Neil" });
+    expect(post.body).toEqual({ customer: 'New', shipped: '2026-01-02T00:00:00.000Z' });
+    expect(post.headers.get('Prefer')).toBe('return=representation');
+    expect(response).toEqual({
+      updates: [
+        {
+          rowId: '-1',
+          values: {
+            customer: 'New',
+            shipped: '2026-01-02T00:00:00.000Z',
+            id: 501,
+            '@odata.etag': 'W/"9"',
+          },
+        },
+      ],
+    });
+  });
+
+  it('writes keys of every type in the URL, escaped', async () => {
+    const { fetch, calls } = mockFetch(() => ({ status: 204 }));
+    const source = odataSource<Record<string, unknown>>({
+      url: '/o/Lines',
+      fetch,
+      key: ['order', 'code'],
+      fields: { order: { type: 'guid' } },
+    });
+    await source.save(
+      payload([
+        { order: '0f8fad5b-d9cb-469f-a165-70867728950e', code: "a'b/c", _status: 'D' } as never,
+      ]) as never,
+    );
+    expect(calls[0].url).toBe(
+      "/o/Lines(order=0f8fad5b-d9cb-469f-a165-70867728950e,code='a''b%2Fc')",
+    );
+  });
+
+  it('puts the server’s errors on the rows and cells they name', async () => {
+    const { fetch } = mockFetch((req) =>
+      req.url.endsWith('(7)')
+        ? {
+            status: 400,
+            body: {
+              error: {
+                code: 'validation',
+                message: 'Invalid order',
+                details: [
+                  { target: 'Quantity', message: 'Quantity must be positive' },
+                  { target: 'customer', message: 'Unknown customer' },
+                ],
+              },
+            },
+          }
+        : req.url.endsWith('(8)')
+          ? { status: 500, body: 'oops' }
+          : { status: 409 },
+    );
+    const source = odataSource<Order>({
+      url: '/o/Orders',
+      columns,
+      fields: { qty: { name: 'Quantity' } },
+      fetch,
+    });
+    const r = await source.save(
+      payload([
+        { id: 7, qty: -1, _status: 'U' },
+        { id: 8, qty: 1, _status: 'U' },
+        { id: 9, qty: 1, _status: 'U' },
+      ]),
+    );
+    expect(r).toEqual({
+      errors: [
+        { rowId: '7', colId: 'qty', message: 'Quantity must be positive' },
+        { rowId: '7', colId: 'customer', message: 'Unknown customer' },
+        { rowId: '8', message: 'oops' },
+        { rowId: '9', message: 'Could not save the row (409)' },
+      ],
+    });
+  });
+
+  it('says so on the row when the server cannot be reached, in the grid’s language', async () => {
+    const { fetch } = mockFetch(() => {
+      throw new TypeError('Failed to fetch');
+    });
+    const source = odataSource<Order>({ url: '/o/Orders', fetch, localeText: viText });
+    expect(await source.save(payload([{ id: 1, _status: 'U' }]))).toEqual({
+      errors: [{ rowId: '1', message: viText.saveNetworkFailed }],
+    });
+  });
+
+  it('does not send again what went through when other rows failed', async () => {
+    let failQty = true;
+    const { fetch, calls } = mockFetch((req) => {
+      const body = req.body as Partial<Order> | undefined;
+      if (failQty && body?.qty === -1)
+        return { status: 400, body: { error: { message: 'bad qty' } } };
+      if (req.method === 'POST') return { status: 201, body: { ...body, id: 900 } };
+      return { status: 204 };
+    });
+    const source = odataSource<Order>({ url: '/o/Orders', fetch, keyFromServer: true });
+    const rows = [
+      { id: -5, customer: 'Fresh', _status: 'I' as const },
+      { id: 2, customer: 'Edited', _status: 'U' as const },
+      { id: 3, qty: -1, _status: 'U' as const },
+    ];
+    const first = await source.save(payload(rows));
+    expect(first).toEqual({ errors: [{ rowId: '3', message: 'bad qty' }] });
+    expect(calls).toHaveLength(3);
+
+    // the grid kept all three; the user fixes row 3 and edits the new row again
+    calls.length = 0;
+    failQty = false;
+    const second = await source.save(
+      payload([
+        { id: -5, customer: 'Fresh, renamed', _status: 'I' },
+        { id: 2, customer: 'Edited', _status: 'U' },
+        { id: 3, qty: 1, _status: 'U' },
+      ]),
+    );
+    // row 2 is not sent again; the new row is updated under the key the server gave it
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      'PATCH /o/Orders(900)',
+      'PATCH /o/Orders(3)',
+    ]);
+    expect(calls[0].body).toEqual({ customer: 'Fresh, renamed', id: 900 });
+    expect(second).toEqual({ updates: [{ rowId: '-5', values: { customer: 'Fresh', id: 900 } }] });
+
+    // all saved: nothing is remembered any more
+    calls.length = 0;
+    await source.save(payload([{ id: 2, customer: 'Edited', _status: 'U' }]));
+    expect(calls).toHaveLength(1);
+  });
+
+  it('sends one JSON $batch as a change set and maps its answers to the rows', async () => {
+    const { fetch, calls } = mockFetch(() => ({
+      body: {
+        responses: [
+          { id: '1', status: 204 },
+          { id: '2', status: 400, body: { error: { target: 'qty', message: 'Too many' } } },
+          { id: '3', status: 424 },
+        ],
+      },
+    }));
+    const source = odataSource<Order>({
+      url: 'https://h.test/odata/Orders',
+      columns,
+      fetch,
+      batch: true,
+    });
+    const r = await source.save(
+      payload([
+        { id: -1, customer: 'N', _status: 'I' },
+        { id: 2, qty: 99, _status: 'U' },
+        { id: 3, _status: 'D' },
+      ]),
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe('https://h.test/odata/$batch');
+    expect(calls[0].body).toEqual({
+      requests: [
+        { id: '1', method: 'DELETE', url: 'Orders(3)', headers: {}, atomicityGroup: 'changes' },
+        {
+          id: '2',
+          method: 'PATCH',
+          url: 'Orders(2)',
+          headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+          body: { id: 2, qty: 99 },
+          atomicityGroup: 'changes',
+        },
+        {
+          id: '3',
+          method: 'POST',
+          url: 'Orders',
+          headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+          body: { id: -1, customer: 'N' },
+          atomicityGroup: 'changes',
+        },
+      ],
+    });
+    // the 424 (not run because of the 400) gets no message of its own
+    expect(r).toEqual({ errors: [{ rowId: '2', colId: 'qty', message: 'Too many' }] });
+  });
+
+  it('marks every row when the batch as a whole is refused', async () => {
+    const { fetch } = mockFetch(() => ({ status: 400, body: { error: { message: 'Bad batch' } } }));
+    const source = odataSource<Order>({ url: '/o/Orders', fetch, batch: 'json' });
+    expect(
+      await source.save(
+        payload([
+          { id: 1, _status: 'U' },
+          { id: 2, _status: 'D' },
+        ]),
+      ),
+    ).toEqual({
+      errors: [
+        { rowId: '1', message: 'Bad batch' },
+        { rowId: '2', message: 'Bad batch' },
+      ],
+    });
+  });
+
+  it('sends a multipart $batch and reads its answer', async () => {
+    const answer = [
+      '--batchresponse_1',
+      'Content-Type: multipart/mixed; boundary=changesetresponse_1',
+      '',
+      '--changesetresponse_1',
+      'Content-Type: application/http',
+      'Content-Transfer-Encoding: binary',
+      'Content-ID: 1',
+      '',
+      'HTTP/1.1 204 No Content',
+      '',
+      '',
+      '--changesetresponse_1',
+      'Content-Type: application/http',
+      'Content-Transfer-Encoding: binary',
+      'Content-ID: 2',
+      '',
+      'HTTP/1.1 201 Created',
+      'Content-Type: application/json',
+      '',
+      '{"id":77,"customer":"N"}',
+      '--changesetresponse_1--',
+      '--batchresponse_1--',
+      '',
+    ].join('\r\n');
+    const { fetch, calls } = mockFetch(() => ({
+      body: answer,
+      headers: { 'Content-Type': 'multipart/mixed; boundary=batchresponse_1' },
+    }));
+    const source = odataSource<Order>({ url: '/svc/Orders', fetch, batch: 'multipart' });
+    const r = await source.save(
+      payload([
+        { id: -1, customer: 'N', _status: 'I' },
+        { id: 4, customer: 'E', _status: 'U' },
+      ]),
+    );
+    expect(r).toEqual({ updates: [{ rowId: '-1', values: { id: 77, customer: 'N' } }] });
+    const sent = calls[0];
+    expect(sent.url).toBe('/svc/$batch');
+    const type = sent.headers.get('Content-Type')!;
+    const boundary = /boundary=(\S+)/.exec(type)![1];
+    expect(
+      sent.text.startsWith(`--${boundary}\r\nContent-Type: multipart/mixed; boundary=changeset_`),
+    ).toBe(true);
+    expect(sent.text).toContain('Content-ID: 1\r\n\r\nPATCH Orders(4) HTTP/1.1\r\n');
+    expect(sent.text).toContain('Content-ID: 2\r\n\r\nPOST Orders HTTP/1.1\r\n');
+    expect(sent.text).toContain('{"id":-1,"customer":"N"}');
+    expect(sent.text.trimEnd().endsWith(`--${boundary}--`)).toBe(true);
+  });
+
+  it('marks every row of a failed multipart change set that answered once', async () => {
+    const answer = [
+      '--b',
+      'Content-Type: application/http',
+      '',
+      'HTTP/1.1 400 Bad Request',
+      'Content-Type: application/json',
+      '',
+      '{"error":{"message":"Rejected"}}',
+      '--b--',
+    ].join('\r\n');
+    const { fetch } = mockFetch(() => ({
+      body: answer,
+      headers: { 'Content-Type': 'multipart/mixed; boundary=b' },
+    }));
+    const source = odataSource<Order>({ url: '/svc/Orders', fetch, batch: 'multipart' });
+    const r = await source.save(
+      payload([
+        { id: 1, _status: 'U' },
+        { id: 2, _status: 'U' },
+      ]),
+    );
+    expect(r).toEqual({
+      errors: [
+        { rowId: '1', message: 'Rejected' },
+        { rowId: '2', message: 'Rejected' },
+      ],
+    });
+  });
+});
+
 // ------------------------------------------------------------------ in a grid
 
 describe('odataSource in a grid', () => {
@@ -449,7 +773,7 @@ describe('odataSource in a grid', () => {
     for (let i = 0; i < 40; i++) await new Promise((r) => setTimeout(r, 0));
   };
 
-  it('loads and filters through the adapter', async () => {
+  it('loads, filters and saves through the adapter, with server errors on the rows', async () => {
     const table: Order[] = Array.from({ length: 30 }, (_, i) => ({
       id: i + 1,
       customer: `C${i + 1}`,
@@ -459,6 +783,11 @@ describe('odataSource in a grid', () => {
       paid: false,
     }));
     const { fetch, calls } = mockFetch((req) => {
+      if (req.method === 'PATCH')
+        return {
+          status: 400,
+          body: { error: { message: 'x', details: [{ target: 'qty', message: 'Too big' }] } },
+        };
       const q = queryOf(req.url);
       const rows = q.$filter === 'qty gt 25' ? table.filter((r) => r.qty > 25) : table;
       const skip = Number(q.$skip);
@@ -473,6 +802,8 @@ describe('odataSource in a grid', () => {
       columns,
       getRowId: (r) => r.id,
       dataSource: source,
+      onSave: source.save,
+      editable: true,
       serverBlockSize: 50,
     });
     await loadAll();
@@ -481,5 +812,15 @@ describe('odataSource in a grid', () => {
     await loadAll();
     expect(queryOf(calls.at(-1)!.url).$filter).toBe('qty gt 25');
     expect(grid.getDisplayedRowCount()).toBe(4);
+
+    grid.setValue(27, 'qty', 1000);
+    const result = await grid.save();
+    expect(result).toMatchObject({
+      ok: false,
+      reason: 'server',
+      errors: [{ rowId: '27', colId: 'qty', message: 'Too big' }],
+    });
+    expect(calls.at(-1)!.url).toBe('/odata/Orders(27)');
+    expect(grid.getChanges().changed).toHaveLength(1);
   });
 });

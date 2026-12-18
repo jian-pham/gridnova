@@ -485,8 +485,10 @@ export const ServerData: StoryObj<ServerArgs> = {
 
 interface AdapterArgs {
   protocol: 'odata' | 'rest' | 'graphql';
+  batch: boolean;
   grouped: boolean;
   latency: number;
+  maxQty: number;
 }
 
 const GQL_ORDERS = `query Orders($offset: Int, $limit: Int, $sort: [Sort!], $filter: JSON, $search: String, $groupBy: String, $aggregates: [Aggregate!]) {
@@ -495,7 +497,7 @@ const GQL_ORDERS = `query Orders($offset: Int, $limit: Int, $sort: [Sort!], $fil
 
 export const DataAdapters: StoryObj<AdapterArgs> = {
   name: 'Data adapters',
-  args: { protocol: 'odata', grouped: false, latency: 300 },
+  args: { protocol: 'odata', batch: false, grouped: false, latency: 300, maxQty: 100 },
   argTypes: {
     protocol: {
       control: {
@@ -504,14 +506,16 @@ export const DataAdapters: StoryObj<AdapterArgs> = {
       },
       options: ['odata', 'rest', 'graphql'],
     },
+    batch: { if: { arg: 'protocol', eq: 'odata' } },
     latency: { control: { type: 'range', min: 0, max: 2000, step: 100 } },
+    maxQty: { control: { type: 'number', min: 1 } },
   },
   parameters: params(
-    'gridnova/adapters: odataSource, restSource and graphqlSource make the dataSource from a URL. A pretend server in the page answers their requests (the log shows each one: the sort, filters, filter builder, quick filter, paging and group rows as OData $filter / $apply, REST query parameters or GraphQL variables).',
+    'gridnova/adapters: odataSource, restSource and graphqlSource make the dataSource and the save handler from a URL. A pretend server in the page answers their requests (the log shows each one: the sort, filters, filter builder, quick filter, paging and group rows as OData $filter / $apply, REST query parameters or GraphQL variables). Edit cells, add or delete rows, then Save: a Qty above maxQty is refused by the server and its message lands on the cell. With batch, OData sends one atomic $batch, so nothing is saved while one row is refused.',
     [
       { protocol: 'rest', latency: 0 },
       { protocol: 'graphql', latency: 0, grouped: true },
-      { protocol: 'odata', grouped: true, latency: 0 },
+      { protocol: 'odata', batch: true, grouped: true, latency: 0 },
     ],
   ),
   render: (args, ctx) =>
@@ -520,6 +524,7 @@ export const DataAdapters: StoryObj<AdapterArgs> = {
       const table = makeOrders(2000);
       const fetch = adapterServer(table, {
         latency: args.latency,
+        maxQty: args.maxQty,
         log: (line) => s.log(line),
       });
       const cols = withoutFields(orderColumns, 'vip');
@@ -529,22 +534,33 @@ export const DataAdapters: StoryObj<AdapterArgs> = {
         fields: { date: { type: 'date' as const } },
         fetch,
         quickFilterFields: ['code', 'customer'],
+        keyFromServer: true,
       };
       const source =
         args.protocol === 'odata'
-          ? odataSource<Row>({ ...shared, url: '/odata/Orders' })
+          ? odataSource<Row>({ ...shared, url: '/odata/Orders', batch: args.batch || undefined })
           : args.protocol === 'rest'
             ? restSource<Row>({ ...shared, url: '/api/orders' })
             : graphqlSource<Row>({
                 ...shared,
                 url: '/graphql',
                 query: GQL_ORDERS,
+                mutations: {
+                  insert: 'mutation($input: OrderInput!) { addOrder(input: $input) { id } }',
+                  update:
+                    'mutation($key: ID!, $input: OrderInput!) { updateOrder(id: $key, input: $input) { id } }',
+                  delete: 'mutation($key: ID!) { deleteOrder(id: $key) }',
+                },
               });
+      let nextNew = -1;
       const grid = s.grid<Row>({
         columns: cols,
         getRowId: (r) => r.id,
         dataSource: source,
+        onSave: source.save,
         serverBlockSize: 50,
+        editable: true,
+        statusColumn: true,
         filterRow: true,
         filterBuilder: true,
         groupBy: args.grouped ? ['region'] : undefined,
@@ -562,6 +578,21 @@ export const DataAdapters: StoryObj<AdapterArgs> = {
           })
           .catch((e) => s.log(`getFilterValues failed: ${String(e)}`));
       }
+      s.button(bar, 'Save', async () => {
+        const r = await grid.save();
+        s.log(
+          r.ok
+            ? `saved ${r.saved} row(s)`
+            : `not saved (${r.reason}): ${r.errors.map((e) => `${e.rowId} ${e.colId ?? ''} ${e.message}`).join('; ')}`,
+        );
+      });
+      s.button(bar, 'Add row', () =>
+        grid.addRows([
+          { id: nextNew--, code: 'SO-NEW', customer: 'New Co.', region: 'North', qty: 1, price: 0 },
+        ]),
+      );
+      s.button(bar, 'Delete selected', () => grid.deleteRows());
+      s.button(bar, 'Revert', () => grid.revertChanges());
       s.button(bar, 'Filter builder…', () => grid.openFilterBuilder());
       grid.on('rowsLoadError', (e) => s.log(`rowsLoadError ${String(e.error)}`));
     }),
