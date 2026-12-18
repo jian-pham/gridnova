@@ -52,7 +52,8 @@ import { columnLetter } from '../formula/a1';
 import { columnRange } from '../ui/sparkline';
 import { rowSpanRuns, type SpanRuns } from '../model/rowspan';
 import { adjacentSpan } from './SheetService';
-import { chartSources } from '../ui/RangeChart';
+import { chartSources, type ChartSource } from '../ui/RangeChart';
+import { SLOTS } from '../ui/chartParts';
 
 /**
  * The other sheets of a workbook export, for formulas that read them (`Sheet2!B3`): a linked
@@ -77,7 +78,23 @@ const NATIVE_CHARTS: Partial<Record<string, XlsxChart['type']>> = {
   line: 'line',
   pie: 'pie',
   combo: 'bar',
+  area: 'area',
+  scatter: 'scatter',
+  doughnut: 'doughnut',
+  stackedBar: 'bar',
+  percentBar: 'bar',
+  stackedArea: 'area',
 };
+
+/** The stacked range chart kinds, as an `XlsxChart` grouping. */
+const STACKED: Partial<Record<string, XlsxChart['grouping']>> = {
+  stackedBar: 'stacked',
+  percentBar: 'percentStacked',
+  stackedArea: 'stacked',
+};
+
+/** The slices a pie or doughnut draws at most, the last one "Other" (`SLOTS` of the charts). */
+const PIE_SLICES = SLOTS;
 
 /** Excel's SUBTOTAL function numbers of the built-in aggregates (count: COUNTA). */
 const SUBTOTAL_CODES: Record<string, number> = { sum: 9, avg: 1, count: 3, min: 5, max: 4 };
@@ -219,8 +236,9 @@ export class ExportService<T> {
 
   /**
    * With `chartFormat: 'native'`, a range chart of this grid as a native Excel chart over the
-   * exported cells (row 0, placed by the caller), or null to draw it as a picture: a kind other
-   * than bar, line, pie and combo (or a series drawn as an area), a pivot chart, a chart of
+   * exported cells (row 0, placed by the caller), or null to draw it as a picture: a kind
+   * not written natively (histogram, waterfall, treemap, heatmap, radar, box plot), a pivot
+   * chart, a chart of
    * another grid, rows not side by side in the file in the chart's order, a column of the
    * chart not exported, formatted text instead of numbers.
    */
@@ -247,30 +265,40 @@ export class ExportService<T> {
     if (from === undefined || !src.rows.every((n, k) => index.get(n as RowNode<T>) === from + k))
       return null;
     const to = from + src.rows.length - 1;
-    // each series' kind as the chart draws it: combo's first series as bars, the rest lines
-    const kinds = shown.map(
-      (x, i) => src.series[x.c.colId]?.type ?? (src.type === 'combo' ? (i ? 'line' : 'bar') : type),
+    const round = type === 'pie' || type === 'doughnut';
+    const grouping = STACKED[src.type];
+    // each series' kind as the chart draws it: combo's first series as bars, the rest lines;
+    // a stacked chart draws every series alike, on one axis
+    const kinds = shown.map((x, i) =>
+      grouping
+        ? (type as 'bar' | 'area')
+        : (src.series[x.c.colId]?.type ??
+          (src.type === 'combo' ? (i ? 'line' : 'bar') : (type as 'bar' | 'line' | 'area'))),
     );
-    if (type !== 'pie' && kinds.some((k) => k === 'area')) return null;
     const f = src.format;
     const color = (key: string, slot: number) => f.colors?.[key] ?? src.slotColor(slot);
-    return {
+    // a scatter plots its first series as x against the others (numbered with one series)
+    const scatterX = type === 'scatter' && shown.length > 1 ? shown[0] : null;
+    const ys = scatterX ? shown.slice(1) : shown;
+    const out: XlsxChart = {
       row: 0,
       col: 0,
       width: src.size.width,
       height: src.size.height,
       type,
+      ...(grouping ? { grouping } : {}),
       ...(src.title ? { title: src.title } : {}),
-      ...(src.label ? { categories: { col: label, from, to } } : {}),
-      categoryLabels: src.categories,
-      series: shown.map((x, i) => ({
+      ...(src.label && type !== 'scatter' ? { categories: { col: label, from, to } } : {}),
+      ...(type === 'scatter' ? {} : { categoryLabels: src.categories }),
+      ...(scatterX ? { xValues: { col: scatterX.col, from, to } } : {}),
+      series: ys.map((x) => ({
         name: x.c.header,
         values: { col: x.col, from, to },
-        ...(type === 'pie' ? {} : { type: kinds[i] as 'bar' | 'line' }),
-        ...(src.series[x.c.colId]?.axis === 'secondary' ? { secondary: true } : {}),
+        ...(round || type === 'scatter' ? {} : { type: kinds[shown.indexOf(x)] }),
+        ...(!grouping && src.series[x.c.colId]?.axis === 'secondary' ? { secondary: true } : {}),
         color: color(x.c.colId, x.slot),
       })),
-      ...(type === 'pie' ? { pointColors: src.categories.map((name, i) => color(name, i)) } : {}),
+      ...(round ? this.slices(src, shown[0].c.colId, color) : {}),
       ...(f.legend ? { legend: f.legend } : {}),
       ...(f.dataLabels ? { dataLabels: true } : {}),
       ...(f.xTitle ? { xTitle: f.xTitle } : {}),
@@ -278,6 +306,26 @@ export class ExportService<T> {
       ...(f.yMin !== undefined ? { yMin: f.yMin } : {}),
       ...(f.yMax !== undefined ? { yMax: f.yMax } : {}),
     };
+    return out;
+  }
+
+  /**
+   * The slice colors of a pie or doughnut of series `colId`, as the grid paints them: by the
+   * slice's place among the values above zero (the eighth is "Other"), unless the format
+   * names a color for the category; and the name of the folded slice.
+   */
+  private slices(
+    src: ChartSource,
+    colId: string,
+    color: (key: string, slot: number) => string | undefined,
+  ): Pick<XlsxChart, 'pointColors' | 'other' | 'otherColor'> {
+    const values = src.data.series.find((s) => s.colId === colId)?.values ?? [];
+    const other = this.g.text('chartOther');
+    let k = 0;
+    const pointColors = src.categories.map((name, i) =>
+      (values[i] ?? 0) > 0 ? color(name, k++) : undefined,
+    );
+    return { pointColors, other, otherColor: color(other, PIE_SLICES - 1) };
   }
 
   /**

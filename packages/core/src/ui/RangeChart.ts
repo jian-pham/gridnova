@@ -964,6 +964,7 @@ export function openRangeChart<T>(
       label,
       values,
       categories: data.categories,
+      data,
       series: panel.getSeries(),
       format: panel.getFormat(),
       size: panel.getSize(),
@@ -988,6 +989,8 @@ export interface ChartSource<T = any> {
   values: Column<T>[];
   /** The category texts as the chart shows them. */
   categories: string[];
+  /** The numbers charted, every series (hidden ones too). */
+  data: RangeChartData;
   series: Record<string, RangeChartSeriesOptions>;
   format: ChartFormat;
   size: { width: number; height: number };

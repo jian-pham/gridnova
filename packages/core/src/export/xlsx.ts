@@ -1,7 +1,7 @@
 import type { CellFormat } from '../types/cells';
 import { zip, type ZipEntry } from './zip';
 import { toSerial } from '../utils/value';
-import { chartAnchorXml, chartXml, CHART_CONTENT_TYPE } from './xlsxChart';
+import { ChartHelpers, chartAnchorXml, chartXml, CHART_CONTENT_TYPE } from './xlsxChart';
 
 /**
  * A cell holding a formula (without its `=`), as Excel writes it: `A2*B2`, `SUM(C2:C9)`,
@@ -121,8 +121,10 @@ export interface XlsxChartRange {
 export interface XlsxChartSeries {
   name: string;
   values: XlsxChartRange;
-  /** In a bar or line chart: drawn as bars or a line whatever the chart's type. */
-  type?: 'bar' | 'line';
+  /**
+   * In a bar, line or area chart: drawn as bars, a line or an area whatever the chart's type.
+   */
+  type?: 'bar' | 'line' | 'area';
   /** On a second value axis at the right (with series left on the first). */
   secondary?: boolean;
   /** `#rgb`, `#rrggbb` or `rgb()`; other colors are left to Excel. */
@@ -130,8 +132,9 @@ export interface XlsxChartSeries {
 }
 
 /**
- * A native Excel chart (DrawingML) of cells of its sheet: bars (columns), lines, or a pie of
- * the first series. Series of a bar chart drawn as lines make a combo chart.
+ * A native Excel chart (DrawingML) of cells of its sheet: bars (columns), lines, areas, a
+ * scatter of points, or a pie or doughnut of the first series. Series of a bar chart drawn as
+ * lines or areas make a combo chart.
  */
 export interface XlsxChart {
   /** The cell it is placed in (`row` 0-based in `rows`), and its size in pixels. */
@@ -139,16 +142,32 @@ export interface XlsxChart {
   col: number;
   width: number;
   height: number;
-  type: 'bar' | 'line' | 'pie';
+  type: 'bar' | 'line' | 'pie' | 'area' | 'scatter' | 'doughnut';
+  /**
+   * Bars and areas stacked on each other, or stacked to 100% of each category. Default: bars
+   * side by side, areas over each other. A stacked chart has one value axis.
+   */
+  grouping?: 'stacked' | 'percentStacked';
   title?: string;
   /** The cells naming the categories; without them Excel numbers them. */
   categories?: XlsxChartRange;
   /** The category texts as shown, kept in the file for readers that do not read the cells. */
   categoryLabels?: string[];
+  /** Scatter: the cells of the x values; without them the points are numbered 1, 2, 3… */
+  xValues?: XlsxChartRange;
   series: XlsxChartSeries[];
-  /** Pie: a color per category. */
+  /** Pie and doughnut: a color per category. */
   pointColors?: Array<string | undefined>;
-  /** Default `top` (`right` for a pie), and none with one series of bars or lines. */
+  /**
+   * Pie and doughnut: with more than eight slices above zero, the eighth and later fold into
+   * one slice of this name, as the grid's charts draw them. The chart then reads a small
+   * range of a hidden sheet (`Chart data`) whose formulas point at the cells, so it still
+   * follows edits to their values. Without it every category is a slice.
+   */
+  other?: string;
+  /** The color of the `other` slice. */
+  otherColor?: string;
+  /** Default `top` (`right` for a pie or doughnut), and none with one series. */
   legend?: 'top' | 'right' | 'bottom' | 'none';
   dataLabels?: boolean;
   xTitle?: string;
@@ -915,6 +934,11 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
   let listName = 'Lists';
   for (let k = 2; used.has(listName.toLowerCase()); k++) listName = `Lists (${k})`;
   const lists = new Lists(listName);
+  // and the hidden sheet of the folded slices of pies, apart from both
+  used.add(listName.toLowerCase());
+  let helperName = 'Chart data';
+  for (let k = 2; used.has(helperName.toLowerCase()); k++) helperName = `Chart data (${k})`;
+  const helpers = new ChartHelpers(helperName);
   const parts: ZipEntry[] = [];
   const types: string[] = [];
   const WORKSHEET = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
@@ -971,7 +995,7 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
         const rId = `rId${pictures.length + k + 1}`;
         parts.push({
           name: `xl/charts/chart${n}.xml`,
-          data: chartXml(chart, names[i], first, sheet.rows, sheet.columns),
+          data: chartXml(chart, names[i], first, sheet.rows, sheet.columns, helpers),
         });
         types.push(
           `<Override PartName="/xl/charts/chart${n}.xml" ContentType="${CHART_CONTENT_TYPE}"/>`,
@@ -1021,7 +1045,15 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
     parts.push({ name: `xl/worksheets/sheet${no}.xml`, data: lists.xml() });
     types.push(`<Override PartName="/xl/worksheets/sheet${no}.xml" ContentType="${WORKSHEET}"/>`);
   }
-  const allNames = hidden ? [...names, listName] : names;
+  const allNames = hidden ? [...names, listName] : [...names];
+  if (helpers.columns.length) {
+    allNames.push(helperName);
+    const no = allNames.length;
+    parts.push({ name: `xl/worksheets/sheet${no}.xml`, data: helpers.xml() });
+    types.push(`<Override PartName="/xl/worksheets/sheet${no}.xml" ContentType="${WORKSHEET}"/>`);
+    // its formulas are worked out again on opening, as the cells' are
+    formulas = true;
+  }
   const styleRel = allNames.length + 1;
   const definedNames = definedNamesXml(sheets);
   // Excel 365 reads a formula as a dynamic array only with this part (see dynamicArrayXml)
