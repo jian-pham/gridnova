@@ -341,15 +341,24 @@ export class SheetService<T> {
       ref.sheet === undefined || ref.sheet.toLowerCase() === name ? shift(ref) : null;
     const nodes = new Map<unknown, RowNode<T>>(g.rows.allNodes().map((n) => [n.data, n]));
     const changes: CellChange[] = [];
+    const untracked = this.untracked;
     rewriteModel(model, own, (row, col, value) => {
       // rows just added hold formulas written for where they are now
       if (skip?.has(row)) return;
       const node = nodes.get(row);
       if (!node) return col.setValue(row, value);
       const oldValue = col.getRaw(row);
+      if (untracked) {
+        // the server's change: the saved value moves too, so the cell does not count as edited
+        if (node.original && col.getRaw(node.original) === oldValue)
+          col.setValue(node.original, value);
+        col.setValue(row, value);
+        return;
+      }
       g.rows.setValue(node, col, value);
       changes.push({ node, colId: col.colId, oldValue, newValue: value });
     });
+    if (untracked) g.rows.touch();
     if (changes.length) g.history.push({ kind: 'cells', changes });
     const names = g.opts.names;
     if (names) {
@@ -377,7 +386,7 @@ export class SheetService<T> {
     }
     links.rewriteNames?.(here);
     links.recalculate?.();
-    if (!written.length) return;
+    if (!written.length || untracked) return;
     const put = (undo: boolean) => {
       for (const w of written) {
         w.col.setValue(w.row, undo ? w.before : w.after);
@@ -394,6 +403,9 @@ export class SheetService<T> {
   private sheetNodes(): RowNode<T>[] {
     return this.g.rows.allNodes();
   }
+
+  /** Set while a change to the rows is followed already, so `addRows` inside does not again. */
+  private followingRows = false;
 
   /**
    * Inserts a row above or below another one, as a sheet's Insert Row does: it is added as a
@@ -453,17 +465,63 @@ export class SheetService<T> {
   }
 
   /**
+   * Runs `addRows` / `deleteRows` called from code. In spreadsheet mode the references
+   * follow their rows, as with the menu, in the same undo step; otherwise it just runs.
+   */
+  rowsFromCode<R>(run: () => R, changed: (result: R) => boolean): R {
+    const { g } = this;
+    if (this.followingRows || !sheetOptions(g.opts.spreadsheet) || g.server.active) return run();
+    let out!: R;
+    this.followRows(() => changed((out = run())));
+    return out;
+  }
+
+  /**
    * Runs a change that adds or removes rows as one undo step, then lets the references and
    * the merged areas follow the rows (`afterRows`). `run` returns whether anything changed.
    */
   private followRows(run: () => boolean): boolean {
     return this.step(() => {
       const before = this.sheetNodes();
-      const done = run();
+      this.followingRows = true;
+      let done: boolean;
+      try {
+        done = run();
+      } finally {
+        this.followingRows = false;
+      }
       if (done) this.afterRows(before);
       return done;
     });
   }
+
+  /**
+   * The rows before a change made by the server (`applyTransaction`), for `afterServerRows`;
+   * null when references do not follow rows (not spreadsheet mode, or a change already
+   * followed).
+   */
+  rowsBeforeServer(): RowNode<T>[] | null {
+    const { g } = this;
+    if (this.followingRows || !sheetOptions(g.opts.spreadsheet) || g.server.active) return null;
+    return this.sheetNodes();
+  }
+
+  /**
+   * Rows the server added or removed: references and merged areas follow them as they do for
+   * the user's rows, but, like the rest of a transaction, not as the user's changes: the
+   * rewritten cells are not marked changed and nothing goes to the undo history.
+   */
+  afterServerRows(before: RowNode<T>[]): void {
+    this.untracked = true;
+    try {
+      this.afterRows(before);
+    } finally {
+      this.untracked = false;
+    }
+  }
+
+  /** Rewrites without marking cells changed or pushing to the history (`afterServerRows`). */
+  private untracked = false;
 
   /**
    * After rows were added or removed: references follow their rows (`remapRows`), a merged
