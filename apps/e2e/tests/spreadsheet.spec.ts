@@ -138,3 +138,25 @@ test.describe('formulas copied with the fill handle', () => {
     await expect.poll(() => feb(3)).toBe(old[1]);
   });
 });
+
+test.describe('selection cursors', () => {
+  test('column letters, row numbers and the corner show their own cursor images', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, 'spreadsheet--spreadsheet');
+    const cursor = (sel: string) =>
+      grid
+        .locator(sel)
+        .first()
+        .evaluate((e) => getComputedStyle(e).cursor);
+    // the browser keeps the image only when the whole value parses
+    expect(await cursor('.gn-select-column')).toMatch(/^url\(.*\) 8 14, s-resize$/);
+    expect(await cursor('.gn-select-row')).toMatch(/^url\(.*\) 14 8, e-resize$/);
+    expect(await cursor('.gn-select-all')).toMatch(/^url\(.*\) 12 12, pointer$/);
+
+    // over the grid the arrows take the theme's accent, and a new accent later on
+    await grid.evaluate((root) => root.style.setProperty('--gn-accent', 'rgb(152, 129, 73)'));
+    await grid.locator('.gn-select-column').first().hover();
+    expect(decodeURIComponent(await cursor('.gn-select-column'))).toContain('rgb(152, 129, 73)');
+  });
+});

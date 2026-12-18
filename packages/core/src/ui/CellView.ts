@@ -274,6 +274,7 @@ function fillSpecial<T>(
     const on = node.group ? node.group.leaves.every((n) => n.selected) : node.selected;
     cell.appendChild(checkbox(g, on, '', g.text('selectRow')));
   } else if (col.special === 'rownum') {
+    if (g.opts.enableRangeSelection && !node.pinned) classes.push('gn-select-row');
     // spreadsheet mode numbers rows as formulas address them (data order)
     const sheet = g.sheetBar.options?.rowNumbers ? g.sheetBar.rowIndex(node) : -1;
     const no = sheet >= 0 ? sheet + 1 : g.display.rowNumbers[rowIndex];

@@ -2842,12 +2842,24 @@ createGrid(host, { id: 'orders', theme: 'my-grid', columns, rowData });
 
 Rows and cells carry what they show, to style one column or one row:
 
-| Attribute     | On                                                | Example                                 |
-| ------------- | ------------------------------------------------- | --------------------------------------- |
-| `data-col-id` | header cells, body cells, pinned and footer cells | `#orders .gn-cell[data-col-id="price"]` |
-| `data-row-id` | body rows, pinned rows and sticky group rows      | `#orders .gn-row[data-row-id="42"]`     |
+| Attribute     | On                                                                | Example                                 |
+| ------------- | ----------------------------------------------------------------- | --------------------------------------- |
+| `data-col-id` | header cells, body cells, pinned and footer cells, column letters | `#orders .gn-cell[data-col-id="price"]` |
+| `data-row-id` | body rows, pinned rows and sticky group rows                      | `#orders .gn-row[data-row-id="42"]`     |
 
 For classes that depend on the data, use `rowClass`, `cellClass` and `headerClass`.
+
+**Selection cursors.** The parts whose click selects a whole column, row or every cell show Excel's solid arrow cursors: the column letters of [spreadsheet mode](#spreadsheet-mode) (`.gn-select-column`, an arrow down), the row numbers (`.gn-select-row`, an arrow right) and the "#" corner over them (`.gn-select-all`, an arrow down-right). The arrows are filled with the theme's `--gn-accent` and edged in white; a cursor image cannot read a CSS variable, so the grid draws them again with the accent it has each time the pointer comes over it (a theme switched later is picked up). Row numbers and the corner have them only with `enableRangeSelection`, when the click selects. The cursors are CSS variables, so a theme or one grid can change them, with a keyword after the image for browsers that cannot show it:
+
+```css
+#orders {
+  --gn-cursor-select-column: url('/cursors/down.svg') 8 14, s-resize;
+  --gn-cursor-select-row: pointer;
+}
+#orders .gn-select-column[data-col-id='total'] {
+  cursor: not-allowed;
+}
+```
 
 The main parts:
 
@@ -2870,7 +2882,7 @@ The main parts:
 | Notes and tooltips          | `.gn-note-editor`, `.gn-tooltip`                                                                                           |
 | Editors                     | `.gn-editor` (`.gn-editor-input`, `.gn-editor-checkbox`, `.gn-editor-combo`, `.gn-editor-textarea`)                        |
 | Drop-downs and calendars    | `.gn-select`, `.gn-list`, `.gn-list-option`, `.gn-calendar`                                                                |
-| Spreadsheet bar             | `.gn-sheet-bar`, `.gn-sheet-letter`                                                                                        |
+| Spreadsheet bar             | `.gn-sheet-bar`, `.gn-sheet-letter`, `.gn-select-column`, `.gn-select-row`, `.gn-select-all`                               |
 | Charts                      | `.gn-chart`                                                                                                                |
 
 The browser's developer tools show the class of any other part.

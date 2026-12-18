@@ -165,6 +165,9 @@ export class HeaderView<T> {
       cell.style.height = `${h}px`;
       cell.textContent = letter;
       if (!letter) return;
+      // a click selects the column: the class carries its cursor, the id lets a page style one
+      cell.classList.add('gn-select-column');
+      cell.dataset.colId = col.colId;
       cell.title = g.text('sheetColumnLetter', { letter });
       cell.addEventListener('pointerdown', (e) => {
         if (e.button !== 0) return;
@@ -265,6 +268,9 @@ export class HeaderView<T> {
     if (col.def.headerClass) cell.classList.add(col.def.headerClass);
     if (col.isData) this.wrapClasses(cell, col.def);
 
+    if (col.special === 'rownum' && g.opts.enableRangeSelection) {
+      cell.classList.add('gn-select-all');
+    }
     if (col.special === 'check') {
       cell.classList.add('gn-header-check');
       if (g.opts.rowSelection === 'multiple')

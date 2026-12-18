@@ -883,8 +883,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-.gn-cell-rownum {
-  cursor: e-resize;
+/* the parts whose click selects a whole column, row or the sheet */
+.gn-select-column {
+  cursor: var(--gn-cursor-select-column);
+}
+
+.gn-select-row {
+  cursor: var(--gn-cursor-select-row);
+}
+
+.gn-select-all {
+  cursor: var(--gn-cursor-select-all);
 }
 
 .gn-cell-check,
@@ -1951,6 +1960,24 @@
   --gn-icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E");
   --gn-icon-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M6 11l6-6 6 6'/%3E%3C/svg%3E");
   --gn-icon-empty: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M9 10v10'/%3E%3C/svg%3E");
+  --gn-cursor-select-column: var(
+    --gn-cursor-accent-column,
+    url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M6.5%201.5h3v6h3.5L8%2014.5%203%207.5h3.5z%22%20fill%3D%22%234f46e5%22%20stroke%3D%22white%22%20stroke-width%3D%221.2%22%20stroke-linejoin%3D%22round%22%20paint-order%3D%22stroke%22%2F%3E%3C%2Fsvg%3E')
+      8 14,
+    s-resize
+  );
+  --gn-cursor-select-row: var(
+    --gn-cursor-accent-row,
+    url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M6.5%201.5h3v6h3.5L8%2014.5%203%207.5h3.5z%22%20transform%3D%22rotate(-90%208%208)%22%20fill%3D%22%234f46e5%22%20stroke%3D%22white%22%20stroke-width%3D%221.2%22%20stroke-linejoin%3D%22round%22%20paint-order%3D%22stroke%22%2F%3E%3C%2Fsvg%3E')
+      14 8,
+    e-resize
+  );
+  --gn-cursor-select-all: var(
+    --gn-cursor-accent-all,
+    url('data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2216%22%20height%3D%2216%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M6.5%201.5h3v6h3.5L8%2014.5%203%207.5h3.5z%22%20transform%3D%22rotate(-45%208%208)%22%20fill%3D%22%234f46e5%22%20stroke%3D%22white%22%20stroke-width%3D%221.2%22%20stroke-linejoin%3D%22round%22%20paint-order%3D%22stroke%22%2F%3E%3C%2Fsvg%3E')
+      12 12,
+    pointer
+  );
   --gn-icon-filter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h18l-7 8.5V19l-4 2v-7.5z'/%3E%3C/svg%3E");
 }
 
@@ -4151,13 +4178,8 @@ gn-grid {
   font-size: 11px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  cursor: s-resize;
   user-select: none;
   transition: background-color 0.12s;
-}
-
-.gn-sheet-letter:empty {
-  cursor: default;
 }
 
 .gn-sheet-letter:not(:empty):hover {

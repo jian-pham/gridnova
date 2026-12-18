@@ -61,6 +61,22 @@ describe('spreadsheet mode', () => {
     expect(host.querySelector('.gn-root')!.classList.contains('gn-has-sheet-bar')).toBe(false);
   });
 
+  it('marks the parts that select a column, a row or the sheet, for their cursor', () => {
+    grid = make();
+    const cols = [...host.querySelectorAll<HTMLElement>('.gn-sheet-letter.gn-select-column')];
+    expect(cols.map((c) => c.dataset.colId)).toEqual(['item', 'qty', 'price', 'total', 'double']);
+    // the letter over the row numbers selects nothing
+    expect(host.querySelectorAll('.gn-sheet-letter:not(.gn-select-column)').length).toBe(1);
+    expect(host.querySelectorAll('.gn-cell-rownum.gn-select-row').length).toBe(4);
+    expect(host.querySelectorAll('.gn-header-leaf.gn-select-all').length).toBe(1);
+    grid.destroy();
+    host.remove();
+
+    // without range selection a click on them selects nothing, so no selecting cursor
+    grid = make({ enableRangeSelection: false });
+    expect(host.querySelector('.gn-select-row, .gn-select-all')).toBeNull();
+  });
+
   it('shows letters over the headers and row numbers', () => {
     grid = make();
     expect(letters()).toEqual(['', 'A', 'B', 'C', 'D', 'E']);

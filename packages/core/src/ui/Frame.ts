@@ -2,6 +2,7 @@ import type { GridCore } from '../core/GridCore';
 import type { GridIconName } from '../types';
 import { addIcon, ICON_VARS, iconUrl, isMaskIcon } from './icons';
 import { el } from './elements';
+import { updateSelectionCursors } from './cursors';
 import { useNative } from './Select';
 
 export type Pane = 'left' | 'center' | 'right';
@@ -71,6 +72,8 @@ export class Frame<T> {
     // root.focus() (as before, when the root had the focus) passes it on to the grid
     this.root.tabIndex = -1;
     this.root.addEventListener('focus', () => this.scroller.focus({ preventScroll: true }));
+    // the selection cursors take the accent the grid has when the pointer comes over it
+    this.root.addEventListener('pointerenter', () => updateSelectionCursors(this.root));
     this.content = el('div', 'gn-content', this.scroller);
     this.header = this.paneSet('gn-header');
     this.pinnedTop = this.paneSet('gn-pinned-rows gn-pinned-top');
@@ -132,6 +135,7 @@ export class Frame<T> {
     this.root.classList.toggle('gn-own-sort-desc', !!o.icons?.sortDesc);
     // the browser draws check boxes and radio buttons too (see the CSS)
     this.root.classList.toggle('gn-native-controls', useNative(o));
+    updateSelectionCursors(this.root);
   }
 
   // ------------------------------------------------------------ geometry
