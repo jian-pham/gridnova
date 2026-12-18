@@ -1869,3 +1869,13 @@ app's build runs); compiling every adapter test AOT (the JIT tests define their 
 inline beside the tests, which keeps them readable); the compiler's JIT transform
 (`angularJitApplicationTransform`), which the item ruled out by asking for AOT. Costs about ten
 seconds per run of the Angular tests (11 tests, 5 files).
+
+Done (115): Portuguese (Brazil), Italian, Dutch, Polish, Russian, Turkish, Indonesian and Thai,
+each its own entry point (`gridnova/locales/pt-BR`, exported as `ptBR` because an identifier
+cannot hold the hyphen; `it`, `nl`, `pl`, `ru`, `tr`, `id`, `th`) in the build, the package
+exports and the Storybook language menu. The key-set test covers all fifteen (62 tests; a code
+with a region is the locale itself). Counted texts in Polish and Russian put the number after a
+colon or in brackets, since `{count}` cannot choose between their plural forms; Turkish
+sentences never hang a suffix on a placeholder. API.md marks the eight as awaiting a
+native-speaker review. Keys other round 7 groups add are not in these files yet: they are
+filled in at the merge.
