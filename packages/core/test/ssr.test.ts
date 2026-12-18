@@ -8,7 +8,8 @@ describe('on the server', () => {
     expect(typeof core.createGrid).toBe('function');
     const vi = await import('../src/locales/vi');
     expect(Object.keys(vi.vi).length).toBeGreaterThan(50);
-  });
+    // the first import transforms the whole source: over 5 s while the other files run
+  }, 30_000);
 
   it('keeps the parts that need no DOM usable there', async () => {
     const { aggregates, formulaFunctionNames, DEFAULT_LOCALE_TEXT } = await import('../src');
