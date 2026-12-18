@@ -17,6 +17,9 @@ export const pl: LocaleText = {
   ruleInOptions: 'Pole {column} musi zawierać jedną z wartości z listy',
   asyncValidationFailed: 'Nie udało się sprawdzić pola {column}',
   asyncValidationTimedOut: 'Sprawdzanie pola {column} trwało zbyt długo',
+  saveRequestFailed: 'Nie udało się zapisać wiersza ({status})',
+  saveNetworkFailed: 'Nie można połączyć się z serwerem, aby zapisać wiersz',
+  saveNotApplied: 'Nie zapisano: serwer nie zastosował zmian',
   filterPlaceholder: 'Filtruj…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -32,6 +35,7 @@ export const pl: LocaleText = {
   formCancel: 'Anuluj',
   formLookupNoResults: 'Brak dopasowań',
   formLookupNoMatch: 'Wybierz jedną z podpowiedzi',
+  formChecking: 'Sprawdzanie…',
   rowEditEdit: 'Edytuj',
   rowEditSave: 'Zapisz',
   rowEditCancel: 'Anuluj',
@@ -408,6 +412,9 @@ export const pl: LocaleText = {
   ratingValue: '{value} z {max} gwiazdek',
   imageBroken: 'Obraz niedostępny',
   avatarLabel: 'Awatar',
+  protectedCell: 'Komórka jest chroniona. Wyłącz ochronę arkusza, aby ją zmienić.',
+  menuLockCells: 'Zablokowana',
+  linkOpenHint: 'Ctrl+kliknięcie lub Ctrl+Enter otwiera łącze',
 };
 
 /** For the `locale` option: numbers and dates as written in Poland. */

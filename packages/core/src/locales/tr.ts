@@ -17,6 +17,9 @@ export const tr: LocaleText = {
   ruleInOptions: '{column}, listedeki değerlerden biri olmalıdır',
   asyncValidationFailed: '{column} denetlenemedi',
   asyncValidationTimedOut: '{column} denetimi çok uzun sürdü',
+  saveRequestFailed: 'Satır kaydedilemedi ({status})',
+  saveNetworkFailed: 'Satırı kaydetmek için sunucuya ulaşılamadı',
+  saveNotApplied: 'Kaydedilmedi: sunucu değişiklikleri uygulamadı',
   filterPlaceholder: 'Filtrele…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -32,6 +35,7 @@ export const tr: LocaleText = {
   formCancel: 'İptal',
   formLookupNoResults: 'Eşleşme yok',
   formLookupNoMatch: 'Önerilerden birini seçin',
+  formChecking: 'Denetleniyor…',
   rowEditEdit: 'Düzenle',
   rowEditSave: 'Kaydet',
   rowEditCancel: 'İptal',
@@ -407,6 +411,9 @@ export const tr: LocaleText = {
   ratingValue: '{max} üzerinden {value} yıldız',
   imageBroken: 'Resim kullanılamıyor',
   avatarLabel: 'Avatar',
+  protectedCell: 'Hücre korumalı. Değiştirmek için sayfa korumasını kaldırın.',
+  menuLockCells: 'Kilitli',
+  linkOpenHint: 'Bağlantıyı açmak için Ctrl+tıklama veya Ctrl+Enter',
 };
 
 /** For the `locale` option: numbers and dates as written in Turkey. */

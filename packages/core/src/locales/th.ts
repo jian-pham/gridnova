@@ -17,6 +17,9 @@ export const th: LocaleText = {
   ruleInOptions: '{column} ต้องเป็นค่าใดค่าหนึ่งในรายการ',
   asyncValidationFailed: 'ไม่สามารถตรวจสอบ {column} ได้',
   asyncValidationTimedOut: 'การตรวจสอบ {column} ใช้เวลานานเกินไป',
+  saveRequestFailed: 'บันทึกแถวไม่สำเร็จ ({status})',
+  saveNetworkFailed: 'ติดต่อเซิร์ฟเวอร์เพื่อบันทึกแถวไม่ได้',
+  saveNotApplied: 'ไม่ได้บันทึก: เซิร์ฟเวอร์ไม่ได้นำการเปลี่ยนแปลงไปใช้',
   filterPlaceholder: 'ตัวกรอง…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -32,6 +35,7 @@ export const th: LocaleText = {
   formCancel: 'ยกเลิก',
   formLookupNoResults: 'ไม่พบรายการที่ตรงกัน',
   formLookupNoMatch: 'เลือกหนึ่งในรายการที่แนะนำ',
+  formChecking: 'กำลังตรวจสอบ…',
   rowEditEdit: 'แก้ไข',
   rowEditSave: 'บันทึก',
   rowEditCancel: 'ยกเลิก',
@@ -406,6 +410,9 @@ export const th: LocaleText = {
   ratingValue: '{value} จาก {max} ดาว',
   imageBroken: 'ไม่มีรูปภาพ',
   avatarLabel: 'รูปประจำตัว',
+  protectedCell: 'เซลล์นี้ถูกป้องกัน ยกเลิกการป้องกันแผ่นงานเพื่อแก้ไข',
+  menuLockCells: 'ล็อก',
+  linkOpenHint: 'Ctrl+คลิก หรือ Ctrl+Enter เพื่อเปิดลิงก์',
 };
 
 /** For the `locale` option: numbers and dates as written in Thailand. */

@@ -17,6 +17,9 @@ export const it: LocaleText = {
   ruleInOptions: "{column} deve essere uno dei valori dell'elenco",
   asyncValidationFailed: 'Impossibile verificare {column}',
   asyncValidationTimedOut: 'La verifica di {column} ha richiesto troppo tempo',
+  saveRequestFailed: 'Impossibile salvare la riga ({status})',
+  saveNetworkFailed: 'Impossibile raggiungere il server per salvare la riga',
+  saveNotApplied: 'Non salvata: il server non ha applicato le modifiche',
   filterPlaceholder: 'Filtra…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -32,6 +35,7 @@ export const it: LocaleText = {
   formCancel: 'Annulla',
   formLookupNoResults: 'Nessun risultato',
   formLookupNoMatch: 'Scegli uno dei suggerimenti',
+  formChecking: 'Verifica in corso…',
   rowEditEdit: 'Modifica',
   rowEditSave: 'Salva',
   rowEditCancel: 'Annulla',
@@ -408,6 +412,9 @@ export const it: LocaleText = {
   ratingValue: '{value} stelle su {max}',
   imageBroken: 'Immagine non disponibile',
   avatarLabel: 'Avatar',
+  protectedCell: 'La cella è protetta. Rimuovi la protezione del foglio per modificarla.',
+  menuLockCells: 'Bloccata',
+  linkOpenHint: 'Ctrl+clic o Ctrl+Invio per aprire il link',
 };
 
 /** For the `locale` option: numbers and dates as written in Italy. */

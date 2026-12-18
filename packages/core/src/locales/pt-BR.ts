@@ -17,6 +17,9 @@ export const ptBR: LocaleText = {
   ruleInOptions: '{column} deve ser um dos valores da lista',
   asyncValidationFailed: 'Não foi possível verificar {column}',
   asyncValidationTimedOut: 'A verificação de {column} demorou demais',
+  saveRequestFailed: 'Não foi possível salvar a linha ({status})',
+  saveNetworkFailed: 'Não foi possível acessar o servidor para salvar a linha',
+  saveNotApplied: 'Não salvo: o servidor não aplicou as alterações',
   filterPlaceholder: 'Filtrar…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -32,6 +35,7 @@ export const ptBR: LocaleText = {
   formCancel: 'Cancelar',
   formLookupNoResults: 'Nenhum resultado',
   formLookupNoMatch: 'Escolha uma das sugestões',
+  formChecking: 'Verificando…',
   rowEditEdit: 'Editar',
   rowEditSave: 'Salvar',
   rowEditCancel: 'Cancelar',
@@ -409,6 +413,9 @@ export const ptBR: LocaleText = {
   ratingValue: '{value} de {max} estrelas',
   imageBroken: 'Imagem indisponível',
   avatarLabel: 'Avatar',
+  protectedCell: 'A célula está protegida. Desproteja a planilha para alterá-la.',
+  menuLockCells: 'Bloqueada',
+  linkOpenHint: 'Ctrl+clique ou Ctrl+Enter para abrir o link',
 };
 
 /** For the `locale` option: numbers and dates as written in Brazil. */

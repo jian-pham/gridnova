@@ -17,6 +17,9 @@ export const id: LocaleText = {
   ruleInOptions: '{column} harus salah satu nilai dalam daftar',
   asyncValidationFailed: 'Tidak dapat memeriksa {column}',
   asyncValidationTimedOut: 'Pemeriksaan {column} memakan waktu terlalu lama',
+  saveRequestFailed: 'Baris tidak dapat disimpan ({status})',
+  saveNetworkFailed: 'Tidak dapat menghubungi server untuk menyimpan baris',
+  saveNotApplied: 'Tidak disimpan: server tidak menerapkan perubahan',
   filterPlaceholder: 'Filter…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -32,6 +35,7 @@ export const id: LocaleText = {
   formCancel: 'Batal',
   formLookupNoResults: 'Tidak ada yang cocok',
   formLookupNoMatch: 'Pilih salah satu saran',
+  formChecking: 'Memeriksa…',
   rowEditEdit: 'Edit',
   rowEditSave: 'Simpan',
   rowEditCancel: 'Batal',
@@ -407,6 +411,9 @@ export const id: LocaleText = {
   ratingValue: '{value} dari {max} bintang',
   imageBroken: 'Gambar tidak tersedia',
   avatarLabel: 'Avatar',
+  protectedCell: 'Sel ini dilindungi. Buka proteksi lembar untuk mengubahnya.',
+  menuLockCells: 'Terkunci',
+  linkOpenHint: 'Ctrl+klik atau Ctrl+Enter untuk membuka tautan',
 };
 
 /** For the `locale` option: numbers and dates as written in Indonesia. */

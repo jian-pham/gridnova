@@ -17,6 +17,9 @@ export const nl: LocaleText = {
   ruleInOptions: '{column} moet een van de waarden uit de lijst zijn',
   asyncValidationFailed: '{column} kon niet worden gecontroleerd',
   asyncValidationTimedOut: 'Het controleren van {column} duurde te lang',
+  saveRequestFailed: 'De rij kon niet worden opgeslagen ({status})',
+  saveNetworkFailed: 'De server was niet bereikbaar om de rij op te slaan',
+  saveNotApplied: 'Niet opgeslagen: de server heeft de wijzigingen niet doorgevoerd',
   filterPlaceholder: 'Filteren…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -32,6 +35,7 @@ export const nl: LocaleText = {
   formCancel: 'Annuleren',
   formLookupNoResults: 'Geen overeenkomsten',
   formLookupNoMatch: 'Kies een van de suggesties',
+  formChecking: 'Controleren…',
   rowEditEdit: 'Bewerken',
   rowEditSave: 'Opslaan',
   rowEditCancel: 'Annuleren',
@@ -408,6 +412,9 @@ export const nl: LocaleText = {
   ratingValue: '{value} van {max} sterren',
   imageBroken: 'Afbeelding niet beschikbaar',
   avatarLabel: 'Avatar',
+  protectedCell: 'De cel is beveiligd. Hef de bladbeveiliging op om de cel te wijzigen.',
+  menuLockCells: 'Vergrendeld',
+  linkOpenHint: 'Ctrl+klik of Ctrl+Enter om de koppeling te openen',
 };
 
 /** For the `locale` option: numbers and dates as written in the Netherlands. */

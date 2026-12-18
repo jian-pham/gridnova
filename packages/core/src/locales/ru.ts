@@ -17,6 +17,9 @@ export const ru: LocaleText = {
   ruleInOptions: '{column}: значение должно быть одним из значений списка',
   asyncValidationFailed: 'Не удалось проверить поле «{column}»',
   asyncValidationTimedOut: 'Проверка поля «{column}» заняла слишком много времени',
+  saveRequestFailed: 'Не удалось сохранить строку ({status})',
+  saveNetworkFailed: 'Не удалось связаться с сервером для сохранения строки',
+  saveNotApplied: 'Не сохранено: сервер не применил изменения',
   filterPlaceholder: 'Фильтр…',
   filterRangePlaceholder: '> < & | a..b',
   filterGroupPlaceholder: 'Σ > < & |',
@@ -32,6 +35,7 @@ export const ru: LocaleText = {
   formCancel: 'Отмена',
   formLookupNoResults: 'Совпадений нет',
   formLookupNoMatch: 'Выберите один из предложенных вариантов',
+  formChecking: 'Проверка…',
   rowEditEdit: 'Изменить',
   rowEditSave: 'Сохранить',
   rowEditCancel: 'Отмена',
@@ -408,6 +412,9 @@ export const ru: LocaleText = {
   ratingValue: 'Оценка: {value} из {max}',
   imageBroken: 'Изображение недоступно',
   avatarLabel: 'Аватар',
+  protectedCell: 'Ячейка защищена. Снимите защиту листа, чтобы изменить её.',
+  menuLockCells: 'Защищаемая ячейка',
+  linkOpenHint: 'Ctrl+щелчок или Ctrl+Enter открывает ссылку',
 };
 
 /** For the `locale` option: numbers and dates as written in Russia. */
