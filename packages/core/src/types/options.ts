@@ -603,7 +603,7 @@ export interface GridOptions<T = RowData> {
   /**
    * A paste takes the cell formats (bold, colors, fill, alignment, borders, fonts, number
    * formats) the copying app put in its HTML: Excel, LibreOffice Calc, Google Sheets or another
-   * grid. Default: on when `userFormatting` is, else off. See [Clipboard](#clipboard).
+   * grid. Default false. See [Clipboard](#clipboard).
    */
   pasteFormats?: boolean;
   /** Enable Ctrl+C / Ctrl+V. Default true. */

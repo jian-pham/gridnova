@@ -61,6 +61,7 @@
       filterRow: true,
       notes: true,
       userFormatting: true,
+      pasteFormats: true,
       stickyGroupRows: true,
       groupTotalRow: 'bottom',
       grandTotalRow: 'bottom',

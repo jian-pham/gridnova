@@ -1407,8 +1407,8 @@ Done: `export/clipboardHtml.ts` writes and reads the table. Copy (the copy event
 `copySelection` through a `ClipboardItem` where the browser has one) writes Excel's own form:
 inline CSS, `mso-number-format` (the cell's code, else the column's `numberFormat` or ISO dates
 when no `formatter` makes the text), `x:num` so Excel stores numbers and dates (serials), not
-text, and `colspan` / `rowspan`. `pasteFormats` defaults to `userFormatting`: a grid that lets
-users format cells takes formats from a paste, any other grid pastes text as before. Paste reads
+text, and `colspan` / `rowspan`. `pasteFormats` is off by default, also with `userFormatting`, by the
+owner's decision: no grid's paste changes until it opts in. Paste reads
 inline styles, `<style>` rules for `td` and classes (Excel's `.xl65`), `<b>` / `<i>` / `<u>` /
 `<font>` round the whole text, `bgcolor`, Calc's `sdnum` and Sheets' `data-sheets-numberformat`;
 the source's normal cell style (Calibri 11, Liberation Sans, Arial 10, Sheets' gray lines) and a

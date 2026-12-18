@@ -209,7 +209,7 @@ export class ClipboardService<T> {
 
   /** True when a paste takes the formats of the clipboard's HTML (`pasteFormats`). */
   wantsFormats(): boolean {
-    return this.g.opts.pasteFormats ?? !!this.g.opts.userFormatting;
+    return !!this.g.opts.pasteFormats;
   }
 
   /** True when a copy / paste event should go to the grid. */

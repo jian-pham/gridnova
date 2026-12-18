@@ -164,8 +164,8 @@ afterEach(() => {
 const at = (r: number) => grid.setSelectedRange({ startRow: r, endRow: r, startCol: 0, endCol: 0 });
 
 describe('paste with formats', () => {
-  it('pastes values only unless pasteFormats or userFormatting is on', () => {
-    grid = make();
+  it('pastes values only unless pasteFormats is on, even with userFormatting', () => {
+    grid = make({ userFormatting: true });
     at(0);
     grid.pasteText(TEXT.excel, fixture('excel'));
     expect(grid.getValue(2, 'amount')).toBe(1234.5);
@@ -199,17 +199,11 @@ describe('paste with formats', () => {
     expect(grid.getValue(1, 'name')).toBe('Name');
   });
 
-  it('follows userFormatting, and pasteFormats: false turns it off', () => {
-    grid = make({ userFormatting: true });
+  it('takes the formats of a Google Sheets paste with pasteFormats on', () => {
+    grid = make({ pasteFormats: true });
     at(0);
     grid.pasteText(TEXT['google-sheets'], fixture('google-sheets'));
     expect(grid.getCellFormat(1, 'name')).toEqual({ bold: true });
-    grid.destroy();
-    host.remove();
-    grid = make({ userFormatting: true, pasteFormats: false });
-    at(0);
-    grid.pasteText(TEXT['google-sheets'], fixture('google-sheets'));
-    expect(grid.getCellFormats()).toEqual([]);
   });
 
   it('replaces the formats of the cells pasted into, and beforePaste can drop them', () => {
