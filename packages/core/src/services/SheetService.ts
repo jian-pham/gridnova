@@ -2,7 +2,7 @@
 import type { CellRange, ColumnDef, FreezePanes, MergeArea, RowNode } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { Column, ColumnModel } from '../model/ColumnModel';
-import type { CellChange } from '../model/History';
+import type { CellChange, History } from '../model/History';
 import { isValidName, rewriteReferences, type FormulaReference } from '../formula/formula';
 import { sheetOptions } from '../ui/SheetBar';
 
@@ -143,6 +143,11 @@ export class SheetService<T> {
         kind: 'sheet',
         undo: () => this.restore(before),
         redo: () => this.restore(after),
+        rewrite: (fn) => {
+          for (const shape of [before, after])
+            for (const [key, text] of Object.entries(shape.names ?? {}))
+              shape.names![key] = fn(String(text), { name: true });
+        },
       });
     });
     if (done) g.edits.emitHistory();
@@ -348,28 +353,24 @@ export class SheetService<T> {
       const node = nodes.get(row);
       if (!node) return col.setValue(row, value);
       const oldValue = col.getRaw(row);
-      if (untracked) {
-        // the server's change: the saved value moves too, so the cell does not count as edited
-        if (node.original && col.getRaw(node.original) === oldValue)
-          col.setValue(node.original, value);
-        col.setValue(row, value);
-        return;
-      }
+      // the server's change: not an edit (the saved values move below)
+      if (untracked) return col.setValue(row, value);
       g.rows.setValue(node, col, value);
       changes.push({ node, colId: col.colId, oldValue, newValue: value });
     });
-    if (untracked) g.rows.touch();
+    if (untracked) {
+      // the saved values and the undo history point where the cells now do, so a revert or
+      // an undo writes each reference as it stands after the server's rows
+      this.rewriteSaved(own, skip);
+      this.rewriteHistories(own, name);
+      g.rows.touch();
+    }
     if (changes.length) g.history.push({ kind: 'cells', changes });
     const names = g.opts.names;
     if (names) {
       const next: Record<string, string> = {};
-      for (const [key, formula] of Object.entries(names)) {
-        const text = String(formula);
-        const eq = text.trim().startsWith('=') ? '=' : '';
-        const body = strip(text);
-        const moved = rewriteReferences(body, own);
-        next[key] = moved === body ? text : `${eq}${moved}`;
-      }
+      for (const [key, formula] of Object.entries(names))
+        next[key] = rewriteText(String(formula), own);
       g.opts.names = next;
       this.applyFormulaOptions();
     }
@@ -394,7 +395,66 @@ export class SheetService<T> {
       }
       links.recalculate?.();
     };
-    g.history.push({ kind: 'sheet', undo: () => put(true), redo: () => put(false) });
+    g.history.push({
+      kind: 'sheet',
+      undo: () => put(true),
+      redo: () => put(false),
+      rewrite: (fn) => {
+        for (const w of written) {
+          const where = { owner: w.col.model, colId: w.col.colId };
+          if (typeof w.before === 'string') w.before = fn(w.before, where);
+          if (typeof w.after === 'string') w.after = fn(w.after, where);
+        }
+      },
+    });
+  }
+
+  /** The saved values (`node.original`) of the sheet's formulas, rewritten by `own`. */
+  private rewriteSaved(own: Rewrite, skip?: ReadonlySet<unknown>): void {
+    const { g } = this;
+    const model = g.columns;
+    const cols = model.sheetColumns.filter((c) => c.def.formulas);
+    if (!cols.length) return;
+    for (const node of g.rows.allNodes()) {
+      const saved = node.original;
+      if (!saved || skip?.has(node.data)) continue;
+      for (const col of cols) {
+        const raw = col.getRaw(saved);
+        if (!col.isFormulaText(raw)) continue;
+        const next = rewriteReferences(raw.slice(1), own, model.isFieldName);
+        if (next !== raw.slice(1)) col.setValue(saved, `=${next}`);
+      }
+    }
+  }
+
+  /**
+   * The formula texts kept by undo entries, of this grid and of the linked sheets, rewritten
+   * as the cells are: references to this sheet (`own` in its own texts, those naming it in
+   * the others') follow the change, so an undo made after it writes them as they stand now.
+   */
+  private rewriteHistories(own: Rewrite, name: string | undefined): void {
+    const { g } = this;
+    const model = g.columns;
+    const here: Rewrite = (ref) =>
+      name !== undefined && ref.sheet !== undefined && ref.sheet.toLowerCase() === name
+        ? own(ref)
+        : null;
+    const histories: Array<[History, ColumnModel<any>]> = [[g.history, model]];
+    for (const other of model.links?.models?.() ?? []) {
+      const h = other === model ? undefined : model.links?.historyOf?.(other);
+      if (h) histories.push([h, other]);
+    }
+    for (const [history, home] of histories)
+      history.rewriteFormulas((text, where) => {
+        const owner = (where.owner === undefined ? home : where.owner) as ColumnModel<any> | null;
+        const fn = owner === model ? own : here;
+        if (where.colId === undefined) return rewriteText(text, fn);
+        const col = owner?.get(where.colId);
+        if (!col?.isFormulaText(text)) return text;
+        const body = text.slice(1);
+        const next = rewriteReferences(body, fn, owner!.isFieldName);
+        return next === body ? text : `=${next}`;
+      });
   }
 
   // ------------------------------------------------------------ inserting and deleting rows
@@ -893,6 +953,14 @@ export class SheetService<T> {
 function strip(formula: string): string {
   const t = String(formula).trim();
   return t.startsWith('=') ? t.slice(1) : t;
+}
+
+/** A name's formula (with or without `=`) with its references rewritten; unchanged text kept. */
+function rewriteText(text: string, fn: Rewrite): string {
+  const eq = text.trim().startsWith('=') ? '=' : '';
+  const body = strip(text);
+  const moved = rewriteReferences(body, fn);
+  return moved === body ? text : `${eq}${moved}`;
 }
 
 /** Merged areas from the option or the state: by ids when given, else by spans. */

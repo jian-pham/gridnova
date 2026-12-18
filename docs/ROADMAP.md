@@ -1433,3 +1433,20 @@ outside a list.
   the cells are, so an undo writes the reference as it stands now.
 - **100:** cutting cells in one sheet and pasting in another rewrites the formulas of every
   linked sheet that pointed at the cut cells, as Excel does.
+
+Done (99): a transaction's untracked rewrite (`SheetService.afterServerRows`) now also runs the
+same reference change over what an undo or a revert would write back: `History.rewriteFormulas`
+walks the undo and redo stacks of this grid and of every linked sheet (`SheetLinks.historyOf`),
+rewriting the old and new texts of cell entries (only in `formulas` columns, so text that
+looks like a formula stays) and the texts that `sheet` entries keep through a new `rewrite`
+hook (other sheets' cells of a column insert, the grid's names of its snapshot). A text
+counts as this sheet's own where it lives here (references without a sheet name) and by name
+elsewhere, as for the cells. The saved values of changed rows (`node.original`) move too, so
+`revertChanges()` reads right; before, they moved only where the cell had not been edited.
+Checked over random sequences of edits, server inserts and removes (seeded, 40 + 30 + 30
+runs): a cell edited and undone reads as a control cell with the same formula that was never
+edited, also after redo and undo again, after a revert, and across sheets. Rejected: undo
+entries that keep row ids instead of texts (every entry kind and the redo path would change
+for one case), dropping the history on a transaction (loses the user's work). Not done: the
+workbook's names kept by a column insert's undo snapshot (a closure of `saveNames`) are not
+rewritten.
