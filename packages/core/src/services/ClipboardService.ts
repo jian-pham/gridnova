@@ -1,5 +1,5 @@
 import type { RowNode } from '../types';
-import type { Column } from '../model/ColumnModel';
+import type { Column, ColumnModel } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { toEventChanges, type CellUpdate } from './EditService';
 import { parseDelimited, toDelimited } from '../export/delimited';
@@ -8,12 +8,20 @@ import { rewriteReferences } from '../formula/formula';
 
 /**
  * The typed formulas of a copy, by copied row and column (null: a value), and where each cell
- * lay on its sheet.
+ * lay on its sheet. A cut keeps each cell's row and column too (`cell`), so a paste into
+ * another sheet can point the references to it at the cell it goes to.
  */
 interface CopiedFormulas {
   text: string;
   cut: boolean;
-  cells: Array<Array<{ formula: string | null; at: { row: number; col: number } | null }>>;
+  cells: Array<
+    Array<{
+      formula: string | null;
+      at: { row: number; col: number } | null;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a cell of any row type
+      cell?: { row: unknown; col: Column<any> };
+    }>
+  >;
 }
 
 /**
@@ -73,11 +81,13 @@ export class ClipboardService<T> {
         const raw = node && !node.group && !g.isCovered(i, c) ? col.getRaw(node.data) : null;
         const formula = col.isFormulaText(raw) ? raw : null;
         if (formula) any = true;
-        line.push({ formula, at: formula ? g.columns.sheetPlace(col, node.data) : null });
+        const cell = cut && node && !node.group ? { row: node.data, col } : undefined;
+        line.push({ formula, at: formula ? g.columns.sheetPlace(col, node.data) : null, cell });
       }
       cells.push(line);
     }
-    return any ? { text: sameText(text), cut, cells } : null;
+    // a cut is kept without formulas too: references in other sheets may point at its cells
+    return any || cut ? { text: sameText(text), cut, cells } : null;
   }
 
   /** Puts text on the system clipboard; falls back to `execCommand` where the API is missing. */
@@ -205,6 +215,8 @@ export class ClipboardService<T> {
     const source = data === parsed ? this.formulaSource(text) : null;
     const own = source?.copied ?? null;
     const items: CellUpdate<T>[] = [];
+    // a cut from another sheet of the workbook: where each cut cell goes, in sheet places
+    const moves: Parameters<GridCore<T>['sheetSvc']['pasteCut']>[1] = [];
     let lastRow = r.startRow;
     for (let i = 0; i < rowCount; i++) {
       const rowIndex = r.startRow + i;
@@ -223,9 +235,17 @@ export class ClipboardService<T> {
               : g.columns.moveFormula(from.formula, from.at, g.columns.sheetPlace(col, node.data))
             : col.parse(cellText, node.data);
         items.push({ node, col, value });
+        if (own?.cut && source!.model && from?.cell && (!single || (i === 0 && j === 0))) {
+          const was = source!.model.sheetPlace(from.cell.col, from.cell.row);
+          const now = g.columns.sheetPlace(col, node.data);
+          if (was && now) moves.push({ from: was, to: now });
+        }
       });
     }
-    const changes = g.edits.apply(items, 'paste');
+    let changes: ReturnType<typeof g.edits.apply> = [];
+    const write = () => (changes = g.edits.apply(items, 'paste')).length > 0;
+    if (moves.length) g.sheetSvc.pasteCut(source!.model!, moves, write);
+    else write();
     // a cut is pasted once with its formulas; pasting it again pastes the text
     if (own?.cut) lastCopy = null;
     if (!single && targetCols.length) {
@@ -251,9 +271,13 @@ export class ClipboardService<T> {
    * grid; from another sheet, its references without a sheet name get the source sheet's, so
    * they still read the cells they read there (Excel does the same).
    */
-  private formulaSource(
-    text: string,
-  ): { copied: CopiedFormulas; cut: (formula: string) => string } | null {
+  private formulaSource(text: string): {
+    copied: CopiedFormulas;
+    cut: (formula: string) => string;
+    /** The source sheet, when it is another sheet of this grid's workbook. */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a sheet of any row type
+    model?: ColumnModel<any>;
+  } | null {
     const copy = lastCopy;
     if (!copy?.copied || sameText(text) !== copy.copied.text) return null;
     if (copy.from === this) return { copied: copy.copied, cut: (f) => f };
@@ -263,6 +287,7 @@ export class ClipboardService<T> {
     if (name === undefined) return null;
     return {
       copied: copy.copied,
+      model,
       cut: (f) =>
         `=${rewriteReferences(
           f.slice(1),

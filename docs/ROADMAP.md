@@ -1474,3 +1474,25 @@ entries that keep row ids instead of texts (every entry kind and the redo path w
 for one case), dropping the history on a transaction (loses the user's work). Not done: the
 workbook's names kept by a column insert's undo snapshot (a closure of `saveNames`) are not
 rewritten.
+
+Done (100): a cut pasted into another linked sheet now moves the cells for the formulas that
+read them. The cut keeps each cell's row and column (also a cut without formulas, which was
+not kept before); the paste works out where each went in sheet places, and
+`SheetService.pasteCut` points every reference to a cut cell, in each linked sheet's formulas,
+in the target grid's names and in the workbook's names, at its new place: without a sheet name
+in the target sheet, with the target's name elsewhere, `$` kept. A range moves when all its
+cells were cut and moved by the same distance; one only partly cut stays, as in Excel. A
+formula pasted with the cut that reads another cut cell reads it where it went. Undo, decided:
+one undo step of the target grid holds the paste, its own rewritten cells (edits, marked
+changed) and the other sheets' rewritten cells (written in place, not marked, put back by the
+same step), the same split as an inserted column since round 4. The cut itself, the cleared
+cells, stays an undo step of the source grid, as before. Rejected: an undo entry per grid
+(Ctrl+Z in the target would leave the other sheets pointing at cells that are back where they
+were, or blank, until the user undid in each sheet in the right order, which nothing tells
+them); marking the other sheets' rewritten cells changed (their undo is not theirs, and an
+undo in the target would have to unmark rows in grids it does not own). Six tests: three
+sheets, ranges whole and partial, `$` parts, names, undo and redo, single cell over a range,
+copy and grids outside the workbook unchanged. Not done: the source grid's own `names` (only
+its column model's copy is reachable from the target), and a cut and paste inside one sheet,
+which still moves only the pasted formulas (the item was about sheets; the same call would
+cover it).

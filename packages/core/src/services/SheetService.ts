@@ -377,17 +377,33 @@ export class SheetService<T> {
     if (!links || name === undefined) return;
     const here: Rewrite = (ref) =>
       ref.sheet !== undefined && ref.sheet.toLowerCase() === name ? shift(ref) : null;
+    this.rewriteLinked(() => here, here, !untracked);
+  }
+
+  /**
+   * Rewrites the typed formulas of the other linked sheets (`fn` of each sheet's model) and the
+   * workbook's names (`names`), in place: not marked changed, each sheet keeps its own change
+   * tracking. With `undoable` an undo entry of this grid puts the other sheets' cells back.
+   */
+  private rewriteLinked(
+    fn: (model: ColumnModel<any>) => Rewrite,
+    names: Rewrite,
+    undoable: boolean,
+  ): void {
+    const { g } = this;
+    const links = g.columns.links;
+    if (!links) return;
     const written: Array<{ col: Column<any>; row: any; before: unknown; after: unknown }> = [];
     for (const other of links.models?.() ?? []) {
-      if (other === model) continue;
-      rewriteModel(other, here, (row, col, value) => {
+      if (other === g.columns) continue;
+      rewriteModel(other, fn(other), (row, col, value) => {
         written.push({ col, row, before: col.getRaw(row), after: value });
         col.setValue(row, value);
       });
     }
-    links.rewriteNames?.(here);
+    links.rewriteNames?.(names);
     links.recalculate?.();
-    if (!written.length || untracked) return;
+    if (!written.length || !undoable) return;
     const put = (undo: boolean) => {
       for (const w of written) {
         w.col.setValue(w.row, undo ? w.before : w.after);
@@ -399,11 +415,11 @@ export class SheetService<T> {
       kind: 'sheet',
       undo: () => put(true),
       redo: () => put(false),
-      rewrite: (fn) => {
+      rewrite: (rewrite) => {
         for (const w of written) {
           const where = { owner: w.col.model, colId: w.col.colId };
-          if (typeof w.before === 'string') w.before = fn(w.before, where);
-          if (typeof w.after === 'string') w.after = fn(w.after, where);
+          if (typeof w.before === 'string') w.before = rewrite(w.before, where);
+          if (typeof w.after === 'string') w.after = rewrite(w.after, where);
         }
       },
     });
@@ -455,6 +471,87 @@ export class SheetService<T> {
         const next = rewriteReferences(body, fn, owner!.isFieldName);
         return next === body ? text : `=${next}`;
       });
+  }
+
+  // ------------------------------------------------------------ cut and paste across sheets
+
+  /**
+   * Pastes cells cut in another linked sheet (`source`), as Excel moves them: `paste` writes
+   * them here, then every reference to a cut cell, in any linked sheet, in this grid's names
+   * and in the workbook's, points at the cell it went to (`moves`, sheet places). A range
+   * moves when all its cells were cut and moved by the same distance. One undo step of this
+   * grid: its rewritten cells are edits (marked changed), those of the other sheets are
+   * written without marking, as for an inserted column. `paste` returns whether it wrote.
+   */
+  pasteCut(
+    source: ColumnModel<any>,
+    moves: Array<{ from: { row: number; col: number }; to: { row: number; col: number } }>,
+    paste: () => boolean,
+  ): boolean {
+    const { g } = this;
+    const model = g.columns;
+    const links = model.links;
+    const from = links?.nameOf?.(source);
+    const here = links?.nameOf?.(model);
+    if (!links || from === undefined || here === undefined || source === model || !moves.length)
+      return paste();
+    const to = new Map(moves.map((m) => [`${m.from.row}:${m.from.col}`, m.to]));
+    const at = (row: number, col: number) => to.get(`${row}:${col}`);
+    const fromName = from.toLowerCase();
+    /** The rewrite for references written in `owner`'s sheet (null: the workbook's names). */
+    const follow =
+      (owner: ColumnModel<any> | null): Rewrite =>
+      (ref) => {
+        const toSource =
+          ref.sheet === undefined ? owner === source : ref.sheet.toLowerCase() === fromName;
+        if (!toSource || ref.from.row < 0) return null;
+        const sheet = owner === model ? undefined : here;
+        if (!ref.to) {
+          const t = at(ref.from.row, ref.from.col);
+          return t ? { sheet, from: { ...ref.from, row: t.row, col: t.col } } : null;
+        }
+        const r0 = Math.min(ref.from.row, ref.to.row);
+        const r1 = Math.max(ref.from.row, ref.to.row);
+        const c0 = Math.min(ref.from.col, ref.to.col);
+        const c1 = Math.max(ref.from.col, ref.to.col);
+        if ((r1 - r0 + 1) * (c1 - c0 + 1) > to.size) return null;
+        const first = at(r0, c0);
+        if (!first) return null;
+        const dr = first.row - r0;
+        const dc = first.col - c0;
+        for (let r = r0; r <= r1; r++)
+          for (let c = c0; c <= c1; c++) {
+            const t = at(r, c);
+            if (!t || t.row - r !== dr || t.col - c !== dc) return null;
+          }
+        return {
+          sheet,
+          from: { ...ref.from, row: ref.from.row + dr, col: ref.from.col + dc },
+          to: { ...ref.to, row: ref.to.row + dr, col: ref.to.col + dc },
+        };
+      };
+    return this.step(() => {
+      if (!paste()) return false;
+      const nodes = new Map<unknown, RowNode<T>>(g.rows.allNodes().map((n) => [n.data, n]));
+      const changes: CellChange[] = [];
+      rewriteModel(model, follow(model), (row, col, value) => {
+        const node = nodes.get(row);
+        if (!node) return col.setValue(row, value);
+        changes.push({ node, colId: col.colId, oldValue: col.getRaw(row), newValue: value });
+        g.rows.setValue(node, col, value);
+      });
+      if (changes.length) g.history.push({ kind: 'cells', changes });
+      if (g.opts.names) {
+        const next: Record<string, string> = {};
+        for (const [key, formula] of Object.entries(g.opts.names))
+          next[key] = rewriteText(String(formula), follow(model));
+        g.opts.names = next;
+        this.applyFormulaOptions();
+      }
+      this.rewriteLinked(follow, follow(null), true);
+      this.redrawValues();
+      return true;
+    });
   }
 
   // ------------------------------------------------------------ inserting and deleting rows
