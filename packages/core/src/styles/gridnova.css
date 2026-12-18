@@ -2165,6 +2165,57 @@
   font-weight: 600;
 }
 
+/* the value list of a date column as years → months → days (`filterTree`) */
+.gn-fm-tree-item {
+  padding-inline-start: calc(4px + var(--gn-fm-level, 0) * 16px);
+  gap: 4px;
+}
+
+.gn-fm-tree-item:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: -2px;
+}
+
+/* drawn only: the item is the control */
+.gn-fm-tree .gn-fm-check {
+  pointer-events: none;
+  margin-inline-end: 4px;
+}
+
+.gn-fm-twisty {
+  flex: 0 0 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gn-fg-muted);
+}
+
+.gn-fm-twisty::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+}
+
+.gn-fm-twisty.gn-closed::before {
+  transform: rotate(-45deg);
+}
+
+.gn-rtl .gn-fm-twisty.gn-closed::before,
+[dir='rtl'] .gn-fm-twisty.gn-closed::before {
+  transform: rotate(135deg);
+}
+
+.gn-fm-twisty.gn-open::before {
+  transform: rotate(45deg);
+}
+
+.gn-fm-twisty:not(.gn-open, .gn-closed)::before {
+  display: none;
+}
+
 .gn-fm-label {
   flex: 1;
   overflow: hidden;
@@ -2800,6 +2851,20 @@
 .gn-statusbar-values {
   display: flex;
   gap: 16px;
+}
+
+/* the two sides of `statusBar.panels` */
+.gn-statusbar-side,
+.gn-statusbar-panel-aggregates {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.gn-statusbar-side:empty,
+.gn-statusbar-panel:empty {
+  display: none;
 }
 
 .gn-statusbar-label::after {

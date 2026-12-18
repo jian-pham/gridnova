@@ -1411,6 +1411,33 @@ outside a list.
 - **92:** `statusBar: { panels: [{ id, align, render(api) }] }` and built-in panel ids, so an app
   can add, order and replace panels; updated on the same events as the built-in ones.
 
+Done (91): opt-in, `filterTree: true` on a date column or on the grid (every date column; a
+column's `false` wins). Not the default: the flat list is not broken, and a default change
+would alter every existing date filter popup (its DOM, its keys, what tests and users expect),
+which the rules forbid unless it is a fix. Named `filterTree` rather than `filterValues: { tree }`
+because `filterValues` is already the value array for a `dataSource`; widening its type would
+break code that reads it. The list becomes a WAI-ARIA tree (`role="tree"`, `treeitem`s with
+`aria-level` / `-setsize` / `-posinset` / `-expanded` / `-checked` incl. `mixed`, one tab stop,
+arrows / Home / End / Space, mirrored in RTL); months, years and days come from
+`Intl.DateTimeFormat` in the grid's `locale`, so no new `localeText` keys. Search keeps
+matches, everything under them and the branches to them (a year, a month name in every year, a
+date as shown); (Select all), the tri-state marks and the counts follow what the search shows.
+The model stays `{ op: 'in', values }`, so state, server requests and the filter builder are
+unchanged; with a `dataSource` the tree is built from `filterValues`, and it serves the values
+part of `filter: 'multi'`. Story "More / Date tree filter" and an e2e test (keyboard + axe) in
+Chromium, Firefox and WebKit.
+
+Done (92): `statusBar.panels` takes the built-in ids `rows`, `selected` and `aggregates` and
+panels `{ id, align, render(api), update?(api) }`, laid out in list order on a left (start) and
+a right (end) side. `render` content is text, an element, `{ html }` or `{ mount }` through the
+same path as toolbar items, so the framework wrappers' content works and mounted content is
+cleaned up on a rebuild and on `destroy`. `update` runs exactly when the built-in panels are
+rewritten (same change key: data, filters, quick filter, selection, range) and may return new
+content or nothing. A built-in id with `render` replaces that panel; without it, `align` moves
+it. Without `panels` the bar keeps its old elements and text ("· 3 selected" in the row count),
+so `statusBar: true` and `{ rows, aggregates }` are unchanged. No new texts. Story "More / Status
+bar panels" (audited by the axe story pass).
+
 ## 93–95. Performance (group E)
 
 - **93:** footer and group totals change by the difference on a value push where the aggregate
