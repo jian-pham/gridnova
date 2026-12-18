@@ -13,3 +13,6 @@ blob-report
 
 # docs site (pnpm site)
 site/
+
+# agent worktrees (Claude Code)
+.claude/worktrees/

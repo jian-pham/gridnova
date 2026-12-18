@@ -1,4 +1,4 @@
-import type { CellRange } from '../types';
+import type { CellRange, RowNode } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { CellHit } from '../ui/BodyView';
 import { resolveCellMenu } from '../ui/cellMenu';
@@ -9,6 +9,8 @@ export class MouseHandler<T> {
   private dragging = false;
   /** The range a fill-handle drag started from, while it lasts. */
   private fillSource: CellRange | null = null;
+  /** The row a press on a cell selects when it is released, while range selection is on. */
+  private pendingRow: { node: RowNode<T>; toggle: boolean } | null = null;
 
   constructor(private readonly g: GridCore<T>) {}
 
@@ -44,6 +46,11 @@ export class MouseHandler<T> {
   /** Ends a range or fill drag. */
   endDrag(e: MouseEvent): void {
     this.dragging = false;
+    const pending = this.pendingRow;
+    this.pendingRow = null;
+    if (pending && !this.g.selection.isMulti) {
+      this.g.select.selectNodes([pending.node], true, pending.toggle);
+    }
     this.g.select.endCheckDrag();
     if (this.fillSource) this.endFill(e);
   }
@@ -114,7 +121,12 @@ export class MouseHandler<T> {
     );
     this.dragging = g.opts.enableRangeSelection;
     if (g.opts.rowSelection !== 'none' && !g.opts.checkboxColumn && !node.group) {
-      g.select.selectNodes([node], true, e.ctrlKey || e.metaKey);
+      const toggle = e.ctrlKey || e.metaKey;
+      // With range selection the press may become a drag over several cells: the row is
+      // selected on release, and only if the range is still one cell, so a dragged range
+      // does not carry the row of the cell it started on.
+      if (this.dragging) this.pendingRow = { node, toggle };
+      else g.select.selectNodes([node], true, toggle);
     }
   }
 
