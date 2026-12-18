@@ -222,7 +222,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Queries:** `ask(question)` → `Promise<AskResult>`, `applyQuery(query)` → errors, `getQuery()`. See [Natural-language queries](#natural-language-queries).
 
-**AI hooks:** `refillAiColumn(colId, rowIds?)`, `fillAiColumn(colId)` → `Promise<void>`, `setAiPrompt(colId, prompt)`, `smartPaste({ text?, into? })` → `Promise<SmartPasteResult>`, `getAgentTools({ edits?, prefix?, maxRows? })` → tool definitions, `runAgentTool(name, input, options?)` → `Promise<AgentToolResult>`; `agentToolsAs(tools, shape)` is exported. See [AI hooks](#ai-hooks).
+**AI hooks:** `refillAiColumn(colId, rowIds?)`, `fillAiColumn(colId)` → `Promise<void>`, `cancelAiFill(colId)` → `boolean`, `setAiPrompt(colId, prompt)`, `smartPaste({ text?, into? })` → `Promise<SmartPasteResult>`, `getAgentTools({ edits?, prefix?, maxRows? })` → tool definitions, `runAgentTool(name, input, options?)` → `Promise<AgentToolResult>`; `agentToolsAs(tools, shape)` is exported. See [AI hooks](#ai-hooks).
 
 **Pivot:** `setPivot(config | null)`, `getPivot()`, `computePivot(config)`. See [Pivot](#pivot).
 
@@ -556,6 +556,8 @@ With a `dataSource` the grid holds only the loaded rows. `fillServer` lets the s
 - **The answer.** Resolve when the values are stored; the grid then loads its rows again (`refreshServerRows({ purge: false })`, so the rows stay on screen until the new ones come). To show values at once, return them by row id (or in the order of `rowIds`), as `fill` does: when every asked row has its value nothing is loaded again. An `Error` or `{ error }` for a row marks that cell failed; a thrown error marks every waiting loaded row.
 - **States** are as for `fill`: loaded rows waiting for the server show as loading (all loaded rows while the column is filled again), failed rows show `aiError`. `fillAiColumn` resolves when the server is done; `aiColumnFilled` gives the loaded rows it covered.
 - A row the server was asked for and left blank is not asked again (it loads again after every fill, and would be asked forever) until the column is filled again, `refillAiColumn` names it, or the rows are replaced.
+- **Progress.** A fill of every row (no `rowIds`) gets `request.report({ done, total? })`: call it as the server reports (polling a job, an event stream). The column header shows a thin bar along its bottom edge and the count (`localeText.aiFillProgress`, "120 of 1,000"; `aiFillCount`, "120 filled", without a `total`; `aiLoading` before the first report, with a bar that moves without a share). The bar is for the eye: the header cell has `aria-busy` and the count as its `aria-description`, and the start (`aiFillStarted`) and the end (`aiFillDone`, `aiFillFailed`) are announced in the polite live region. Reports after the fill ended are ignored. For a server that runs the fill as a job: `while (!(job = await poll(id, signal)).finished) report?.({ done: job.done, total: job.total });`. A callback rather than an async iterator returned by `fillServer`: the return value already carries the values by row id, and a callback works with whatever the app reads progress from without turning the hook into a generator.
+- **Cancel.** `grid.cancelAiFill(colId)`, or **Stop filling** in the header menu while the column fills, aborts `request.signal` (of the whole fill and of any batch), takes the bar off and announces `aiFillCancelled`. Rows that were waiting go back to blank and are not asked again until `fillAiColumn` or a refill; `fillAiColumn`'s promise resolves. Stopping the work on the server is the app's: pass the signal to `fetch`, or call the server's cancel when it aborts. Returns false when the column was not filling. It works the same for `fill` without a data source.
 
 ### Smart paste
 
@@ -647,7 +649,8 @@ parameters } }`) or MCP (as is).
 - Row data reaches the model only through `read_rows` and `summarize_column`; leave them out
   of what you pass the model if it should not see rows.
 
-Texts: `localeText.aiLoading`, `aiError`, `menuAiRefill`, `menuSmartPaste`, `smartPasteOff`,
+Texts: `localeText.aiLoading`, `aiError`, `menuAiRefill`, `menuAiCancel`, `aiFillStarted`,
+`aiFillProgress`, `aiFillCount`, `aiFillDone`, `aiFillFailed`, `aiFillCancelled`, `menuSmartPaste`, `smartPasteOff`,
 `smartPasteEmpty`, `smartPasteWorking`, `smartPasteBadAnswer`.
 
 ## Filtering groups
@@ -2270,10 +2273,32 @@ grid.setPivot({
 | `drillDown`    | a `getRows` request with `pivotDrillDown` when a cell is drilled into                              | the source rows behind the cell                                              |
 
 - Cells, group rows (the subtotals at each `groupKeys` level) and `totals` carry the numbers as shown, under the same column ids as without `pivotSupport`. The grid formats them as it does in memory (percents for shares, whole numbers for ranks).
-- `serverPivot` answers all of it with the grid's own pivot code, so a Node server gets the same numbers as the browser would: it builds the whole pivot for each request (shares and differences read other places of it) and gives a group level the subtotals the grid's grouping would. An SQL version must follow [the same rules](#showing-values-as-shares-running-totals-differences-and-ranks): totals over every pivoted row, running totals restarting in each row group, calculated values from the totals of their inputs.
+- `serverPivot` answers all of it with the grid's own pivot code, so a Node server gets the same numbers as the browser would: it builds the whole pivot for each request (shares and differences read other places of it; see [Caching the pivot](#caching-the-pivot)) and gives a group level the subtotals the grid's grouping would. An SQL version must follow [the same rules](#showing-values-as-shares-running-totals-differences-and-ranks): totals over every pivoted row, running totals restarting in each row group, calculated values from the totals of their inputs.
 - A calculated value given as a function is never sent (it is code in the browser): it is left out with the warning, even with `calculate` support. Without the flag for a feature, its values are left out as before.
 - Drill-down (`pivotDrillDown` on, and `drillDown` support) asks `getRows` with `params.pivot` and `params.pivotDrillDown`: `{ colId, valueIndex, rowKeys, columnKeys }` (`rowKeys` shorter for a subtotal, empty for the grand total; `columnKeys` null for a Total column). Answer with the source rows, sorted and filtered by `sort` and `filter` (the dialog grid's own, over the grid's columns), as a plain request. The built-in dialog shows them as a server grid, loading as it scrolls; its title counts the rows once `rowCount` comes. A `pivotDrillDown` function gets `rows: []` and a `dataSource` that asks for them. `getPivotCellRows` stays null with a data source.
-- `serverPivotDrillDown(rows, params)` answers a drill-down from rows in memory (`serverPivot` calls it for such requests). Keys that went through JSON are text; it compares them as the pivot's ids do, so dates match their ISO text.
+- `serverPivotDrillDown(rows, params)` answers a drill-down from rows in memory (`serverPivot` calls it for such requests). Keys that went through JSON are text; it compares them as the pivot's ids do, dates of an interval by their day.
+
+### Caching the pivot
+
+`serverPivot` builds the whole pivot for a request. A grid asks for blocks as it scrolls and for each group it opens, so without a cache one view builds the same pivot many times. Pass a `PivotCache` to keep it between requests:
+
+```ts
+import { PivotCache, serverPivot } from 'gridnova';
+const cache = new PivotCache({ size: 20 }); // queries kept, least recently used dropped first
+let version = 0; // bump it when the rows change
+const dataSource = {
+  getRows: async (p) =>
+    p.pivot ? serverPivot(await query(p.filter), p, undefined, { cache, version }) : plainRows(p),
+};
+```
+
+- A query is the request's `pivot`, `filter`, `quickFilter` and `advancedFilter`, written with the keys in order, so the same query is found whatever order its parts come in. Its blocks, sorts and group levels are cut from the one pivot (the last 64 levels and sorts are kept too).
+- The rows are not watched. A new `version` (any string or number) drops every pivot kept; `cache.clear()` does the same without one. `cache.size` says how many queries it holds.
+- The cache keeps the pivots, and through them the rows they were built from: size it for the memory you have. Use one cache per set of rows and aggregate registry; drill-down requests are not cached.
+
+### Date keys
+
+Keys of date intervals that cut the timeline (`'orderDate:year'`, `quarter`, `month`, `week`, `day`) are dates, which JSON writes as the instant of the server's midnight: a browser west of the server would read the day before. `serverPivot` sends them as their day instead (`'2026-01-01'`), in `pivotKeys`, in the rows and in the column ids (`pivot:0:2026-01-01`). The grid knows which pivot fields are date intervals and turns their text back into dates as the rows come, so labels show `Jan 2026` and `Q1 2026` in the browser's time zone, and sorting and export see dates. Group keys and drill-down keys go back to the server as the text that came, so a server that sends ISO instants of its own still finds them. A server of your own should send days too.
 
 ## Conditional formats
 

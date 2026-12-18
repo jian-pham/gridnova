@@ -423,7 +423,8 @@ export class ServerRows<T> {
       filter: structuredClone(g.state.filter),
       quickFilter: g.state.quickFilter,
       groupBy: this.groupCols.map((c) => c.colId),
-      groupKeys: [...store.keys],
+      // dates made of a pivot's keys go back as the text they came as
+      groupKeys: store.keys.map((k) => g.pivot.wireKey(k)),
       signal: control.signal,
     };
     if (store.parentId !== undefined) params.parentId = store.parentId;
@@ -456,7 +457,7 @@ export class ServerRows<T> {
           g.events.emit('rowsLoadError', {
             startRow: params.startRow,
             endRow: params.endRow,
-            groupKeys: params.groupKeys,
+            groupKeys: [...store.keys],
             ...(store.parentId !== undefined ? { parentId: store.parentId } : {}),
             error,
           });
@@ -471,7 +472,8 @@ export class ServerRows<T> {
     const { g } = this;
     const size = this.blockSize;
     const start = b * size;
-    const data = (result.rows ?? []).slice(0, size);
+    let data = (result.rows ?? []).slice(0, size);
+    if (g.pivot.active) data = data.map((r) => g.pivot.reviveRow(r));
     // pivot columns first: a group row takes the totals of the columns there are
     if (result.pivotKeys && store === this.root) g.pivot.receiveKeys(result.pivotKeys);
     const groupCols = this.groupCols;

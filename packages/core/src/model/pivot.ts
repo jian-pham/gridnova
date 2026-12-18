@@ -11,11 +11,17 @@ import type {
   PivotShowAs,
   PivotValue,
   RowData,
+  ServerPivotValue,
 } from '../types';
 import { Column } from './ColumnModel';
 import { aggregates, runAggregate } from './aggregate';
-import { DEFAULT_INTERVAL_CONTEXT, intervalColumn, parseIntervalName } from './dateInterval';
-import { compareValues, isBlank, toNumber } from '../utils/value';
+import {
+  DEFAULT_INTERVAL_CONTEXT,
+  intervalColumn,
+  isDateIntervalName,
+  parseIntervalName,
+} from './dateInterval';
+import { compareValues, isBlank, toDate, toDateInputValue, toNumber } from '../utils/value';
 import { FormulaEngine, FormulaError, isErrorCode } from '../formula/formula';
 
 /** Source rows behind each cell of a pivot row, keyed by column id (for exact subtotals). */
@@ -739,38 +745,229 @@ export function buildPivot<T = RowData>(
   return result;
 }
 
+// ------------------------------------------------------------------ on the server
+
+/** A date as its calendar day (`'2026-01-01'`); other values as they are. */
+function dayOf(v: unknown): unknown {
+  if (isBlank(v)) return v;
+  const d = v instanceof Date ? v : typeof v === 'string' ? toDate(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? toDateInputValue(d) : v;
+}
+
+/**
+ * A column of a field as a server answers it. Date interval keys are their calendar day
+ * (`'2026-01-01'`): the same text in every time zone, where a `Date` goes over JSON as the
+ * instant of the server's midnight, a day earlier for a browser west of it.
+ */
+function wireColumn<T>(name: string): Column<T> {
+  const col = fieldColumn<T>(name);
+  if (!isDateIntervalName(name)) return col;
+  return new Column<T>({ ...col.def, valueGetter: (row) => dayOf(col.getValue(row)) }, name, []);
+}
+
+/** A key the grid sent, read as the server's own keys: dates of an interval as their day. */
+const wireKey = (name: string | undefined, v: unknown): unknown =>
+  name !== undefined && isDateIntervalName(name) ? dayOf(v) : v;
+
+/** JSON with the keys of objects in order: the same text for the same query. */
+function stableText(v: unknown): string {
+  if (v instanceof Date) return JSON.stringify(v.toISOString());
+  if (Array.isArray(v)) return `[${v.map(stableText).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o)
+      .filter((k) => o[k] !== undefined)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${stableText(o[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(v) ?? 'null';
+}
+
+/** What a `PivotCache` keeps of one query: the pivot built, and the levels cut from it. */
+interface CachedPivot {
+  result: PivotResult;
+  pivotKeys: unknown[][];
+  /** Rows of a level, sorted: by `groupKeys` and `sort`. */
+  views: Map<string, PivotRow[]>;
+}
+
+/** Levels kept per query (each a sort of one group's rows). */
+const MAX_VIEWS = 64;
+
+/** `new PivotCache(options)`. */
+export interface PivotCacheOptions {
+  /** Queries kept (pivot settings and filters), the least recently used dropped first. Default 20. */
+  size?: number;
+}
+
+interface CacheState {
+  max: number;
+  entries: Map<string, CachedPivot>;
+  version: unknown;
+}
+const cacheStates = new WeakMap<PivotCache, CacheState>();
+
+/**
+ * Keeps the pivots `serverPivot` builds, one per query (the request's `pivot`, filters and
+ * quick filter), so the requests of one view (blocks as the grid scrolls, groups as they
+ * open, other sorts) build it once. The rows are not watched: pass a `version` that changes
+ * with them, or call `clear()`. One cache per set of rows and aggregate registry.
+ */
+export class PivotCache {
+  constructor(options: PivotCacheOptions = {}) {
+    cacheStates.set(this, {
+      max: Math.max(1, Math.floor(options.size ?? 20)),
+      entries: new Map(),
+      version: undefined,
+    });
+  }
+
+  /** Queries held now. */
+  get size(): number {
+    return cacheStates.get(this)!.entries.size;
+  }
+
+  /** Drops every pivot kept: the rows changed. */
+  clear(): void {
+    cacheStates.get(this)!.entries.clear();
+  }
+}
+
+/** The cached pivot of a query, built when missing; a new `version` drops the others. */
+function cached(
+  cache: PivotCache,
+  key: string,
+  version: unknown,
+  build: () => CachedPivot,
+): CachedPivot {
+  const st = cacheStates.get(cache)!;
+  if (version !== undefined && version !== st.version) {
+    st.entries.clear();
+    st.version = version;
+  }
+  let entry = st.entries.get(key);
+  if (entry) {
+    // most recently used last
+    st.entries.delete(key);
+    st.entries.set(key, entry);
+    return entry;
+  }
+  entry = build();
+  st.entries.set(key, entry);
+  while (st.entries.size > st.max) st.entries.delete(st.entries.keys().next().value!);
+  return entry;
+}
+
+/** `serverPivot` options. */
+export interface ServerPivotOptions {
+  /** Keeps the pivot of each query between requests (`new PivotCache()`). Default none. */
+  cache?: PivotCache;
+  /**
+   * The version of the rows, with `cache`: a new one drops what the cache holds. Change it
+   * when the rows change (a counter, an updated-at time).
+   */
+  version?: string | number;
+}
+
 /**
  * Answers a data source request in pivot mode from rows held in memory: the server side of
  * `setPivot` with `dataSource` (also a model of what an SQL version returns). It builds the
  * pivot as the grid does in memory, so `showAs`, calculated values (as expressions) and the
  * subtotals of group levels come out the same; a request with `pivotDrillDown` is answered
  * with the source rows behind the cell (`serverPivotDrillDown`). Sorts by `params.sort`;
- * filters on pivot columns are left to you.
+ * filters on pivot columns are left to you. Keys of date intervals (`'orderDate:month'`) are
+ * sent as their day (`'2026-01-01'`). With `options.cache`, the pivot of a query is built
+ * once for all its requests.
  */
 export function serverPivot<T = RowData>(
   rows: T[],
   params: DataSourceParams,
   registry: Record<string, AggregateFn<any>> = aggregates,
+  options: ServerPivotOptions = {},
 ): DataSourceResult<PivotRow> {
   const p = params.pivot;
   if (!p) throw new Error('[gridnova] serverPivot: the request has no pivot');
   if (params.pivotDrillDown)
     return serverPivotDrillDown(rows, params) as unknown as DataSourceResult<PivotRow>;
-  const field = (name: string) => fieldColumn<T>(name);
-  const level = params.groupKeys.length;
-  const config: PivotConfig<T> = {
-    rows: p.rows,
-    columns: p.columns,
-    values: p.values as Array<PivotValue<T>>,
-    rowTotals: p.rowTotals,
+  const build = (): CachedPivot => {
+    const config: PivotConfig<T> = {
+      rows: p.rows,
+      columns: p.columns,
+      values: p.values.map((v) => wireValue(v)) as Array<PivotValue<T>>,
+      rowTotals: p.rowTotals,
+    };
+    // the whole pivot, as in memory: shares, running totals, ranks and differences read
+    // other places of it, so a group level cannot be worked out from its own rows alone
+    const result = buildPivot(rows, config, wireColumn<T>, registry);
+    // every column key of the whole table, so columns do not change between groups
+    const colCols = p.columns.map((n) => wireColumn<T>(n));
+    const keys = new Map<string, unknown[]>();
+    if (colCols.length)
+      for (const r of rows) {
+        const k = colCols.map((c) => c.getValue(r));
+        const path = pathOf(k);
+        if (!keys.has(path)) keys.set(path, k);
+      }
+    const pivotKeys = [...keys.values()].sort((a, b) => {
+      for (let i = 0; i < a.length; i++) {
+        // date intervals are dates: in time order, not by their text
+        const d = compareValues(a[i], b[i], colCols[i].def.type);
+        if (d) return d;
+      }
+      return 0;
+    });
+    return { result, pivotKeys, views: new Map() };
   };
-  // the whole pivot, as in memory: shares, running totals, ranks and differences read
-  // other places of it, so a group level cannot be worked out from its own rows alone
-  const result = buildPivot(rows, config, () => undefined, registry);
+  const entry = options.cache
+    ? cached(
+        options.cache,
+        stableText({
+          pivot: p,
+          filter: params.filter,
+          quickFilter: params.quickFilter,
+          advancedFilter: params.advancedFilter,
+        }),
+        options.version,
+        build,
+      )
+    : build();
+
+  const viewKey = stableText([params.groupKeys, params.sort]);
+  let out = entry.views.get(viewKey);
+  if (!out) {
+    out = levelRows(entry.result, params);
+    entry.views.set(viewKey, out);
+    if (entry.views.size > MAX_VIEWS) entry.views.delete(entry.views.keys().next().value!);
+  }
+  return {
+    rows: out.slice(params.startRow, params.endRow),
+    rowCount: out.length,
+    totals: params.groupKeys.length === 0 ? { ...entry.result.totals } : undefined,
+    pivotKeys: entry.pivotKeys.map((k) => [...k]),
+  };
+}
+
+/** A value as the server builds it: a fixed date item of a `differenceFrom` as its day. */
+function wireValue(v: ServerPivotValue): PivotValue<any> {
+  const s = v.showAs;
+  if (s && typeof s === 'object' && 'differenceFrom' in s) {
+    const item = s.item;
+    if (item !== undefined && item !== 'previous' && item !== 'next')
+      return { ...v, showAs: { ...s, item: wireKey(s.differenceFrom, item) } } as PivotValue<any>;
+  }
+  return v as PivotValue<any>;
+}
+
+/** The rows of the level `params.groupKeys` asks for, sorted by `params.sort`. */
+function levelRows(result: PivotResult, params: DataSourceParams): PivotRow[] {
+  const p = params.pivot!;
+  const level = params.groupKeys.length;
   const rowIds = (result as any)[PIVOT_META].rowFields as string[];
+  const groupKeys = params.groupKeys.map((g, i) => keyOf(wireKey(p.rows[i], g)));
   const under = result.rows.filter((r) => {
     const k = (r as any)[PIVOT_KEYS] as unknown[];
-    return params.groupKeys.every((g, i) => keyOf(k[i]) === keyOf(g));
+    return groupKeys.every((g, i) => keyOf(k[i]) === g);
   });
 
   let out: PivotRow[];
@@ -797,24 +994,6 @@ export function serverPivot<T = RowData>(
     });
   } else out = under;
 
-  // every column key of the whole table, so columns do not change between groups
-  const colCols = p.columns.map(field);
-  const keys = new Map<string, unknown[]>();
-  if (colCols.length)
-    for (const r of rows) {
-      const k = colCols.map((c) => c.getValue(r));
-      const path = pathOf(k);
-      if (!keys.has(path)) keys.set(path, k);
-    }
-  const pivotKeys = [...keys.values()].sort((a, b) => {
-    for (let i = 0; i < a.length; i++) {
-      // date intervals are dates: in time order, not by their text
-      const d = compareValues(a[i], b[i], colCols[i].def.type);
-      if (d) return d;
-    }
-    return 0;
-  });
-
   if (params.sort.length) {
     out = [...out].sort((a, b) => {
       for (const s of params.sort) {
@@ -824,12 +1003,7 @@ export function serverPivot<T = RowData>(
       return 0;
     });
   }
-  return {
-    rows: out.slice(params.startRow, params.endRow),
-    rowCount: out.length,
-    totals: level === 0 ? { ...result.totals } : undefined,
-    pivotKeys,
-  };
+  return out;
 }
 
 /**
@@ -845,13 +1019,17 @@ export function serverPivotDrillDown<T = RowData>(
   const cell = params.pivotDrillDown;
   if (!p || !cell)
     throw new Error('[gridnova] serverPivotDrillDown: the request has no drill-down');
-  const rowCols = p.rows.map((n) => fieldColumn<T>(n));
-  const colCols = p.columns.map((n) => fieldColumn<T>(n));
-  // keys that went through JSON are text: compare as the pivot's ids do
-  const has = (cols: Column<T>[], keys: unknown[], r: T) =>
-    keys.every((k, i) => i >= cols.length || keyOf(cols[i].getValue(r)) === keyOf(k));
+  const rowCols = p.rows.map((n) => wireColumn<T>(n));
+  const colCols = p.columns.map((n) => wireColumn<T>(n));
+  // keys that went through JSON are text: compare as the pivot's ids do, dates by their day
+  const has = (cols: Column<T>[], names: string[], keys: unknown[], r: T) =>
+    keys.every(
+      (k, i) => i >= cols.length || keyOf(cols[i].getValue(r)) === keyOf(wireKey(names[i], k)),
+    );
   let out = rows.filter(
-    (r) => has(rowCols, cell.rowKeys, r) && (!cell.columnKeys || has(colCols, cell.columnKeys, r)),
+    (r) =>
+      has(rowCols, p.rows, cell.rowKeys, r) &&
+      (!cell.columnKeys || has(colCols, p.columns, cell.columnKeys, r)),
   );
   if (params.sort.length) {
     const cols = params.sort.map((s) => fieldColumn<T>(s.colId));

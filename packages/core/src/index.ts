@@ -84,7 +84,8 @@ export {
 } from './formula/formula';
 export { functionNames as formulaFunctionNames } from './formula/functions';
 export { columnLetter, columnIndex } from './formula/a1';
-export { serverPivot, serverPivotDrillDown, pivotCellId } from './model/pivot';
+export { serverPivot, serverPivotDrillDown, pivotCellId, PivotCache } from './model/pivot';
+export type { PivotCacheOptions, ServerPivotOptions } from './model/pivot';
 export type { FormulaFunction, FormulaErrorCode, FormulaReference } from './formula/formula';
 
 // utilities

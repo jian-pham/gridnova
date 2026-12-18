@@ -1427,6 +1427,15 @@ export class Grid<T = RowData> {
     return this.core.ai.fill(colId);
   }
 
+  /**
+   * Stops what an AI column is filling, a fill of every server row included: the hook's
+   * `signal` aborts, the header's progress bar goes, and rows that were waiting stay blank
+   * until `fillAiColumn` or a refill. False when the column was not filling.
+   */
+  cancelAiFill(colId: string): boolean {
+    return this.core.ai.cancel(colId);
+  }
+
   /** Changes an AI column's prompt and fills the column again. */
   setAiPrompt(colId: string, prompt: string): void {
     this.core.ai.setPrompt(colId, prompt);
