@@ -1824,7 +1824,7 @@ const result = await grid.importFile(file, {
 
 ## Printing
 
-`grid.print()` prints the displayed rows of every page through a hidden frame, so the page itself does not change. Column headers (with header groups) repeat at the top of each printed page; group rows and the totals row are included and numbers stay right-aligned.
+`grid.print()` prints the displayed rows of every page through a hidden frame, so the page itself does not change. It works under a strict Content Security Policy (see [Content Security Policy](#content-security-policy)). Column headers (with header groups) repeat at the top of each printed page; group rows and the totals row are included and numbers stay right-aligned.
 
 ```ts
 await grid.print({ title: 'Orders, May', orientation: 'landscape', fontSize: 10 });
@@ -2619,7 +2619,7 @@ The grid follows the ARIA grid pattern:
 
 ## Content Security Policy
 
-The grid runs under a policy without `'unsafe-inline'`: it sets styles through the CSSOM (`element.style`), which `style-src` allows, and never writes a `style` attribute or adds a `<style>` element. A browser test serves a page with this policy and drives the grid through grouping, sticky rows, menus, the filter popup, editors, charts, the find bar, the side panel, notes, formats, the pivot, the filter builder, the row form, tooltips, spreadsheet mode, merged cells, frozen panes, details, sparklines and the list view, and fails on any refusal:
+The grid runs under a policy without `'unsafe-inline'`: it sets styles through the CSSOM (`element.style`), which `style-src` allows, and never writes a `style` attribute or adds a `<style>` element. A browser test serves a page with this policy and drives the grid through grouping, sticky rows, menus, the filter popup, editors, charts, the find bar, the side panel, notes, formats, the pivot, the filter builder, the row form, tooltips, spreadsheet mode, merged cells, frozen panes, details, sparklines, the list view and `print()`, and fails on any refusal:
 
 ```
 default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:;
@@ -2630,7 +2630,7 @@ font-src 'self' data:; object-src 'none'; base-uri 'none'
 - The framework adapters size the element they mount in with the class `gn-host` (and the Angular element `gn-grid`) from that file, not a style attribute, so server-rendered markup passes too. A `style` you pass to an adapter is yours.
 - The CDN build of the custom element (`gridnova-element.global.js`) adds the CSS as a `<style>`, with the nonce of the `<script>` that loaded it (`<script src="…" nonce="…">`). Or link the CSS with `data-gridnova` and it adds nothing.
 - Cell renderers and `{ html }` you return are yours: a `style="…"` in them is refused like any other.
-- Not yet: `print()` writes its page (a `<style>` and `style` attributes) into a frame, which takes the page's policy, so it prints unstyled under this policy. `getPrintHtml()` and the PDF export are not affected.
+- `print()` writes its page into a frame, which takes the page's policy. The page has no `style` attributes (tree and group indents are classes), and its stylesheet is a constructed one (`CSSStyleSheet` adopted by the frame), which the policy does not refuse. A browser without constructable stylesheets (older than Chrome 73, Firefox 101, Safari 16.4) gets a `<style>` instead: pass the page's nonce as the grid option `cspNonce` and allow it in `style-src 'nonce-…'`. `getPrintHtml()` returns the page with its `<style>`, for printing your own way.
 
 ## Translations
 

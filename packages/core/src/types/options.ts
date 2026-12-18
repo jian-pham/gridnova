@@ -406,6 +406,12 @@ export interface GridOptions<T = RowData> {
    */
   rtl?: boolean;
   /**
+   * The page's Content Security Policy nonce. The grid sets no inline style the policy refuses;
+   * this is only given to the `<style>` of the `print()` frame in a browser without
+   * constructable stylesheets (which need no nonce).
+   */
+  cspNonce?: string;
+  /**
    * Grids whose columns stay lined up with this one's, both ways: horizontal scroll, column
    * widths, order, visibility and pinning follow each other for the columns they share by
    * `colId`. On creation this grid takes the layout of the first grid listed. For a totals

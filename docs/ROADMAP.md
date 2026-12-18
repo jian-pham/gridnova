@@ -737,7 +737,7 @@ every new behaviour is opt-in unless an item says it fixes a bug.
 | 56  | Insert rows from the cell menu; merged areas in the state      | A     | planned |
 | 57  | `applyTransaction` redraws only the rows it changed            | B     | done    |
 | 58  | Firefox: RTL resize handle, cell menu offset                   | B     | done    |
-| 59  | `print()` under a strict CSP                                   | B     | planned |
+| 59  | `print()` under a strict CSP                                   | B     | done    |
 | 60  | Live-region announcements for sort, filter and grouping        | C     | planned |
 | 61  | Column group headers for assistive technology                  | C     | planned |
 | 62  | Keyboard column resize                                         | C     | planned |
@@ -819,6 +819,18 @@ in Chromium, Firefox and WebKit.
 
 `print()` writes a `<style>` into its frame, which `style-src 'self'` blocks. Use a stylesheet
 the frame can load, or a nonce from the `cspNonce` option, and add the case to the CSP test.
+
+Done: the frame's stylesheet is a constructed `CSSStyleSheet` (made in the frame's window and
+adopted by its document), which `style-src 'self'` does not refuse; the page lost its `style`
+attributes too (tree and group indents are `i-N` classes in the stylesheet). Where a browser has
+no constructable stylesheets, a `<style>` gets the new grid option `cspNonce` (there was no such
+option before; default none). `getPrintHtml()` still returns the page with its `<style>`. The
+CSP page gained a `print` step that checks the frame's header cells are styled and nothing in it
+has a `style` attribute: it failed with the old code (`th` transparent) and passes in Chromium,
+Firefox and WebKit. Rejected: a stylesheet file the frame links (the core ships one CSS file for
+the grid; a second file would have to be served next to it and found at run time); a nonce only
+(every app would have to set one, though modern browsers need none). Not done: a nonce-only
+fallback is not browser-tested (all three test browsers construct stylesheets).
 
 ## 60–63. Accessibility gaps 2–5 of ACCESSIBILITY.md
 
