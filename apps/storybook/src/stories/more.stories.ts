@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import type { ColumnDef, PresenceUser } from 'gridnova';
+import type { ColumnDef, GridApi, PresenceUser } from 'gridnova';
 import { ruleAssistant } from '../demos/ask-assistant';
 import { connect } from '../demos/collaboration';
 import { PACKAGES } from '../demos/packages';
@@ -210,6 +210,39 @@ export const AskTheGrid: StoryObj = {
       ])
         s.button(bar, question, () => void grid.ask(question));
       s.button(bar, 'Undo', () => grid.undo());
+    }),
+};
+
+// ------------------------------------------------------------------ status bar panels
+
+export const StatusBarPanels: StoryObj = {
+  name: 'Status bar panels',
+  parameters: params(
+    'statusBar.panels orders the built-in panels (rows, selected, aggregates) and adds panels of the app: an unsaved-changes note that updates with the data, and a version on the right. Edit a cell, select rows or a range of numbers.',
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      const changes = (api: GridApi<Row>) => {
+        const n = api.getChanges().changed.length;
+        return n ? `${n} unsaved` : 'All saved';
+      };
+      s.grid<Row>({
+        columns: orderColumns.map((c) => ({ ...c, editable: true })),
+        rowData: makeOrders(200),
+        getRowId: (r) => r.id,
+        rowSelection: 'multiple',
+        checkboxColumn: true,
+        statusBar: {
+          aggregates: ['sum', 'avg', 'max'],
+          panels: [
+            'rows',
+            'selected',
+            { id: 'changes', render: changes, update: changes },
+            'aggregates',
+            { id: 'version', align: 'right', render: () => 'v2.4' },
+          ],
+        },
+      });
     }),
 };
 

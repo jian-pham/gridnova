@@ -35,7 +35,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `detailHeight`                                              | `number \| 'auto' \| ({ data, node }) => number`                                               | `240`                              | Height of a detail panel; `'auto'` fits the content.                                                                                                                                                                                                                                                                          |
 | `isRowMaster`                                               | `(row) => boolean`                                                                             | every row                          | Which rows can be opened.                                                                                                                                                                                                                                                                                                     |
 | `findBar`                                                   | `boolean`                                                                                      | `true`                             | Ctrl+F opens the find bar, Ctrl+H find and replace.                                                                                                                                                                                                                                                                           |
-| `statusBar`                                                 | `boolean                                                                                       | { rows, aggregates }`              | `false`                                                                                                                                                                                                                                                                                                                       | A bar with the row count and the count / sum / average of the selected range. See [Status bar](#status-bar). |
+| `statusBar`                                                 | `boolean                                                                                       | { rows, aggregates, panels }`      | `false`                                                                                                                                                                                                                                                                                                                       | A bar with the row count and the count / sum / average of the selected range, or panels of your own. See [Status bar](#status-bar). |
 | `queryAssistant`                                            | `(question, context) => GridQuery \| Promise<GridQuery>`                                       |                                    | Natural-language queries: `grid.ask()` and an input in the status bar. See [Natural-language queries](#natural-language-queries).                                                                                                                                                                                             |
 | `queryBar`                                                  | `boolean`                                                                                      | `true`                             | With `queryAssistant`, the question input in the status bar.                                                                                                                                                                                                                                                                  |
 | `smartPaste`                                                | `(text, context) => rows \| Promise<rows>`                                                     |                                    | Smart paste: free text into rows. `grid.smartPaste()`, Ctrl+Shift+V and a cell menu item. See [AI hooks](#ai-hooks).                                                                                                                                                                                                          |
@@ -2771,6 +2771,32 @@ statusBar: { aggregates: ['count', 'sum', 'avg', 'min', 'max'], rows: true },
 ```
 
 The labels are in `localeText` (`statusRows`, `statusSum`, …). `grid.getRangeSummary()` gives the same numbers for your own display.
+
+### Status bar panels
+
+`panels` picks the panels, their order and their side, and adds panels of your own:
+
+```ts
+const saved = (api: GridApi<Order>) => (api.hasChanges() ? 'Unsaved changes' : 'Saved');
+
+statusBar: {
+  aggregates: ['sum', 'avg'],
+  panels: [
+    'rows',
+    'selected',
+    { id: 'saved', render: saved, update: saved },
+    { id: 'version', align: 'right', render: () => ({ html: '<small>v2.4</small>' }) },
+    'aggregates',
+  ],
+},
+```
+
+- Built-in ids: `rows` ("1,200 rows", "35 of 1,200 rows"), `selected` ("3 selected", empty while no row is selected) and `aggregates` (the numbers of a selected range of two or more cells, as `aggregates` lists them).
+- A panel of your own is `{ id, align, render(api), update?(api) }`. `render` gives its content: text, an element, `{ html }` or `{ mount }` (a framework component; React and Vue elements returned here are mounted like a cell's). It runs when the bar is built, and again when `statusBar` or `localeText` changes; mounted content is cleaned up then and when the grid is destroyed.
+- `update` runs after `render` and then on the same changes as the built-in panels: rows added, changed or removed, filters, the quick filter, row selection and the selected range. Return new content to replace the panel's, or nothing to keep it (after changing the element `render` gave, say).
+- `align` is `'left'` (the start: the right side in a right-to-left grid) or `'right'`; default `'right'` for `aggregates`, else `'left'`. Panels keep the list's order on each side. `{ id: 'aggregates', align: 'left' }` (no `render`) moves a built-in panel; a panel with `render` and a built-in id replaces that panel.
+- Each panel is a `span.gn-statusbar-panel` with `data-id`; built-in ones also have `gn-statusbar-panel-<id>`, yours `gn-statusbar-custom`. The sides are `.gn-statusbar-left` and `.gn-statusbar-right`; empty panels take no room.
+- Without `panels` the bar is as before: the row count with "· 3 selected" in one text, and `rows: false` hides it. With `panels`, `rows` is not used (leave `'rows'` out instead). The bar keeps `role="status"`, so keep your panels short: screen readers read its changes.
 
 ## Toolbar
 

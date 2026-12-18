@@ -2802,6 +2802,20 @@
   gap: 16px;
 }
 
+/* the two sides of `statusBar.panels` */
+.gn-statusbar-side,
+.gn-statusbar-panel-aggregates {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.gn-statusbar-side:empty,
+.gn-statusbar-panel:empty {
+  display: none;
+}
+
 .gn-statusbar-label::after {
   content: ':';
   margin-right: 4px;

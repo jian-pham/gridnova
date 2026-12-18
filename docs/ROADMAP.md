@@ -1411,6 +1411,17 @@ outside a list.
 - **92:** `statusBar: { panels: [{ id, align, render(api) }] }` and built-in panel ids, so an app
   can add, order and replace panels; updated on the same events as the built-in ones.
 
+Done (92): `statusBar.panels` takes the built-in ids `rows`, `selected` and `aggregates` and
+panels `{ id, align, render(api), update?(api) }`, laid out in list order on a left (start) and
+a right (end) side. `render` content is text, an element, `{ html }` or `{ mount }` through the
+same path as toolbar items, so the framework wrappers' content works and mounted content is
+cleaned up on a rebuild and on `destroy`. `update` runs exactly when the built-in panels are
+rewritten (same change key: data, filters, quick filter, selection, range) and may return new
+content or nothing. A built-in id with `render` replaces that panel; without it, `align` moves
+it. Without `panels` the bar keeps its old elements and text ("· 3 selected" in the row count),
+so `statusBar: true` and `{ rows, aggregates }` are unchanged. No new texts. Story "More / Status
+bar panels" (audited by the axe story pass).
+
 ## 93–95. Performance (group E)
 
 - **93:** footer and group totals change by the difference on a value push where the aggregate
