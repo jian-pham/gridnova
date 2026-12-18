@@ -125,6 +125,10 @@ test.describe('row form', () => {
     await grid.locator('.gn-body .gn-row[data-r="0"] .gn-cell[data-col-id="customer"]').dblclick();
     const form = page.locator('dialog.gn-row-form');
     await expect(form).toBeVisible();
+    // the dialog pops in (a scale animation): measure once it has settled
+    await form.evaluate((el) =>
+      Promise.all(el.getAnimations({ subtree: true }).map((x) => x.finished)),
+    );
     const fields = form.locator('fieldset').first().locator('.gn-field');
     const a = (await fields.nth(0).boundingBox())!;
     const b = (await fields.nth(1).boundingBox())!;
