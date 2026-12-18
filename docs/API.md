@@ -2676,6 +2676,8 @@ Differences from a spreadsheet, kept from 1.0 so existing formulas work the same
 
 A function an app registered with `registerFunction` under one of the round 7 names (`MAP`, `OFFSET`, …) keeps working as before: the app's function wins.
 
+**Not written to Excel:** `COALESCE`, `ROW`, `COLUMN`, `ERROR.TYPE`, `CEILING.PRECISE`, `FLOOR.PRECISE`. A formula using one keeps its value in the file (see [Excel export](#excel-export)); every other function in the table is written as Excel stores it, the newer ones with their `_xlfn.` prefix. A test checks that this table, the engine and the Excel writer list the same functions.
+
 ## Spreadsheet mode
 
 `spreadsheet: true` makes the grid look and work like a sheet, for users who know Excel:

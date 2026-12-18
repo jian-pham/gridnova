@@ -1856,6 +1856,15 @@ text (`INDIRECT("2:2")`) is `#REF!`; optional `LAMBDA` parameters (`[x]`) and `I
 not supported; `TEXTBEFORE` with a negative instance counts delimiters found from the left.
 A function an app registered under a new name (`MAP`, `OFFSET`) keeps winning.
 
+Done (108): the Function reference table of API.md gains the groups Arrays and LET and LAMBDA
+and names `INDIRECT`, `OFFSET`, `TEXTSPLIT`; a line under it names the functions the Excel
+export does not write (`COALESCE`, `ROW`, `COLUMN`, `ERROR.TYPE`, `CEILING.PRECISE`,
+`FLOOR.PRECISE`). `test/function-list.test.ts` reads the table and checks that it holds every
+name of `functionNames()` and no other, each in one group; that the functions the writer does
+not write (`excelFunctionName`, new) are exactly the ones API.md names; and that the writer's
+`NATIVE` / `PREFIXED` lists hold no function the engine lacks. 220 names before this round, 241
+after (aliases included).
+
 ## 109–110. Edit form (group E)
 
 - **109:** `editType: 'form'` (and `openRowForm(rowId)` / `openRowForm()` for a new row): a
