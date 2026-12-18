@@ -29,9 +29,26 @@ pnpm typecheck
 pnpm build
 pnpm e2e       # browser tests (see below; not part of pnpm test)
 pnpm --filter gridnova bench   # timings on 100k rows (ROWS=500000 to change)
+pnpm --filter gridnova check:libreoffice   # exported .xlsx files opened in LibreOffice (see below)
 ```
 
 Run the bench before and after changes to sorting, filtering, grouping or editing, and mention the numbers in the pull request.
+
+### Excel files in LibreOffice
+
+`check:libreoffice` (`packages/core/test/libreoffice/xlsx-libreoffice.check.ts`) writes a file for every
+part of the Excel export (one formula per exported function, names and other sheets, spills,
+`SUBTOTAL`, header groups and merges, panes, dropdowns, conditional formats as rules, native
+charts, pictures, notes) and converts each with LibreOffice, headless: to `.xlsx`, which must
+keep the charts, names, merges, panes, dropdowns, rules, formulas, pictures and notes and read
+back with `readXlsxSheet`; and, with the cached results taken out of the file, to `.csv`, whose
+values LibreOffice had to work out itself and must be the grid's. It needs no install: unpack
+LibreOffice anywhere (on Windows `msiexec /a LibreOffice.msi /qn TARGETDIR=C:\lo` extracts it) and
+point `SOFFICE` at `program/soffice.com` (`soffice` elsewhere); without `soffice` the check is
+skipped. The files stay in `SOFFICE_OUT` (default: `gridnova-libreoffice-check` in the temp
+folder). Run it after changing `export/xlsx.ts`, `excelFormula.ts` or `xlsxChart.ts`.
+LibreOffice is not Excel: it proves the files are well-formed and computed alike, not that
+Excel shows them the same.
 
 ## Storybook
 

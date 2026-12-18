@@ -39,8 +39,24 @@ export interface ImportOptions {
   /** .xlsx: the frozen rows and columns of the sheet become freeze panes. Default false. */
   freeze?: boolean;
   /**
+   * How many lines at the top of the file are headers (with `header` not false). Default 1.
+   * Over several lines (header groups), the last line names the columns and the lines above
+   * name their groups, which pick between columns of the same header (`Q1 › Sales` and
+   * `Q2 › Sales`). `'auto'` (.xlsx): as many lines as the merged header cells at the top take,
+   * as the Excel export writes header groups; 1 without them.
+   */
+  headerRows?: number | 'auto';
+  /**
+   * .xlsx: the file's defined names become the grid's names (`defineName`), so formulas
+   * using them stay formulas. Names whose definition the grid cannot hold (another sheet, a
+   * relative address, a function the grid lacks) are left out, and formulas using them keep
+   * their values. Default false.
+   */
+  names?: boolean;
+  /**
    * .xlsx: `'full'` reads everything the reader can: notes, `includeCellFormats: 'full'`,
-   * `formulas`, `merges` and `freeze`. Options given beside it win.
+   * `formulas`, `merges`, `freeze`, `names` and `headerRows: 'auto'`. Options given
+   * beside it win.
    */
   xlsx?: 'full';
 }

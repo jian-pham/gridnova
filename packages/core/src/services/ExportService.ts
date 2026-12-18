@@ -663,8 +663,16 @@ export class ExportService<T> {
       const out: XlsxFormulaCell = {
         formula: fx.formula,
         // #SPILL! is the spill's own code, not one of the engine's errors
+        // a day (DATE, EDATE) is a day in any column, as Excel's serial number: not its text
+        // in the export's time zone, nor (in a number column) milliseconds
         value:
-          isErrorCode(v) || v === '#SPILL!' ? v : (value(c, v, node) as XlsxFormulaCell['value']),
+          isErrorCode(v) || v === '#SPILL!'
+            ? v
+            : v instanceof Date && !Number.isNaN(v.getTime())
+              ? c.type === 'number'
+                ? toSerial(v)
+                : v
+              : (value(c, v, node) as XlsxFormulaCell['value']),
       };
       if (fx.array) out.array = true;
       if (fx.dynamic) out.dynamic = true;

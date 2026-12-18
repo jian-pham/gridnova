@@ -47,6 +47,11 @@ export interface FromExcelContext {
   isName(name: string): boolean;
   /** Whether the grid's function of this name is the built-in one (not replaced by the app). */
   builtin(name: string): boolean;
+  /**
+   * Whether a defined name of the file is one of the grid's names now (imported with
+   * `names`), so a formula using it can stay a formula. Without it every name keeps the value.
+   */
+  definedName?(name: string): boolean;
 }
 
 /** Functions Excel has with the same meaning as the grid's: what the export writes, and back. */
@@ -69,17 +74,33 @@ const fail = (): never => {
 /**
  * An Excel formula of a cell (without `=`, as the file stores it) as a grid formula with its
  * `=`, or null when it cannot be one: a cell, column or sheet that was not imported, a range
- * whose cells are not side by side in the grid, a defined name, a table or array constant, a
- * function the grid lacks or works out differently, or `^` written where Excel and the grid
- * would group it differently (`-2^2`, `2^3^2`).
+ * whose cells are not side by side in the grid, a defined name the grid lacks, a table or array
+ * constant, a function the grid lacks or works out differently, or `^` written where Excel and
+ * the grid would group it differently (`-2^2`, `2^3^2`).
  */
 export function fromExcelFormula(src: string, ctx: FromExcelContext): string | null {
+  return translate(src, ctx, false);
+}
+
+/**
+ * The definition of a defined name (`'Orders'!$C$2:$C$9`, `0.1`) as the grid's names take
+ * it (`$C$1:$C$8`, without `=`), or null when it cannot be one: as for a cell's formula,
+ * and also when an address in it is relative (Excel moves those with the cell that uses the
+ * name; the grid's names always read the same cells).
+ */
+export function fromExcelName(src: string, ctx: FromExcelContext): string | null {
+  return translate(src, ctx, true)?.slice(1) ?? null;
+}
+
+function translate(src: string, ctx: FromExcelContext, fixed: boolean): string | null {
   const text = unprefixed(src.trim().replace(/^=/, ''));
   if (!text || /[[\]{}@]/.test(outsideQuotes(text)) || ambiguousPower(text)) return null;
   try {
     let bad = false;
     const out = rewriteReferences(text, (ref) => {
       try {
+        const loose = (a?: CellAddress) => !!a && (!a.absCol || (a.row >= 0 && !a.absRow));
+        if (fixed && (loose(ref.from) || loose(ref.to))) fail();
         return move(ref.sheet, ref.from, ref.to, ctx);
       } catch {
         bad = true;
@@ -137,6 +158,9 @@ function move(
 function check(n: Node, ctx: FromExcelContext): void {
   switch (n.t) {
     case 'ref':
+      // a defined name the grid has now, and no column or field spelled the same (it would win)
+      if (n.bracket || !ctx.definedName?.(n.name) || ctx.isName(n.name)) fail();
+      return;
     case 'logic':
       return fail();
     case 'cell':
