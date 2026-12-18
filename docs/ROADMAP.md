@@ -929,7 +929,7 @@ Done:
 - **64:** cells holding a formula are written as `<f>` with the cached result, A1 references
   mapped to the exported columns and rows (field-name formulas translated to A1 when every
   field is exported, else the value only). Column `formula`s optional (`formulas: 'values' |
-'cells'`).
+  'cells'`).
   Done: `formulas: 'cells' | 'columns' | 'values'` (default `'cells'`). Typed formulas become
   `<f>` with the grid's result cached and `fullCalcOnLoad` set; the tree is re-emitted (not the
   text patched) so `==`, `!=`, `AND` / `OR` words, right-to-left `^` and field names come out
@@ -939,6 +939,10 @@ Done:
   (`COALESCE`, `ERROR.TYPE`, `ROW()` / `COLUMN()`, registered ones), named ranges and
   spilling results keep their value. Not done: named ranges as Excel defined names, spill
   (dynamic array) formulas, `SUBTOTAL` formulas on group rows.
+  **A default that changed, by the owner's decision:** the default is `'cells'`, not the
+  old output, so an export of typed formulas now holds formulas. Accepted because the cached
+  result keeps the same numbers in any reader, and a sheet of values was the gap being closed;
+  `formulas: 'values'` gives the old file byte for byte.
 - **65:** rule-based conditional formats (comparisons, color scales, data bars) become Excel
   conditional formatting; function rules stay static styles as today.
   Done: opt-in `conditionalFormats: 'rules'` (default `'styles'`, the old output). Comparisons,
