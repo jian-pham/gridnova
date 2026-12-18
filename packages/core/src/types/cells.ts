@@ -16,9 +16,10 @@ export interface CellNote {
 
 /**
  * What changed a note or a cell format: `edit` (the cell menu, the note editor or a
- * shortcut), `api` (`setNote` / `setCellFormat`), `undo`, `redo`.
+ * shortcut), `api` (`setNote` / `setCellFormat`), `paste` (formats pasted with
+ * `pasteFormats`), `undo`, `redo`.
  */
-export type CellMetaSource = 'edit' | 'api' | 'undo' | 'redo';
+export type CellMetaSource = 'edit' | 'api' | 'paste' | 'undo' | 'redo';
 
 /**
  * A format a user (or code) put on a cell: font style, colors, alignment. It wins over the

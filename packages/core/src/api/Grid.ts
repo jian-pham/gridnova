@@ -747,14 +747,26 @@ export class Grid<T = RowData> {
     return this.core.data.moveFocusedRows(direction);
   }
 
-  /** Pastes tab-separated text at the selection. A single value fills the whole range. */
-  pasteText(text: string): void {
-    this.core.clipboard.paste(text);
+  /**
+   * Pastes tab-separated text at the selection. A single value fills the whole range. `html`,
+   * the clipboard's HTML, gives the cells its formats when `pasteFormats` is on and its cells
+   * hold the same texts.
+   */
+  pasteText(text: string, html?: string | null): void {
+    this.core.clipboard.paste(text, html ?? null);
   }
 
   /** The selected range as tab-separated text. */
   getSelectionText(): string {
     return this.core.clipboard.getSelectionText();
+  }
+
+  /**
+   * The selected range as the HTML table a copy puts beside the text: cell formats, number
+   * formats as Excel reads them, merged areas as `colspan` / `rowspan`.
+   */
+  getSelectionHtml(): string {
+    return this.core.clipboard.getSelectionHtml();
   }
 
   /**

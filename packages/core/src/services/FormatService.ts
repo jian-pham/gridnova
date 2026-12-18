@@ -53,6 +53,27 @@ export class FormatService<T> {
       const newFormat = patch ? normalize({ ...oldFormat, ...patch }) : null;
       if (!sameFormat(oldFormat, newFormat)) changes.push({ rowId, colId, oldFormat, newFormat });
     }
+    return this.commit(changes, source);
+  }
+
+  /**
+   * Gives each cell its own whole format (`null` clears it), as one undo step: a paste with
+   * formats. Returns what changed.
+   */
+  replace(
+    cells: Array<CellId & { format: CellFormat | null }>,
+    source: CellMetaSource,
+  ): FormatChange[] {
+    const changes: FormatChange[] = [];
+    for (const { rowId, colId, format } of cells) {
+      const oldFormat = this.get(rowId, colId);
+      const newFormat = normalize(format);
+      if (!sameFormat(oldFormat, newFormat)) changes.push({ rowId, colId, oldFormat, newFormat });
+    }
+    return this.commit(changes, source);
+  }
+
+  private commit(changes: FormatChange[], source: CellMetaSource): FormatChange[] {
     this.write(changes, source);
     if (source !== 'undo' && source !== 'redo') this.g.history.push({ kind: 'formats', changes });
     if (changes.length) this.g.edits.emitHistory();
