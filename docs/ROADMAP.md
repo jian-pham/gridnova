@@ -1340,3 +1340,96 @@ calendar and chart) and a forced-colors check per preset in all three browsers. 
 Grid theme toolbar lists the six. Found, not fixed (core, every theme): the drop-down's empty
 first choice has no accessible name, and the calendar fades the other months' days below 4.5:1
 (the presets restore their opacity).
+
+---
+
+# Round 6: proof in a real spreadsheet app, rich clipboard and the last leftovers
+
+Round 5 wrote Excel files no spreadsheet app had opened, and the clipboard still carries plain
+text only. This round opens every exported file in LibreOffice, adds what the other grids have
+that gridnova lacks (formatted copy and paste, a date tree in the value filter, status bar
+panels of the app's own), and closes round 5's "Not done" notes. Built on `feat/round-6-gaps`
+in seven parallel groups. The rules above still apply; groups add "Done:" paragraphs under their
+own items and leave the status table to the merge.
+
+## Status (round 6)
+
+| #   | Item                                                                   | Group | Status  |
+| --- | ---------------------------------------------------------------------- | ----- | ------- |
+| 86  | Every exported `.xlsx` opened and checked in LibreOffice               | A     | planned |
+| 87  | Excel import: header rows over several lines, defined names            | A     | planned |
+| 88  | Native Excel charts: area, scatter, doughnut, stacked; pie "Other"     | B     | planned |
+| 89  | Gradient fills, diagonal borders, font names in PDF                    | B     | planned |
+| 90  | Copy and paste with formats (`text/html`) to and from Excel and Sheets | C     | planned |
+| 91  | Date tree (year, month, day) in the value filter                       | D     | planned |
+| 92  | Status bar panels of the app's own                                     | D     | planned |
+| 93  | Footer totals moved by the difference on a push                        | E     | planned |
+| 94  | Rows in view kept when a push moves rows                               | E     | planned |
+| 95  | Angular cells: inputs left out of `ngCell` reset                       | E     | planned |
+| 96  | `serverPivot` cache; date keys over JSON                               | F     | planned |
+| 97  | Progress for a server-wide AI column fill                              | F     | planned |
+| 98  | Single-pointer alternatives to row drag and column resize (2.5.7)      | G     | planned |
+| 99  | Undo across server inserts keeps references right                      | G     | planned |
+| 100 | A cut across sheets rewrites the formulas that pointed at it           | G     | planned |
+
+Left for people: publishing to npm, a native-speaker review of the translations, screen-reader
+testing and an audited VPAT, SSR in meta-framework apps, CI on GitHub, Safari on a Mac.
+
+## 86–87. Excel proof and import (group A)
+
+- **86:** LibreOffice (portable, in a temp folder, not installed system-wide) converts every
+  file the export tests write (formulas, spills, defined names, merges, panes, dropdowns,
+  conditional formats, native charts, pictures, workbooks) to `.xlsx` and `.csv` headless; a
+  test script checks it opens without repair, that recalculated values match the grid's, and
+  that charts and names survive. Fix what it finds. The script is optional in CI (skipped when
+  `soffice` is missing).
+- **87:** `importFile` / `importWorkbook` read header rows over several lines into header
+  groups, and defined names into the grid's or workbook's names, so formulas using them stay
+  formulas.
+
+## 88–89. Excel and PDF output (group B)
+
+- **88:** native charts for area, scatter, doughnut, stacked and 100% stacked bars and areas;
+  pie folds slices past the eighth into "Other" as the grid draws it.
+- **89:** gradient fills (first stop colour in cell formats, the gradient in Excel output),
+  diagonal borders read and written, font names used in the PDF when the app gives the font.
+
+## 90. Rich clipboard (group C)
+
+Copy puts `text/html` beside the TSV: a table with the cells' formats, number formats as Excel
+reads them (`mso-number-format`), merges as `colspan` / `rowspan`. Paste reads `text/html` from
+Excel, LibreOffice and Google Sheets when the plain text matches, taking formats into cell
+formats when `userFormatting` (or a new `pasteFormats`) is on. Opt-in for paste; copy adds the
+HTML always (it changes nothing for apps that read the text). Sanitised: no script, no styles
+outside a list.
+
+## 91–92. Filter and status bar (group D)
+
+- **91:** a date column's value list groups years → months → days with tri-state checkboxes,
+  search still filters, keyboard as the list's. Opt-in per column (`filterValues: { tree: true }`)
+  or default for date columns: decide and explain.
+- **92:** `statusBar: { panels: [{ id, align, render(api) }] }` and built-in panel ids, so an app
+  can add, order and replace panels; updated on the same events as the built-in ones.
+
+## 93–95. Performance (group E)
+
+- **93:** footer and group totals change by the difference on a value push where the aggregate
+  allows it exactly (count, sum of integers, min/max with a fallback), else a full pass as now.
+- **94:** when a push moves rows, rows that stay in view keep their elements (moved, not rebuilt).
+- **95:** an Angular cell component's inputs left out of a new `ngCell` reset to their defaults.
+
+## 96–97. Server (group F)
+
+- **96:** `serverPivot` caches its model per query (keyed by the request, invalidated by a
+  version the app passes); date keys travel as ISO text and come back as dates for labels.
+- **97:** progress for a server-wide AI fill (`fillServer` may report `{ done, total }`; a
+  bar in the column header).
+
+## 98–100. Pointer, undo and sheets (group G)
+
+- **98:** WCAG 2.5.7: a row's "Move up / Move down" in the row menu and a column's "Width…"
+  in the header menu, so neither needs a drag. Update ACCESSIBILITY.md.
+- **99:** undo entries made before a server insert or remove have their formulas rewritten as
+  the cells are, so an undo writes the reference as it stands now.
+- **100:** cutting cells in one sheet and pasting in another rewrites the formulas of every
+  linked sheet that pointed at the cut cells, as Excel does.
