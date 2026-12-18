@@ -811,7 +811,8 @@ const result = grid.applyTransaction(
   - A row the user added has no saved state: every field that differs from the server's is a conflict.
 - `remove` takes a row out even when the user changed it, with the rows under it in a tree. Undo forgets what it had for those rows.
 - Sorting, filters, groups, totals and pivot follow the new data. Cells already marked invalid are checked again.
-- An update that only changes values is drawn in place: the header is left alone and the changed rows' cells are written into the elements already on the page, so a cell under the pointer stays the same element (a double click during fast pushes opens the editor). When the written fields are not read by any sort, column filter or grouping (and there is no quick filter, advanced filter, tree data or pivot) the rows are not worked out again at all, and the footer and group totals move by the difference; otherwise they are, and the rows are drawn in place when none moved, or laid out again when one did. Adds and removes lay out again. `applyRemoteChanges` and `viewportSource` pushes are drawn the same way.
+- An update that only changes values is drawn in place: the header is left alone and the changed rows' cells are written into the elements already on the page, so a cell under the pointer stays the same element (a double click during fast pushes opens the editor). When the written fields are not read by any sort, column filter or grouping (and there is no quick filter, advanced filter, tree data or pivot) the rows are not worked out again at all, and the footer and group totals move by the difference; otherwise they are, and the rows are drawn in place when none moved, or laid out again when one did. Adds and removes lay out again.
+- When a push of up to 64 rows writes a field a sort or a filter reads (flat rows: no grouping, tree data or pivot, no formulas over cells), only the changed rows move: each is taken out of the sorted list, tested against the filters again and put back by binary search, ties kept in data order as the full sort keeps them, so the rows come out in exactly the order a full sort gives. The footer totals are still worked out over every row (moving them by the difference would round sums and averages differently). A larger push, or one that turns a text column of numbers into text (or back), sorts every row again. `applyRemoteChanges` and `viewportSource` pushes are drawn the same way.
 - Cells flash (see [Cell flash](#cell-flash)) as `flashChanges` and the columns' `flash` say; `{ flash: true }` or `false` decides for this call.
 - With a `dataSource` only `update` applies, to the rows loaded; `add` and `remove` are ignored (call `refreshServerRows()`).
 - An open editor is committed first, as with `setRowData`.
@@ -2788,7 +2789,9 @@ The same bench also pushes 20 new prices of rows in view with `applyTransaction`
 | Sorted by a column the push leaves |             156 ms |            3.0 ms |              167 ms |            16.7 ms |                       56 |     0 |
 | Sorted by the pushed column        |             360 ms |            456 ms |              367 ms |             467 ms |                       56 |    56 |
 
-Sorted by the pushed column, rows move, so the million rows are sorted again on each push, as before; the difference between the two runs there is noise of the busy machine (a second pair of runs gave 444 and 462 ms).
+Sorted by the pushed column, rows move, so the million rows were sorted again on each push; the difference between the two runs there is noise of the busy machine (a second pair of runs gave 444 and 462 ms).
+
+Since the changed rows alone are moved (round 5), the same case on the same laptop, run after run in one session: a median call of 303 ms before, 97 ms after (p95 372 → 130 ms). Of what is left, about 7 ms moves the rows, 43 ms works the footer totals (`sum` of Qty, `avg` of Price) out over the million rows and 9 ms lays the rows in view out again; the rows still move, so the 56 rows in view are built again.
 
 ## Theming
 

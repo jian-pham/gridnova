@@ -10,7 +10,7 @@ import type {
 import type { Column } from '../model/ColumnModel';
 import type { EditSession } from '../editing/CellEditing';
 import type { GridCore } from '../core/GridCore';
-import { rowsEqual } from '../model/RowModel';
+import { MOVE_LIMIT, rowsEqual } from '../model/RowModel';
 import { kindOf } from '../ui/CellFlash';
 import { usesColumnRange } from '../ui/conditional';
 import { isSame } from '../utils/value';
@@ -55,6 +55,7 @@ export class TransactionService<T> {
     light = false,
   ): TransactionResult<T> {
     const { g } = this;
+    const from = g.rows.dataVersion;
     // an open editor stays open when the rows stay where they are (live prices ticking while
     // the user types): only adding or removing rows moves it, and then it is committed first
     const ownRows = !g.server.active;
@@ -85,10 +86,11 @@ export class TransactionService<T> {
       else adds.push(row);
     }
     const updated = new Set<RowNode<T>>();
+    const targets = updates.map((row) => this.find(row)).filter((n): n is RowNode<T> => !!n);
     // totals move by the difference when the rows stay where they are
-    const snap = g.view.snapshotAggregates(
-      updates.map((row) => this.find(row)).filter((n): n is RowNode<T> => !!n),
-    );
+    const snap = g.view.snapshotAggregates(targets);
+    // where the rows were, so a sort can move just them
+    const before = this.copies(targets);
     for (const row of updates) {
       const node = this.find(row);
       if (!node) {
@@ -123,7 +125,9 @@ export class TransactionService<T> {
       g.view.updateAggregates(snap);
       g.renderer.updateRows(redraw);
     } else if (inPlace) {
-      // the rows are worked out again; when none moved, the changed ones are drawn in place
+      // the rows are worked out again, moving only the changed ones where it can; when none
+      // moved, the changed ones are drawn in place
+      this.noteChanged(result.updated, from, before);
       g.renderer.recomputeInPlace(redraw);
     } else g.renderer.refresh();
     this.flash(options, written, result.added);
@@ -160,7 +164,9 @@ export class TransactionService<T> {
     }
     const written: Written<T>[] = [];
     const conflicts: Conflict<T>[] = [];
+    const from = g.rows.dataVersion;
     const snap = g.view.snapshotAggregates(byNode.keys());
+    const before = this.copies(byNode.keys());
     for (const [node, partial] of byNode)
       this.write(node, partial as Partial<T>, written, conflicts);
     const open = this.openDrafts();
@@ -180,7 +186,10 @@ export class TransactionService<T> {
     } else if (g.view.keepsRows(new Set([...byNode.values()].flatMap((p) => Object.keys(p))))) {
       g.view.updateAggregates(snap);
       g.renderer.updateRows(redraw);
-    } else g.renderer.recomputeInPlace(redraw);
+    } else {
+      this.noteChanged(result.updated, from, before);
+      g.renderer.recomputeInPlace(redraw);
+    }
     this.flash(options, written, []);
     for (const c of conflicts) g.events.emit('cellConflict', c);
     g.events.emit('transactionApplied', { added: [], updated: result.updated, removed: [] });
@@ -227,6 +236,40 @@ export class TransactionService<T> {
         serverValue: w.newValue,
       });
     }
+  }
+
+  /**
+   * Shallow copies of the rows' data before the server's values go in (a write replaces
+   * top-level fields), so a sort finds where a row was. None for big pushes, which sort
+   * every row again anyway, nor when nothing else could use them.
+   */
+  private copies(nodes: Iterable<RowNode<T>>): Map<RowNode<T>, T> | undefined {
+    const { g } = this;
+    if (g.server.active || g.pivot.active || !g.state.sort.length) return undefined;
+    const out = new Map<RowNode<T>, T>();
+    for (const n of nodes) {
+      if (out.size >= MOVE_LIMIT) return undefined;
+      const d = n.data as any;
+      if (!d || typeof d !== 'object') return undefined;
+      // keep the prototype: a getter or method may compute a sorted value
+      out.set(
+        n,
+        Array.isArray(d) ? d.slice() : Object.assign(Object.create(Object.getPrototypeOf(d)), d),
+      );
+    }
+    return out;
+  }
+
+  /** Tells the row model that only these rows' values changed, so the next pass moves just them. */
+  private noteChanged(
+    nodes: RowNode<T>[],
+    from: number,
+    before: Map<RowNode<T>, T> | undefined,
+  ): void {
+    const { g } = this;
+    // formulas over cells: a value may change other rows' values too
+    if (g.server.active || g.pivot.active || g.columns.formulas.usesCells) return;
+    g.rows.noteChanged({ nodes: new Set(nodes), from, before });
   }
 
   /** What the open editors hold, by row and column. */

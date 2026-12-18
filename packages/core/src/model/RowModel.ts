@@ -17,7 +17,80 @@ import type { Column, ColumnModel } from './ColumnModel';
 import { computeAggregates } from './aggregate';
 import { matches, matchesAdvanced, pruneAdvanced } from './filter';
 import { cloneRow, compareValues, isBlank, valuesEqual } from '../utils/value';
-import { sortNodes } from './sort';
+import { compareNodes, numberLike, sortNodes, sortOrder, type SortMode, type Sorter } from './sort';
+
+/** More changed rows than this and a push sorts all rows again: each moved row costs a few copies of the list. */
+export const MOVE_LIMIT = 64;
+
+/**
+ * Rows whose values alone changed (`noteChanged`): the next pass may move just them instead
+ * of filtering and sorting every row again.
+ */
+export interface ChangedRows<T> {
+  nodes: Set<RowNode<T>>;
+  /** `dataVersion` before the change, and after it. */
+  from: number;
+  to: number;
+  /** The rows' data before the change (shallow copies), to find where they were. */
+  before?: Map<RowNode<T>, T>;
+}
+
+/** Rows that passed a flat filter pass, with their indexes in `roots` (null: all roots, in order). */
+interface Passed<T> {
+  key: string;
+  quick: string[];
+  passed: RowNode<T>[];
+  idx: number[] | null;
+}
+
+/** The last flat sort. `data` is `source` sorted; `dataIdx` each row's index in `roots`. */
+interface Sorted<T> {
+  key: string;
+  source: RowNode<T>[];
+  data: RowNode<T>[];
+  /** Positions into `source` in sorted order; null when not sorted (`data` is `source`). */
+  order: Uint32Array | null;
+  modes: SortMode[];
+  dataIdx?: number[];
+}
+
+/**
+ * `list` without the items at `drop` (positions, ascending) and with each `add` value put in
+ * before the item at its `at` (positions into `list`, ascending; equal ones in order). Built
+ * from slices: one copy of the list, where a splice per row would move it each time.
+ */
+function rebuild<V>(list: V[], drop: number[], add: Array<{ at: number; value: V }>): V[] {
+  const parts: V[][] = [];
+  let from = 0;
+  let d = 0;
+  let a = 0;
+  while (d < drop.length || a < add.length) {
+    const nextDrop = d < drop.length ? drop[d] : Infinity;
+    const nextAdd = a < add.length ? add[a].at : Infinity;
+    if (nextAdd <= nextDrop) {
+      parts.push(list.slice(from, nextAdd), [add[a++].value]);
+      from = nextAdd;
+    } else {
+      parts.push(list.slice(from, nextDrop));
+      from = nextDrop + 1;
+      d++;
+    }
+  }
+  parts.push(list.slice(from));
+  return ([] as V[]).concat(...parts);
+}
+
+/** The first index in an ascending list not below `value`. */
+function lowerBound(list: number[], value: number): number {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (list[mid] < value) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
 
 /** What a custom aggregate is told about the grand total: no group. */
 const grandContext = (): AggregateContext => ({ groupColIds: [], groupKeys: [] });
@@ -129,9 +202,11 @@ export class RowModel<T = RowData> {
    */
   private version = 0;
   /** What the last flat filter pass saw, and the rows that passed it. */
-  private lastFilter: { key: string; quick: string[]; passed: RowNode<T>[] } | null = null;
+  private lastFilter: Passed<T> | null = null;
   /** The last flat sorted list, reused while rows, filters and sort are unchanged (e.g. ungrouping). */
-  private lastSorted: { key: string; source: RowNode<T>[]; data: RowNode<T>[] } | null = null;
+  private lastSorted: Sorted<T> | null = null;
+  /** Set by `noteChanged`, taken by the next pass. */
+  private changed: ChangedRows<T> | null = null;
   /** The last flat totals: a new sort of the same rows keeps them. */
   private lastTotals: {
     key: string;
@@ -148,6 +223,17 @@ export class RowModel<T = RowData> {
   /** Call when row objects were changed outside the model (e.g. mutated in place). */
   touch(): void {
     this.version++;
+  }
+
+  /**
+   * Tells the next pass that only the values of these rows changed since `dataVersion` was
+   * `from` (call it after the change and its `touch`). When the pass before saw `from`
+   * and nothing else changed since, a flat list moves just these rows: each is taken out,
+   * tested against the filters again and put back by binary search. Otherwise the pass
+   * runs in full as before.
+   */
+  noteChanged(change: Omit<ChangedRows<T>, 'to'>): void {
+    this.changed = { ...change, to: this.version };
   }
 
   clearGroupCache(): void {
@@ -695,10 +781,11 @@ export class RowModel<T = RowData> {
       };
       flatten(top);
     } else {
+      const changed = this.changed;
+      this.changed = null;
       // Typing more of a search only removes rows: when nothing else changed since the
       // last pass, filter what passed last time instead of every row.
-      const key = [
-        this.version,
+      const rest = [
         input.hideDeleted,
         hidden ? (input.hiddenVersion ?? -1) : 0,
         JSON.stringify(input.filter),
@@ -706,15 +793,38 @@ export class RowModel<T = RowData> {
         quickCols.map((c) => c.colId).join(','),
         groupFilters.map((f) => f.col.colId).join(','),
       ].join('|');
-      const prev = this.lastFilter;
-      const narrow =
-        !!prev && prev.key === key && prev.quick.every((o) => quick.some((q) => q.includes(o)));
+      const key = `${this.version}|${rest}`;
+      const sortRest = `${rest}|${quick.join(' ')}|${JSON.stringify(input.sort)}`;
       // nothing to test: a copy is much cheaper than calling `passes` a million times
-      const filtered =
-        !filterActive && !input.hideDeleted && !groupFilters.length && !hidden
-          ? this.roots.slice()
-          : (narrow ? prev!.passed : this.roots).filter(passes);
-      this.lastFilter = { key, quick, passed: filtered };
+      const plain = !filterActive && !input.hideDeleted && !groupFilters.length && !hidden;
+      // only some rows' values changed since the last pass: move just those rows
+      const moved =
+        changed && !groupCols.length
+          ? this.moveChanged(changed, rest, sortRest, quick, plain, passes, sorters)
+          : null;
+      let filtered: RowNode<T>[];
+      if (moved) filtered = moved.source;
+      else {
+        const prev = this.lastFilter;
+        const narrow =
+          !!prev && prev.key === key && prev.quick.every((o) => quick.some((q) => q.includes(o)));
+        let idx: number[] | null = null;
+        if (plain) filtered = this.roots.slice();
+        else {
+          // the rows' indexes in `roots` come along, so a later push can put a row back
+          const from = narrow ? prev!.passed : this.roots;
+          const fromIdx = narrow ? prev!.idx : null;
+          filtered = [];
+          idx = [];
+          for (let i = 0; i < from.length; i++) {
+            const n = from[i];
+            if (!passes(n)) continue;
+            filtered.push(n);
+            idx.push(fromIdx ? fromIdx[i] : i);
+          }
+        }
+        this.lastFilter = { key, quick, passed: filtered, idx };
+      }
       if (groupCols.length) {
         // Group the rows in data order and sort only the rows of open groups: reading
         // 100k rows in sorted (scattered) order is several times slower.
@@ -726,13 +836,22 @@ export class RowModel<T = RowData> {
         totalSource = leaves;
         this.group(kept, groupCols, input, rows, sorters, sortList);
       } else {
-        const sortKey = `${key}|${quick.join(' ')}|${JSON.stringify(input.sort)}`;
+        const sortKey = `${this.version}|${sortRest}`;
         const cached = this.lastSorted;
-        const data =
-          cached && cached.key === sortKey && cached.source.length === filtered.length
-            ? cached.data
-            : sortList(filtered);
-        this.lastSorted = { key: sortKey, source: filtered, data };
+        let data: RowNode<T>[];
+        if (moved) data = moved.data;
+        else if (cached && cached.key === sortKey && cached.source.length === filtered.length) {
+          data = cached.data;
+          cached.source = filtered;
+        } else if (sorters.length && filtered.length >= 2) {
+          const { order, modes } = sortOrder(filtered, sorters);
+          data = new Array<RowNode<T>>(order.length);
+          for (let i = 0; i < order.length; i++) data[i] = filtered[order[i]];
+          this.lastSorted = { key: sortKey, source: filtered, data, order, modes };
+        } else {
+          data = filtered;
+          this.lastSorted = { key: sortKey, source: filtered, data, order: null, modes: [] };
+        }
         // Rows in sorted order are scattered in memory: reading a field of each is slow at a
         // million rows. Count the deleted ones in data order and skip the per-row reads when
         // there are none, which is the usual case.
@@ -752,6 +871,8 @@ export class RowModel<T = RowData> {
         // totals do not depend on the order: a new sort keeps them
         const aggCols = columns.all.filter((c) => c.def.aggregate);
         const totalsKey = `${key}|${quick.join(' ')}`;
+        // (moved rows: worked out again in full, one pass in data order; moving them by the
+        // difference would round sums and averages differently from a full pass)
         const last = this.lastTotals;
         if (
           last &&
@@ -804,6 +925,161 @@ export class RowModel<T = RowData> {
       rowNumbers = grand === 'top' ? [0, ...rowNumbers] : [...rowNumbers, 0];
     }
     return { rows, rowNumbers, leaves, totals };
+  }
+
+  /**
+   * The flat pass for rows whose values alone changed (`noteChanged`): each changed row is
+   * taken out of the last sorted list (found by binary search on its values before the
+   * change), tested against the filters again and put back by binary search on its new
+   * values, ties broken by its place in `roots` as the stable full sort does. Updates the
+   * cached filter and sort results. Null when that is not known to give the same rows as a
+   * full pass, which then runs instead.
+   */
+  private moveChanged(
+    changed: ChangedRows<T>,
+    rest: string,
+    sortRest: string,
+    quick: string[],
+    plain: boolean,
+    passes: (n: RowNode<T>) => boolean,
+    sorters: Sorter<T>[],
+  ): { source: RowNode<T>[]; data: RowNode<T>[] } | null {
+    const pf = this.lastFilter;
+    const ps = this.lastSorted;
+    const { from, nodes } = changed;
+    // the last pass saw the rows just before this change, and nothing else changed since
+    if (changed.to !== this.version || !pf || !ps || nodes.size > MOVE_LIMIT) return null;
+    if (pf.key !== `${from}|${rest}` || ps.key !== `${from}|${sortRest}`) return null;
+    if (pf.passed !== ps.source || (!plain && !pf.idx)) return null;
+    const source = ps.source;
+    const sorted = !!ps.order;
+    if (sorters.length && !sorted) return null; // fewer than two rows: a full pass is cheap
+    const list = [...nodes];
+    if (sorted) {
+      // a text column holding only numbers compares them as numbers, else as text: the mode
+      // of the last sort must still hold after the change
+      for (let s = 0; s < sorters.length; s++) {
+        const { col } = sorters[s];
+        const mode = ps.modes[s];
+        if (mode === 'numbers' && !list.every((n) => numberLike(col.read(n.data)))) return null;
+        if (mode === 'text' && list.every((n) => numberLike(col.read(n.data)))) return null;
+      }
+    }
+    const { modes } = ps;
+    const srcIdx = pf.idx;
+    let dataIdx = ps.dataIdx;
+    if (sorted && !dataIdx) {
+      // each sorted row's index in `roots`: the tie-break of the stable sort
+      const order = ps.order!;
+      dataIdx = [];
+      for (let i = 0; i < order.length; i++) dataIdx.push(srcIdx ? srcIdx[order[i]] : order[i]);
+    }
+    const data = ps.data;
+    const before = changed.before;
+    const old = (n: RowNode<T>): T => before?.get(n) ?? n.data;
+    const rootIdx = new Map<RowNode<T>, number>();
+
+    // where the changed rows are now, found by their old values
+    const out = new Set<number>();
+    for (const c of list) {
+      let pos: number;
+      if (sorted) {
+        const oc = old(c);
+        let lo = 0;
+        let hi = data.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          const x = data[mid];
+          if (compareNodes(sorters, modes, x, old(x), c, oc) < 0) lo = mid + 1;
+          else hi = mid;
+        }
+        pos = data.indexOf(c, lo);
+        if (pos < 0 && lo > 0) pos = data.lastIndexOf(c, lo - 1);
+      } else pos = plain ? -1 : source.indexOf(c);
+      if (pos < 0) continue;
+      rootIdx.set(c, sorted ? dataIdx![pos] : srcIdx![pos]);
+      if (sorted) out.add(pos);
+    }
+
+    // test them against the filters again: rows leave or join the filtered list
+    const back: RowNode<T>[] = [];
+    const leave: number[] = [];
+    const join: Array<{ at: number; value: RowNode<T>; r: number }> = [];
+    for (const c of list) {
+      const was = plain || rootIdx.has(c);
+      const now = plain || passes(c);
+      if (!was && !now) continue;
+      if (!rootIdx.has(c)) {
+        const r = this.roots.indexOf(c);
+        if (r < 0) return null; // not a top-level row any more: a full pass sorts it out
+        rootIdx.set(c, r);
+      }
+      if (was !== now) {
+        const r = rootIdx.get(c)!;
+        const at = lowerBound(srcIdx!, r);
+        if (now) join.push({ at, value: c, r });
+        else if (source[at] === c) leave.push(at);
+        else return null;
+      }
+      if (now && sorted) back.push(c);
+    }
+    let newSource = source;
+    let newSrcIdx = srcIdx;
+    if (leave.length || join.length) {
+      leave.sort((a, b) => a - b);
+      join.sort((a, b) => a.r - b.r);
+      newSource = rebuild(source, leave, join);
+      newSrcIdx = rebuild(
+        srcIdx!,
+        leave,
+        join.map((j) => ({ at: j.at, value: j.r })),
+      );
+    }
+
+    let newData = newSource;
+    let newDataIdx = dataIdx;
+    if (sorted) {
+      // where their new values go, among the rows that stay; ties by place in `roots`
+      const r = (c: RowNode<T>) => rootIdx.get(c)!;
+      back.sort((a, b) => compareNodes(sorters, modes, a, a.data, b, b.data) || r(a) - r(b));
+      const put = back.map((c) => {
+        const rc = r(c);
+        let lo = 0;
+        let hi = data.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          // a row taken out reads as the nearest row before it that stays (none: not below)
+          let at = mid;
+          while (at >= 0 && out.has(at)) at--;
+          const x = data[at];
+          const below =
+            at >= 0 &&
+            (compareNodes(sorters, modes, x, x.data, c, c.data) || dataIdx![at] - rc) < 0;
+          if (below) lo = mid + 1;
+          else hi = mid;
+        }
+        return { at: lo, value: c, r: rc };
+      });
+      const gone = [...out].sort((a, b) => a - b);
+      newData = rebuild(data, gone, put);
+      newDataIdx = rebuild(
+        dataIdx!,
+        gone,
+        put.map((p) => ({ at: p.at, value: p.r })),
+      );
+    }
+
+    const key = `${this.version}|${rest}`;
+    this.lastFilter = { key, quick, passed: newSource, idx: newSrcIdx };
+    this.lastSorted = {
+      key: `${this.version}|${sortRest}`,
+      source: newSource,
+      data: newData,
+      order: ps.order,
+      modes,
+      dataIdx: newDataIdx,
+    };
+    return { source: newSource, data: newData };
   }
 
   /** The grand total row, kept so it is the same node from one pass to the next. */

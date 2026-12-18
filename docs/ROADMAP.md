@@ -1076,6 +1076,20 @@ testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
   into the sorted order) instead of sorting all rows again. Bench before / after at 1M rows.
 - **80:** the frame-time bench runs in Firefox and WebKit too; numbers in API.md, Performance.
 
+Done (79): `applyTransaction` and `applyRemoteChanges` tell the row model which rows changed
+(`noteChanged`); when the last pass saw the rows just before the push, a flat list (no grouping,
+tree or pivot, no formulas over cells) takes each changed row out of the sorted list (found by
+binary search on a copy of its old values), tests it against the filters again and puts it back
+by binary search, ties broken by its place in the data as the stable full sort does. The lists
+are rebuilt from slices once per push (a splice per row moved a million pointers each time). Up
+to 64 rows; more, or a text column of numbers that turns into text, sorts in full. Totals are
+still worked out over every row: moving them by the difference rounds sums and averages
+differently. A property test compares 216 random pushes (every sort mode, with and without
+filters, ties, blanks, mixed text and numbers) against a full pass. It found a bug of the full
+sort, fixed first: the stepped ranks stopped checking keys once the step was 1, so a fraction
+later on tied with the whole number below it. Bench (1M rows, 20 prices a frame, sorted by the
+pushed column, Chromium): 303 → 97 ms a call; 43 ms of the rest is the totals.
+
 ## 81–82. Pivot and server (group E)
 
 - **81:** the `dataSource` request carries `showAs`, `calculate` (as a description the server
