@@ -332,7 +332,7 @@ export class SheetService<T> {
    * marked changed), in its names, in the formulas of linked workbook sheets and in the
    * workbook's names. The cell changes are pushed to the history (inside `step`).
    */
-  private rewriteSheet(shift: Rewrite): void {
+  private rewriteSheet(shift: Rewrite, skip?: ReadonlySet<unknown>): void {
     const { g } = this;
     const model = g.columns;
     const links = model.links;
@@ -342,6 +342,8 @@ export class SheetService<T> {
     const nodes = new Map<unknown, RowNode<T>>(g.rows.allNodes().map((n) => [n.data, n]));
     const changes: CellChange[] = [];
     rewriteModel(model, own, (row, col, value) => {
+      // rows just added hold formulas written for where they are now
+      if (skip?.has(row)) return;
       const node = nodes.get(row);
       if (!node) return col.setValue(row, value);
       const oldValue = col.getRaw(row);
@@ -388,9 +390,9 @@ export class SheetService<T> {
 
   // ------------------------------------------------------------ inserting and deleting rows
 
-  /** The rows of the sheet in its order (row 1 first), as formulas number them. */
-  private sheetRowList(): T[] {
-    return this.g.rows.allNodes().map((n) => n.data);
+  /** The rows of the sheet in its order (row 1 first), as nodes. */
+  private sheetNodes(): RowNode<T>[] {
+    return this.g.rows.allNodes();
   }
 
   /**
@@ -405,25 +407,36 @@ export class SheetService<T> {
     side: 'above' | 'below' = 'below',
     data?: T,
   ): RowNode<T> | null {
+    return this.insertRows(rowId, side, data === undefined ? 1 : [data])[0] ?? null;
+  }
+
+  /**
+   * Inserts rows above or below another one, as `insertRow` does for one: `rows` is how many
+   * (each `spreadsheet.newRow()`, else `{}`) or the row objects. One undo step. Returns the
+   * new rows (none when the row is unknown, a group row, or `beforeRowsAdd` cancelled).
+   */
+  insertRows(
+    rowId: string | number,
+    side: 'above' | 'below' = 'below',
+    rows: number | T[] = 1,
+  ): RowNode<T>[] {
     const { g } = this;
     const node = g.rows.get(String(rowId));
-    if (!node || node.group || g.server.active) return null;
+    if (!node || node.group || g.server.active) return [];
+    const list =
+      typeof rows === 'number'
+        ? Array.from(
+            { length: Math.max(0, Math.floor(rows)) },
+            () => (sheetOptions(g.opts.spreadsheet)?.newRow?.() ?? {}) as T,
+          )
+        : rows;
+    if (!list.length) return [];
     const siblings = node.parent ? node.parent.children! : g.rows.roots;
     const index = siblings.indexOf(node) + (side === 'below' ? 1 : 0);
-    const other = siblings[side === 'below' ? index : index - 1];
-    let made: RowNode<T> | null = null;
-    this.step(() => {
-      const before = this.sheetRowList();
-      const row = data ?? ((sheetOptions(g.opts.spreadsheet)?.newRow?.() ?? {}) as T);
-      const nodes = g.data.addRows([row], { index, parentId: node.parent?.id, focus: false });
-      if (!nodes.length) return false;
-      made = nodes[0];
-      this.remapRows(before, this.sheetRowList());
-      let wider = false;
-      if (other)
-        for (const m of this.merges) wider = widen(m.rows, node.id, other.id, made.id) || wider;
-      if (wider) this.mergesChanged();
-      return true;
+    let made: RowNode<T>[] = [];
+    this.followRows(() => {
+      made = g.data.addRows(list, { index, parentId: node.parent?.id, focus: false });
+      return made.length > 0;
     });
     return made;
   }
@@ -436,26 +449,62 @@ export class SheetService<T> {
   removeRows(nodes: RowNode<T>[]): boolean {
     const { g } = this;
     if (!nodes.length) return false;
+    return this.followRows(() => g.data.deleteRows(nodes).length > 0);
+  }
+
+  /**
+   * Runs a change that adds or removes rows as one undo step, then lets the references and
+   * the merged areas follow the rows (`afterRows`). `run` returns whether anything changed.
+   */
+  private followRows(run: () => boolean): boolean {
     return this.step(() => {
-      const before = this.sheetRowList();
-      const gone = g.data.deleteRows(nodes);
-      if (!gone.length) return false;
-      const after = this.sheetRowList();
-      if (after.length !== before.length) {
-        this.remapRows(before, after);
-        const kept = new Set(after);
-        const removed = gone.filter((n) => !kept.has(n.data)).map((n) => n.id);
-        if (this.dropFromMerges(removed, [])) this.mergesChanged();
-      }
-      return true;
+      const before = this.sheetNodes();
+      const done = run();
+      if (done) this.afterRows(before);
+      return done;
     });
+  }
+
+  /**
+   * After rows were added or removed: references follow their rows (`remapRows`), a merged
+   * area takes in rows added between two of its rows and lets go of rows removed.
+   */
+  private afterRows(beforeNodes: RowNode<T>[]): void {
+    const afterNodes = this.sheetNodes();
+    if (afterNodes.length === beforeNodes.length) return; // only marked deleted: numbers stay
+    const before = beforeNodes.map((n) => n.data);
+    const after = afterNodes.map((n) => n.data);
+    const had = new Set(beforeNodes);
+    const kept = new Set(afterNodes);
+    const fresh = afterNodes.filter((n) => !had.has(n));
+    this.remapRows(before, after, new Set(fresh.map((n) => n.data)));
+    const added = new Set(fresh.map((n) => n.id));
+    const removed = beforeNodes.filter((n) => !kept.has(n)).map((n) => n.id);
+    let changed = removed.length ? this.dropFromMerges(removed, []) : false;
+    if (added.size) {
+      const order = afterNodes.map((n) => n.id);
+      const place = new Map(order.map((id, i) => [id, i]));
+      for (const m of this.merges) {
+        if (m.legacy) continue;
+        for (let i = m.rows.length - 1; i > 0; i--) {
+          const a = place.get(m.rows[i - 1]);
+          const b = place.get(m.rows[i]);
+          if (a === undefined || b === undefined || b <= a + 1) continue;
+          const between = order.slice(a + 1, b).filter((id) => added.has(id));
+          if (!between.length) continue;
+          m.rows.splice(i, 0, ...between);
+          changed = true;
+        }
+      }
+    }
+    if (changed) this.mergesChanged();
   }
 
   /**
    * Rewrites row references after rows were added or removed: each reference follows its
    * row; one to a removed row is `#REF!`, and a range ending on one shrinks to the rows left.
    */
-  private remapRows(before: T[], after: T[]): void {
+  private remapRows(before: T[], after: T[], skip?: ReadonlySet<unknown>): void {
     const at = new Map<T, number>(after.map((r, i) => [r, i]));
     const grow = after.length - before.length;
     const map = (row: number, edge: 'one' | 'lo' | 'hi'): number | null => {
@@ -490,7 +539,7 @@ export class SheetService<T> {
       const to = flip ? lo : hi;
       if (from === ref.from.row && to === ref.to.row) return null;
       return { ...ref, from: { ...ref.from, row: from }, to: { ...ref.to, row: to } };
-    });
+    }, skip);
   }
 
   // ------------------------------------------------------------ merged cells

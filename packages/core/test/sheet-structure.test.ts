@@ -326,3 +326,98 @@ describe('merged areas by ids and in the state', () => {
     expect(again.getMergedCells()[0].colIds).toEqual(['item', 'qty', 'price']);
   });
 });
+
+/** Opens the menu of a row number and clicks an item; returns the items' ids and labels. */
+function rowMenu(grid: Grid<Row>, rowId: number, item?: string): Array<[string, string]> {
+  const h = hosts[grids.indexOf(grid)];
+  const cell = h.querySelector<HTMLElement>(
+    `.gn-row[data-row-id="${rowId}"] .gn-cell[data-col-id="__rownum"]`,
+  )!;
+  cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }));
+  const items = [...document.querySelectorAll<HTMLElement>('.gn-menu-item')];
+  const out = items.map((e): [string, string] => [e.dataset.id ?? '', e.textContent ?? '']);
+  if (item) items.find((e) => e.dataset.id === item)!.click();
+  grid.closeMenu();
+  return out;
+}
+
+describe('the menu of the row numbers', () => {
+  const sheet = (options: Partial<GridOptions<Row>> = {}) =>
+    make({ spreadsheet: true, enableRangeSelection: true, ...options });
+
+  it('offers insert, delete and hide on a row number in spreadsheet mode only', () => {
+    const grid = sheet();
+    expect(rowMenu(grid, 2).map(([id]) => id)).toEqual([
+      'insertRowAbove',
+      'insertRowBelow',
+      'deleteRow',
+      'hideRows',
+    ]);
+    // a right click outside the selected rows selects the row
+    expect(grid.getSelectedRange()).toMatchObject({ startRow: 1, endRow: 1 });
+    // read-only: hiding only
+    expect(rowMenu(sheet({ editable: false }), 2).map(([id]) => id)).toEqual(['hideRows']);
+    // without spreadsheet mode the row numbers have no menu
+    const plain = make({ spreadsheet: false, rowNumbers: true, enableRangeSelection: true });
+    expect(rowMenu(plain, 2)).toEqual([]);
+  });
+
+  it('inserts as many rows as are selected, in one undo step', () => {
+    const grid = sheet();
+    grid.setSelectedRange({ startRow: 1, endRow: 2, startCol: 1, endCol: 4 });
+    const items = rowMenu(grid, 3);
+    expect(items[0]).toEqual(['insertRowAbove', 'Insert 2 rows above']);
+    expect(items[2]).toEqual(['deleteRow', 'Delete 2 rows']);
+    rowMenu(grid, 3, 'insertRowAbove');
+    expect(grid.getRowData()).toHaveLength(6);
+    expect(grid.getChanges().added).toHaveLength(2);
+    expect(totals(grid)).toEqual([
+      '=B1*C1',
+      undefined,
+      undefined,
+      '=B4*C4',
+      '=B5*C5',
+      '=SUM(D1:D5)',
+    ]);
+    expect(grid.getValue(4, 'total')).toBe(38);
+    grid.undo();
+    expect(grid.getRowData()).toHaveLength(4);
+    expect(totals(grid)).toEqual(['=B1*C1', '=B2*C2', '=B3*C3', '=SUM(D1:D3)']);
+    expect(grid.canUndo).toBe(false);
+  });
+
+  it('inserts below the last selected row; insertRows from code', () => {
+    const grid = sheet();
+    grid.setSelectedRange({ startRow: 0, endRow: 1, startCol: 1, endCol: 1 });
+    rowMenu(grid, 1, 'insertRowBelow');
+    expect(grid.getRowData().map((r) => r.id)).toEqual([1, 2, undefined, undefined, 3, 4]);
+    const made = grid.insertRows(3, 'above', [
+      { id: 7, item: 'a', qty: 1, price: 1 },
+      { id: 8, item: 'b', qty: 1, price: 1 },
+      { id: 9, item: 'c', qty: 1, price: 1 },
+    ]);
+    expect(made.map((n) => n.id)).toEqual(['7', '8', '9']);
+    expect(totalOf(grid, 4)).toBe('=SUM(D1:D8)');
+    grid.undo();
+    expect(totalOf(grid, 4)).toBe('=SUM(D1:D5)');
+  });
+
+  it('hides the rows and shows them again', () => {
+    const grid = sheet();
+    grid.setSelectedRange({ startRow: 1, endRow: 2, startCol: 1, endCol: 1 });
+    expect(rowMenu(grid, 2, 'hideRows').find(([id]) => id === 'hideRows')?.[1]).toBe('Hide 2 rows');
+    expect(grid.getHiddenRows()).toEqual(['2', '3']);
+    // the formulas still number the rows as before
+    expect(grid.getValue(4, 'total')).toBe(38);
+    expect(rowMenu(grid, 4, 'showRows').map(([id]) => id)).toContain('showRows');
+    expect(grid.getHiddenRows()).toEqual([]);
+  });
+
+  it('inserts as many rows as are selected from the cell menu too', () => {
+    const grid = sheet();
+    grid.setSelectedRange({ startRow: 0, endRow: 2, startCol: 1, endCol: 4 });
+    menu(grid, 2, 'qty', 'insertRowAbove');
+    expect(grid.getRowData()).toHaveLength(7);
+    expect(totalOf(grid, 4)).toBe('=SUM(D4:D6)');
+  });
+});

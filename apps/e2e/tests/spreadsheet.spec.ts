@@ -160,3 +160,32 @@ test.describe('selection cursors', () => {
     expect(decodeURIComponent(await cursor('.gn-select-column'))).toContain('rgb(152, 129, 73)');
   });
 });
+
+test.describe('row numbers', () => {
+  test('the row number menu inserts as many rows as are selected and hides rows', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, 'spreadsheet--spreadsheet');
+    const rowNo = (id: number) => at(grid, id, '__rownum');
+    await rowNo(2).click();
+    await rowNo(3).click({ modifiers: ['Shift'] });
+    await rowNo(3).click({ button: 'right' });
+    const insert = page.locator('.gn-menu-item[data-id="insertRowAbove"]');
+    await expect(insert).toContainText('2');
+    await insert.click();
+    // the totals row read F1:F6; two rows inside the range make it F1:F8
+    await at(grid, 7, 'total').click();
+    await expect(formulaBar(grid)).toHaveValue('=SUM(F1:F8)');
+
+    await page.keyboard.press('Control+z');
+    await at(grid, 7, 'total').click();
+    await expect(formulaBar(grid)).toHaveValue('=SUM(F1:F6)');
+
+    await rowNo(4).click({ button: 'right' });
+    await page.locator('.gn-menu-item[data-id="hideRows"]').click();
+    await expect(at(grid, 4, 'item')).toHaveCount(0);
+    await rowNo(5).click({ button: 'right' });
+    await page.locator('.gn-menu-item[data-id="showRows"]').click();
+    await expect(at(grid, 4, 'item')).toBeVisible();
+  });
+});
