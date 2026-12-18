@@ -1354,23 +1354,23 @@ own items and leave the status table to the merge.
 
 ## Status (round 6)
 
-| #   | Item                                                                   | Group | Status  |
-| --- | ---------------------------------------------------------------------- | ----- | ------- |
-| 86  | Every exported `.xlsx` opened and checked in LibreOffice               | A     | planned |
-| 87  | Excel import: header rows over several lines, defined names            | A     | planned |
-| 88  | Native Excel charts: area, scatter, doughnut, stacked; pie "Other"     | B     | planned |
-| 89  | Gradient fills, diagonal borders, font names in PDF                    | B     | planned |
-| 90  | Copy and paste with formats (`text/html`) to and from Excel and Sheets | C     | planned |
-| 91  | Date tree (year, month, day) in the value filter                       | D     | planned |
-| 92  | Status bar panels of the app's own                                     | D     | planned |
-| 93  | Footer totals moved by the difference on a push                        | E     | planned |
-| 94  | Rows in view kept when a push moves rows                               | E     | planned |
-| 95  | Angular cells: inputs left out of `ngCell` reset                       | E     | planned |
-| 96  | `serverPivot` cache; date keys over JSON                               | F     | planned |
-| 97  | Progress for a server-wide AI column fill                              | F     | planned |
-| 98  | Single-pointer alternatives to row drag and column resize (2.5.7)      | G     | planned |
-| 99  | Undo across server inserts keeps references right                      | G     | planned |
-| 100 | A cut across sheets rewrites the formulas that pointed at it           | G     | planned |
+| #   | Item                                                                   | Group | Status |
+| --- | ---------------------------------------------------------------------- | ----- | ------ |
+| 86  | Every exported `.xlsx` opened and checked in LibreOffice               | A     | done   |
+| 87  | Excel import: header rows over several lines, defined names            | A     | done   |
+| 88  | Native Excel charts: area, scatter, doughnut, stacked; pie "Other"     | B     | done   |
+| 89  | Gradient fills, diagonal borders, font names in PDF                    | B     | done   |
+| 90  | Copy and paste with formats (`text/html`) to and from Excel and Sheets | C     | done   |
+| 91  | Date tree (year, month, day) in the value filter                       | D     | done   |
+| 92  | Status bar panels of the app's own                                     | D     | done   |
+| 93  | Footer totals moved by the difference on a push                        | E     | done   |
+| 94  | Rows in view kept when a push moves rows                               | E     | done   |
+| 95  | Angular cells: inputs left out of `ngCell` reset                       | E     | done   |
+| 96  | `serverPivot` cache; date keys over JSON                               | F     | done   |
+| 97  | Progress for a server-wide AI column fill                              | F     | done   |
+| 98  | Single-pointer alternatives to row drag and column resize (2.5.7)      | G     | done   |
+| 99  | Undo across server inserts keeps references right                      | G     | done   |
+| 100 | A cut across sheets rewrites the formulas that pointed at it           | G     | done   |
 
 Left for people: publishing to npm, a native-speaker review of the translations, screen-reader
 testing and an audited VPAT, SSR in meta-framework apps, CI on GitHub, Safari on a Mac.
