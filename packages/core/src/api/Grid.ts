@@ -1006,6 +1006,19 @@ export class Grid<T = RowData> {
     return this.core.sheetSvc.insertRow(rowId, side, data);
   }
 
+  /**
+   * Inserts several rows above or below another, as `insertRow` does one: `rows` is how many
+   * (each `spreadsheet.newRow()`, else `{}`) or their objects. One undo step. Returns the new
+   * row nodes (none when the row is unknown or a group row, or `beforeRowsAdd` cancelled).
+   */
+  insertRows(
+    rowId: string | number,
+    side: 'above' | 'below' = 'below',
+    rows: number | T[] = 1,
+  ): RowNode<T>[] {
+    return this.core.sheetSvc.insertRows(rowId, side, rows);
+  }
+
   // ================================================================ spreadsheet
 
   /**

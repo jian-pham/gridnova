@@ -622,7 +622,7 @@ export const MergeCells: StoryObj<{ merged: boolean }> = {
 export const Workbook: StoryObj<{ tabs: boolean; dateSerials: boolean }> = {
   args: { tabs: true, dateSerials: false },
   parameters: params(
-    'A workbook: a grid per sheet with tabs under them. Orders reads the other sheet: Net is =C1*D1, Gross adds VAT from Rates!B1, and Discounted uses the workbook name Discount (Rates!$B$2). Edit a rate and switch back: Orders follows. Double-click a tab (or F2) to rename it; formulas follow the new name. The + tab adds a sheet. In Orders, right-click to insert or delete columns, and try =SEQUENCE(3) in an empty Note cell to see a spill.',
+    'A workbook: a grid per sheet with tabs under them. Orders reads the other sheet: Net is =C1*D1, Gross adds VAT from Rates!B1, and Discounted uses the workbook name Discount (Rates!$B$2). Edit a rate and switch back: Orders follows. Double-click a tab (or F2) to rename it; formulas follow the new name. The + tab adds a sheet. In Orders, right-click to insert or delete columns, and try =SEQUENCE(3) in an empty Note cell to see a spill. Copy a formula in one sheet and paste it in the other: its references move, as in Excel.',
     [{ tabs: false, dateSerials: true }],
   ),
   render: (args, ctx) =>
@@ -689,7 +689,7 @@ export const Workbook: StoryObj<{ tabs: boolean; dateSerials: boolean }> = {
             options: {
               columns: [
                 { field: 'name', header: 'Name', width: 140 },
-                { field: 'value', header: 'Value', type: 'number', width: 100 },
+                { field: 'value', header: 'Value', type: 'number', width: 100, formulas: true },
               ],
               rowData: [
                 { id: 1, name: 'VAT', value: 0.1 },

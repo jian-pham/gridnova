@@ -26,7 +26,21 @@ export class DataService<T> {
     g.edits.emitHistory();
   }
 
+  /**
+   * Adds rows marked `added`. In spreadsheet mode references to the rows after them move on,
+   * in the same undo step (`SheetService.rowsFromCode`).
+   */
   addRows(
+    rows: T[],
+    options: { index?: number; parentId?: string | number; focus?: boolean },
+  ): RowNode<T>[] {
+    return this.g.sheetSvc.rowsFromCode(
+      () => this.addRowsNow(rows, options),
+      (nodes) => nodes.length > 0,
+    );
+  }
+
+  private addRowsNow(
     rows: T[],
     options: { index?: number; parentId?: string | number; focus?: boolean },
   ): RowNode<T>[] {
@@ -69,7 +83,18 @@ export class DataService<T> {
     return nodes;
   }
 
+  /**
+   * Marks rows deleted; new rows go at once. In spreadsheet mode references to rows that went
+   * away give `#REF!` and those after them move up, in the same undo step.
+   */
   deleteRows(target?: RowRef<T>[]): RowNode<T>[] {
+    return this.g.sheetSvc.rowsFromCode(
+      () => this.deleteRowsNow(target),
+      (nodes) => nodes.length > 0,
+    );
+  }
+
+  private deleteRowsNow(target?: RowRef<T>[]): RowNode<T>[] {
     const { g } = this;
     g.editing.commitQuietly();
     const nodes = target ? this.resolve(target) : this.targetNodes();

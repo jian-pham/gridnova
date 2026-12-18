@@ -1067,6 +1067,34 @@ testing and an audited VPAT, SSR in Next.js / Nuxt / SvelteKit apps.
 - **77:** an inserted column takes a default width; delete and undo give back the old width,
   order, pin and visibility.
 
+Done (74): the grid's last copy became the page's last copy (one slot, as the clipboard holds
+one), so a paste of the same text into a grid linked as a sheet of the same workbook writes the
+formulas: copied, the relative parts move by the distance between the cells and plain references
+read the sheet pasted into; cut, plain references get the source sheet's name, as Excel does
+(`=B1*2` → `=Rates!B1*2`). A copy in any other grid since then, a grid outside the workbook or a
+`beforePaste` change mean the text. Rejected: a slot per workbook (a copy in an unlinked grid
+would leave a stale workbook copy that the same text would still paste).
+
+Done (75): right-clicking a row number in spreadsheet mode selects its row (when outside the
+selected rows) and offers Insert above / below, Delete (with `editable`), Hide row and, while rows
+are hidden, Show hidden rows. Insert in this menu and in the cell menu inserts as many rows as
+are selected (`Insert 3 rows above`), above the first or below the last, one undo step; new
+`grid.insertRows(rowId, side, count | rows)`. Merged areas take in every row added between two of
+their rows (it was one row next to a sibling). Six new `localeText` keys in the eight languages.
+
+Done (76): `addRows` / `deleteRows` in spreadsheet mode run through the same path as the menu
+(`SheetService.followRows`): one undo step with the rewritten formulas and merged areas; the
+added rows' own formulas are taken as written for where they are. `applyTransaction` adds and
+removes rewrite too, untracked: cells not marked changed (the saved value moves along), no undo
+step. Outside spreadsheet mode nothing changes. Not done: undo entries made before a
+transaction keep the formula text of their time, so undoing an edit across a server insert can
+write back an old reference.
+
+Done (77): the undo snapshot keeps each column's width (and flex lock) and the user's column
+order; rebuilding the columns (insert, delete, undo, redo) puts both back, and a new column goes
+right after its left neighbour in the user's order with its definition's width, not that of a
+column deleted before under the same id.
+
 ## 78–80. Performance (group D)
 
 - **78:** value pushes update rows with merged cells, `autoHeight` (re-measured only when the
