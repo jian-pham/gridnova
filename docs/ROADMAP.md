@@ -1853,6 +1853,44 @@ Safari on a Mac.
   Indonesian, Thai), each its own entry point, key sets checked like the others; a note that
   they await a native-speaker review.
 
+Done (113): **Grouped pushes.** The first value push into a grouped list (`groupBy`, no
+`groupAggFiltering` filters on totals, no `groupFilter`) runs the full pass and keeps, for every
+group it draws, its rows in data order with their places in `roots`, a `ColumnTotals` over
+them and, for an open group of the last level, its drawn order and sort modes
+(`RowModel.grouped`). The next pushes (`moveGrouped`) find each changed row in its groups by
+its old values (`TransactionService` now keeps the old copies for grouped grids too), test the
+filters again and put it into the groups of its new values; only the groups it left, joined or
+stayed in change: rows by `rebuild`, drawn rows by binary search (`findSorted` /
+`placeSorted`, now shared with `moveChanged`), totals through `ColumnTotals.update` and a new
+`resize` that moves only uncounted slots, so a total moves by the difference where exact and is
+added up again from the kept numbers in data order otherwise. A group whose first row changed
+takes that row's value as its key and is placed again among its siblings as the stable full
+sort places it. The footer reuses the flat `ColumnTotals`; the pass numbers the rows itself
+(the generic loop was most of what was left). It falls back to the full pass when a group would
+appear or empty, when a row moves between subgroups of a closed group that `groupCache` still
+remembers (one might empty), when a sort mode might change, for a deleted changed row, and on
+the first push after anything else. A seeded test pushes 300 times (30 seeds: one or two levels,
+open, closed and partly open groups, total rows, filters, deleted rows, sorts by the pushed and
+other columns) into a grid and a twin that works every row out after each push, and compares
+rows, levels, row numbers, every group's key, label, count, rows, totals and `avgCounts`, the
+footer and the group cache, numbers by `Object.is` (pushes into fields nothing reads keep the
+light path of round 5, rounded, and are compared to 9 digits); mutations of five steps fail it
+and two targeted tests hold the remaining guards (one caught a wrong subgroup id). Bench
+(Chromium, 1M rows, grouped by region, every group open, sorted by price, 20 prices a frame,
+new case in `apps/e2e/bench`): median call 1,344 → 43.8 / 43.1 ms in two runs, p95 1,519 →
+58 / 56 ms; the flat cases unchanged. **Cap.** `totalsCacheSize` (default 2^24 numbers, 128
+MB, far above a million rows with a few aggregate columns) caps the kept numbers of both caches;
+above it the push adds up the rows as before. Both caches are dropped on any pass that does not
+use them (tree data, a grouped full pass, new data), not only when the flat path next runs.
+**Names on cut.** A cut pasted into another linked sheet rewrites the source grid's own `names`
+too: `SheetLinks.namesOf(model)` (new) reaches a linked grid's names through the workbook, and
+an entry in the target grid's undo step puts them back (its texts follow later server inserts
+like the other kept formulas). Rejected: rewriting the source names from the source grid on its
+next refresh (the cut and the paste would be two undo steps in two grids); Kahan sums for
+groups (rounds differently from the full pass, as in 93); keeping groups across opening and
+closing (the full pass owns that state). Not done: a push that empties or creates a group still
+runs the full pass; a cut and paste inside one sheet still moves only the pasted formulas.
+
 Done (114): the Angular adapter's tests compile the components of `packages/angular/test/aot`
 with `ngc` (full AOT, the `@angular/compiler-cli` of the package) in a Vitest global setup,
 into `test/aot/dist`, and `test/signals.test.ts` imports the compiled file: a cell component

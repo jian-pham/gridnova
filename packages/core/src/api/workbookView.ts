@@ -122,6 +122,27 @@ export class SheetLinker implements SheetLinks {
     return hit ? coreOf(hit.grid).history : undefined;
   }
 
+  namesOf(model: ColumnModel<any>):
+    | {
+        get(): Record<string, string> | undefined;
+        set(names: Record<string, string> | undefined): void;
+      }
+    | undefined {
+    const hit = this.list.find((s) => coreOf(s.grid).columns === model);
+    if (!hit) return undefined;
+    const core = coreOf(hit.grid);
+    return {
+      get: () => core.opts.names,
+      set: (names) => {
+        if (names) core.opts.names = names;
+        else delete core.opts.names;
+        core.sheetSvc.applyFormulaOptions();
+        // its formulas, and those of the sheets reading them, show the new results
+        this.changed(null);
+      },
+    };
+  }
+
   /** Works out the formulas of every sheet again. */
   recalculate(): void {
     this.changed(null);
