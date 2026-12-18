@@ -196,6 +196,63 @@ export class EditService<T> {
   }
 
   /**
+   * Fill Series: the fill handle's work on the selected range, for the keyboard and the cell
+   * menu. The range's leading rows (columns with `'right'`) that hold values are the source;
+   * their series (numbers, dates, "Item 1", see `fillValues`) or formulas continue into the
+   * rest of the range, as a drag of the handle over it would. Without a direction: down when
+   * the range is at least as tall as it is wide. False when there is nothing to fill (one
+   * cell, no values, or no empty rows after them).
+   */
+  fillSeries(direction?: 'down' | 'right'): boolean {
+    const plan = this.seriesPlan(direction);
+    return !!plan && this.fill(plan.src, plan.dst) !== null;
+  }
+
+  /** True when `fillSeries` has something to fill. */
+  canFillSeries(direction?: 'down' | 'right'): boolean {
+    return !!this.seriesPlan(direction);
+  }
+
+  private seriesPlan(direction?: 'down' | 'right'): { src: CellRange; dst: CellRange } | null {
+    const { g } = this;
+    const r = g.selection.range;
+    if (!r) return null;
+    const down = direction
+      ? direction === 'down'
+      : r.endRow - r.startRow >= r.endCol - r.startCol && r.endRow > r.startRow;
+    const first = down ? r.startRow : r.startCol;
+    const last = down ? r.endRow : r.endCol;
+    if (first === last) return null;
+    const rows = g.display.rows;
+    const cols = g.columns.displayed;
+    const filled = (ri: number, ci: number) => {
+      const node = rows[ri];
+      const col = cols[ci];
+      if (!node || node.group || !col?.isData) return null; // neither filled nor empty
+      const v = col.getStored(node.data);
+      return v !== null && v !== undefined && v !== '';
+    };
+    // the leading lines that hold a value; the first empty line ends the source
+    let end = first - 1;
+    for (let i = first; i <= last; i++) {
+      let any = false;
+      let counts = false;
+      const [from, to] = down ? [r.startCol, r.endCol] : [r.startRow, r.endRow];
+      for (let j = from; j <= to && !any; j++) {
+        const f = down ? filled(i, j) : filled(j, i);
+        if (f !== null) counts = true;
+        if (f) any = true;
+      }
+      if (counts && !any) break;
+      end = i;
+    }
+    if (end < first || end >= last) return null;
+    return down
+      ? { src: { ...r, endRow: end }, dst: { ...r, startRow: end + 1 } }
+      : { src: { ...r, endCol: end }, dst: { ...r, startCol: end + 1 } };
+  }
+
+  /**
    * Sets values as one undo step and redraws. A `beforeCellValueChange` handler sees the
    * changes first and may alter or drop them, or cancel them all.
    * `rowChecked`: the values were already checked together as one row (full-row editing), so

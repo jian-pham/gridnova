@@ -21,10 +21,25 @@ export const DEFAULT_KEY_BINDINGS: Readonly<Record<KeyAction, readonly KeyCombo[
   // in spreadsheet mode only, as in Excel
   fillDown: ['Mod+D'],
   fillRight: ['Mod+R'],
+  // the fill handle's work over the range: no keys unless given (Ctrl+E, say)
+  fillSeries: [],
+  // row drag by keys: with a `rowDrag` column only (else Shift extends the range as before)
+  moveRowsUp: ['Alt+Shift+ArrowUp'],
+  moveRowsDown: ['Alt+Shift+ArrowDown'],
+  // on a chip of the group panel; right to left mirrors the arrows
+  groupEarlier: ['Alt+ArrowLeft'],
+  groupLater: ['Alt+ArrowRight'],
+  ungroup: ['Delete', 'Backspace'],
 };
 
-/** The actions of a column header; the cells do not take their keys. */
-const HEADER_ACTIONS: ReadonlySet<KeyAction> = new Set(['widenColumn', 'narrowColumn']);
+/** The actions of a column header and of the group panel; the cells do not take their keys. */
+const HEADER_ACTIONS: ReadonlySet<KeyAction> = new Set([
+  'widenColumn',
+  'narrowColumn',
+  'groupEarlier',
+  'groupLater',
+  'ungroup',
+]);
 
 /** Every cell action, in the order a key is tried against them. */
 export const KEY_ACTIONS = (Object.keys(DEFAULT_KEY_BINDINGS) as KeyAction[]).filter(

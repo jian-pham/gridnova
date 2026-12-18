@@ -1133,6 +1133,48 @@ Done:
 - **84:** Alt+arrows on a column group header resize its columns in proportion; in the heatmap
   Up / Down move down its rows.
 
+Done:
+
+- **83:** Three keyboard paths, all with their keys in `keyBindings`. **Group panel:** the
+  header menu's "Group by" already grouped by keys (Shift+F10 on a header); the bar is now a
+  toolbar with one Tab stop (roving `tabindex` on the chips' × buttons, so Enter and Space
+  ungroup natively), ← → / Home / End between chips, Delete / Backspace ungroup (`ungroup`),
+  Alt+← / Alt+→ reorder (`groupEarlier` / `groupLater`, mirrored right to left); the
+  focus stays on a chip through the redraw, goes to the next chip after an ungroup and to the
+  rows after the last; `aria-keyshortcuts` on each ×; read out by the existing
+  `groupByChanged` announcement. **Fill handle:** `grid.fillSeries(direction?)` takes the
+  range's leading rows (columns) that hold values as the source and continues their series or
+  formulas into the rest, through `fill()` (one undo step, `beforeFill` / `fill`); key
+  action `fillSeries` with no keys by default (Ctrl+E is Excel's Flash Fill, and every free
+  Ctrl+letter is a browser key); a `fillSeries` item at the end of the cell menu where the
+  grid already shows one and the fill handle is on. The cell menu had no key at all: Shift+F10
+  and the Menu key on a cell now open it under the cell (`cellContextMenu` fires with a
+  synthetic `contextmenu` event at the cell), and leave the key to the browser when there is
+  nothing to show, so grids without a cell menu are unchanged. **Row drag:** Alt+Shift+↑ / ↓
+  (`moveRowsUp` / `moveRowsDown`) move the focused row past the next sibling in view, with
+  the selected rows when it is selected, else with the range's rows; only its siblings move,
+  so tree rows keep their level. Through `moveRows` (undo, `beforeRowMove`, `rowsMoved`);
+  focus and range follow; "Row moved to position 3 of 8" (`announceRowMoved`,
+  `announceRowsMoved`). Only with a `rowDrag` column on a grid whose rows can move;
+  elsewhere the keys extend the range as before. `grid.moveFocusedRows(dir)` from code.
+  Three new texts in all eight languages (`menuFillSeries` too). ACCESSIBILITY.md: 2.1.1
+  now supports; 2.5.7 stays partial (row moves and column resize have keys but no
+  single-pointer way). Rejected: the chip itself as the focus stop with a role of its own (a
+  button whose action is not obvious; the × is a real button already), Alt+↑ / ↓ for rows
+  (Alt+↑ goes to the group row since round 3), moving tree rows into a neighbour by keys (a
+  level change is a drop `inside`, easy to do by mistake), a `fillSeries` default key.
+  Not done: a single-pointer alternative to row drag and column resize (2.5.7).
+- **84:** Alt+→ / Alt+← (the `widenColumn` / `narrowColumn` keys) on a group header cell move
+  the group's far edge by the step: its resizable columns under that cell (a pinned part has a
+  cell of its own) share it in proportion to their widths, in whole pixels that add up to the
+  step, each within its `minWidth` / `maxWidth`, with one layout and `columnResized` per
+  column; the group's width is read out with `announceColumnWidth` (no new text). The key did
+  nothing there before (only kept from the browser's Back), so nothing that worked changes.
+  The heatmap's `nextMark` swaps the axes: Up / Down along a series (down its categories,
+  the rows), Left / Right across the series of a row. A bug fix: the arrows went the other way
+  round from the cells. Rejected: giving the group step to each column (a four-column group
+  would grow 40 px a press), resizing the group's columns in every pane at once.
+
 ## 85. Theme presets (group G)
 
 A few complete themes beside the default, each a class on the root and its own entry point

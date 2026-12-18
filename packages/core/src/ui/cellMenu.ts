@@ -34,7 +34,43 @@ export function cellMenuItems<T>(
     if (items.length && sheet.length) items.push('separator');
     items.push(...sheet);
   }
+  // the fill handle's keyboard path, in a menu the grid shows anyway (it never makes one appear)
+  if (items.length && g.body.fillHandleOn) {
+    items.push('separator', {
+      id: 'fillSeries',
+      label: g.text('menuFillSeries'),
+      disabled: !g.edits.canFillSeries(),
+      action: () => void g.edits.fillSeries(),
+    });
+  }
   return items;
+}
+
+/**
+ * Opens the cell menu of a position, as a right click there does: `cellContextMenu` first (a
+ * handler that calls `event.preventDefault()` shows its own), then the built-in items through
+ * the `cellMenu` option, at `x`, `y`. True when the grid or a handler took the event; false
+ * leaves it to the browser (nothing to show).
+ */
+export function openCellMenu<T>(
+  g: GridCore<T>,
+  rowIndex: number,
+  colIndex: number,
+  event: MouseEvent,
+  x = event.clientX,
+  y = event.clientY,
+): boolean {
+  const node = g.display.rows[rowIndex];
+  const col = g.columns.displayed[colIndex];
+  if (!node || !col) return false;
+  g.events.emit('cellContextMenu', { ...g.cellParams(node, col, rowIndex), event });
+  if (event.defaultPrevented) return true;
+  const items = resolveCellMenu(g, node, col, rowIndex, event);
+  if (!items.length) return false;
+  event.preventDefault();
+  g.editing.commitQuietly();
+  g.menu.open(items, x, y);
+  return true;
 }
 
 /**

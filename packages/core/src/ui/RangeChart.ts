@@ -407,15 +407,18 @@ const MOVES = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home'
 /**
  * The mark a key moves to from `at` in `list` (marks in drawing order). Left / Right go
  * along a series (the marks with the same `data-s`), Up / Down across the series of one
- * category (the same `data-i`); marks without them go in drawing order.
+ * category (the same `data-i`); marks without them go in drawing order. `rowsDown`: the
+ * categories are rows and the series columns (a heatmap), so Up / Down go along a series
+ * (down its rows) and Left / Right across the series.
  */
-export function nextMark(list: Element[], at: number, key: string): number {
+export function nextMark(list: Element[], at: number, key: string, rowsDown = false): number {
   if (!list.length) return -1;
   if (at < 0 || at >= list.length) return key === 'End' ? list.length - 1 : 0;
   if (key === 'Home') return 0;
   if (key === 'End') return list.length - 1;
   const cur = list[at];
-  const along = key === 'ArrowLeft' || key === 'ArrowRight';
+  const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+  const along = rowsDown ? !horizontal : horizontal;
   const dir = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1;
   const attr = along ? 'data-s' : 'data-i';
   const own = cur.getAttribute(attr);
@@ -752,7 +755,7 @@ function openPanel<T>(
     if (MOVES.has(e.key)) {
       e.preventDefault();
       e.stopPropagation();
-      focusMark(nextMark(marks(), focused, e.key));
+      focusMark(nextMark(marks(), focused, e.key, type === 'heatmap'));
     } else if (e.key === 'Enter' || e.key === ' ') {
       const m = marks()[focused];
       if (!m || !source.pick) return;

@@ -138,6 +138,27 @@ export class ColumnService<T> {
     this.g.events.emit('columnResized', { colId, width: col.width });
   }
 
+  /**
+   * Sets several widths with one layout and redraw (a column group resized by keys);
+   * `columnResized` fires for each column that changed.
+   */
+  setWidths(widths: ReadonlyMap<string, number>): void {
+    const changed: Array<{ colId: string; width: number }> = [];
+    for (const [colId, width] of widths) {
+      const col = this.g.columns.get(colId);
+      if (!col) continue;
+      const w = Math.max(col.minWidth, Math.min(col.maxWidth, width));
+      if (w === col.width) continue;
+      col.width = w;
+      col.flexLocked = true;
+      changed.push({ colId, width: w });
+    }
+    if (!changed.length) return;
+    this.g.columns.layout();
+    this.g.renderer.redraw();
+    for (const c of changed) this.g.events.emit('columnResized', c);
+  }
+
   move(colId: string, toIndex: number): void {
     if (!this.g.events.ask('beforeColumnMove', { colId, toIndex })) return;
     this.g.columns.move(colId, toIndex);
