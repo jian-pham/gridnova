@@ -1733,3 +1733,122 @@ copy and grids outside the workbook unchanged. Not done: the source grid's own `
 its column model's copy is reachable from the target), and a cut and paste inside one sheet,
 which still moves only the pasted formulas (the item was about sheets; the same call would
 cover it).
+
+---
+
+# Round 7: a lighter bundle, spreadsheet gaps, forms and data adapters
+
+A grid that only calls `createGrid` loads 738 KB minified (245 KB gzip): the PDF, Word and xlsx
+writers, charts, pivot, formulas and AI hooks come along whether the app uses them or not. The
+other grids split those out (AG Grid's modules; MUI X and Tabulator load about 100 KB). This
+round adds a light entry point with features registered as modules, then closes the spreadsheet
+gaps against Handsontable, Syncfusion Spreadsheet and Excel (protection, hyperlinks, rich text,
+more functions), adds the popup edit form and the data adapters DevExtreme, Syncfusion and Kendo
+ship, and the leftovers of round 6. Built on `feat/round-7-gaps` in seven parallel groups. The
+rules above still apply (defaults do not change; every UI text in all locales; one changeset
+per item); groups add "Done:" paragraphs under their own items and leave the status table to
+the merge.
+
+## Status (round 7)
+
+| #   | Item                                                                 | Group | Status  |
+| --- | -------------------------------------------------------------------- | ----- | ------- |
+| 101 | Light entry point; heavy features registered as modules              | A     | planned |
+| 102 | Bundle size budget checked in CI                                     | A     | planned |
+| 103 | Sheet protection and locked cells                                    | B     | planned |
+| 104 | Hyperlinks: `HYPERLINK`, link cells, export and import               | B     | planned |
+| 105 | Rich text inside a cell (runs), shown, exported, imported and pasted | C     | planned |
+| 106 | A pasted table's merged areas become merges                          | C     | planned |
+| 107 | Formula functions: `INDIRECT`, `OFFSET`, `LET`, `LAMBDA` and arrays  | D     | planned |
+| 108 | Supported functions listed and checked against the Excel writer      | D     | planned |
+| 109 | Popup edit form for a row (edit and add)                             | E     | planned |
+| 110 | Form layout: field order, groups and columns                         | E     | planned |
+| 111 | Data adapters: OData v4, REST and GraphQL                            | F     | planned |
+| 112 | Saving changes through an adapter                                    | F     | planned |
+| 113 | Round 6 leftovers: grouped pushes, totals cache cap, names on cut    | G     | planned |
+| 114 | Angular signal inputs in cells, tested                               | G     | planned |
+| 115 | Eight more translations                                              | G     | planned |
+
+Left for people, as before: publishing to npm, a native-speaker review of the translations,
+screen-reader testing and an audited VPAT, opening the files in Excel itself, CI on GitHub,
+Safari on a Mac.
+
+## 101–102. Bundle (group A)
+
+- **101:** a new entry point (`gridnova/lite`) whose `createGrid` carries the grid alone:
+  rows, columns, sort, filter, selection, editing, keyboard, ARIA, themes. The heavy features
+  are modules the app passes in (`modules: [excelModule, pdfModule, …]`) or imports from their
+  own entry points: Excel export and import (xlsx, zip, deflate), PDF, Word, print, charts,
+  pivot, formulas and spreadsheet mode, AI hooks, clipboard HTML. A method whose module is not
+  registered throws an error that names the import to add. The `gridnova` entry registers every
+  module, so no existing app changes. No file moves unless needed: the split is in what imports
+  what.
+- **102:** a script builds a minimal app per entry point with esbuild, measures minified and
+  gzip size, and fails above a budget written in the repo; it runs in `pnpm test` (or its own
+  CI step). API.md's Performance section gives the numbers.
+
+## 103–104. Protection and hyperlinks (group B)
+
+- **103:** `protection` (option and `protectSheet` / `unprotectSheet`): under protection,
+  cells whose format has `locked` (the default, as in Excel) cannot be edited, pasted into,
+  filled, cut or cleared; what else is allowed (formatting, inserting rows and columns,
+  sorting, filtering) follows flags like Excel's. Export writes `<sheetProtection>` and the
+  styles' `locked`; import reads them. A password is a hash in the file, not security, and
+  the docs say so.
+- **104:** a `HYPERLINK(url, label)` function and a `link` column type: shown as a link,
+  opened with Ctrl+click or Ctrl+Enter, only `http`, `https` and `mailto` (others shown as
+  text). Excel export writes them as hyperlinks (or the function), import reads them, PDF adds
+  a link annotation and Word a hyperlink.
+
+## 105–106. Rich text and merges on paste (group C)
+
+- **105:** a cell value may be rich text (runs of text, each with bold, italic, underline,
+  strike, color, font and size). Shown in cells, print, PDF and Word; Excel export writes
+  inline runs and import reads them (`'full'`); copy writes the runs as HTML and paste reads
+  a cell's partial formatting. Editing a rich cell edits its text; how runs survive an edit is
+  the group's decision, documented.
+- **106:** with merges allowed, a pasted HTML table's `colspan` / `rowspan` become merged
+  cells (round 6 gave the covered cells the area's format only).
+
+## 107–108. Functions (group D)
+
+- **107:** `INDIRECT` and `OFFSET` (volatile, with their dependencies tracked so a change
+  recalculates them), `LET`, `LAMBDA` (and a `LAMBDA` in a name callable as a function),
+  `MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL`, `MAKEARRAY`, `TAKE`, `DROP`, `CHOOSEROWS`,
+  `CHOOSECOLS`, `VSTACK`, `HSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `TEXTSPLIT`,
+  `TEXTBEFORE`, `TEXTAFTER`. Excel export writes each with its `_xlfn.` prefix; the LibreOffice
+  check gets a case for those LibreOffice knows.
+- **108:** API.md lists every supported function by category; a test checks that the list,
+  the engine and the Excel writer agree.
+
+## 109–110. Edit form (group E)
+
+- **109:** `editType: 'form'` (and `openRowForm(rowId)` / `openRowForm()` for a new row): a
+  dialog with a field per editable column, using the columns' editors, validation and
+  dependent options, saving as one change and one undo step. Keyboard and screen reader as
+  the other dialogs; texts in all locales.
+- **110:** `form` options: field order, groups with titles, columns per row, fields shown
+  only in the form; a narrow screen stacks them.
+
+## 111–112. Data adapters (group F)
+
+- **111:** its own entry point (`gridnova/adapters`, nothing added to the main bundle):
+  `odataSource`, `restSource` and `graphqlSource` make a `dataSource` from a URL. Sort,
+  filters (the filter model and the filter builder), paging, counts, group rows and set-filter
+  values are translated to each protocol (OData `$filter`, `$orderby`, `$skip`, `$top`,
+  `$count`, `$apply`; REST through a mapping the app gives; GraphQL variables). Tested
+  against a mock `fetch`.
+- **112:** `save()` through the same adapter: inserts, updates and deletes as OData requests
+  (or `$batch`), REST calls or GraphQL mutations, with the server's errors on the rows.
+
+## 113–115. Leftovers and translations (group G)
+
+- **113:** a push into a grouped, sorted grid moves only the changed rows and its group totals
+  by the difference where exact (round 6 left it to the full pipeline); the footer totals
+  cache gets a cap (an option, with a sensible default) and is dropped when the rows change
+  otherwise; a cut across sheets rewrites the source grid's own `names` too.
+- **114:** Angular cells with signal inputs (`input()`) tested in an AOT-compiled test, and
+  inputs left out of a new `ngCell` reset for them too.
+- **115:** eight more locales (Portuguese (Brazil), Italian, Dutch, Polish, Russian, Turkish,
+  Indonesian, Thai), each its own entry point, key sets checked like the others; a note that
+  they await a native-speaker review.
