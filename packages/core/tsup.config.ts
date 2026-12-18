@@ -11,6 +11,8 @@ const entry = {
   'locales/fr': 'src/locales/fr.ts',
   'locales/de': 'src/locales/de.ts',
   'locales/es': 'src/locales/es.ts',
+  // data sources over OData, REST and GraphQL: gridnova/adapters
+  adapters: 'src/adapters/index.ts',
 };
 
 // gridnova/lite: the grid without the heavy features, which are modules of their own

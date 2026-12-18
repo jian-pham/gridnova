@@ -5,7 +5,8 @@
     "types": ["node", "vite/client"],
     "paths": {
       "gridnova": ["../../packages/core/src/index.ts"],
-      "gridnova/locales/*": ["../../packages/core/src/locales/*"]
+      "gridnova/locales/*": ["../../packages/core/src/locales/*"],
+      "gridnova/adapters": ["../../packages/core/src/adapters/index.ts"]
     }
   },
   "include": ["src", "test", ".storybook", "vitest.config.ts"]

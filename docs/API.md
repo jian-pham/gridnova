@@ -709,6 +709,7 @@ createGrid(el, {
 - Not available with a data source: `hideDeletedRows`, and `treeData` without `isParent` (the grid shows a flat list; with `isParent` it loads the tree level by level, see [Lazy tree children](#lazy-tree-children)). Export and `getRowData()` cover the loaded rows; export on the server for the whole table.
 - A failed request leaves its rows as placeholders, shows a "Could not load rows" chip and fires `rowsLoadError`. `refreshServerRows()` tries again.
 - In React, keep the `dataSource` object stable (`useMemo`): a new object reloads the rows.
+- For an OData, REST or GraphQL server, `gridnova/adapters` writes `getRows` and the save handler for you: see [Data adapters](#data-adapters).
 
 ### Cache, refresh and server transactions
 
@@ -754,6 +755,128 @@ createGrid(el, {
 - Group rows load in blocks like data rows, and opening a group loads its rows the same way: only what is on screen. `rowCount` at a group level is the number of groups.
 - Sort and filters are sent with every level; sort the groups by their column when `sort` names it. Open groups stay open across a new sort or filter (their rows load again), and `expandAll()`, `collapseAll()`, `toggleNode()` and the saved `expanded` state work as usual. Group row ids are `__sgroup:` followed by the JSON array of keys, e.g. `__sgroup:["North","Pens"]`.
 - Group rows are not selectable as a whole (the grid does not have their rows), and their totals come from the server; edits do not change them until the rows load again.
+
+## Data adapters
+
+`gridnova/adapters` makes the `dataSource` and the save handler from a URL, for an OData v4 service, a REST API or a GraphQL endpoint. It is its own entry point: an app that does not import it loads none of it.
+
+```ts
+import { odataSource, restSource, graphqlSource } from 'gridnova/adapters';
+
+const orders = odataSource<Order>({ url: '/odata/Orders', columns, key: 'Id' });
+createGrid(el, {
+  columns,
+  getRowId: (r) => r.Id,
+  dataSource: orders, // getRows
+  onSave: orders.save, // or grid.save(orders.save)
+  editable: true,
+});
+```
+
+Each source sends what the grid asks for: sort, the column filters (every kind: text, number, date, value lists, combined filters), the filter builder's tree, the quick filter, paging and counts, group rows (with `groupBy`) and tree levels (with `parentField`). Its `getFilterValues(colId)` lists a column's distinct values, for the column's `filterValues`.
+
+Options every adapter takes:
+
+| Option              | What                                                                                                                                                                         |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `columns`           | The grid's columns: their `field`, `type`, `filterParts` and `aggregate` say how to write each condition and which totals group rows carry.                                  |
+| `fields`            | Per column id: `name` on the server (rows are read from it and saved to it), `type` (`string`, `number`, `boolean`, `date`, `datetime`, `guid`), `filterParts`, `aggregate`. |
+| `fetch`, `headers`  | The `fetch` to use (default the global one); headers for every request, or an async function giving them (a token).                                                          |
+| `retry`             | Reads tried again after a network error, a 5xx or a 429: a count, or `{ count, delay }` (delay doubling from 300 ms). Default 0. Saves are never tried again.                |
+| `quickFilterFields` | Columns the quick filter searches (contains, ignoring case). Without it the quick filter goes as `$search` (OData) or `search` (REST, GraphQL).                              |
+| `parentField`       | Tree data: the field holding a row's parent id; a level's request filters on it.                                                                                             |
+| `key`               | The key field(s) for saves. Default `'id'`.                                                                                                                                  |
+| `getRowId`          | The grid's `getRowId`, so a save's errors land on the right rows. Default: the key's value.                                                                                  |
+| `keyFromServer`     | Inserts are sent without the key; the server's answer gives it.                                                                                                              |
+| `readOnlyFields`    | Column ids never sent in a save.                                                                                                                                             |
+| `localeText`        | The grid's `localeText`, for the save errors the adapter writes itself (`saveRequestFailed`, `saveNetworkFailed`, `saveNotApplied`).                                         |
+
+The grid's `signal` goes with every read, so a request the grid no longer needs (a new sort, a refresh) is aborted, also while it waits to be tried again.
+
+### How filters are sent
+
+Conditions are translated with the grid's own meaning, so the server keeps the rows the grid would keep in memory:
+
+- Text conditions ignore case. On a column that is not text (a `'text'` part of a combined filter on a number column), they test the value as text.
+- Number and date conditions compare values; `equals` a day on a date column is that local day, from its midnight to the next (`ge` and `lt`); `notEquals` keeps blank cells too. A condition whose value is not a number or a date matches nothing.
+- A value list (`in`) with **(Blanks)** ticked keeps the blank cells too. `blank` on text is null or empty.
+- A combined filter tests each part with its kind (`filterParts`). The filter builder's tree keeps its groups.
+- Select columns test their values, not their labels.
+
+REST and GraphQL get all of it as one tree, `FilterNode`: `{ and: [...] }`, `{ or: [...] }`, or a test `{ field, op, value?, values?, type, ignoreCase?, asText? }` with `op` one of `eq ne gt ge lt le contains notContains startsWith endsWith in blank notBlank` (server names; dates as ISO text, a `date` field's day as `YYYY-MM-DD`). `{ and: [] }` keeps every row, `{ or: [] }` none. `requestFilter(params, fields)` builds it, for a server of your own.
+
+### OData v4
+
+`odataSource({ url })` takes the entity set's URL.
+
+```ts
+const orders = odataSource<Order>({
+  url: 'https://example.com/odata/Orders',
+  columns,
+  fields: { shipped: { type: 'date' }, customer: { name: 'Customer/Name' } }, // Edm.Date; a path
+  key: 'Id',
+  totals: true, // footer totals: $apply=aggregate(…)
+  batch: true, // saves in one $batch
+});
+```
+
+- Reads send `$filter`, `$orderby`, `$skip`, `$top`, `$count=true` (`count: false` to leave it out), and `$search` for the quick filter without `quickFilterFields`; `select`, `expand` and `query` add `$select`, `$expand` and other options. Text uses `contains`, `startswith`, `endswith` and `tolower`; `in` lists are `eq … or eq …` (`useIn: true` writes OData 4.01's `in (…)`).
+- Values are literals of their field's type: text quoted with `'` doubled, numbers checked finite, `date` as `2026-03-05`, `datetime` as ISO 8601 in UTC, `guid` checked and unquoted, booleans. A value that is not of its type throws, and property names must be OData identifiers (a dotted `field` becomes a path), so nothing a user types reaches the URL unchecked. The whole query is URL-encoded.
+- A group level asks `$apply=filter(…)/groupby((region),aggregate(qty with sum as qty,$count as __count))`: the filter includes the open groups' keys; the totals are the aggregate columns' (`sum`, `avg` as `average`, `min`, `max`, `count` as `$count`), under their column ids; the group's row count is in `countField` (default `__count`), so pass `getChildCount: (g) => g.__count`. Groups sort by their column or their totals only.
+- Rows are read from `value`, the count from `@odata.count`. Annotations are dropped except `@odata.etag`, which saves send back as `If-Match`.
+- Pivot requests are refused (use `serverPivot` on your server), and tree levels need `parentField`.
+
+### REST
+
+`restSource({ url })` sends a GET with query parameters, or with `method: 'POST'` a JSON body (for long filters):
+
+```
+GET /api/orders?offset=100&limit=50&sort=-qty,customer&filter={"field":"qty","op":"gt","type":"number","value":3}&search=acme
+GET /api/orders?offset=0&limit=50&filter={…"region"…"North"}&groupBy=product&aggregates=qty:sum   (a group level)
+```
+
+- `paging: 'page'` sends `page` (from 1) and `pageSize` instead. `params` renames a parameter or leaves it out (`{ offset: 'skip', filter: false }`); `query(query, parts, params)` changes the parameters before they go (to write the tree in your API's syntax); `request(parts, params)` builds the whole request.
+- The answer is an array of rows, or an object with `rows`, `items`, `data`, `value` or `results`, a count in `total`, `totalCount`, `count` or `rowCount` (else the `X-Total-Count` header), and `totals`. `parse(body, response, params)` reads any other shape.
+- `getFilterValues` asks `url?distinct=<field>` (an array, or `{ values }`); `valuesUrl` changes it.
+
+### GraphQL
+
+`graphqlSource({ url, query })` posts the app's query with the request as variables: `offset`, `limit`, `sort` (`[{ field, dir: 'ASC' | 'DESC' }]`), `filter` (the tree), `search`, `groupBy`, `aggregates`, `parentId`. `variables(vars, params)` maps them to the schema (a Hasura `where`, a Prisma `orderBy`).
+
+```ts
+const orders = graphqlSource<Order>({
+  url: '/graphql',
+  query: `query($offset: Int, $limit: Int, $filter: JSON) {
+    orders(offset: $offset, limit: $limit, filter: $filter) { nodes { id customer qty } totalCount }
+  }`,
+  mutations: {
+    insert: 'mutation($input: OrderInput!) { addOrder(input: $input) { id } }',
+    update:
+      'mutation($key: ID!, $input: OrderInput!) { updateOrder(id: $key, input: $input) { id } }',
+    delete: 'mutation($key: ID!) { deleteOrder(id: $key) }',
+  },
+});
+```
+
+- Rows come from the first field of `data` (an array, or its `nodes`, `items`, `rows` or `edges[].node`), the count from its `totalCount`, `total` or `count`; `rowsPath`, `countPath` and `totalsPath` (`'shop.orders.nodes'`) or `parse(data, params)` say otherwise. An answer with `errors` fails the read.
+- `getFilterValues` needs `valuesQuery` (it gets `field`; the answer's first field is the list).
+
+### Saving through an adapter
+
+`source.save` is a save handler: give it to `onSave` or to `grid.save()`. It sends the changed rows, deletes first, then updates, then inserts:
+
+| Adapter | Insert                              | Update                                    | Delete                            |
+| ------- | ----------------------------------- | ----------------------------------------- | --------------------------------- |
+| OData   | `POST Orders`                       | `PATCH Orders(5)` (`updateMethod: 'PUT'`) | `DELETE Orders(5)`                |
+| REST    | `POST /api/orders`                  | `PATCH /api/orders/5`                     | `DELETE /api/orders/5`            |
+| GraphQL | `mutations.insert` with `{ input }` | `mutations.update` with `{ key, input }`  | `mutations.delete` with `{ key }` |
+
+- Bodies carry the row with server names, without `_status`, annotations, `readOnlyFields` and (with `keyFromServer`) the key of an insert; dates as ISO text, a `date` field's as its day. Composite keys: `key: ['OrderId', 'Line']` gives `Orders(OrderId=5,Line=2)`, `/api/orders/5/2` and `key: { … }`. OData asks `Prefer: return=representation` and sends `If-Match` with the row's ETag.
+- What the server answers (the created row, the updated one) goes back into the grid's row as `updates`: the key it gave, new ETags, computed fields. Fields the row and the columns do not have are left out.
+- The server's errors land on the rows the way [Saving changes](#saving-changes) shows them (`result.reason` is `'server'`, nothing is committed): on the cell when the error names a field (OData `error.details[].target` or `error.target`; validation problem details `errors: { Qty: ['…'] }`; a list of `{ field | property | target, message }`; GraphQL `extensions.field`), else on the row, with the server's message or `saveRequestFailed` (`Could not save the row (409 Conflict)`). A request that never got an answer gives `saveNetworkFailed`.
+- REST and GraphQL send one request per row (`concurrency` at a time, default 4), so some can go through while others fail. The grid then keeps every change; the handler remembers what went through, and the next save does not send those rows again unless they changed: an insert that went through is sent as an update under the key the server gave, a delete is not sent again. A save where everything goes through forgets them. (A row the user reverts after it went through stays as the server has it.)
+- OData without `batch` works the same way. With `batch` (`true` or `'json'`: OData 4.01 JSON batch; `'multipart'`: the 4.0 `multipart/mixed` format) the changes go in one `$batch` to the service root (`batchUrl` to change it), as one atomic change set (`atomic: false` for separate requests): all are applied or none. Each row gets its own answer's errors; rows not run because another failed (`424`) get none, and a batch refused as a whole marks every row.
+- `saveRequests` gives REST your own calls per kind (`{ update: { method: 'POST', url: (op) => …, body: (op) => … } }`, `delete: false` to refuse deletes); `mutations.variables(op)` shapes GraphQL's variables.
 
 ## Live viewport data
 
@@ -942,6 +1065,7 @@ const result = await grid.save();
 - A thrown error keeps the changes: `result.reason` is `'exception'`, with `result.error`.
 - A `beforeSave` handler that calls `cancel()` stops the save: `result.reason` is `'cancelled'`.
 - A status chip shows while saving, and the `saveStart` and `saveEnd` events fire around it.
+- `odataSource`, `restSource` and `graphqlSource` (`gridnova/adapters`) give a handler that sends the rows as OData requests or a `$batch`, REST calls or GraphQL mutations: see [Saving through an adapter](#saving-through-an-adapter).
 
 ### Validation rules
 
