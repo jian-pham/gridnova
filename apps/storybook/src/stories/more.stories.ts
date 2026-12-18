@@ -213,6 +213,28 @@ export const AskTheGrid: StoryObj = {
     }),
 };
 
+// ------------------------------------------------------------------ date tree filter
+
+export const DateTreeFilter: StoryObj = {
+  name: 'Date tree filter',
+  parameters: params(
+    'filterTree lists a date column\'s values in the filter popup as years → months → days, with tri-state check marks. Open the Date filter: ↑ ↓ move, → opens, ← closes, Space ticks; type "march" or "2025" to search. The filter stays an `in` list of dates.',
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        columns: orderColumns,
+        // orders over three years
+        rowData: makeOrders(600).map((r) => ({
+          ...r,
+          date: `${2024 + (r.id % 3)}${String(r.date).slice(4)}`,
+        })),
+        getRowId: (r) => r.id,
+        filterTree: true,
+      });
+    }),
+};
+
 // ------------------------------------------------------------------ status bar panels
 
 export const StatusBarPanels: StoryObj = {

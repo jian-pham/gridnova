@@ -385,6 +385,11 @@ export interface GridOptions<T = RowData> {
    */
   filterMenu?: boolean;
   /**
+   * The filter popup of every date column lists its values as a tree of years, months and
+   * days. A column's own `filterTree` wins. Default false: a flat list.
+   */
+  filterTree?: boolean;
+  /**
    * Adds a "Filter builder…" entry to the header menu and to the side panel's filters panel.
    * The builder (`openFilterBuilder`) is a dialog for a filter across columns, with and / or
    * groups. The API works without this option. Default false.

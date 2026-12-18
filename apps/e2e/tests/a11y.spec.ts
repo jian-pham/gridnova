@@ -85,6 +85,29 @@ test.describe('pop-ups', () => {
     await page.keyboard.press('Escape');
   });
 
+  test('the date tree of the filter popup: a tree from the keyboard', async ({ page }) => {
+    const grid = await openStory(page, 'more--date-tree-filter');
+    const head = grid.locator('.gn-header-leaf[data-col-id="date"]');
+    await head.hover();
+    await head.locator('.gn-filter-btn').click({ force: true });
+    const tree = grid.locator('.gn-filter-menu [role="tree"]');
+    await expect(tree).toBeVisible();
+    const item = (node: string) => tree.locator(`[role="treeitem"][data-node="${node}"]`);
+    await item('2024').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(item('2024')).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('ArrowRight');
+    await expect(item('2024-1')).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(item('2024-1')).toHaveAttribute('aria-checked', 'false');
+    await expect(item('2024')).toHaveAttribute('aria-checked', 'mixed');
+    expect(await audit(page, ['.gn-filter-menu'])).toEqual([]);
+    await page.keyboard.press('ArrowLeft');
+    await expect(item('2024')).toBeFocused();
+    await grid.locator('.gn-fm-apply').click();
+    await expect(grid.locator('.gn-filter-menu')).toHaveCount(0);
+  });
+
   test('column groups over pinned columns, with the filter row', async ({ page }) => {
     const grid = await openStory(page, 'grid--playground', {
       columnGroups: 'collapsible',

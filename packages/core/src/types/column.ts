@@ -241,6 +241,12 @@ export interface ColumnDef<T = RowData> {
    * so the list shows only when this is set.
    */
   filterValues?: unknown[];
+  /**
+   * On a date column: the filter popup lists the values as a tree of years, months and days
+   * (tri-state check marks, months named in the grid's `locale`). The filter is still an
+   * `in` list of the ticked values. Default: the grid's `filterTree`, else false.
+   */
+  filterTree?: boolean;
   editable?: boolean | ((params: CellParams<T>) => boolean);
   required?: boolean;
   valueGetter?: (row: T) => any;

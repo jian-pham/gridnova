@@ -13,6 +13,7 @@ import {
 } from '../model/filter';
 import { compareValues, cssEscape, isBlank } from '../utils/value';
 import { el, placeFixed } from './elements';
+import { DateTreeList } from './FilterDateTree';
 import { createSelect } from './Select';
 
 /** One distinct value of the column, as listed in the popup. */
@@ -106,6 +107,15 @@ export class FilterMenu<T> {
 
   get isOpen(): boolean {
     return !!this.popup;
+  }
+
+  /**
+   * True when the column's value list is a tree of years, months and days: a date column
+   * with `filterTree` (on the column, else the grid).
+   */
+  usesDateTree(col: Column<T>): boolean {
+    const on = col.def.filterTree ?? this.g.opts.filterTree ?? false;
+    return on && (col.type === 'date' || filterKind(col) === 'date');
   }
 
   /** True when the column shows a filter button and can open the popup. */
@@ -390,17 +400,41 @@ export class FilterMenu<T> {
     allBox.type = 'checkbox';
     el('span', 'gn-fm-label', all).textContent = t('filterSelectAll');
     const list = el('div', 'gn-fm-list', box);
-    // native check boxes, so a group of them, not a listbox (which owns only options)
-    list.setAttribute('role', 'group');
     list.setAttribute('aria-label', t('filterPartValues'));
+    // a date column may list years → months → days (`filterTree`)
+    const tree = this.usesDateTree(col)
+      ? new DateTreeList(
+          list,
+          entries,
+          g.opts.locale,
+          { checked, changed: () => paintAll() },
+          LIST_LIMIT,
+          g.rtl,
+        )
+      : null;
+    // native check boxes, so a group of them, not a listbox (which owns only options)
+    if (!tree) list.setAttribute('role', 'group');
     const note = el('div', 'gn-fm-note', box);
     // a data source has no full list of values unless the column gives one
     const hidden = g.server.active && !col.def.filterValues;
     if (hidden) for (const part of [search, all, list, note]) part.hidden = true;
 
     let shown: ValueEntry[] = entries;
+    const paintTree = (q: string) => {
+      const { keys, rows } = tree!.paint(q);
+      const keep = new Set(keys);
+      shown = entries.filter((e) => keep.has(e.key));
+      note.textContent =
+        rows > LIST_LIMIT
+          ? t('filterMore', { shown: LIST_LIMIT, total: rows })
+          : rows
+            ? ''
+            : t('filterNoValues');
+      paintAll();
+    };
     const paint = () => {
       const q = search.value.trim().toLowerCase();
+      if (tree) return paintTree(q);
       shown = q ? entries.filter((e) => e.label.toLowerCase().includes(q)) : entries;
       list.replaceChildren();
       for (const e of shown.slice(0, LIST_LIMIT)) {
@@ -426,6 +460,7 @@ export class FilterMenu<T> {
       allBox.indeterminate = on > 0 && on < shown.length;
     };
     list.addEventListener('change', (e) => {
+      if (tree) return;
       const box = e.target as HTMLInputElement;
       if (box.checked) checked.add(box.dataset.key!);
       else checked.delete(box.dataset.key!);
@@ -436,9 +471,11 @@ export class FilterMenu<T> {
         if (allBox.checked) checked.add(e.key);
         else checked.delete(e.key);
       }
-      for (const box of list.querySelectorAll<HTMLInputElement>('input')) {
-        box.checked = allBox.checked;
-      }
+      if (tree) tree.refresh();
+      else
+        for (const box of list.querySelectorAll<HTMLInputElement>('input')) {
+          box.checked = allBox.checked;
+        }
       paintAll();
     });
     search.addEventListener('input', paint);
