@@ -30,7 +30,7 @@ interface ThemeArgs {
 
 export const Theming: StoryObj<ThemeArgs> = {
   args: {
-    accent: '#0f766e',
+    accent: '#988149',
     headerBg: '#f0fdfa',
     fontSize: 13,
     focusBorder: '2px solid #0f766e',
