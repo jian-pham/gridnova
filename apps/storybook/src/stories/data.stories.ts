@@ -60,6 +60,7 @@ interface ShapeArgs {
   rowTotals: boolean;
   grandTotals: boolean;
   pivotChart: 'off' | 'bar' | 'stackedBar' | 'line' | 'area' | 'pie';
+  chartCrossFilter: boolean;
   showAs: (typeof SHOW_AS)[number];
   calculated: boolean;
   pivotDrillDown: boolean;
@@ -198,7 +199,7 @@ function treeMode(s: Scope, args: ShapeArgs): void {
 
 function pivotMode(s: Scope, args: ShapeArgs): void {
   s.note(
-    "Pivot mode: one row per region, one column per product, the sum of Qty and the average Price in each cell. Edit the setup in the side panel's Pivot tab. pivotChart charts it: pivot rows are the categories, its columns the series. Fields like date:quarter group the dates by an interval; showAs shows Qty as a share (of the total, row, column or parent), a running total, the difference from the previous item of the last row field, or a rank; calculated adds Revenue = Qty × Avg price; with pivotDrillDown a double-click on a number lists the orders behind it.",
+    "Pivot mode: one row per region, one column per product, the sum of Qty and the average Price in each cell. Edit the setup in the side panel's Pivot tab. pivotChart charts it: pivot rows are the categories, its columns the series; with chartCrossFilter a click (or Enter on a mark reached with the arrow keys) filters the pivot on every row field of the category. Fields like date:quarter group the dates by an interval; showAs shows Qty as a share (of the total, row, column or parent), a running total, the difference from the previous item of the last row field, or a rank; calculated adds Revenue = Qty × Avg price; with pivotDrillDown a double-click on a number lists the orders behind it.",
   );
   const bar = s.toolbar();
   const rows = args.pivotRows.length ? args.pivotRows : ['region'];
@@ -251,7 +252,12 @@ function pivotMode(s: Scope, args: ShapeArgs): void {
     const box = document.createElement('div');
     box.style.height = '320px';
     s.root.appendChild(box);
-    const chart = grid.openPivotChart({ type: args.pivotChart, container: box, title: 'Qty' });
+    const chart = grid.openPivotChart({
+      type: args.pivotChart,
+      container: box,
+      title: 'Qty',
+      crossFilter: args.chartCrossFilter,
+    });
     s.onCleanup(() => chart?.close());
   }
 }
@@ -276,6 +282,7 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
     rowTotals: true,
     grandTotals: true,
     pivotChart: 'off',
+    chartCrossFilter: true,
     showAs: 'value',
     calculated: false,
     pivotDrillDown: true,
@@ -329,6 +336,7 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
       options: ['off', 'bar', 'stackedBar', 'line', 'area', 'pie'],
       if: { arg: 'mode', eq: 'pivot' },
     }),
+    chartCrossFilter: cat('Pivot', { if: { arg: 'mode', eq: 'pivot' } }),
     showAs: cat('Pivot', {
       control: 'select',
       options: SHOW_AS,
@@ -350,6 +358,7 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
       { mode: 'tree', lazyChildren: true, latency: 0, stickyGroupRows: true },
       { mode: 'pivot' },
       { mode: 'pivot', pivotChart: 'stackedBar', pivotColumns: [] },
+      { mode: 'pivot', pivotChart: 'bar', pivotRows: ['region', 'status'], pivotColumns: [] },
       {
         mode: 'pivot',
         pivotRows: ['date:year', 'date:quarter'],

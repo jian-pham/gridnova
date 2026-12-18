@@ -93,3 +93,85 @@ test('edits the format in the panel, and the panel passes axe', async ({ page, b
     );
   }
 });
+
+test('moves between the marks with the arrow keys and filters with Enter', async ({
+  page,
+  browserName,
+}) => {
+  const grid = await openStory(page, STORY, { type: 'bar', crossFilter: true, secondAxis: false });
+  const chart = page.locator('.gn-chart').first();
+  const plot = chart.locator('.gn-chart-plot');
+  const live = chart.locator('.gn-chart-live');
+  const rows = grid.locator('.gn-body .gn-row');
+  const before = await rows.count();
+  // one Tab stop after the head's buttons (WebKit tabs to fields only by default)
+  if (browserName === 'webkit') await plot.focus();
+  else {
+    await chart.locator('.gn-chart-download-btn').focus();
+    await page.keyboard.press('Tab');
+  }
+  await expect(plot).toBeFocused();
+  const focused = chart.locator('.gn-chart-focus');
+  await expect(focused).toHaveCount(1);
+  await expect(focused).toHaveAttribute('data-i', '0');
+  await expect(focused).toHaveAttribute('data-s', '0');
+  await expect(live).toHaveText(/^Jan · North: /);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(focused).toHaveAttribute('data-i', '2');
+  await expect(live).toHaveText(/^Mar · North: /);
+  await page.keyboard.press('ArrowDown');
+  await expect(focused).toHaveAttribute('data-s', '1');
+  await expect(live).toHaveText(/^Mar · South: /);
+  // the outline is drawn: the focused bar's stroke is not the background's
+  const stroke = await focused.evaluate((e) => getComputedStyle(e).strokeWidth);
+  expect(parseFloat(stroke)).toBeGreaterThan(2);
+  await page.keyboard.press('Enter');
+  await expect(rows).toHaveCount(1);
+  await expect(live).toHaveText('Grid filtered to Mar');
+  await expect(focused).not.toHaveClass(/gn-chart-dim/);
+  // the page did not scroll or move the grid's focus: the plot keeps it
+  await expect(plot).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(rows).toHaveCount(before);
+  await expect(live).toHaveText('Chart filter cleared');
+  if (browserName === 'chromium') {
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .include('.gn-chart')
+      .analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)).toEqual(
+      [],
+    );
+  }
+});
+
+test('a pivot chart filters the pivot on every row field of the category', async ({ page }) => {
+  const grid = await openStory(page, 'data--group-tree-pivot', {
+    mode: 'pivot',
+    pivotChart: 'bar',
+    'pivotRows[0]': 'region',
+    'pivotRows[1]': 'status',
+    chartCrossFilter: true,
+  });
+  const chart = page.locator('.gn-chart').first();
+  // one label per region group (a group row has a part in each pane)
+  const groups = grid.locator('.gn-body .gn-group-label');
+  await expect(groups.first()).toBeVisible();
+  const allGroups = await groups.count();
+  expect(allGroups).toBeGreaterThan(1);
+  // the category of the second mark: "Region / Status · Product: n"
+  const mark = chart.locator('rect.gn-chart-mark[data-i="1"]').first();
+  const category = (await mark.locator('title').textContent())!.split(' · ')[0];
+  const [region, status] = category.split(' / ');
+  expect(status).toBeTruthy();
+  await mark.click();
+  // one region left, holding the one status: both row fields are filtered
+  await expect(groups).toHaveText([region]);
+  await expect(grid.locator('.gn-body .gn-group-count')).toHaveText(['1']);
+  // the chart keeps every category; a second click clears both filters
+  await expect(chart.locator('.gn-chart-dim').first()).toBeVisible();
+  await mark.click();
+  await expect(chart.locator('.gn-chart-dim')).toHaveCount(0);
+  await expect(groups).toHaveCount(allGroups);
+});

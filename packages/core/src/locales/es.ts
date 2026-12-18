@@ -283,6 +283,11 @@ export const es: LocaleText = {
   chartDecrease: 'Disminución',
   chartBin: '{from} a {to}: {count}',
   chartBox: 'mín. {min}, Q1 {q1}, mediana {median}, Q3 {q3}, máx. {max}',
+  chartMarks: 'Valores del gráfico: las flechas pasan de uno a otro',
+  chartMarksFilter:
+    'Valores del gráfico: las flechas pasan de uno a otro, Intro filtra la cuadrícula',
+  chartFiltered: 'Cuadrícula filtrada por {name}',
+  chartUnfiltered: 'Filtro del gráfico quitado',
   sheetBar: 'Barra de fórmulas',
   sheetNameBox: 'Cuadro de nombres',
   sheetNameBoxHint: 'Escriba una dirección de celda (B12) o un rango (A1:C4) y pulse Intro',

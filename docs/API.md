@@ -2280,7 +2280,9 @@ const bytes = await grid.getPdfBytesAsync({ charts: [chart] });
 
 In Excel the charts are pictures, not Excel charts: they do not follow edits made in Excel. The sync calls (`getExcelBytes`, `getPdfBytes`) cannot draw them and leave them out. PNG and PDF need a canvas, so they work in a browser, not in Node.
 
-**Cross-filter.** With `crossFilter: true`, a click on a bar, slice, point, box or heatmap cell filters the grid to that category's value (an `in` filter on the range's first, text column); a click on the same category clears it, on another one moves it. The other categories' marks are dimmed. The chart keeps the rows it was opened on, so it still shows every category while the grid is filtered; clearing the filter elsewhere ends the highlight. Pivot charts and ranges without a text column do not cross-filter, and the marks are not keyboard targets yet.
+**Cross-filter.** With `crossFilter: true`, a click on a bar, slice, point, box or heatmap cell filters the grid to that category's value (an `in` filter on the range's first, text column); a click on the same category clears it, on another one moves it. The other categories' marks are dimmed. The chart keeps the rows it was opened on, so it still shows every category while the grid is filtered; clearing the filter elsewhere ends the highlight. Ranges without a text column do not cross-filter; for pivot charts see [Pivot charts](#pivot-charts).
+
+**Keyboard.** The plot is one Tab stop (`role="group"`, labelled by `chartMarks`, or `chartMarksFilter` when it cross-filters). On it the arrow keys move between the marks: Left / Right along a series (the next category), Up / Down across the series of one category; marks without a series (pie slices, tiles, waterfall steps, bins, boxes) go in drawing order with any arrow; Home and End go to the first and last. The focused mark is outlined (`.gn-chart-focus`) and its tooltip is read out by a polite live region (`.gn-chart-live`), since the SVG is one image to assistive technology. With `crossFilter`, Enter or Space on a category's mark filters as a click does and says so (`chartFiltered`, `chartUnfiltered`). The outline is left out of `toSvg`, `toPng` and the exports. The keys stay in the chart: they do not reach the grid.
 
 **Second value axis.** A series with `axis: 'secondary'` is drawn against its own scale at the right, for a measure of another size next to the first (revenue and margin):
 
@@ -2310,7 +2312,14 @@ pivotChartData(grid.computePivot(config)); // the same numbers, for your own cha
 
 It takes the options of `openChart` except `range`; its type buttons default to bar, stacked, line, area and pie.
 
-Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme, assigned in order. Texts are the `chart…` keys of `localeText` (type names, `chartTypes` for the button group's label, `chartClose`, the format panel's labels, `chartOther`, `chartTotal`, `chartIncrease`, `chartDecrease`, and the tooltip templates `chartBin` and `chartBox`). Each mark has a tooltip with its value; the SVG's `aria-label` lists every series.
+**Cross-filter.** A category of a pivot chart is a pivot row, made of every row field (`North / Hanoi`). With `crossFilter: true`, a click (or Enter) on its mark sets an `in` filter on each of those fields; the same category again clears them, another one moves them, and filters on other columns stay. In pivot mode that filters the pivot's rows, and its subtotals and footer add up the rows left, as with any filter on a pivot; with `pivot`, it filters the grid's own rows on the row fields that are columns of the grid, and a date interval field (`orderDate:month`), which is not one, is left out. The chart works its pivot out from every row, so it keeps showing every category.
+
+```ts
+grid.setPivot({ rows: ['region', 'city'], values: ['amount'] });
+grid.openPivotChart({ crossFilter: true }); // a click on "North / Hanoi" filters region and city
+```
+
+Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme, assigned in order. Texts are the `chart…` keys of `localeText` (type names, `chartTypes` for the button group's label, `chartClose`, the format panel's labels, `chartOther`, `chartTotal`, `chartIncrease`, `chartDecrease`, and the tooltip templates `chartBin` and `chartBox`, and for the keyboard `chartMarks`, `chartMarksFilter`, `chartFiltered`, `chartUnfiltered`). Each mark has a tooltip with its value; the SVG's `aria-label` lists every series.
 
 ## Pinned rows
 

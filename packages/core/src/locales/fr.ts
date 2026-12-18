@@ -282,6 +282,11 @@ export const fr: LocaleText = {
   chartDecrease: 'Baisse',
   chartBin: '{from} à {to} : {count}',
   chartBox: 'min. {min}, Q1 {q1}, médiane {median}, Q3 {q3}, max. {max}',
+  chartMarks: 'Valeurs du graphique : les flèches passent de l’une à l’autre',
+  chartMarksFilter:
+    'Valeurs du graphique : les flèches passent de l’une à l’autre, Entrée filtre la grille',
+  chartFiltered: 'Grille filtrée sur {name}',
+  chartUnfiltered: 'Filtre du graphique effacé',
   sheetBar: 'Barre de formule',
   sheetNameBox: 'Zone Nom',
   sheetNameBoxHint:

@@ -5,6 +5,8 @@ import type { GridCore } from '../core/GridCore';
 import { Column } from '../model/ColumnModel';
 import { downloadBlob, el } from './elements';
 import { toNumber } from '../utils/value';
+import { valueKey } from '../model/filter';
+import { PIVOT_META, type PivotMeta } from '../model/pivot';
 import {
   type ChartFormat,
   type ChartTexts,
@@ -44,8 +46,9 @@ export interface RangeChartOptions {
   /**
    * A click on a bar, slice, point or box of a category filters the grid to that category's
    * value (in the range's first, text column); a second click, or a click on another
-   * category, changes or clears it. The chart keeps the rows it was opened on, so it still
-   * shows every category while the grid is filtered.
+   * category, changes or clears it. Enter or Space on the mark focused with the arrow keys
+   * does the same. The chart keeps the rows it was opened on, so it still shows every
+   * category while the grid is filtered.
    */
   crossFilter?: boolean;
   /** The format panel and download buttons in the head. Default true. */
@@ -59,6 +62,13 @@ export interface PivotChartOptions<T = unknown> extends Omit<
 > {
   /** The pivot to chart. Default the grid's own pivot (pivot mode), followed as it changes. */
   pivot?: PivotConfig<T>;
+  /**
+   * A click (or Enter) on a category's mark filters the grid on every row field the category
+   * is made of (region and city: an `in` filter on each); a second click clears them. In
+   * pivot mode the pivot's rows are filtered; with `pivot` the grid's own rows are, on the
+   * row fields that are columns of the grid (a date interval is not one, and is left out).
+   */
+  crossFilter?: boolean;
 }
 
 /** An open chart: it follows edits of its cells until closed. */
@@ -391,6 +401,31 @@ interface PanelSource {
   picked?(): number | null;
 }
 
+/** Keys that move between a chart's marks. */
+const MOVES = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
+
+/**
+ * The mark a key moves to from `at` in `list` (marks in drawing order). Left / Right go
+ * along a series (the marks with the same `data-s`), Up / Down across the series of one
+ * category (the same `data-i`); marks without them go in drawing order.
+ */
+export function nextMark(list: Element[], at: number, key: string): number {
+  if (!list.length) return -1;
+  if (at < 0 || at >= list.length) return key === 'End' ? list.length - 1 : 0;
+  if (key === 'Home') return 0;
+  if (key === 'End') return list.length - 1;
+  const cur = list[at];
+  const along = key === 'ArrowLeft' || key === 'ArrowRight';
+  const dir = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1;
+  const attr = along ? 'data-s' : 'data-i';
+  const own = cur.getAttribute(attr);
+  // across needs both: a series to leave and a category to stay in
+  const grouped = own !== null && (along || cur.hasAttribute('data-s'));
+  const same = grouped ? list.filter((m) => m.getAttribute(attr) === own) : list;
+  const next = same[same.indexOf(cur) + dir];
+  return next ? list.indexOf(next) : at;
+}
+
 function chartTexts<T>(g: GridCore<T>): ChartTexts {
   return {
     other: g.text('chartOther'),
@@ -427,6 +462,13 @@ function openPanel<T>(
   const body = el('div', 'gn-chart-body', panel);
   const plot = el('div', 'gn-chart-plot', body);
   if (source.pick) plot.classList.add('gn-chart-cross-filter');
+  // the plot is one Tab stop; the arrow keys move between its marks, read out here
+  plot.tabIndex = 0;
+  plot.setAttribute('role', 'group');
+  plot.setAttribute('aria-label', g.text(source.pick ? 'chartMarksFilter' : 'chartMarks'));
+  const live = el('div', 'gn-chart-live', panel);
+  live.setAttribute('aria-live', 'polite');
+  live.setAttribute('aria-atomic', 'true');
   const list = options.types ?? defaultTypes;
   const buttons = list.map((t) => {
     const b = el('button', 'gn-chart-type', types) as HTMLButtonElement;
@@ -653,15 +695,77 @@ function openPanel<T>(
   (options.container ?? g.root).appendChild(panel);
 
   // cross-filter: a click on a category's mark filters the grid to it
+  const pickMark = (mark: Element): boolean => {
+    if (!source.pick || !mark.hasAttribute('data-i')) return false;
+    const i = Number(mark.getAttribute('data-i'));
+    source.pick(source.picked!() === i ? null : i);
+    paintPicked();
+    return true;
+  };
   if (source.pick) {
     plot.addEventListener('click', (e) => {
       const mark = (e.target as Element).closest?.('[data-i]');
-      if (!mark) return;
-      const i = Number(mark.getAttribute('data-i'));
-      source.pick!(source.picked!() === i ? null : i);
-      paintPicked();
+      if (mark) pickMark(mark);
     });
   }
+
+  // keyboard: the focused mark is outlined and its tooltip read out
+  let focused = -1;
+  /** Where the focused mark was, to find it again after a redraw. */
+  let focusedAt: { s: string | null; i: string | null; n: number } | null = null;
+  const marks = (): Element[] =>
+    [...plot.querySelectorAll('svg.gn-chart-svg title')].map((t) => t.parentElement!);
+  const markText = (m: Element) => m.querySelector(':scope > title')?.textContent ?? '';
+  const focusMark = (at: number, announce = true) => {
+    const list = marks();
+    for (const m of plot.querySelectorAll('.gn-chart-focus')) m.classList.remove('gn-chart-focus');
+    focused = at >= 0 && at < list.length ? at : -1;
+    const m = list[focused];
+    if (!m) {
+      focusedAt = null;
+      return;
+    }
+    m.classList.add('gn-chart-focus');
+    focusedAt = { s: m.getAttribute('data-s'), i: m.getAttribute('data-i'), n: focused };
+    if (announce) live.textContent = markText(m);
+  };
+  /** After a redraw: the same series and category, else the same place in the list. */
+  const refocus = () => {
+    if (!focusedAt || document.activeElement !== plot) return;
+    const list = marks();
+    const { s, i, n } = focusedAt;
+    const same =
+      i === null
+        ? -1
+        : list.findIndex((m) => m.getAttribute('data-i') === i && m.getAttribute('data-s') === s);
+    focusMark(same >= 0 ? same : Math.min(n, list.length - 1), false);
+  };
+  plot.addEventListener('focus', () => {
+    if (focused < 0 || !marks()[focused]) focusMark(0);
+    else focusMark(focused);
+  });
+  plot.addEventListener('blur', () => {
+    for (const m of plot.querySelectorAll('.gn-chart-focus')) m.classList.remove('gn-chart-focus');
+  });
+  plot.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (MOVES.has(e.key)) {
+      e.preventDefault();
+      e.stopPropagation();
+      focusMark(nextMark(marks(), focused, e.key));
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      const m = marks()[focused];
+      if (!m || !source.pick) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!pickMark(m)) return;
+      const at = source.picked!();
+      live.textContent =
+        at === null
+          ? g.text('chartUnfiltered')
+          : g.text('chartFiltered', { name: source.data().categories[at] ?? '' });
+    }
+  });
   const paintPicked = () => {
     if (!source.picked) return;
     const at = source.picked();
@@ -677,6 +781,7 @@ function openPanel<T>(
       drawChart(data, type, w, h, g.opts.locale, seriesOptions, format, chartTexts(g)),
     );
     paintPicked();
+    refocus();
   };
 
   const draw = () => {
@@ -732,7 +837,12 @@ function openPanel<T>(
       const s = chartSvg();
       if (!s) return '';
       const bg = getComputedStyle(panel).backgroundColor;
-      return svgDocument(s, bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#ffffff');
+      // the keyboard's outline is not part of the picture
+      const ring = s.querySelector('.gn-chart-focus');
+      ring?.classList.remove('gn-chart-focus');
+      const doc = svgDocument(s, bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#ffffff');
+      ring?.classList.add('gn-chart-focus');
+      return doc;
     },
     toCanvas(scale = 2) {
       const s = chartSvg();
@@ -836,20 +946,70 @@ export function openPivotChart<T>(
   let config: PivotConfig<T> | null = options.pivot ?? null;
   const current = () => config ?? g.pivot.config;
   if (!current()) return null;
-  const panel = openPanel(
-    g,
-    { ...options, title: options.title ?? undefined },
-    {
-      data: () => {
-        const c = current();
-        return c
-          ? pivotChartData(g.pivot.compute(c), g.opts.locale)
-          : { categories: [], series: [] };
-      },
-      events: ['cellValuesChanged', 'rowDataChanged', 'pivotChanged'],
+  /** The pivot last charted: its rows are the categories. */
+  let last: PivotResult | null = null;
+  const source: PanelSource = {
+    data: () => {
+      const c = current();
+      last = c ? g.pivot.compute(c) : null;
+      return last ? pivotChartData(last, g.opts.locale) : { categories: [], series: [] };
     },
-    ['bar', 'stackedBar', 'line', 'area', 'pie'],
-  );
+    events: ['cellValuesChanged', 'rowDataChanged', 'pivotChanged'],
+  };
+  if (options.crossFilter) {
+    /** The filters the chart set: column id → the category's value. */
+    let picked: Array<{ colId: string; value: unknown }> | null = null;
+    /** Column ids of the row fields the grid can filter on (all of them in pivot mode). */
+    const fields = (): string[] => {
+      const meta = last
+        ? (last as unknown as Record<symbol, PivotMeta | undefined>)[PIVOT_META]
+        : undefined;
+      return (meta?.rowFields ?? []).filter((id) => !!g.columns.get(id));
+    };
+    const release = () => {
+      if (!picked) return;
+      const next = { ...g.state.filter };
+      for (const p of picked) delete next[p.colId];
+      picked = null;
+      g.view.setFilter(next);
+    };
+    source.pick = (i) => {
+      if (i === null) return release();
+      const row = last?.rows[i];
+      const ids = fields();
+      if (!row || !ids.length) return;
+      const next = { ...g.state.filter };
+      if (picked) for (const p of picked) delete next[p.colId];
+      picked = ids.map((colId) => ({ colId, value: row[colId] }));
+      for (const p of picked) next[p.colId] = { op: 'in', values: [p.value] };
+      g.view.setFilter(next);
+    };
+    source.picked = () => {
+      if (!picked || !last) return null;
+      // the filters were changed or cleared elsewhere (or the pivot set again): let go
+      const mine = picked.every((p) => {
+        const f = g.state.filter[p.colId];
+        return (
+          f?.op === 'in' && f.values?.length === 1 && valueKey(f.values[0]) === valueKey(p.value)
+        );
+      });
+      if (!mine) {
+        picked = null;
+        return null;
+      }
+      const at = last.rows.findIndex((r) =>
+        picked!.every((p) => valueKey(r[p.colId]) === valueKey(p.value)),
+      );
+      return at >= 0 ? at : null;
+    };
+  }
+  const panel = openPanel(g, { ...options, title: options.title ?? undefined }, source, [
+    'bar',
+    'stackedBar',
+    'line',
+    'area',
+    'pie',
+  ]);
   const handle: PivotChartHandle<T> = {
     element: panel.element,
     get type() {

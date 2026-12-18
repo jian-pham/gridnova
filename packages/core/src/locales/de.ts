@@ -282,6 +282,11 @@ export const de: LocaleText = {
   chartDecrease: 'Abnahme',
   chartBin: '{from} bis {to}: {count}',
   chartBox: 'Min. {min}, Q1 {q1}, Median {median}, Q3 {q3}, Max. {max}',
+  chartMarks: 'Diagrammwerte: Mit den Pfeiltasten zwischen ihnen wechseln',
+  chartMarksFilter:
+    'Diagrammwerte: Mit den Pfeiltasten zwischen ihnen wechseln, Eingabetaste filtert das Raster',
+  chartFiltered: 'Raster gefiltert auf {name}',
+  chartUnfiltered: 'Diagrammfilter entfernt',
   sheetBar: 'Bearbeitungsleiste',
   sheetNameBox: 'Namenfeld',
   sheetNameBoxHint: 'Zelladresse (B12) oder Bereich (A1:C4) eingeben und Enter drücken',
