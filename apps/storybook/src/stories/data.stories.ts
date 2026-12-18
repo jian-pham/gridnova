@@ -1,5 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import { exportWorkbook, type ColumnDef, type Grid, type PivotConfig } from 'gridnova';
+import {
+  exportWorkbook,
+  type ColumnDef,
+  type Grid,
+  type PivotConfig,
+  type PivotShowAs,
+} from 'gridnova';
 import { fakeServer, fakeTreeServer, folderChildren, type FolderRow } from '../fake-server';
 import {
   delay,
@@ -54,9 +60,34 @@ interface ShapeArgs {
   rowTotals: boolean;
   grandTotals: boolean;
   pivotChart: 'off' | 'bar' | 'stackedBar' | 'line' | 'area' | 'pie';
-  showAs: 'value' | 'percentOfTotal' | 'percentOfRow' | 'percentOfColumn' | 'runningTotal';
+  showAs: (typeof SHOW_AS)[number];
   calculated: boolean;
   pivotDrillDown: boolean;
+}
+
+/** The story's "show as" choices; the differences compare with the previous item of the last row field. */
+const SHOW_AS = [
+  'value',
+  'percentOfTotal',
+  'percentOfRow',
+  'percentOfColumn',
+  'percentOfParentRow',
+  'percentOfParentColumn',
+  'runningTotal',
+  'differenceFromPrevious',
+  'percentDifferenceFromPrevious',
+  'rank',
+] as const;
+
+function showAsOf(choice: ShapeArgs['showAs'], rows: string[]): PivotShowAs | undefined {
+  if (choice === 'value') return undefined;
+  if (choice === 'differenceFromPrevious' || choice === 'percentDifferenceFromPrevious')
+    return {
+      differenceFrom: rows[rows.length - 1],
+      item: 'previous',
+      percent: choice === 'percentDifferenceFromPrevious',
+    };
+  return choice;
 }
 
 const groupColumns: ColumnDef<Row>[] = [
@@ -167,13 +198,15 @@ function treeMode(s: Scope, args: ShapeArgs): void {
 
 function pivotMode(s: Scope, args: ShapeArgs): void {
   s.note(
-    "Pivot mode: one row per region, one column per product, the sum of Qty and the average Price in each cell. Edit the setup in the side panel's Pivot tab. pivotChart charts it: pivot rows are the categories, its columns the series. Fields like date:quarter group the dates by an interval; showAs shows Qty as a share or a running total; calculated adds Revenue = Qty × Avg price; with pivotDrillDown a double-click on a number lists the orders behind it.",
+    "Pivot mode: one row per region, one column per product, the sum of Qty and the average Price in each cell. Edit the setup in the side panel's Pivot tab. pivotChart charts it: pivot rows are the categories, its columns the series. Fields like date:quarter group the dates by an interval; showAs shows Qty as a share (of the total, row, column or parent), a running total, the difference from the previous item of the last row field, or a rank; calculated adds Revenue = Qty × Avg price; with pivotDrillDown a double-click on a number lists the orders behind it.",
   );
   const bar = s.toolbar();
+  const rows = args.pivotRows.length ? args.pivotRows : ['region'];
+  const showAs = showAsOf(args.showAs, rows);
   const values: PivotConfig<Row>['values'] = [
     {
       field: 'qty',
-      ...(args.showAs !== 'value' ? { showAs: args.showAs } : {}),
+      ...(showAs ? { showAs } : {}),
     },
     { field: 'price', id: 'price', aggregate: 'avg', header: 'Avg price' },
   ];
@@ -188,7 +221,7 @@ function pivotMode(s: Scope, args: ShapeArgs): void {
       },
     );
   const config: PivotConfig<Row> = {
-    rows: args.pivotRows.length ? args.pivotRows : ['region'],
+    rows,
     columns: args.pivotColumns,
     values,
     rowTotals: args.rowTotals,
@@ -298,7 +331,7 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
     }),
     showAs: cat('Pivot', {
       control: 'select',
-      options: ['value', 'percentOfTotal', 'percentOfRow', 'percentOfColumn', 'runningTotal'],
+      options: SHOW_AS,
       if: { arg: 'mode', eq: 'pivot' },
     }),
     calculated: cat('Pivot', { if: { arg: 'mode', eq: 'pivot' } }),
@@ -323,6 +356,12 @@ export const GroupTreePivot: StoryObj<ShapeArgs> = {
         pivotColumns: ['date:quarterOfYear'],
         showAs: 'percentOfRow',
         calculated: true,
+      },
+      {
+        mode: 'pivot',
+        pivotRows: ['date:year'],
+        pivotColumns: ['region'],
+        showAs: 'percentDifferenceFromPrevious',
       },
       { mode: 'group', groupBy: ['date:year', 'date:month'] },
     ],

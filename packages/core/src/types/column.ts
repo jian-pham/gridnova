@@ -17,7 +17,20 @@ import type { ImageOptions, AvatarOptions } from '../ui/renderers/media';
 import type { TagsRendererOptions } from '../ui/renderers/tags';
 
 export type AggregateName = 'sum' | 'avg' | 'min' | 'max' | 'count';
-export type AggregateFn<T = RowData> = (values: any[], rows: T[]) => any;
+/**
+ * Where an aggregate is worked out: the grouping columns of the group (outermost first) and
+ * their values; both empty for the grand total (footer). Undefined where the grid has no
+ * group to tell (tree parents, a server's rows).
+ */
+export interface AggregateContext {
+  groupColIds: string[];
+  groupKeys: unknown[];
+}
+export type AggregateFn<T = RowData> = (
+  values: any[],
+  rows: T[],
+  context?: AggregateContext,
+) => any;
 
 /**
  * What happens to a value that fails its checks. `blocking`: it is not written (the editor

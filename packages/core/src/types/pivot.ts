@@ -16,9 +16,58 @@ export type DateInterval =
  * - `percentOfRow`: share of the row's total (over every `columns` value);
  * - `percentOfColumn`: share of the column's total (over every pivot row);
  * - `runningTotal`: the sum of this cell and the ones above it, down the pivot's rows in
- *   their own order; it starts again in each group of rows.
+ *   their own order; it starts again in each group of rows;
+ * - `percentOfParentRow`: share of the total of the row's parent group (of the grand total
+ *   for the outermost rows), as Excel's "% of Parent Row Total";
+ * - `percentOfParentColumn`: share of the total of the column's parent in the column fields
+ *   (of the row's total with one column field), as Excel's "% of Parent Column Total";
+ * - `rank`: the rank among the items of the last row field under the same parent, largest
+ *   first (`{ rank }` to choose the order or the field);
+ * - `{ differenceFrom }`: the difference from another item of a field (Excel's "Difference
+ *   From" and "% Difference From").
+ *
+ * Shares and differences read totals over every pivoted row, not what a filter leaves.
  */
-export type PivotShowAs = 'percentOfTotal' | 'percentOfRow' | 'percentOfColumn' | 'runningTotal';
+export type PivotShowAs =
+  | 'percentOfTotal'
+  | 'percentOfRow'
+  | 'percentOfColumn'
+  | 'runningTotal'
+  | 'percentOfParentRow'
+  | 'percentOfParentColumn'
+  | 'rank'
+  | PivotDifferenceFrom
+  | PivotRank;
+
+/**
+ * Shows a cell as its difference from the cell of another item of a field, the other fields
+ * the same: `{ differenceFrom: 'month', item: 'previous' }` is the change since last month.
+ * The base item's own cells, cells with nothing to compare with and totals over the field
+ * are blank.
+ */
+export interface PivotDifferenceFrom {
+  /** A row or column field of the pivot, as named in `rows` / `columns` (or its column id). */
+  differenceFrom: string;
+  /**
+   * The item to compare with: `'previous'` (default) or `'next'` among the field's items
+   * under the same parent, or a value of the field (a `Date` for date fields).
+   */
+  item?: unknown;
+  /** `(value − base) / base`, shown as a percent, instead of `value − base`. */
+  percent?: boolean;
+}
+
+/**
+ * Shows a cell as its rank among the cells of the other items of a field, the other fields
+ * the same. Equal values share a rank and the next ranks are skipped (1, 2, 2, 4), as
+ * Excel's RANK; blanks are not ranked. Totals over the field are blank.
+ */
+export interface PivotRank {
+  /** `descending`: the largest is 1 (`'rank'` alone); `ascending`: the smallest is 1. */
+  rank: 'ascending' | 'descending';
+  /** The field to rank along. Default the last row field (the last column field without rows). */
+  field?: string;
+}
 
 /** A value a pivot works out for every cell: a field and how to combine its values. */
 export interface PivotValue<T = RowData> {
@@ -39,11 +88,14 @@ export interface PivotValue<T = RowData> {
   id?: string;
   /** Header text. Default "Sum of Amount", "Count of Region", … (the `id` when calculated). */
   header?: string;
-  /** Show the value another way: a share of a total, or a running total. */
+  /** Show the value another way: a share of a total, a running total, a difference, a rank. */
   showAs?: PivotShowAs;
   /** Worked out (for `calculate`) but not shown as a column. */
   hidden?: boolean;
-  /** Number format of the cells. Default: the field's, or a percent for the `percentOf…`. */
+  /**
+   * Number format of the cells. Default: the field's; a percent for shares and percent
+   * differences; whole numbers for a rank.
+   */
   numberFormat?: Intl.NumberFormatOptions;
 }
 

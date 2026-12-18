@@ -35,7 +35,34 @@ export const OPERATORS = new Set<FilterOperator>([
   'and',
   'or',
 ]);
-const SHOW_AS = new Set(['percentOfTotal', 'percentOfRow', 'percentOfColumn', 'runningTotal']);
+const SHOW_AS = new Set([
+  'percentOfTotal',
+  'percentOfRow',
+  'percentOfColumn',
+  'runningTotal',
+  'percentOfParentRow',
+  'percentOfParentColumn',
+  'rank',
+]);
+
+/** A pivot value's `showAs` as a model may send it: a name, `{ differenceFrom }` or `{ rank }`. */
+function validShowAs(s: unknown, fields: string[]): boolean {
+  if (typeof s === 'string') return SHOW_AS.has(s);
+  if (!s || typeof s !== 'object') return false;
+  const o = s as Record<string, unknown>;
+  if ('differenceFrom' in o)
+    return (
+      typeof o.differenceFrom === 'string' &&
+      fields.includes(o.differenceFrom) &&
+      (o.percent === undefined || typeof o.percent === 'boolean')
+    );
+  if ('rank' in o)
+    return (
+      (o.rank === 'ascending' || o.rank === 'descending') &&
+      (o.field === undefined || (typeof o.field === 'string' && fields.includes(o.field)))
+    );
+  return false;
+}
 const PARTS = ['sort', 'filter', 'advancedFilter', 'quickFilter', 'groupBy', 'pivot', 'message'];
 
 /** Thrown inside validation; collected as one message each. */
@@ -324,7 +351,7 @@ export class QueryService<T> {
             this.column(v.field, 'pivot');
             if (v.aggregate !== undefined && typeof v.aggregate !== 'string')
               throw new QueryError(g.text('askBadPart', { part: 'pivot' }));
-            if (v.showAs !== undefined && !SHOW_AS.has(v.showAs))
+            if (v.showAs !== undefined && !validShowAs(v.showAs, [...p.rows, ...(p.columns ?? [])]))
               throw new QueryError(g.text('askBadPart', { part: 'pivot' }));
           } else throw new QueryError(g.text('askBadPart', { part: 'pivot' }));
         }

@@ -154,7 +154,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `filterMenu`                                 | `boolean`                                                                                                                                                                           | `false` hides the column's filter button and popup. `filter: false` hides them too.                                                                                                                                                                                                                                                      |
 | `filterValues`                               | `unknown[]`                                                                                                                                                                         | Values for the filter popup's list. With `dataSource` the list shows only when this is set.                                                                                                                                                                                                                                              |
 | `comparator`                                 | `(a, b, rowA, rowB) => number`                                                                                                                                                      |                                                                                                                                                                                                                                                                                                                                          |
-| `aggregate`                                  | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| string \| (values, rows) => any`                                                                                                    | Footer and group rows. A string can name a registered aggregate.                                                                                                                                                                                                                                                                         |
+| `aggregate`                                  | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| string \| (values, rows, context?) => any`                                                                                          | Footer and group rows. A string can name a registered aggregate. A function's `context` names the group: `{ groupColIds, groupKeys }`, both empty for the footer.                                                                                                                                                                        |
 | `tree`                                       | `boolean`                                                                                                                                                                           | Puts the tree and group toggle in this column.                                                                                                                                                                                                                                                                                           |
 | `numberFormat` / `dateFormat`                | `Intl` options                                                                                                                                                                      | Default formatting. `numberFormat` also sets the Excel format.                                                                                                                                                                                                                                                                           |
 | `cellClass` / `headerClass`                  | `string \| (params) => string`                                                                                                                                                      |                                                                                                                                                                                                                                                                                                                                          |
@@ -2001,16 +2001,20 @@ grid.setGroupBy(['orderDate:year', 'orderDate:month']);
 - With a `dataSource` the name is sent as it is (`groupBy: ['orderDate:month']`); `serverPivot` understands it.
 - The side panel's Pivot tab has a picker on the chips of date fields.
 
-### Showing values as shares and running totals
+### Showing values as shares, running totals, differences and ranks
 
 `showAs` on a value shows it another way:
 
-| `showAs`          | Each cell shows                                                                                             |
-| ----------------- | ----------------------------------------------------------------------------------------------------------- |
-| `percentOfTotal`  | its share of the value's grand total                                                                        |
-| `percentOfRow`    | its share of the row's total (over every `columns` value)                                                   |
-| `percentOfColumn` | its share of the column's total (over every pivot row)                                                      |
-| `runningTotal`    | the sum of this cell and the cells above it, in the pivot's own row order, starting again in each row group |
+| `showAs`                              | Each cell shows                                                                                                  |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `percentOfTotal`                      | its share of the value's grand total                                                                             |
+| `percentOfRow`                        | its share of the row's total (over every `columns` value)                                                        |
+| `percentOfColumn`                     | its share of the column's total (over every pivot row)                                                           |
+| `runningTotal`                        | the sum of this cell and the cells above it, in the pivot's own row order, starting again in each row group      |
+| `percentOfParentRow`                  | its share of its parent row group's total (of the grand total for the outermost rows): Excel's "% of Parent Row" |
+| `percentOfParentColumn`               | its share of its parent column's total in the same row; with one column field, of the row's Total                |
+| `{ differenceFrom, item?, percent? }` | `value − base` (or `(value − base) / base` with `percent`), the base being the cell of another item of a field   |
+| `'rank'` / `{ rank, field? }`         | its rank among the items of a field, the other fields the same; `'rank'` is `{ rank: 'descending' }` (largest 1) |
 
 ```ts
 values: ['amount', { field: 'amount', showAs: 'percentOfTotal', header: 'Share' }],
@@ -2020,6 +2024,38 @@ values: ['amount', { field: 'amount', showAs: 'percentOfTotal', header: 'Share' 
 - Subtotals and the footer are shares too, worked out from their rows (a region's share of the total, 100 % in the footer). A running total's subtotal is the group's total, where its running total ends.
 - Totals are those of every row pivoted (after `filter`), not only of the pivot rows a filter leaves on screen. A running total follows the order the pivot built its rows in; sorting the grid moves the rows, not the sums.
 - The side panel has a "show as" picker on each value.
+
+`differenceFrom` names a row or column field of the pivot (as in `rows` / `columns`, or its column id).
+`item` is `'previous'` (the default) or `'next'` among that field's items under the same parent, or one
+value of the field (a `Date` for date fields), as Excel's "Difference From" and "% Difference From":
+
+```ts
+// change since the previous year, and growth in percent
+columns: ['orderDate:year'],
+values: [
+  { field: 'amount', showAs: { differenceFrom: 'orderDate:year' }, header: 'Change' },
+  { field: 'amount', showAs: { differenceFrom: 'orderDate:year', percent: true }, header: 'Growth' },
+  { field: 'amount', showAs: { differenceFrom: 'region', item: 'North' }, header: 'vs North' },
+],
+```
+
+- The other fields stay the same: Hanoi in 2025 is compared with Hanoi in 2024. Cells with nothing to
+  compare with (the first item for `previous`, the base item itself, a combination the rows do not
+  have, a base of 0 for `percent`) are blank.
+- Totals over the field are blank (the Total column for a column field; the grand total, and the
+  subtotals of groups the field is inside of, for a row field). Subtotals of outer fields compare as
+  cells do: with `differenceFrom: 'region'`, the South subtotal minus the North subtotal.
+- `rank` ranks along `field` (default the last row field, or the last column field without rows):
+  each city among the cities of its region, each year among the years with `field: 'year'`. Equal
+  values share a rank and the next one is skipped (1, 2, 2, 4) as Excel's `RANK`; blanks are not
+  ranked; totals over the field are blank.
+- Parent shares, differences and ranks read cells at other places of the pivot, so they too use every
+  row pivoted, not what a filter on the pivot leaves. Parents are the pivot's own row fields: when the
+  grid is grouped by other fields, a group's parent is worked out from the keys its rows share.
+- Formats: percents for shares and percent differences, whole numbers for ranks, the field's format for
+  differences, unless the value sets `numberFormat`.
+- The picker offers the parent shares, a rank, and a difference (or percent difference) from the
+  previous item of the last row field; a `differenceFrom` set in code keeps its field and item there.
 
 ### Calculated values
 

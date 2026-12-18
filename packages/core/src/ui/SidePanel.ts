@@ -16,14 +16,53 @@ import { el } from './elements';
 const ALL_PANELS: SidePanelName[] = ['columns', 'filters', 'pivot'];
 const DEFAULT_PANELS: SidePanelName[] = ['columns', 'filters'];
 const PIVOT_AGGREGATES = ['sum', 'avg', 'min', 'max', 'count'] as const;
-/** Choices of the "show as" picker of a pivot value; '' shows the value itself. */
-const PIVOT_SHOW_AS: Array<PivotShowAs | ''> = [
+/**
+ * Choices of the "show as" picker of a pivot value; '' shows the value itself. The two
+ * differences stand for `{ differenceFrom }` along the last row field, from the previous item.
+ */
+const PIVOT_SHOW_AS = [
   '',
   'percentOfTotal',
   'percentOfRow',
   'percentOfColumn',
+  'percentOfParentRow',
+  'percentOfParentColumn',
   'runningTotal',
-];
+  'differenceFrom',
+  'percentDifferenceFrom',
+  'rank',
+] as const;
+type ShowAsChoice = (typeof PIVOT_SHOW_AS)[number];
+
+/** The picker's choice for a value's `showAs`. */
+function showAsChoice(showAs: PivotShowAs | undefined): ShowAsChoice {
+  if (!showAs) return '';
+  if (typeof showAs === 'string') return showAs;
+  if ('differenceFrom' in showAs)
+    return showAs.percent ? 'percentDifferenceFrom' : 'differenceFrom';
+  return 'rank';
+}
+
+/** The `showAs` of a choice; the current one is kept when it is of that kind (its field, item). */
+function showAsOf(
+  choice: ShowAsChoice,
+  current: PivotShowAs | undefined,
+  field: string | undefined,
+): PivotShowAs | undefined {
+  if (!choice) return undefined;
+  if (choice === 'differenceFrom' || choice === 'percentDifferenceFrom') {
+    const percent = choice === 'percentDifferenceFrom' || undefined;
+    if (current && typeof current === 'object' && 'differenceFrom' in current) {
+      const next = { ...current, percent };
+      if (!percent) delete next.percent;
+      return next;
+    }
+    return { differenceFrom: field ?? '', item: 'previous', ...(percent ? { percent } : {}) };
+  }
+  if (choice === 'rank' && current && typeof current === 'object' && 'rank' in current)
+    return current;
+  return choice;
+}
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const TAB_TEXT = { columns: 'sideColumns', filters: 'sideFilters', pivot: 'sidePivot' } as const;
 
@@ -380,14 +419,17 @@ export class SidePanel<T> {
               value: v,
               label: g.text(`pivotShowAs${v ? capital(v) : 'Value'}` as 'pivotShowAsValue'),
             })),
-            value: spec.showAs ?? '',
+            value: showAsChoice(spec.showAs),
             className: 'gn-side-show-as',
             label: g.text('sidePivotShowAs', { column: chip.textContent ?? id }),
             container: g.root,
             onChange: (v) => {
               const values = [...this.draft.values];
               const next: PivotValue<T> = { ...spec };
-              if (v) next.showAs = v as PivotShowAs;
+              const draft = this.draft;
+              const along = draft.rows.at(-1) ?? draft.columns?.at(-1);
+              const showAs = showAsOf(v as ShowAsChoice, spec.showAs, along);
+              if (showAs) next.showAs = showAs;
               else delete next.showAs;
               values[i] = next;
               this.draft = { ...this.draft, values };
