@@ -136,11 +136,12 @@ function steppedRanks(keys: Float64Array): { ranks: Uint32Array; count: number }
     const k = keys[i];
     if (k === Infinity) continue;
     let a = k - min;
+    // every key is checked: a fraction after a step of 1 was found still rules this out
     if (a !== Math.floor(a)) return null;
+    if (step === 1) continue;
     let b = step;
     while (b) [a, b] = [b, a % b];
     step = a;
-    if (step === 1) break;
   }
   if (step === 0) step = 1;
   const span = (max - min) / step;
