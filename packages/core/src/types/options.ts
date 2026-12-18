@@ -811,12 +811,23 @@ export interface ExportOptions {
    * until Excel works them out (on opening). `'cells'`: formulas typed into `formulas`
    * columns; `'columns'`: also each column `formula`, in every cell of the column; `'values'`:
    * results only, as before. Cell addresses point to where the cells went in the file, field
-   * names to the cell of the row. A formula Excel cannot work out the same way (a cell, column
-   * or sheet not in the file, a range whose rows are not side by side there, a named range,
-   * a function Excel lacks or a result that spills) keeps its value. Not with `formatted`.
+   * names to the cell of the row. Named ranges and constants (`names`) become the file's
+   * defined names; a result that spills becomes a dynamic-array formula (Excel 365; older
+   * versions read an array formula with the same values). A formula Excel cannot work out the
+   * same way (a cell, column or sheet not in the file, a range whose rows are not side by side
+   * there, a name whose definition the file cannot hold, a function Excel lacks, a spill whose
+   * cells are not together in the file) keeps its value. Not with `formatted`.
    * Default `'cells'`.
    */
   formulas?: 'cells' | 'columns' | 'values';
+  /**
+   * Excel: group rows, total rows and the footer get `SUBTOTAL` formulas over the rows they
+   * total, under columns with a built-in `aggregate` (sum, avg, count, min, max), so they
+   * follow edits made in Excel. A total Excel would work out differently from the cells in
+   * the file (collapsed groups, deleted rows, text read as numbers) keeps its value. Not with
+   * `formulas: 'values'` or `formatted`. Default false.
+   */
+  subtotals?: boolean;
   /**
    * Excel: how columns' `conditionalFormats` go in. `'styles'`: with `includeCellStyles`, each
    * cell gets the look the rules gave it at export, as before. `'rules'`: rules Excel can

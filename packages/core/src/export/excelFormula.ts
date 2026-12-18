@@ -46,12 +46,28 @@ export interface ExcelFormulaContext {
   sheet(name?: string): { name?: string; layout: SheetLayout } | null;
   /** Cell addresses written with `$` on both parts (conditional formatting rules). */
   absolute?: boolean;
+  /**
+   * A named range or constant as the file defines it (a `<definedName>`): the name to write,
+   * and whether it stands for more than one cell. Null, or no function, when the file has no
+   * such name: a formula using it keeps its value.
+   */
+  definedName?(name: string): { name: string; range: boolean } | null;
+  /**
+   * Formulas whose result may have more than one cell are written as dynamic-array formulas
+   * (Excel 365's spilling) instead of giving null.
+   */
+  dynamicArrays?: boolean;
 }
 
-/** A formula as Excel stores it (without `=`), and whether it must be an array formula. */
+/**
+ * A formula as Excel stores it (without `=`), and whether it must be an array formula.
+ * `dynamic` (only with `dynamicArrays`) marks a formula Excel 365 keeps as a dynamic array:
+ * its result may spill, or it calls a function that gives a range (`SUM(UNIQUE(A1:A9))`).
+ */
 export interface ExcelFormula {
   formula: string;
   array: boolean;
+  dynamic?: true;
 }
 
 /** Functions Excel has under the same name and with the same meaning. */
@@ -89,6 +105,19 @@ const RENAMED: Record<string, string> = { AVG: 'AVERAGE', CONCATENATE: '_xlfn.CO
 /** Functions whose result is a range: it would spill, which a plain cell formula cannot. */
 const ARRAY_FUNCTIONS = new Set(['TRANSPOSE', 'UNIQUE', 'SORT', 'FILTER', 'SEQUENCE']);
 
+/**
+ * The range functions as Excel 365 stores them (`_xlws.` for the ones it files under the
+ * worksheet namespace), and the most arguments the grid's take: past them Excel reads
+ * arguments the grid does not have (`UNIQUE`'s and `SORT`'s `by_col`).
+ */
+const DYNAMIC: Record<string, { name: string; max: number }> = {
+  TRANSPOSE: { name: 'TRANSPOSE', max: 1 },
+  UNIQUE: { name: '_xlfn.UNIQUE', max: 1 },
+  SORT: { name: '_xlfn._xlws.SORT', max: 3 },
+  FILTER: { name: '_xlfn._xlws.FILTER', max: 3 },
+  SEQUENCE: { name: '_xlfn.SEQUENCE', max: 4 },
+};
+
 class Untranslatable extends Error {}
 const fail = (): never => {
   throw new Untranslatable();
@@ -114,17 +143,35 @@ const PREC: Record<string, number> = {
 const EXCEL_OP: Record<string, string> = { '==': '=', '!=': '<>' };
 
 /** True when a tree gives more than one value at its top: the result would spill. */
-function arrayValued(n: Node): boolean {
+function arrayValued(n: Node, ctx: ExcelFormulaContext): boolean {
   switch (n.t) {
     case 'range':
       return true;
+    case 'ref':
+      return !n.bracket && !!ctx.definedName?.(n.name)?.range;
     case 'call':
       return ARRAY_FUNCTIONS.has(n.name);
     case 'un':
     case 'pct':
-      return arrayValued(n.a);
+      return arrayValued(n.a, ctx);
     case 'bin':
-      return arrayValued(n.a) || arrayValued(n.b);
+      return arrayValued(n.a, ctx) || arrayValued(n.b, ctx);
+    default:
+      return false;
+  }
+}
+
+/** True when a function that gives a range is called anywhere in a tree. */
+function callsArray(n: Node): boolean {
+  switch (n.t) {
+    case 'call':
+      return ARRAY_FUNCTIONS.has(n.name) || n.args.some(callsArray);
+    case 'un':
+    case 'pct':
+      return callsArray(n.a);
+    case 'bin':
+    case 'logic':
+      return callsArray(n.a) || callsArray(n.b);
     default:
       return false;
   }
@@ -134,17 +181,17 @@ function arrayValued(n: Node): boolean {
  * True when operators work on a range cell by cell somewhere (`SUM(B1:B3*C1:C3)`): Excel
  * before dynamic arrays reads that right only as an array formula.
  */
-function needsArray(n: Node): boolean {
+function needsArray(n: Node, ctx: ExcelFormulaContext): boolean {
   switch (n.t) {
     case 'call':
-      return n.args.some(needsArray);
+      return n.args.some((a) => needsArray(a, ctx));
     case 'un':
     case 'pct':
-      return arrayValued(n.a) || needsArray(n.a);
+      return arrayValued(n.a, ctx) || needsArray(n.a, ctx);
     case 'bin':
-      return arrayValued(n) || needsArray(n.a) || needsArray(n.b);
+      return arrayValued(n, ctx) || needsArray(n.a, ctx) || needsArray(n.b, ctx);
     case 'logic':
-      return needsArray(n.a) || needsArray(n.b);
+      return needsArray(n.a, ctx) || needsArray(n.b, ctx);
     default:
       return false;
   }
@@ -156,8 +203,8 @@ const quote = (sheet: string) => `'${sheet.replace(/'/g, "''")}'!`;
  * A grid formula (without its `=`) as an Excel formula over the exported cells, or null when
  * Excel cannot work it out the same way: a reference to a cell, column or sheet that is not in
  * the file, a range whose cells are not side by side there (sorted or grouped rows), a named
- * range, a function Excel lacks or reads differently (`ROW()`, `COALESCE`, your own), or a
- * result that spills.
+ * range the file does not define, a function Excel lacks or reads differently (`ROW()`,
+ * `COALESCE`, your own), or, without `dynamicArrays`, a result that spills.
  */
 export function toExcelFormula(src: string, ctx: ExcelFormulaContext): ExcelFormula | null {
   let tree: Node;
@@ -166,9 +213,12 @@ export function toExcelFormula(src: string, ctx: ExcelFormulaContext): ExcelForm
   } catch {
     return null;
   }
-  if (arrayValued(tree)) return null;
   try {
-    return { formula: emit(tree, ctx, 0, false), array: needsArray(tree) };
+    const dynamic = arrayValued(tree, ctx) || callsArray(tree);
+    if (dynamic && !ctx.dynamicArrays) return null;
+    const formula = emit(tree, ctx, 0, false);
+    const array = needsArray(tree, ctx);
+    return dynamic ? { formula, array, dynamic: true } : { formula, array };
   } catch (e) {
     if (e instanceof Untranslatable) return null;
     throw e;
@@ -183,7 +233,8 @@ function emit(n: Node, ctx: ExcelFormulaContext, outer: number, right: boolean):
       return `"${String(n.v).replace(/"/g, '""')}"`;
     case 'ref': {
       const at = ctx.name(n.name, n.bracket);
-      return at ? `${columnLetter(at.col)}${at.row}` : fail();
+      if (at) return `${columnLetter(at.col)}${at.row}`;
+      return (!n.bracket && ctx.definedName?.(n.name)?.name) || fail();
     }
     case 'cell': {
       if (n.sheet === undefined && ctx.isName(n.name)) {
@@ -195,8 +246,11 @@ function emit(n: Node, ctx: ExcelFormulaContext, outer: number, right: boolean):
     case 'range':
       return reference(ctx, n.sheet, n.from, n.to);
     case 'call': {
-      const name = RENAMED[n.name] ?? (PREFIXED.has(n.name) ? `_xlfn.${n.name}` : n.name);
-      if (!RENAMED[n.name] && !NATIVE.has(n.name) && !PREFIXED.has(n.name)) fail();
+      const dyn = DYNAMIC[n.name];
+      if (dyn && n.args.length > dyn.max) fail();
+      const name =
+        dyn?.name ?? RENAMED[n.name] ?? (PREFIXED.has(n.name) ? `_xlfn.${n.name}` : n.name);
+      if (!dyn && !RENAMED[n.name] && !NATIVE.has(n.name) && !PREFIXED.has(n.name)) fail();
       return `${name}(${n.args.map((a) => emit(a, ctx, 0, false)).join(',')})`;
     }
     case 'logic':

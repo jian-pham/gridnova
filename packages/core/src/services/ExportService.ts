@@ -20,12 +20,14 @@ import { buildPdf, loadFonts, type PdfImage } from '../export/pdf/pdf';
 import type { PrintAlign, PrintRow, PrintTable } from '../export/pdf/table';
 import {
   buildXlsx,
+  sheetNames,
   toArgb,
   XLSX_MIME,
   type XlsxCell,
   type XlsxCellIsOperator,
   type XlsxConditionalFormat,
   type XlsxConditionalRule,
+  type XlsxDefinedName,
   type XlsxFormulaCell,
   type XlsxSheet,
 } from '../export/xlsx';
@@ -37,7 +39,7 @@ import {
   type SheetLayout,
 } from '../export/excelFormula';
 import type { ColumnModel } from '../model/ColumnModel';
-import { isErrorCode } from '../formula/formula';
+import { isErrorCode, isValidName } from '../formula/formula';
 import { loadImages } from '../export/images';
 import { conditionalFormat, type ColorMix } from '../ui/conditional';
 import { srcOf } from '../ui/renderers/media';
@@ -55,6 +57,18 @@ import { adjacentSpan } from './SheetService';
 export type WorkbookFormulaLinks = (
   model: ColumnModel<any>,
 ) => { name: string; layout: SheetLayout } | null;
+
+/** The defined names of an exported sheet: one by its name, and all the file can hold. */
+interface ExportNames {
+  lookup(name: string): { name: string; range: boolean } | null;
+  entries(): XlsxDefinedName[];
+}
+
+/** A formula of an exported cell, with the cells its result spills over. */
+type CellFormula = ExcelFormula & { spill?: { rows: number; cols: number } };
+
+/** Excel's SUBTOTAL function numbers of the built-in aggregates (count: COUNTA). */
+const SUBTOTAL_CODES: Record<string, number> = { sum: 9, avg: 1, count: 3, min: 5, max: 4 };
 
 /** CSV and Excel export of what is displayed. */
 export class ExportService<T> {
@@ -202,30 +216,103 @@ export class ExportService<T> {
     );
   }
 
+  /** Whether the file can hold formulas: not `formulas: 'values'`, formatted, pivot or server rows. */
+  private writesFormulas(o: ExportOptions): boolean {
+    const { g } = this;
+    const mode = o.formulas ?? 'cells';
+    return !(mode === 'values' || o.formatted || g.pivot.active || g.server.active);
+  }
+
   /**
-   * The formula of an exported data cell as Excel's, or null to write its value: formulas
-   * typed into `formulas` columns, and with `formulas: 'columns'` the column `formula`s.
-   * Null for the whole sheet when nothing can hold one (pivot, server rows, formatted text).
+   * The grid's named ranges and constants (`names`, and a workbook's shared ones) as the
+   * file's defined names: each definition turned into Excel's with absolute references and
+   * the sheet's name in the file (`Prices` → `'Sheet1'!$C$2:$C$21`), worked out when first
+   * used. A name whose definition the file cannot hold (a field of the row, rows not side by
+   * side, a function Excel lacks), or whose spelling Excel reads as a reference, is left out:
+   * formulas using it keep their value. Null when there are none or the file holds no formulas.
    */
+  private namesOf(
+    o: ExportOptions,
+    layout: () => SheetLayout,
+    book: WorkbookFormulaLinks | undefined,
+  ): ExportNames | null {
+    if (!this.writesFormulas(o)) return null;
+    const model = this.g.columns;
+    const all = new Map<string, XlsxDefinedName>();
+    const add = (names: Record<string, string> | undefined, workbook: boolean) => {
+      for (const [name, f] of Object.entries(names ?? {})) {
+        const t = String(f).trim();
+        const formula = t.startsWith('=') ? t.slice(1) : t;
+        if (isValidName(name) && formula)
+          all.set(name.toUpperCase(), { name, formula, ...(workbook ? { workbook } : {}) });
+      }
+    };
+    // the sheet's own names win over the workbook's, as in the grid
+    add(model.links?.getNames?.(), true);
+    add(this.g.opts.names, false);
+    if (!all.size) return null;
+    const fileName = book?.(model)?.name ?? sheetNames([o.sheetName ?? 'Sheet1'])[0];
+    const done = new Map<string, { name: XlsxDefinedName; range: boolean } | null>();
+    const busy = new Set<string>();
+    const lookup = (name: string) => {
+      const key = name.toUpperCase();
+      if (done.has(key)) return done.get(key)!;
+      const entry = all.get(key);
+      // R1C1-style spellings (R, C, RC, R2C3) are references to Excel, never names
+      if (!entry || busy.has(key) || /^(R|C|R\d*C\d*)$/i.test(name)) return null;
+      busy.add(key);
+      let fx: ExcelFormula | null;
+      try {
+        fx = toExcelFormula(entry.formula, ctx);
+      } finally {
+        busy.delete(key);
+      }
+      const out = fx ? { name: { ...entry, formula: fx.formula }, range: !!fx.dynamic } : null;
+      done.set(key, out);
+      return out;
+    };
+    const ctx: ExcelFormulaContext = {
+      // a field of the row has no place in a name: Excel would read it from the active cell
+      name: () => null,
+      isName: model.isFieldName,
+      sheet: (name) => {
+        if (name === undefined) return { name: fileName, layout: layout() };
+        const other = model.links?.resolve(name);
+        if (!other) return null;
+        if (book) return book(other);
+        return other === model ? { name: fileName, layout: layout() } : null;
+      },
+      absolute: true,
+      dynamicArrays: true,
+      definedName: (name) => {
+        const d = lookup(name);
+        return d && { name: d.name.name, range: d.range };
+      },
+    };
+    return {
+      lookup: ctx.definedName!,
+      entries: () => [...all.keys()].flatMap((key) => lookup(key)?.name ?? []),
+    };
+  }
+
   /**
    * Turns the grid's formulas into Excel's for one exported sheet: `at` says which row (its
    * file row) and column the formula belongs to, for field names; `absolute` writes cell
-   * addresses with `$` (conditional formatting, whose relative parts Excel moves).
+   * addresses with `$` (conditional formatting, whose relative parts Excel moves); `dynamic`
+   * lets results that spill through as dynamic-array formulas.
    */
   private translator(
     cols: Column<T>[],
-    list: RowNode<T>[],
-    first: number,
+    layout: () => SheetLayout,
     book: WorkbookFormulaLinks | undefined,
-    absolute = false,
+    names: ExportNames | null,
+    { absolute = false, dynamic = false } = {},
   ): (
     src: string,
     at: { node?: RowNode<T>; column?: Column<T>; row: number },
   ) => ExcelFormula | null {
     const model = this.g.columns;
-    let own: SheetLayout | undefined;
-    const layout = () => (own ??= this.layoutOf(cols, list, first));
-    let here: { node?: RowNode<T>; column?: Column<T>; row: number } = { row: first };
+    let here: { node?: RowNode<T>; column?: Column<T>; row: number } = { row: 0 };
     const isField = (name: string) =>
       !!model.columnOf(name, false) || getPath(here.node?.data, name) !== undefined;
     const ctx: ExcelFormulaContext = {
@@ -246,6 +333,9 @@ export class ExportService<T> {
         return other === model ? { layout: layout() } : null;
       },
       absolute,
+      dynamicArrays: dynamic,
+      // a column or field of the row wins over a name, as in the grid
+      definedName: (name) => (names && !isField(name) ? names.lookup(name) : null),
     };
     return (src, at) => {
       here = at;
@@ -261,16 +351,30 @@ export class ExportService<T> {
   private formulaCells(
     o: ExportOptions,
     cols: Column<T>[],
-    list: RowNode<T>[],
-    first: number,
+    layout: () => SheetLayout,
     book: WorkbookFormulaLinks | undefined,
-  ): ((node: RowNode<T>, c: Column<T>, row: number) => ExcelFormula | null) | null {
-    const { g } = this;
-    const mode = o.formulas ?? 'cells';
-    if (mode === 'values' || o.formatted || g.pivot.active || g.server.active) return null;
-    const columns = mode === 'columns';
+    names: ExportNames | null,
+  ): ((node: RowNode<T>, c: Column<T>, row: number) => CellFormula | null) | null {
+    if (!this.writesFormulas(o)) return null;
+    const columns = o.formulas === 'columns';
     if (!cols.some((c) => c.def.formulas || (columns && c.computed))) return null;
-    const translate = this.translator(cols, list, first, book);
+    const model = this.g.columns;
+    const translate = this.translator(cols, layout, book, names, { dynamic: true });
+    // a spilled result keeps its formula only when its cells lie together in the file as on
+    // the sheet; otherwise Excel would spill it over other cells
+    const spill = (node: RowNode<T>, column: Column<T>, fx: ExcelFormula): CellFormula | null => {
+      const ext = model.spillExtent(column, node.data);
+      if (!ext || ext.rows * ext.cols < 2) return fx;
+      const at = model.sheetPlace(column, node.data);
+      if (!at) return null;
+      const { cols: colOut, rows: rowOut } = layout();
+      if (colOut[at.col] < 0 || !rowOut[at.row]) return null;
+      for (let dc = 1; dc < ext.cols; dc++)
+        if (colOut[at.col + dc] !== colOut[at.col] + dc) return null;
+      for (let dr = 1; dr < ext.rows; dr++)
+        if (rowOut[at.row + dr] !== rowOut[at.row] + dr) return null;
+      return { ...fx, spill: ext };
+    };
     return (node, column, row) => {
       let src: string | undefined;
       if (column.computed) {
@@ -286,7 +390,8 @@ export class ExportService<T> {
         (column.def.formatter && !['number', 'date', 'boolean'].includes(column.type))
       )
         return null;
-      return translate(src, { node, column, row });
+      const fx = translate(src, { node, column, row });
+      return fx?.dynamic ? spill(node, column, fx) : fx;
     };
   }
 
@@ -303,7 +408,9 @@ export class ExportService<T> {
     cols: Column<T>[],
     list: RowNode<T>[],
     first: number,
+    layout: () => SheetLayout,
     book: WorkbookFormulaLinks | undefined,
+    names: ExportNames | null,
   ): { formats: XlsxConditionalFormat[]; ruled: Set<Column<T>> } {
     const formats: XlsxConditionalFormat[] = [];
     const ruled = new Set<Column<T>>();
@@ -319,7 +426,7 @@ export class ExportService<T> {
     });
     if (!runs.length) return { formats, ruled };
     const top = first + runs[0][0];
-    const translate = this.translator(cols, list, first, book, true);
+    const translate = this.translator(cols, layout, book, names, { absolute: true });
     cols.forEach((c, col) => {
       const rules: XlsxConditionalRule[] = [];
       const cell = `${columnLetter(col)}${top}`;
@@ -381,22 +488,29 @@ export class ExportService<T> {
     const header = headerRows(cols, true);
     // the file row of the first data row: after the header rows
     const first = header.length + 1;
-    const conditional = this.conditionalRules(o, cols, list, first, book);
+    let own: SheetLayout | undefined;
+    const layout = () => (own ??= this.layoutOf(cols, list, first));
+    const names = this.namesOf(o, layout, book);
+    const conditional = this.conditionalRules(o, cols, list, first, layout, book, names);
     const looks = o.includeCellStyles ? this.looks(cols, conditional.ruled) : null;
     const images: NonNullable<XlsxSheet['images']> = [];
     const pictured = o.includeImages ? cols.map((c) => c.def.renderer === 'image') : null;
     const spans = this.rowSpans(cols, list);
     const merges = this.mergeAreas(cols, list, spans);
-    const formulaOf = this.formulaCells(o, cols, list, first, book);
+    const formulaOf = this.formulaCells(o, cols, layout, book, names);
     const cell = (c: Column<T>, node: RowNode<T>): XlsxCell => {
       const v = c.valueOf(node);
       const fx = formulaOf?.(node, c, first + rows.length);
       if (!fx) return value(c, v, node);
       const out: XlsxFormulaCell = {
         formula: fx.formula,
-        value: isErrorCode(v) ? v : (value(c, v, node) as XlsxFormulaCell['value']),
+        // #SPILL! is the spill's own code, not one of the engine's errors
+        value:
+          isErrorCode(v) || v === '#SPILL!' ? v : (value(c, v, node) as XlsxFormulaCell['value']),
       };
       if (fx.array) out.array = true;
+      if (fx.dynamic) out.dynamic = true;
+      if (fx.spill) out.spill = fx.spill;
       return out;
     };
     // the cells a merged area covers, other than its first: blank, without notes or formats
@@ -440,7 +554,9 @@ export class ExportService<T> {
         rows.push(cols.map((c, col) => (covered.has(`${i}:${col}`) ? null : cell(c, node))));
       }
     }
+    let footer = -1;
     if (g.showFooter && !o.onlySelected) {
+      footer = rows.length;
       bold.push(rows.length);
       outline.push(0);
       const labelCol = cols.find((c) => !c.def.aggregate);
@@ -454,6 +570,7 @@ export class ExportService<T> {
         ),
       );
     }
+    if (o.subtotals && this.writesFormulas(o)) this.subtotals(cols, list, rows, first, footer);
     // the columns pinned left, while they come first
     let frozenColumns = 0;
     if (o.freezePinnedColumns) while (cols[frozenColumns]?.pinned === 'left') frozenColumns++;
@@ -470,6 +587,7 @@ export class ExportService<T> {
             : [];
         })
       : [];
+    const definedNames = names?.entries() ?? [];
     return {
       name: o.sheetName ?? 'Sheet1',
       columns: cols.map((c) => ({
@@ -488,7 +606,118 @@ export class ExportService<T> {
       ...(validations.length ? { validations } : {}),
       ...(images.length ? { images } : {}),
       ...(conditional.formats.length ? { conditionalFormats: conditional.formats } : {}),
+      ...(definedNames.length ? { definedNames } : {}),
     };
+  }
+
+  /**
+   * `subtotals`: the cells of group rows, total rows and the footer under a column with a
+   * built-in `aggregate` become `SUBTOTAL` formulas over the data rows they total, so they
+   * follow edits in Excel: sum 9, avg 1, min 5, max 4, count 3 (COUNTA). Inner groups are
+   * done first: SUBTOTAL skips other SUBTOTAL cells, so an outer group's range runs over its
+   * inner group rows when those hold SUBTOTALs too, else it lists its runs of data rows.
+   * A cell keeps its value when Excel would not give the grid's total from the cells in the
+   * file: rows of the group left out (collapsed), deleted rows, text read as numbers, empty
+   * cells counted, min / max of no numbers.
+   */
+  private subtotals(
+    cols: Column<T>[],
+    list: RowNode<T>[],
+    rows: XlsxCell[][],
+    first: number,
+    footer: number,
+  ): void {
+    const at = new Map<RowNode<T>, number>();
+    list.forEach((n, i) => {
+      if (!n.group) at.set(n, i);
+    });
+    const targets: Array<{
+      row: number;
+      leaves: RowNode<T>[] | null;
+      depth: number;
+      totals: Record<string, any>;
+    }> = [];
+    list.forEach((n, i) => {
+      if (n.group)
+        targets.push({
+          row: i,
+          leaves: n.group.leaves,
+          depth: n.total === 'grand' ? -1 : n.level,
+          totals: n.group.aggregates,
+        });
+    });
+    if (footer >= 0)
+      targets.push({ row: footer, leaves: null, depth: -2, totals: this.g.display.totals });
+    targets.sort((a, b) => b.depth - a.depth);
+    const plain = (v: XlsxCell) =>
+      v && typeof v === 'object' && !(v instanceof Date) ? v.value : v;
+    const isSubtotal = (v: XlsxCell) =>
+      !!v && typeof v === 'object' && !(v instanceof Date) && v.formula.startsWith('SUBTOTAL(');
+    for (const t of targets) {
+      const nodes = t.leaves ?? [...at.keys()];
+      if (!nodes.length || nodes.some((n) => n.state === 'deleted' || !at.has(n))) continue;
+      const places = nodes.map((n) => at.get(n)!).sort((a, b) => a - b);
+      cols.forEach((c, ci) => {
+        const agg = c.def.aggregate;
+        const fn = typeof agg === 'string' ? SUBTOTAL_CODES[agg] : undefined;
+        const own = rows[t.row][ci];
+        if (!fn || isSubtotal(own)) return;
+        const cells = places.map((p) => plain(rows[p][ci]));
+        const nums = cells.flatMap((v) =>
+          typeof v === 'number' && Number.isFinite(v)
+            ? [v]
+            : v instanceof Date && !Number.isNaN(v.getTime())
+              ? [toSerial(v)]
+              : [],
+        );
+        // what Excel's SUBTOTAL gives from these cells, which must be the grid's total
+        const excel =
+          agg === 'count'
+            ? places.filter((p) => {
+                const v = rows[p][ci];
+                return v !== null && v !== undefined && v !== '';
+              }).length
+            : !nums.length
+              ? null
+              : agg === 'sum'
+                ? nums.reduce((s, v) => s + v, 0)
+                : agg === 'avg'
+                  ? nums.reduce((s, v) => s + v, 0) / nums.length
+                  : agg === 'min'
+                    ? nums.reduce((m, v) => (v < m ? v : m))
+                    : nums.reduce((m, v) => (v > m ? v : m));
+        const total = t.totals[c.colId];
+        if (excel === null || typeof total !== 'number') return;
+        if (Math.abs(excel - total) > 1e-9 * Math.max(1, Math.abs(excel), Math.abs(total))) return;
+        const col = columnLetter(ci);
+        const lo = places[0];
+        const hi = places[places.length - 1];
+        // one range over the rows between when the others there are SUBTOTALs or empty
+        const inside = new Set(places);
+        let whole = true;
+        for (let r = lo; r <= hi && whole; r++) {
+          const v = rows[r][ci];
+          if (!inside.has(r) && !isSubtotal(v) && v !== null && v !== undefined && v !== '')
+            whole = false;
+        }
+        const runs: Array<[number, number]> = [];
+        if (whole) runs.push([lo, hi]);
+        else
+          for (const p of places) {
+            const run = runs[runs.length - 1];
+            if (run && run[1] === p - 1) run[1] = p;
+            else runs.push([p, p]);
+          }
+        if (runs.length > 254) return; // Excel's most arguments
+        const refs = runs.map(([a, b]) =>
+          a === b ? `${col}${first + a}` : `${col}${first + a}:${col}${first + b}`,
+        );
+        rows[t.row][ci] = {
+          formula: `SUBTOTAL(${fn},${refs.join(',')})`,
+          value: own as XlsxFormulaCell['value'],
+        };
+      });
+    }
   }
 
   /**

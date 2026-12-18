@@ -7,11 +7,17 @@ import { toSerial } from '../utils/value';
  * `'Other sheet'!B3`, newer functions with their `_xlfn.` prefix. `value` is the result shown
  * until Excel works the formula out again (an error as its code, `#DIV/0!`). `array` makes it
  * an array formula of its one cell, for operators on ranges in Excel before dynamic arrays.
+ * `dynamic` makes it a dynamic-array formula as Excel 365 stores one (cell metadata, the
+ * range functions with their `_xlfn.` prefixes): its result spills over `spill` rows and
+ * columns from its cell (default its cell alone), whose own cells hold the values as plain
+ * cells. Excel before 365 reads it as an array formula over that range, with those values.
  */
 export interface XlsxFormulaCell {
   formula: string;
   value?: string | number | boolean | Date | null;
   array?: boolean;
+  dynamic?: boolean;
+  spill?: { rows: number; cols: number };
 }
 
 export type XlsxCell = string | number | boolean | Date | null | undefined | XlsxFormulaCell;
@@ -80,6 +86,20 @@ export interface XlsxSheet {
    * cells (`rows`: runs `[from, to]` 0-based in `rows`, inclusive; default every row).
    */
   conditionalFormats?: XlsxConditionalFormat[];
+  /**
+   * Names formulas of the file can use (Excel's Name Manager): `formula` without `=`, with
+   * references to sheets by their names in the file (`'Sheet1'!$C$2:$C$9`, a constant `0.1`).
+   * A name is the sheet's own, unless `workbook` is set: then it is written once for the
+   * whole file when every sheet that gives it gives the same formula, else on each sheet.
+   */
+  definedNames?: XlsxDefinedName[];
+}
+
+/** A name of an `XlsxSheet` (see `definedNames`). */
+export interface XlsxDefinedName {
+  name: string;
+  formula: string;
+  workbook?: boolean;
 }
 
 /** Comparisons of a `cellIs` rule. */
@@ -357,6 +377,8 @@ function sheetXml(
   first: number;
   /** Whether a cell holds a formula. */
   formulas: boolean;
+  /** Whether a cell holds a dynamic-array formula (cell metadata 1). */
+  dynamic: boolean;
 } {
   // number format id per column, for its numbers and dates
   const colFmt = sheet.columns.map((c) => (c.numFmt ? styles.numFmt(c.numFmt) : 0));
@@ -392,6 +414,7 @@ function sheetXml(
   // the tallest picture of each row, in pixels, for the row's height
   const tall = new Map<number, number>();
   let formulas = false;
+  let dynamic = false;
   for (const p of pictures) tall.set(p.row, Math.max(tall.get(p.row) ?? 0, p.height));
   sheet.rows.forEach((row, i) => {
     const cells: string[] = [];
@@ -411,31 +434,42 @@ function sheetXml(
       const ref = `${names[c] ?? colName(c)}${r}`;
       // a formula goes before the value it gave
       let f = '';
+      // cell metadata: 1 marks a dynamic-array formula (the only kind metadata.xml holds)
+      let cm = '';
       if (v && typeof v === 'object' && !(v instanceof Date)) {
-        f = `<f${v.array ? ` t="array" ref="${ref}"` : ''}>${esc(v.formula)}</f>`;
+        if (v.dynamic) {
+          const to = v.spill
+            ? `${colName(c + Math.max(1, v.spill.cols) - 1)}${r + Math.max(1, v.spill.rows) - 1}`
+            : ref;
+          f = `<f t="array" ref="${to === ref ? ref : `${ref}:${to}`}">${esc(v.formula)}</f>`;
+          cm = ' cm="1"';
+          dynamic = true;
+        } else f = `<f${v.array ? ` t="array" ref="${ref}"` : ''}>${esc(v.formula)}</f>`;
         v = v.value;
         formulas = true;
       }
       if (v === null || v === undefined || v === '') {
         const n = style(c, 0, b ? 2 : 0);
-        if (n || f) cells.push(f ? `<c r="${ref}"${s(n)}>${f}</c>` : `<c r="${ref}"${s(n)}/>`);
+        if (n || f) cells.push(f ? `<c r="${ref}"${s(n)}${cm}>${f}</c>` : `<c r="${ref}"${s(n)}/>`);
       } else if (typeof v === 'number' && Number.isFinite(v)) {
         cells.push(
-          `<c r="${ref}"${s(style(c, b ? 0 : colFmt[c], b ? 2 : (numStyle[c] ??= styles.cell(colFmt[c] ?? 0, false))))}>${f}<v>${v}</v></c>`,
+          `<c r="${ref}"${s(style(c, b ? 0 : colFmt[c], b ? 2 : (numStyle[c] ??= styles.cell(colFmt[c] ?? 0, false))))}${cm}>${f}<v>${v}</v></c>`,
         );
       } else if (typeof v === 'boolean') {
-        cells.push(`<c r="${ref}" t="b"${s(style(c, 0, b ? 2 : 0))}>${f}<v>${v ? 1 : 0}</v></c>`);
+        cells.push(
+          `<c r="${ref}" t="b"${s(style(c, 0, b ? 2 : 0))}${cm}>${f}<v>${v ? 1 : 0}</v></c>`,
+        );
       } else if (v instanceof Date && !Number.isNaN(v.getTime())) {
         const fmt = colFmt[c] || 14;
         cells.push(
-          `<c r="${ref}"${s(style(c, fmt, (dateStyle[c] ??= styles.cell(fmt, false))))}>${f}<v>${toSerial(v)}</v></c>`,
+          `<c r="${ref}"${s(style(c, fmt, (dateStyle[c] ??= styles.cell(fmt, false))))}${cm}>${f}<v>${toSerial(v)}</v></c>`,
         );
       } else if (f) {
         // a formula's text result is a plain string; an error code is an error value
         const text = String(v);
         const type = EXCEL_ERRORS.has(text) ? 'e' : 'str';
         cells.push(
-          `<c r="${ref}" t="${type}"${s(style(c, 0, b ? 2 : 0))}>${f}<v>${esc(text)}</v></c>`,
+          `<c r="${ref}" t="${type}"${s(style(c, 0, b ? 2 : 0))}${cm}>${f}<v>${esc(text)}</v></c>`,
         );
       } else {
         cells.push(
@@ -508,7 +542,7 @@ function sheetXml(
     // Excel draws notes from a legacy VML part; without it the comments are not shown
     (notes.length ? `<legacyDrawing r:id="rId2"/>` : '') +
     `</worksheet>`;
-  return { xml, notes, first, formulas };
+  return { xml, notes, first, formulas, dynamic };
 }
 
 /** A text for a formula: in quotes, quotes doubled. */
@@ -758,6 +792,57 @@ export function sheetNames(names: string[]): string[] {
 }
 
 /**
+ * The metadata part Excel 365 writes for dynamic-array formulas: one cell metadata block
+ * (`cm="1"`) of the type XLDAPR whose `fDynamic` flag says the formula spills. Without it
+ * Excel 365 reads `t="array"` as an old array formula, fixed to its range.
+ */
+const METADATA_XML =
+  `${XML}<metadata xmlns="${NS_MAIN}" xmlns:xda="http://schemas.microsoft.com/office/spreadsheetml/2017/dynamicarray">` +
+  `<metadataTypes count="1"><metadataType name="XLDAPR" minSupportedVersion="120000" copy="1" pasteAll="1" pasteValues="1" merge="1" splitFirst="1" rowColShift="1" clearFormats="1" clearComments="1" assign="1" coerce="1" cellMeta="1"/></metadataTypes>` +
+  `<futureMetadata name="XLDAPR" count="1"><bk><extLst><ext uri="{bdbb8cdc-fa1e-496e-a857-3c3f30c029c3}">` +
+  `<xda:dynamicArrayProperties fDynamic="1" fCollapsed="0"/></ext></extLst></bk></futureMetadata>` +
+  `<cellMetadata count="1"><bk><rc t="1" v="0"/></bk></cellMetadata></metadata>`;
+
+/**
+ * The `<definedNames>` of the workbook part: each sheet's own names with its `localSheetId`;
+ * a `workbook` name once for the file when every sheet giving it agrees, else per sheet.
+ * The first of the same name and scope wins.
+ */
+function definedNamesXml(sheets: XlsxSheet[]): string {
+  const out: string[] = [];
+  const shared = new Map<string, Array<{ sheet: number; name: XlsxDefinedName }>>();
+  const seen = new Set<string>();
+  const local = (sheet: number, n: XlsxDefinedName) => {
+    const key = `${sheet}|${n.name.toUpperCase()}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(
+      `<definedName name="${esc(n.name)}" localSheetId="${sheet}">${esc(n.formula)}</definedName>`,
+    );
+  };
+  sheets.forEach((s, i) => {
+    for (const n of s.definedNames ?? []) {
+      if (!n.name || !n.formula) continue;
+      if (!n.workbook) {
+        local(i, n);
+        continue;
+      }
+      const key = n.name.toUpperCase();
+      const list = shared.get(key) ?? [];
+      list.push({ sheet: i, name: n });
+      shared.set(key, list);
+    }
+  });
+  for (const list of shared.values()) {
+    if (list.every((x) => x.name.formula === list[0].name.formula)) {
+      const n = list[0].name;
+      out.push(`<definedName name="${esc(n.name)}">${esc(n.formula)}</definedName>`);
+    } else for (const x of list) local(x.sheet, x.name);
+  }
+  return out.length ? `<definedNames>${out.join('')}</definedNames>` : '';
+}
+
+/**
  * Builds an .xlsx file with one sheet per entry, in order. Styles are shared: 0 normal,
  * 1 header, 2 bold, 3 date, then number formats and cell formats as needed.
  */
@@ -776,6 +861,7 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
   // picture files, once each however many cells show them
   const media = new Map<Uint8Array, string>();
   let formulas = false;
+  let dynamic = false;
   const pictureTypes = new Set<PictureType>();
   sheets.forEach((sheet, i) => {
     const no = i + 1;
@@ -792,8 +878,10 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
       }
       pictures.push({ row: img.row, col: img.col, media: file, ...pictureBox(img, img.data) });
     }
-    const { xml, notes, first, formulas: withFormulas } = sheetXml(sheet, styles, lists, pictures);
-    formulas ||= withFormulas;
+    const out = sheetXml(sheet, styles, lists, pictures);
+    const { xml, notes, first } = out;
+    formulas ||= out.formulas;
+    dynamic ||= out.dynamic;
     parts.push({ name: `xl/worksheets/sheet${no}.xml`, data: xml });
     types.push(`<Override PartName="/xl/worksheets/sheet${no}.xml" ContentType="${WORKSHEET}"/>`);
     const rels: string[] = [];
@@ -847,6 +935,9 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
   }
   const allNames = hidden ? [...names, listName] : names;
   const styleRel = allNames.length + 1;
+  const definedNames = definedNamesXml(sheets);
+  // Excel 365 reads a formula as a dynamic array only with this part (see dynamicArrayXml)
+  if (dynamic) parts.push({ name: 'xl/metadata.xml', data: METADATA_XML });
   return zip([
     {
       name: '[Content_Types].xml',
@@ -860,6 +951,9 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
           .join('') +
         `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
         types.join('') +
+        (dynamic
+          ? `<Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/>`
+          : '') +
         `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
         `</Types>`,
     },
@@ -881,7 +975,7 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
           )
           .join('') +
         // the cached results are the grid's: Excel works every formula out again on opening
-        `</sheets>${formulas ? '<calcPr fullCalcOnLoad="1"/>' : ''}</workbook>`,
+        `</sheets>${definedNames}${formulas ? '<calcPr fullCalcOnLoad="1"/>' : ''}</workbook>`,
     },
     {
       name: 'xl/_rels/workbook.xml.rels',
@@ -894,6 +988,9 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
           )
           .join('') +
         `<Relationship Id="rId${styleRel}" Type="${NS_REL}/styles" Target="styles.xml"/>` +
+        (dynamic
+          ? `<Relationship Id="rId${styleRel + 1}" Type="${NS_REL}/sheetMetadata" Target="metadata.xml"/>`
+          : '') +
         `</Relationships>`,
     },
     ...parts,
