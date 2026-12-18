@@ -22,8 +22,21 @@ export interface PdfFont {
 
 /** The fonts of a document, parsed once. */
 export interface PdfFonts {
-  regular: PdfFont;
+  /** The text's font; Helvetica when absent. */
+  regular?: PdfFont;
   bold?: PdfFont;
+  /** Fonts of cells whose format names them, by lower-case family name. */
+  families?: Map<string, { regular: PdfFont; bold?: PdfFont }>;
+}
+
+/** The first family of a CSS font list, unquoted and in lower case: the key of `families`. */
+export function familyKey(css: string | undefined): string {
+  return (css ?? '')
+    .split(',')[0]
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .trim()
+    .toLowerCase();
 }
 
 /** Layout of `buildPdf`. Sizes in points. */
@@ -171,13 +184,33 @@ export class EmbeddedFont implements PdfFont {
 
 /** Parses the TrueType fonts of `PdfOptions.fonts`; `subset` embeds only the glyphs used. */
 export function loadFonts(
-  fonts: { regular: PdfFontData; bold?: PdfFontData },
+  fonts: {
+    regular?: PdfFontData;
+    bold?: PdfFontData;
+    families?: Record<string, PdfFontData | { regular: PdfFontData; bold?: PdfFontData }>;
+  },
   subset = false,
 ): PdfFonts {
-  return {
-    regular: new EmbeddedFont(parseTrueType(fonts.regular), subset),
-    bold: fonts.bold ? new EmbeddedFont(parseTrueType(fonts.bold), subset) : undefined,
+  const load = (data: PdfFontData) => new EmbeddedFont(parseTrueType(data), subset);
+  const out: PdfFonts = {
+    regular: fonts.regular ? load(fonts.regular) : undefined,
+    bold: fonts.bold ? load(fonts.bold) : undefined,
   };
+  const names = Object.entries(fonts.families ?? {});
+  if (names.length) {
+    out.families = new Map();
+    for (const [name, data] of names) {
+      const pair =
+        data instanceof ArrayBuffer || ArrayBuffer.isView(data) ? { regular: data } : data;
+      const key = familyKey(name);
+      if (key && pair.regular)
+        out.families.set(key, {
+          regular: load(pair.regular),
+          bold: pair.bold ? load(pair.bold) : undefined,
+        });
+    }
+  }
+  return out;
 }
 
 /** Number for a content stream: at most 2 decimals, no trailing zeros. */
@@ -314,11 +347,25 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
   const colX: number[] = [];
   colW.reduce((x, w) => (colX.push(x), x + w), margin);
 
-  const embedded = !!layout.fonts;
   const regular: PdfFont = layout.fonts?.regular ?? new StandardFont(false);
   const boldFont: PdfFont = layout.fonts?.bold ?? layout.fonts?.regular ?? new StandardFont(true);
   // a TrueType regular without a bold file: thicken it by stroking the outline too
-  const fakeBold = embedded && !layout.fonts?.bold;
+  const fakeBold = !!layout.fonts?.regular && !layout.fonts?.bold;
+  // the fonts of named families, as resources F3, F4, … in the order first drawn
+  const extra: PdfFont[] = [];
+  const resource = (font: PdfFont) => {
+    let i = extra.indexOf(font);
+    if (i < 0) i = extra.push(font) - 1;
+    return `F${i + 3}`;
+  };
+  /** The font a cell's text is drawn in: its format's family when the app gave that font. */
+  const face = (f: CellFormat | undefined, bold: boolean) => {
+    const family = f?.fontFamily ? layout.fonts?.families?.get(familyKey(f.fontFamily)) : undefined;
+    if (!family)
+      return { font: bold ? boldFont : regular, name: bold ? 'F2' : 'F1', fake: bold && fakeBold };
+    const font = bold ? (family.bold ?? family.regular) : family.regular;
+    return { font, name: resource(font), fake: bold && !family.bold };
+  };
 
   // ---- paginate: the header repeats, the title takes room on the first page only
   const top = pageH - margin;
@@ -342,7 +389,7 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
   const text = (
     font: PdfFont,
     name: string,
-    bold: boolean,
+    fake: boolean,
     size: number,
     s: string,
     x: number,
@@ -352,7 +399,7 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
     // italic: the text slanted by its matrix, as no oblique font is embedded
     const at = italic ? `1 0 0.21 1 ${num(x)} ${num(y)} Tm` : `${num(x)} ${num(y)} Td`;
     const t = `BT /${name} ${num(size)} Tf ${at} ${font.encode(s)} Tj ET\n`;
-    return bold && fakeBold ? `q 0 G ${num(size * 0.04)} w 2 Tr ${t}Q\n` : t;
+    return fake ? `q 0 G ${num(size * 0.04)} w 2 Tr ${t}Q\n` : t;
   };
   const cellText = (
     s: string,
@@ -365,7 +412,7 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
     f?: CellFormat,
   ) => {
     if (!s) return '';
-    const font = bold ? boldFont : regular;
+    const { font, name, fake } = face(f, bold);
     // a cell's own size, at most what the row holds
     const size = f?.fontSize ? Math.min(f.fontSize, rowH * 0.8) : fs;
     const inner = w - 2 * padX - indent;
@@ -381,7 +428,7 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
     // baseline so that capitals sit in the middle of the row
     const ty = yBottom + rowH / 2 - size * 0.35;
     const color = pdfColor(f?.color);
-    let out = text(font, bold ? 'F2' : 'F1', bold, size, fitted, tx, ty, !!f?.italic);
+    let out = text(font, name, fake, size, fitted, tx, ty, !!f?.italic);
     if (f?.underline)
       out += `${num(size * 0.06)} w ${num(tx)} ${num(ty - size * 0.12)} m ${num(tx + tw)} ${num(ty - size * 0.12)} l S\n`;
     return color || f?.underline
@@ -399,6 +446,8 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
       [f.borderRight, x + w, y, x + w, y + h],
       [f.borderBottom, x, y, x + w, y],
       [f.borderLeft, x, y, x, y + h],
+      [f.borderDiagonalDown, x, y + h, x + w, y],
+      [f.borderDiagonalUp, x, y, x + w, y + h],
     ] as const;
     for (const [css, x0, y0, x1, y1] of sides) {
       const b = cssBorder(css);
@@ -445,7 +494,7 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
       s += text(
         boldFont,
         'F2',
-        true,
+        fakeBold,
         titleSize,
         fitText(boldFont, layout.title, titleSize, contentW),
         margin,
@@ -513,10 +562,17 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
     `<< /Producer (gridnova)${layout.title ? ` /Title ${textString(layout.title)}` : ''} >>`,
   );
   const fontIds = writeFonts(doc, regular, boldFont);
+  // the named families drawn: on every page's resources, like F1 and F2
+  const families = extra
+    .map(
+      (f, i) =>
+        ` /F${i + 3} ${f instanceof EmbeddedFont ? writeEmbedded(doc, f) : doc.add((f as StandardFont).object())} 0 R`,
+    )
+    .join('');
   const page = (content: string, xobjects = '') =>
     doc.add(
       `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${num(pageW)} ${num(pageH)}] ` +
-        `/Resources << /Font << /F1 ${fontIds[0]} 0 R /F2 ${fontIds[1]} 0 R >>${xobjects} >> ` +
+        `/Resources << /Font << /F1 ${fontIds[0]} 0 R /F2 ${fontIds[1]} 0 R${families} >>${xobjects} >> ` +
         `/Contents ${doc.stream('', content)} 0 R >>`,
     );
   const kids = contents.map((c) => page(c));

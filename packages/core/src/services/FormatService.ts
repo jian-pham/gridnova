@@ -10,6 +10,7 @@ import type { GridCore } from '../core/GridCore';
 import type { FormatChange } from '../model/History';
 import { CellStore } from '../model/CellStore';
 import { alive, redrawRows } from './NoteService';
+import { cellImages } from '../export/cellLook';
 
 type CellId = { rowId: string; colId: string };
 
@@ -147,14 +148,17 @@ export class FormatService<T> {
   }
 }
 
-/** The parts of a format that are text of their own: a number format, borders, a font. */
+/** The parts of a format that are text of their own: a number format, borders, a font, a gradient. */
 const TEXT_PARTS = [
   'numberFormat',
   'borderTop',
   'borderRight',
   'borderBottom',
   'borderLeft',
+  'borderDiagonalUp',
+  'borderDiagonalDown',
   'fontFamily',
+  'gradient',
 ] as const;
 
 /** Keeps only the parts that say something; null when nothing is left. */
@@ -197,4 +201,7 @@ export function applyFormat(cell: HTMLElement, f: CellFormat): void {
   if (f.borderLeft) s.borderLeft = f.borderLeft;
   if (f.fontFamily) s.fontFamily = f.fontFamily;
   if (f.fontSize) s.fontSize = `${f.fontSize}pt`;
+  // the gradient and the diagonal borders, over the background color
+  const images = cellImages(f);
+  if (images) s.backgroundImage = images;
 }

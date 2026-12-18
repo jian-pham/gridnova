@@ -1394,6 +1394,50 @@ testing and an audited VPAT, SSR in meta-framework apps, CI on GitHub, Safari on
 - **89:** gradient fills (first stop colour in cell formats, the gradient in Excel output),
   diagonal borders read and written, font names used in the PDF when the app gives the font.
 
+Done (88): `chartFormat: 'native'` now also writes area (`c:areaChart`, see-through as the grid
+draws it), scatter (`c:scatterChart`, the first shown series as `xVal` against the others, two
+value axes; one series is numbered), doughnut (`c:doughnutChart`, hole 58% as the grid's),
+stacked bar, 100% bar and stacked area (`grouping` `stacked` / `percentStacked`, `overlap` 100
+for bars, one value axis, the 100% axis as percents and not fixed by `yMin` / `yMax`), and
+series drawn as areas in bar charts (a combo with an area group). Pie and doughnut follow the
+grid's slices: only values above zero, colored by their place among them, data labels as
+shares. With more than eight slices the eighth and later fold into "Other" (`chartOther`).
+Decision: the folded values go to a hidden helper sheet, `Chart data` (named apart from the
+sheets and `Lists`), as formulas over the chart's cells (`='Sheet1'!$B$5` per kept slice,
+`SUMIF(rest,">0")` for Other, results cached), not as literal caches (`c:numLit`):
+literals would freeze the chart, which round 5 promised follows edits in Excel. Rejected also:
+hidden rows or columns on the data sheet (an import would read them back as data, and charts
+skip hidden cells unless `plotVisOnly` is off). What is lost: which categories are kept is
+fixed when the file is written (Excel does not re-rank), and a number or date category is
+written as text. `buildXlsx` callers opt in with `XlsxChart.other`. The 100% bar of the grid
+scales by absolute values; Excel's `percentStacked` uses signed ones, so the two differ only
+with negative values. Validation: a test helper checks every chart part of every kind against
+the element order of the 2006 schema (`test/helpers/chartSchema.ts`), with every part parsed,
+every relationship target present and a content type for each part. Not done: opening the
+files in Excel (group A's LibreOffice script covers LibreOffice).
+
+Done (89): `CellFormat` gains `gradient` and `borderDiagonalUp` / `borderDiagonalDown`.
+Decision: the gradient is kept as CSS text (`linear-gradient(135deg, #ff0000 0%, #0000ff 100%)`,
+`radial-gradient(circle at 50% 50%, …)` for Excel's path kind), not an object: formats are
+compared, stored and normalized key by key as plain values, and the grid can draw the text as
+it is. Only what `parseGradient` reads back (hex or `rgb()` stops, an angle, a side or a
+centre) is drawn or written, rebuilt from its parts, so no other CSS (an image URL) gets in.
+`'full'` reads `gradientFill` with `background` set to the first stop (what PDF and Word draw,
+which have no gradients), the gradient only when every stop's color resolves; Excel's degrees
+(clockwise from left-to-right) map to CSS's (from bottom-to-top) by 90°. Excel's path box
+(`left` / `right` / `top` / `bottom`) becomes a circle at its middle, so an uneven box is not
+kept. Diagonals: Excel holds one line style for both directions, so a format with two
+different ones writes `Down`'s. The grid and print draw diagonals as corner-to-corner
+gradients with `calc()` stops (no data: URL, which a strict CSP would block); the PDF strokes
+lines, Word writes `tl2br` / `tr2bl`. PDF fonts: `fonts.families` maps font names to `.ttf`
+files (alone or `{ regular, bold? }`); with `includeCellFormats` a cell whose `fontFamily`
+(first name of a list, case ignored) is given is drawn in it as `/F3`, `/F4`, … (subset,
+only when used), bold through its bold file or stroked; other cells as before, and
+`fonts.regular` became optional so the rest can stay Helvetica. Rejected: matching font names
+loosely (`Arial Bold` to `Arial`), as a wrong font is worse than the fallback. Not done:
+gradients drawn in the PDF (it fills the first stop), and the grid's diagonals cannot be
+checked in jsdom (its CSS parser refuses `calc()` stops), so that test checks the CSS built.
+
 ## 90. Rich clipboard (group C)
 
 Copy puts `text/html` beside the TSV: a table with the cells' formats, number formats as Excel

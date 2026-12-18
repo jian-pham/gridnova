@@ -753,12 +753,21 @@ export interface PdfOptions extends Omit<PrintOptions, 'fontSize' | 'orientation
   /** Page margin in points. Default 34 (12 mm). */
   margin?: number;
   /**
-   * TrueType fonts to embed, for text outside Latin-1 (Vietnamese, CJK, …). Without them the
-   * built-in Helvetica is used and characters it cannot show print as `?`. Only the glyphs
-   * the document draws are embedded (see `subsetFonts`). Without `bold`, bold text is drawn
-   * by stroking the regular font.
+   * TrueType fonts to embed, for text outside Latin-1 (Vietnamese, CJK, …). Without
+   * `regular` the built-in Helvetica is used and characters it cannot show print as `?`.
+   * Only the glyphs the document draws are embedded (see `subsetFonts`). Without `bold`,
+   * bold text is drawn by stroking the regular font.
+   *
+   * `families` maps font names to their files: with `includeCellFormats`, a cell whose
+   * format names a font (`fontFamily`, the first name of a list, case ignored) is drawn in
+   * it, and in its `bold` file when bold (else the stroked regular). Cells naming a font not
+   * given use `regular` / `bold` as before.
    */
-  fonts?: { regular: PdfFontData; bold?: PdfFontData };
+  fonts?: {
+    regular?: PdfFontData;
+    bold?: PdfFontData;
+    families?: Record<string, PdfFontData | { regular: PdfFontData; bold?: PdfFontData }>;
+  };
   /**
    * Embed only the glyphs used from `fonts` (a subset font), not the whole file. Default
    * true; `false` embeds the files as given, e.g. for a PDF that is edited afterwards.

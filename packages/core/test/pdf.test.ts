@@ -458,6 +458,49 @@ describe('TrueType fonts', () => {
     expect(whole).not.toContain('FlateDecode');
   });
 
+  it('draws cells in the font their format names when the app gives it', () => {
+    const face = buildTtf(chars, true);
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    grid = createGrid<{ id: number; name: string }>(host, {
+      columns: [{ field: 'name' }],
+      rowData: [
+        { id: 1, name: 'Ha' },
+        { id: 2, name: 'aH' },
+        { id: 3, name: 'HH' },
+      ],
+      getRowId: (r) => r.id,
+    });
+    grid.setCellFormat([{ rowId: 1, colId: 'name' }], { fontFamily: '"Test Face", sans-serif' });
+    grid.setCellFormat([{ rowId: 2, colId: 'name' }], { fontFamily: 'test face', bold: true });
+    grid.setCellFormat([{ rowId: 3, colId: 'name' }], { fontFamily: 'Arial' });
+    const pdf = (o: Parameters<typeof grid.getPdfBytes>[0]) =>
+      checkStructure(grid.getPdfBytes({ compress: false, includeCellFormats: true, ...o }));
+    const s = pdf({ fonts: { families: { 'Test Face': face } }, subsetFonts: false });
+    // Helvetica stays the text's font; the named cells use the given one as F3
+    expect(s).toContain('/BaseFont /Helvetica ');
+    expect(s).toContain('/Subtype /Type0 /BaseFont /TestSans-Regular');
+    expect(s).toMatch(/\/Font << \/F1 \d+ 0 R \/F2 \d+ 0 R \/F3 \d+ 0 R >>/);
+    expect(s).toContain('BT /F3 9 Tf');
+    // H a: glyphs 2 3; bold without a bold file of the family: stroked
+    expect(s).toContain('<00020003> Tj');
+    expect(s).toContain('2 Tr BT /F3 9 Tf');
+    // a font not given (Arial) falls back to Helvetica
+    expect(s).toContain('(HH) Tj');
+    // a bold file of the family is used as it is
+    const both = pdf({
+      fonts: { families: { 'test face': { regular: face, bold: buildTtf(chars) } } },
+      subsetFonts: false,
+    });
+    expect(both).toMatch(/BT \/F4 9 Tf [^\n]* <00030002> Tj/);
+    expect(both).not.toContain('2 Tr BT /F4');
+    // without the cell formats, or without the family, nothing changes
+    expect(
+      pdf({ includeCellFormats: false, fonts: { families: { 'Test Face': face } } }),
+    ).not.toContain('/F3');
+    expect(pdf({})).not.toContain('/F3');
+  });
+
   it('writes the ToUnicode CMap in blocks of at most 100', () => {
     const used = new Map(
       Array.from({ length: 150 }, (_, i) => [i + 1, 0x41 + i] as [number, number]),
