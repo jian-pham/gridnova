@@ -27,6 +27,16 @@ async function audit(
   include = ['.gn-root'],
   disabled: string[] = [],
 ): Promise<string[]> {
+  // a pop-up fading in has its text at part opacity: contrast is checked once it is shown
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        // spinners and skeleton rows never end
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   let builder = new AxeBuilder({ page }).withTags(TAGS).disableRules(disabled);
   for (const sel of include) builder = builder.include(sel);
   const { violations } = await builder.analyze();
@@ -327,8 +337,7 @@ test.describe('theme presets', () => {
         await page.keyboard.press('Escape');
         await at('region').dblclick();
         await expect(editing.locator('.gn-list').first()).toBeVisible();
-        // the list's empty first choice has no name in any theme (a core issue, not a colour)
-        expect(await audit(page, ['.gn-list'], ['aria-toggle-field-name'])).toEqual([]);
+        expect(await audit(page, ['.gn-list'])).toEqual([]);
         await page.keyboard.press('Escape');
         await at('date').dblclick();
         await expect(editing.locator('.gn-calendar').first()).toBeVisible();
