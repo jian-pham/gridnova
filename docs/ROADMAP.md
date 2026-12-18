@@ -736,7 +736,7 @@ every new behaviour is opt-in unless an item says it fixes a bug.
 | 55  | Undo for inserting / deleting columns and merging              | A     | planned |
 | 56  | Insert rows from the cell menu; merged areas in the state      | A     | planned |
 | 57  | `applyTransaction` redraws only the rows it changed            | B     | done    |
-| 58  | Firefox: RTL resize handle, cell menu offset                   | B     | planned |
+| 58  | Firefox: RTL resize handle, cell menu offset                   | B     | done    |
 | 59  | `print()` under a strict CSP                                   | B     | planned |
 | 60  | Live-region announcements for sort, filter and grouping        | C     | planned |
 | 61  | Column group headers for assistive technology                  | C     | planned |
@@ -800,6 +800,20 @@ column the push does not write is the common live-price case).
 
 In right to left the column resize handle does not get the mouse (marked `test.fail`); the cell
 menu opens 3 px low inside a transformed page. Fix both and remove the `test.fail`.
+
+Done: neither was a Firefox bug alone. **Resize handle:** it sat 3 px outside the header cell,
+which clips it, so its box was centred on the cell's edge; Firefox rounds the mouse to whole
+pixels and gives the mirrored cell's edge pixel to the header pane, so a press on the handle's
+centre missed. In right to left the handle now lies inside the cell (`left: 0`); the `test.fail`
+is gone and the test also checks the handle is inside. **Menu offset:** `placeFixed` measured
+where `left: 0; top: 0` lands on the pop-up itself, while its opening animation
+(`translateY(-3px)`) was moving it, so every pop-up opened inside a transformed ancestor ended
+3 px low once the animation finished — in all three browsers; the test measured mid-animation,
+where Chromium and WebKit looked right. It now measures an empty probe in the same parent. The
+test waits for the animation and allows under 2 px in every browser. Rejected: a geometry
+fallback in the header's mousedown (a second hit test for one CSS cause); turning the animation
+off while measuring (it restarts the animation and leaves other transforms in place). Verified
+in Chromium, Firefox and WebKit.
 
 ## 59. `print()` under a strict CSP
 

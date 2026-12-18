@@ -38,15 +38,22 @@ export function downloadBlob(blob: Blob, fileName: string): void {
  * Puts a `position: fixed` element at viewport coordinates. Fixed is not always relative to
  * the viewport: inside an ancestor with a transform, a filter or `contain` (Storybook's zoomed
  * canvas, a page's animated panel) it is relative to that ancestor, so the place `left: 0;
- * top: 0` lands on is measured first and taken off.
+ * top: 0` lands on is measured first and taken off. It is measured with an empty probe in the
+ * same parent, not the element itself: the element's opening animation (a menu slides in from
+ * 3 px higher) moves its box while it runs, which put menus 3 px low once it had ended.
  */
 export function placeFixed(node: HTMLElement, left: number, top: number): void {
-  node.style.left = '0px';
-  node.style.top = '0px';
   node.style.bottom = '';
-  const origin = node.getBoundingClientRect();
-  const marginLeft = parseFloat(getComputedStyle(node).marginLeft) || 0;
-  const marginTop = parseFloat(getComputedStyle(node).marginTop) || 0;
-  node.style.left = `${Math.round(left - (origin.left - marginLeft))}px`;
-  node.style.top = `${Math.round(top - (origin.top - marginTop))}px`;
+  const probe = document.createElement('div');
+  const ps = probe.style;
+  ps.position = 'fixed';
+  ps.left = ps.top = '0px';
+  ps.width = ps.height = ps.margin = ps.padding = ps.border = '0';
+  ps.visibility = 'hidden';
+  ps.pointerEvents = 'none';
+  (node.parentNode ?? document.body).appendChild(probe);
+  const origin = probe.getBoundingClientRect();
+  probe.remove();
+  node.style.left = `${Math.round(left - origin.left)}px`;
+  node.style.top = `${Math.round(top - origin.top)}px`;
 }

@@ -437,10 +437,7 @@ test.describe('drop-downs', () => {
 });
 
 test.describe('pop-ups inside a transformed page', () => {
-  test('the filter popup, menus and lists open where they belong', async ({
-    page,
-    browserName,
-  }) => {
+  test('the filter popup, menus and lists open where they belong', async ({ page }) => {
     // tall enough for the popup under the header: no moving up to fit
     await page.setViewportSize({ width: 1280, height: 1100 });
     const grid = await openStory(page, 'grid--playground', { cellMenu: 'app items' });
@@ -471,10 +468,12 @@ test.describe('pop-ups inside a transformed page', () => {
     const cb = await box(c);
     await expect(popup).toBeHidden();
     await c.click({ button: 'right', position: { x: 10, y: 10 } });
-    const mb = await box(page.locator('.gn-menu').first());
-    expect(Math.abs(mb.x - (cb.x + 10))).toBeLessThan(3);
-    // Firefox puts it 3 px lower inside the transformed page (measured; Chromium and WebKit 0)
-    expect(Math.abs(mb.y - (cb.y + 10))).toBeLessThan(browserName === 'firefox' ? 4 : 3);
+    const menu = page.locator('.gn-menu').first();
+    // where it settles: it slides in from 3 px higher, which once put it 3 px low at the end
+    await menu.evaluate((m) => Promise.all(m.getAnimations().map((a) => a.finished)));
+    const mb = await box(menu);
+    expect(Math.abs(mb.x - (cb.x + 10))).toBeLessThan(2);
+    expect(Math.abs(mb.y - (cb.y + 10))).toBeLessThan(2);
   });
 });
 
@@ -720,11 +719,7 @@ test.describe('tooltips', () => {
 });
 
 test.describe('right to left', () => {
-  test('columns run from the right and pinned columns stay put', async ({ page, browserName }) => {
-    // Firefox sends the mouse over the resize handle of a right-to-left header to the header
-    // pane instead (elementFromPoint does find the handle), so the drag does not resize. A
-    // known gap: this marks it, and fails once it works
-    test.fail(browserName === 'firefox', 'RTL column resize does not take the mouse in Firefox');
+  test('columns run from the right and pinned columns stay put', async ({ page }) => {
     // the Direction toolbar sets dir="rtl" on the story root, as an Arabic or Hebrew page would,
     // and rtl: true on the grid
     await page.setViewportSize({ width: 900, height: 720 });
@@ -755,7 +750,10 @@ test.describe('right to left', () => {
     const region = header(grid, 'Region');
     const w0 = (await box(region)).width;
     const hb = await box(region.locator('.gn-resize'));
-    expect(hb.x).toBeLessThan((await box(region)).x + 10); // its edge is on the left
+    // its edge is on the left, and the handle lies inside the cell (Firefox gives the mouse on
+    // the mirrored edge pixel itself to the header pane)
+    expect(hb.x).toBeGreaterThanOrEqual((await box(region)).x);
+    expect(hb.x).toBeLessThan((await box(region)).x + 10);
     await drag(page, center(hb), { x: center(hb).x - 60, y: center(hb).y });
     expect((await box(region)).width).toBeCloseTo(w0 + 60, 0);
   });
