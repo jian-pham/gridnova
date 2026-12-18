@@ -73,6 +73,34 @@ describe('React content in cells', () => {
     expect(host.querySelector('.badge')).toBeNull();
   });
 
+  it('updates a portal in place when a pushed value redraws its cell', async () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    let grid: Grid<Row> | null = null;
+    await act(async () => {
+      root.render(
+        <GridNova<Row>
+          ref={(g) => {
+            grid = g;
+          }}
+          columns={columns}
+          rowData={rows.map((r) => ({ ...r }))}
+          getRowId={(r) => r.id}
+        />,
+      );
+    });
+    await flush();
+    const badge = host.querySelector('.gn-cell .badge')!;
+    expect(badge.textContent).toBe('Ann');
+    await act(async () => grid!.applyTransaction({ update: [{ id: 1, name: 'Anna' }] }));
+    await flush();
+    // the same element: React re-rendered the portal instead of mounting a new one
+    expect(host.querySelector('.gn-cell .badge')).toBe(badge);
+    expect(badge.textContent).toBe('Anna');
+    await act(async () => root.unmount());
+  });
+
   it('renders a JSX detail panel with the app context', async () => {
     host = document.createElement('div');
     document.body.appendChild(host);

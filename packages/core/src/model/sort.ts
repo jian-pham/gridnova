@@ -24,7 +24,28 @@ type Keys<T> =
  */
 export function sortNodes<T>(list: RowNode<T>[], sorters: Sorter<T>[]): RowNode<T>[] {
   if (!sorters.length || list.length < 2) return list;
+  const { order } = sortOrder(list, sorters);
   const n = list.length;
+  const out = new Array<RowNode<T>>(n);
+  for (let i = 0; i < n; i++) out[i] = list[order[i]];
+  return out;
+}
+
+/**
+ * How a sorted column compared its values in the last full sort: `typed` (number, date,
+ * boolean keys), `numbers` (a text column holding only numbers), `text` (ranked by the
+ * collator) or `compare` (a custom comparator). A text column's mode depends on all its
+ * values, so moving one row (`compareNodes`) needs to know it.
+ */
+export type SortMode = 'typed' | 'numbers' | 'text' | 'compare';
+
+/** `sortNodes` as positions into `list`, in sorted order, with the mode of each column. */
+export function sortOrder<T>(
+  list: RowNode<T>[],
+  sorters: Sorter<T>[],
+): { order: Uint32Array; modes: SortMode[] } {
+  const n = list.length;
+  const modes: SortMode[] = [];
   const columns: Keys<T>[] = sorters.map(({ col, dir }) => {
     const values = new Array(n);
     const read = col.read;
@@ -36,9 +57,13 @@ export function sortNodes<T>(list: RowNode<T>[], sorters: Sorter<T>[]): RowNode<
       values[i] = agg && id in agg ? agg[id] : read(node.data);
     }
     const compare = col.def.comparator;
-    if (compare) return { dir, values, compare };
+    if (compare) {
+      modes.push('compare');
+      return { dir, values, compare };
+    }
     // fold the direction and "blanks last" into the key, so comparing is one subtraction
-    const keys = toKeys(values, col.type);
+    const { keys, mode } = toKeys(values, col.type);
+    modes.push(mode);
     for (let i = 0; i < n; i++) keys[i] = keys[i] !== keys[i] ? Infinity : keys[i] * dir;
     return { dir, keys };
   });
@@ -50,9 +75,7 @@ export function sortNodes<T>(list: RowNode<T>[], sorters: Sorter<T>[]): RowNode<
       const { ranks, count } = denseRanks((columns[c] as { keys: Float64Array }).keys);
       order = countingSort(order, ranks, count);
     }
-    const out = new Array<RowNode<T>>(n);
-    for (let i = 0; i < n; i++) out[i] = list[order[i]];
-    return out;
+    return { order, modes };
   }
 
   // a custom comparator: compare row pairs, keys first where a column has them
@@ -71,9 +94,68 @@ export function sortNodes<T>(list: RowNode<T>[], sorters: Sorter<T>[]): RowNode<
     }
     return x - y;
   });
-  const out = new Array<RowNode<T>>(n);
-  for (let i = 0; i < n; i++) out[i] = list[order[i]];
-  return out;
+  return { order: Uint32Array.from(order), modes };
+}
+
+/** The value a sort reads from a row: tree parents show their totals. */
+function sortValue<T>(col: Column<T>, node: RowNode<T>, data: T): any {
+  const agg = node.aggregates;
+  return agg && col.colId in agg ? agg[col.colId] : col.read(data);
+}
+
+/** True when a value keeps a text column compared as numbers (`numbers` mode). */
+export function numberLike(v: unknown): boolean {
+  return isBlank(v) || typeof v === 'number';
+}
+
+/**
+ * Compares two rows the way `sortOrder` ordered them, given the modes it found, without
+ * the final tie-break on the position in the list: negative when `a` sorts first, 0 for a
+ * tie. `dataA` / `dataB` are the rows' values (a copy taken before a change, to find where
+ * a row was). The same keys as the full sort, so a row put back by binary search lands
+ * exactly where a full sort would put it.
+ */
+export function compareNodes<T>(
+  sorters: Sorter<T>[],
+  modes: SortMode[],
+  a: RowNode<T>,
+  dataA: T,
+  b: RowNode<T>,
+  dataB: T,
+): number {
+  for (let s = 0; s < sorters.length; s++) {
+    const { col, dir } = sorters[s];
+    const mode = modes[s];
+    const va = sortValue(col, a, dataA);
+    const vb = sortValue(col, b, dataB);
+    if (mode === 'compare') {
+      const r = col.def.comparator!(va, vb, dataA, dataB);
+      if (r) return r * dir;
+      continue;
+    }
+    if (mode === 'text') {
+      const ba = isBlank(va);
+      const bb = isBlank(vb);
+      if (ba || bb) {
+        if (ba && bb) continue;
+        return ba ? 1 : -1; // blanks last in both directions
+      }
+      const r = textCollator.compare(
+        typeof va === 'string' ? va : String(va),
+        typeof vb === 'string' ? vb : String(vb),
+      );
+      if (r) return r * dir;
+      continue;
+    }
+    let ka: number = mode === 'numbers' ? (isBlank(va) ? NaN : va) : typedKey(va, col.type);
+    let kb: number = mode === 'numbers' ? (isBlank(vb) ? NaN : vb) : typedKey(vb, col.type);
+    ka = ka !== ka ? Infinity : ka * dir;
+    kb = kb !== kb ? Infinity : kb * dir;
+    // Infinity - Infinity is NaN: two blanks tie
+    const d = ka - kb;
+    if (d) return d;
+  }
+  return 0;
 }
 
 /**
@@ -136,11 +218,12 @@ function steppedRanks(keys: Float64Array): { ranks: Uint32Array; count: number }
     const k = keys[i];
     if (k === Infinity) continue;
     let a = k - min;
+    // every key is checked: a fraction after a step of 1 was found still rules this out
     if (a !== Math.floor(a)) return null;
+    if (step === 1) continue;
     let b = step;
     while (b) [a, b] = [b, a % b];
     step = a;
-    if (step === 1) break;
   }
   if (step === 0) step = 1;
   const span = (max - min) / step;
@@ -167,31 +250,37 @@ function countingSort(order: Uint32Array, ranks: Uint32Array, count: number): Ui
   return out;
 }
 
+/** The key of one value of a number, date or boolean column. NaN marks a blank. */
+function typedKey(v: any, type: ColumnType | undefined, parsed?: Map<string, number>): number {
+  if (isBlank(v)) return NaN;
+  if (type === 'number') return toNumber(v) ?? 0;
+  if (type === 'boolean') return v ? 1 : 0;
+  if (typeof v !== 'string') return toDate(v)?.getTime() ?? 0;
+  let t = parsed?.get(v);
+  if (t === undefined) {
+    t = toDate(v)?.getTime() ?? 0;
+    parsed?.set(v, t);
+  }
+  return t;
+}
+
 /** Turns values into numeric keys with the same order as `compareValues`. NaN marks a blank. */
-function toKeys(values: any[], type: ColumnType | undefined): Float64Array {
+function toKeys(
+  values: any[],
+  type: ColumnType | undefined,
+): { keys: Float64Array; mode: SortMode } {
   const n = values.length;
   const keys = new Float64Array(n);
   if (type === 'number' || type === 'date' || type === 'boolean') {
     const parsed = new Map<string, number>(); // dates often repeat as strings
-    for (let i = 0; i < n; i++) {
-      const v = values[i];
-      if (isBlank(v)) keys[i] = NaN;
-      else if (type === 'number') keys[i] = toNumber(v) ?? 0;
-      else if (type === 'boolean') keys[i] = v ? 1 : 0;
-      else if (typeof v === 'string') {
-        let t = parsed.get(v);
-        if (t === undefined) parsed.set(v, (t = toDate(v)?.getTime() ?? 0));
-        keys[i] = t;
-      } else keys[i] = toDate(v)?.getTime() ?? 0;
-    }
-    return keys;
+    for (let i = 0; i < n; i++) keys[i] = typedKey(values[i], type, parsed);
+    return { keys, mode: 'typed' };
   }
 
   // text and select: numbers compare as numbers; anything else is ranked by the collator
-  const numbers = values.every((v) => isBlank(v) || typeof v === 'number');
-  if (numbers) {
+  if (values.every(numberLike)) {
     for (let i = 0; i < n; i++) keys[i] = isBlank(values[i]) ? NaN : values[i];
-    return keys;
+    return { keys, mode: 'numbers' };
   }
   // one Map lookup per row: each distinct text gets an id on first sight, ids get ranks after
   const ids = new Map<string, number>();
@@ -221,5 +310,5 @@ function toKeys(values: any[], type: ColumnType | undefined): Float64Array {
     rankOf[byText[i]] = rank;
   }
   for (let i = 0; i < n; i++) keys[i] = idOf[i] < 0 ? NaN : rankOf[idOf[i]];
-  return keys;
+  return { keys, mode: 'text' };
 }

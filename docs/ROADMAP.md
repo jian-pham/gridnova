@@ -1181,6 +1181,42 @@ column deleted before under the same id.
   into the sorted order) instead of sorting all rows again. Bench before / after at 1M rows.
 - **80:** the frame-time bench runs in Firefox and WebKit too; numbers in API.md, Performance.
 
+Done (80): `bench.config.ts` has Firefox and WebKit projects (`BENCH_BROWSERS` picks some;
+`BENCH_OUT` writes one file per browser). Script and layout time per frame come from the DevTools
+protocol, Chromium only; the other two report frame and call times. At 1M rows Firefox holds its
+headless 120 Hz in smooth, fling and jump scrolling and drops to about 60 fps sideways over 40
+columns; Playwright's WebKit for Windows paints in software at 58–79 ms a frame whatever the grid
+does (a 7 ms push still makes 33 ms frames), so its frame times measure that build; push calls
+cost 5–8 ms in all three. Not done: Safari on a Mac, a GPU, a 120 Hz display in Chromium.
+
+Done (78): `BodyView.updateNodes` no longer rebuilds these rows. Merged cells: the merge runs are
+worked out again and compared with the ones drawn; while they are the same the cells are written
+in place (a value that joins or splits a merge still builds every row again). `rowStyle`: the
+new style is written into the kept row elements, properties the old one set taken off and the
+grid's own position and height put back. `autoHeight`: a row is measured again only when one of
+its `autoHeight` cells changed content. Mounted content: `MountedContent` takes an optional
+`update(el)` (backward compatible); a cell drawn for an update collects its `{ mount }` content
+instead of mounting it, offers it to the content already in the cell, and keeps that content's
+element (and focus) when `update` returns true; otherwise the old content is cleaned up and the
+new one mounted into the same cell element, which also stays. React re-renders the same portal,
+Vue patches the vnode, Svelte sets the props of the same component (a `$state` props object),
+Angular sets the inputs of the same component. Tests: 6 in core, one each for React and Vue
+(the same element shows the new value).
+
+Done (79): `applyTransaction` and `applyRemoteChanges` tell the row model which rows changed
+(`noteChanged`); when the last pass saw the rows just before the push, a flat list (no grouping,
+tree or pivot, no formulas over cells) takes each changed row out of the sorted list (found by
+binary search on a copy of its old values), tests it against the filters again and puts it back
+by binary search, ties broken by its place in the data as the stable full sort does. The lists
+are rebuilt from slices once per push (a splice per row moved a million pointers each time). Up
+to 64 rows; more, or a text column of numbers that turns into text, sorts in full. Totals are
+still worked out over every row: moving them by the difference rounds sums and averages
+differently. A property test compares 216 random pushes (every sort mode, with and without
+filters, ties, blanks, mixed text and numbers) against a full pass. It found a bug of the full
+sort, fixed first: the stepped ranks stopped checking keys once the step was 1, so a fraction
+later on tied with the whole number below it. Bench (1M rows, 20 prices a frame, sorted by the
+pushed column, Chromium): 303 → 97 ms a call; 43 ms of the rest is the totals.
+
 ## 81–82. Pivot and server (group E)
 
 - **81:** the `dataSource` request carries `showAs`, `calculate` (as a description the server

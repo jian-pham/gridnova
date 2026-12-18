@@ -1,7 +1,8 @@
-import type { RowNode, CellRange } from '../types';
+import type { RowNode, CellRange, CellStyle } from '../types';
 import type { GridCore } from '../core/GridCore';
 import { PANES, type Pane, type PaneSet } from './Frame';
 import { appendContent, applyStyle, cellContent, createCell } from './CellView';
+import type { Mounted, PendingMount } from './mounts';
 import { closest, el } from './elements';
 import { isBlank, isSame } from '../utils/value';
 import { rowSpanRuns } from '../model/rowspan';
@@ -38,6 +39,52 @@ interface RowView<T> {
   cells: Map<number, HTMLElement>;
   /** Classes the row's data gave its elements (state, `rowClass`), to change them in place. */
   dataClass: string[];
+  /** What `rowStyle` gave the row's elements, to change it in place. */
+  style?: CellStyle;
+}
+
+/** True when two `rowStyle` results set the same properties to the same values. */
+function sameStyle(a: CellStyle | undefined, b: CellStyle | undefined): boolean {
+  if (a === b) return true;
+  const ka = a ? Object.keys(a) : [];
+  const kb = b ? Object.keys(b) : [];
+  if (ka.length !== kb.length) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  for (const k of ka) if (x[k] !== y[k]) return false;
+  return true;
+}
+
+/** True when two merge-run maps put the same cells together. */
+function sameRuns(a: Map<number, MergeRuns>, b: Map<number, MergeRuns>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [ci, x] of a) {
+    const y = b.get(ci);
+    if (!y || !!x.span !== !!y.span || x.start.length !== y.start.length) return false;
+    for (let i = 0; i < x.start.length; i++)
+      if (x.start[i] !== y.start[i] || x.end[i] !== y.end[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * Deep equality of a drawn node and a fresh one, where `keep` maps a fresh placeholder of
+ * mounted content to the element on the page that already shows it.
+ */
+function sameNode(a: Node, b: Node, keep: Map<Node, Node>): boolean {
+  if (keep.get(b) === a) return true;
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return false;
+  if (a.nodeType !== 1) return a.nodeValue === b.nodeValue;
+  const x = a as Element;
+  const y = b as Element;
+  const names = x.getAttributeNames();
+  if (names.length !== y.getAttributeNames().length) return false;
+  for (const n of names) if (x.getAttribute(n) !== y.getAttribute(n)) return false;
+  const ca = a.childNodes;
+  const cb = b.childNodes;
+  if (ca.length !== cb.length) return false;
+  for (let i = 0; i < ca.length; i++) if (!sameNode(ca[i], cb[i], keep)) return false;
+  return true;
 }
 
 /** True when two rows' column spans are the same. */
@@ -57,7 +104,7 @@ const PAINTED = new Set(['class', 'style', 'id', 'aria-selected']);
  * attributes, inline styles (through the CSSOM, which a strict CSP allows) and content. A
  * flash that is running keeps its start, so writing the cell again does not jump it ahead.
  */
-function morph(cell: HTMLElement, fresh: HTMLElement): void {
+function morph(cell: HTMLElement, fresh: HTMLElement, keep?: Map<Node, Node>): boolean {
   const flashing =
     cell.classList.contains('gn-cell-flash') && fresh.classList.contains('gn-cell-flash')
       ? cell.style.getPropertyValue('--gn-flash-delay')
@@ -75,8 +122,20 @@ function morph(cell: HTMLElement, fresh: HTMLElement): void {
   const a = cell.childNodes;
   const b = fresh.childNodes;
   let same = a.length === b.length;
-  for (let i = 0; same && i < a.length; i++) same = a[i].isEqualNode(b[i]);
-  if (!same) cell.replaceChildren(...b);
+  for (let i = 0; same && i < a.length; i++)
+    same = keep?.size ? sameNode(a[i], b[i], keep) : a[i].isEqualNode(b[i]);
+  if (same) return false;
+  if (!keep?.size) {
+    cell.replaceChildren(...b);
+    return true;
+  }
+  // mounted content that took the new value stays: its element moves into the new content
+  const active = document.activeElement as HTMLElement | null;
+  for (const [placeholder, host] of keep) (placeholder as ChildNode).replaceWith(host);
+  cell.replaceChildren(...b);
+  if (active && active !== document.activeElement && cell.contains(active))
+    active.focus({ preventScroll: true });
+  return true;
 }
 
 export interface CellHit {
@@ -150,17 +209,26 @@ export class BodyView<T> {
    * Draws the rendered rows of these nodes (or every rendered row), and the group and
    * tree-parent rows whose totals may have moved, again where they stand: each cell is drawn
    * afresh and written into the element on the page, only where it differs. The elements
-   * stay, so a double click across a live update still lands on one cell. Rows whose layout
-   * may change with their values (merged cells, measured heights, row styles) are built again.
+   * stay, so a double click across a live update still lands on one cell. Merged cells stay
+   * in place while the merges stay as they were (else every row is built again); `rowStyle`
+   * is written in place; `autoHeight` rows are measured again when a cell's content changed;
+   * mounted content (framework components) is offered the new content first (`update`).
    */
   updateNodes(nodes: Iterable<RowNode<T>> | 'all'): void {
     const { g } = this;
-    if (this.mergeRuns().size || g.heights.auto || g.opts.rowStyle) {
-      if (nodes !== 'all') return this.refreshNodes(nodes);
+    const before = this.merges;
+    const runs = this.mergeRuns();
+    if (
+      runs.size &&
+      (!before || before.columns !== g.columns.displayed || !sameRuns(before.runs, runs))
+    ) {
+      // a changed value joined or split merged cells: every row is built again
       this.invalidate();
       this.render();
       return;
     }
+    const auto = g.heights.auto;
+    const toMeasure = new Set<RowView<T>>();
     const set = nodes === 'all' ? null : new Set(nodes);
     const open = g.editing.current;
     const rowEdit = g.editing.rowSession;
@@ -185,21 +253,96 @@ export class BodyView<T> {
         }
         view.dataClass = dataClass;
       }
+      if (g.opts.rowStyle || view.style) this.restyle(view, idx);
       for (const [ci, cell] of view.cells) {
         if (open && open.node === n && open.colIndex === ci) continue;
-        const fresh = createCell(g, n, cols[ci], idx, ci);
-        this.applySpan(fresh, view, ci);
-        if (g.mounts.size && (g.mounts.has(cell) || g.mounts.has(fresh))) {
-          // mounted content (a framework component) belongs to its element: swap the element
-          g.mounts.dispose(cell);
-          cell.replaceWith(fresh);
-          view.cells.set(ci, fresh);
-          continue;
-        }
-        morph(cell, fresh);
+        const changed = this.updateCell(view, idx, ci, cell);
+        if (changed && auto && cols[ci].def.autoHeight) toMeasure.add(view);
       }
     }
+    // only rows whose measured cells show something else: a height follows its text
+    if (toMeasure.size) this.measure(toMeasure);
     this.render();
+  }
+
+  /**
+   * Draws one cell afresh and writes it into the cell on the page. Mounted content there is
+   * offered the new content (`MountedContent.update`) and stays when it takes it; otherwise
+   * it is cleaned up and the new content mounted, in the same cell element. True when the
+   * cell's content changed.
+   */
+  private updateCell(view: RowView<T>, idx: number, ci: number, cell: HTMLElement): boolean {
+    const { g } = this;
+    const pending: PendingMount[] = [];
+    g.mounts.pending = pending;
+    let fresh: HTMLElement;
+    try {
+      fresh = createCell(g, view.node, g.columns.displayed[ci], idx, ci);
+      this.applySpan(fresh, view, ci);
+      this.applyMerge(fresh, view, idx, ci);
+    } finally {
+      g.mounts.pending = null;
+    }
+    // a merged cell below the first row of its run drops its content
+    const live = pending.filter((p) => fresh.contains(p.host));
+    const old = g.mounts.of(cell);
+    if (!live.length && !old.length) return morph(cell, fresh);
+    const keep = new Map<Node, Node>();
+    const used = new Set<Mounted>();
+    const list: Mounted[] = [];
+    const toMount: Array<[PendingMount, number]> = [];
+    live.forEach((p, i) => {
+      const o = old.length === live.length ? old[i] : undefined;
+      if (o?.host && cell.contains(o.host) && p.content.update?.(o.host)) {
+        keep.set(p.host, o.host);
+        used.add(o);
+        list[i] = { host: o.host, content: p.content, cleanup: o.cleanup };
+      } else toMount.push([p, i]);
+    });
+    for (const o of old) if (!used.has(o)) o.cleanup?.();
+    for (const [p, i] of toMount) {
+      const cleanup = p.content.mount(p.host);
+      list[i] = {
+        host: p.host,
+        content: p.content,
+        cleanup: typeof cleanup === 'function' ? cleanup : undefined,
+      };
+    }
+    g.mounts.set(
+      cell,
+      list.filter((m) => m.cleanup || m.content?.update),
+    );
+    return morph(cell, fresh, keep) || toMount.length > 0;
+  }
+
+  /** Writes `rowStyle` into the row's elements again, keeping them. */
+  private restyle(view: RowView<T>, idx: number): void {
+    const next = this.g.opts.rowStyle?.(view.node) ?? undefined;
+    if (sameStyle(view.style, next)) return;
+    for (const p of PANES) {
+      const row = view.rows[p];
+      if (!row) continue;
+      for (const k of Object.keys(view.style ?? {})) {
+        if (k.startsWith('--')) row.style.removeProperty(k);
+        else (row.style as unknown as Record<string, string>)[k] = '';
+      }
+      // what the grid itself sets: a property the old style overrode comes back
+      this.place(row, idx, p);
+      if (next) applyStyle(row, next);
+    }
+    view.style = next;
+  }
+
+  /** The grid's own position and size of a row element. */
+  private place(row: HTMLElement, index: number, p: Pane): void {
+    const { g } = this;
+    const rh = g.heights.cellHeight(index);
+    row.style.transform = `translateY(${g.heights.top(index)}px)`;
+    row.style.height = `${rh}px`;
+    // cells center their text with this line height
+    if (rh !== g.heights.base) row.style.setProperty('--gn-row-height', `${rh}px`);
+    else row.style.removeProperty('--gn-row-height');
+    row.style.width = `${g.columns.widths[p]}px`;
   }
 
   /** Classes of a row that come from its data: its state and `rowClass`. */
@@ -802,8 +945,6 @@ export class BodyView<T> {
   private createRow(index: number): RowView<T> {
     const { g } = this;
     const node = g.display.rows[index];
-    const top = g.heights.top(index);
-    const rh = g.heights.cellHeight(index);
     // after the header rows, counting the rows of earlier pages
     const ariaIndex =
       g.frame.headerRows +
@@ -818,6 +959,7 @@ export class BodyView<T> {
       rows: { left: null, center: null, right: null },
       cells: new Map(),
       dataClass: this.dataClass(node),
+      style: g.opts.rowStyle?.(node) ?? undefined,
     };
     const frozen = g.sheetSvc.frozenRows;
     let cls = `gn-row ${index % 2 ? 'gn-row-odd' : 'gn-row-even'}`;
@@ -829,7 +971,6 @@ export class BodyView<T> {
     if (g.editing.rowSession?.node === node) cls += ' gn-row-editing';
     if (index === this.hoverIndex) cls += ' gn-row-hover';
     if (view.dataClass.length) cls += ` ${view.dataClass.join(' ')}`;
-    const rowStyle = g.opts.rowStyle?.(node);
 
     const offsets: Record<Pane, number> = {
       left: 0,
@@ -841,11 +982,7 @@ export class BodyView<T> {
       if (!cols.length) continue;
       // the frozen rows go to their own band, which stays under the header
       const row = el('div', cls, index < frozen ? g.frame.frozen[p] : g.frame.body[p]);
-      row.style.transform = `translateY(${top}px)`;
-      row.style.height = `${rh}px`;
-      // cells center their text with this line height
-      if (rh !== g.heights.base) row.style.setProperty('--gn-row-height', `${rh}px`);
-      row.style.width = `${g.columns.widths[p]}px`;
+      this.place(row, index, p);
       row.dataset.r = String(index);
       row.dataset.rowId = String(node.id);
       row.setAttribute('role', 'row');
@@ -855,7 +992,7 @@ export class BodyView<T> {
         if (g.canOpen(node)) row.setAttribute('aria-expanded', String(node.expanded));
         if (node.childrenState === 'loading') row.setAttribute('aria-busy', 'true');
       }
-      if (rowStyle) applyStyle(row, rowStyle);
+      if (view.style) applyStyle(row, view.style);
       view.rows[p] = row;
       if (p === 'center') continue; // filled by render() for the visible columns only
       cols.forEach((col, i) => {

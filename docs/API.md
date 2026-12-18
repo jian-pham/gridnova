@@ -837,7 +837,9 @@ const result = grid.applyTransaction(
   - A row the user added has no saved state: every field that differs from the server's is a conflict.
 - `remove` takes a row out even when the user changed it, with the rows under it in a tree. Undo forgets what it had for those rows.
 - Sorting, filters, groups, totals and pivot follow the new data. Cells already marked invalid are checked again.
-- An update that only changes values is drawn in place: the header is left alone and the changed rows' cells are written into the elements already on the page, so a cell under the pointer stays the same element (a double click during fast pushes opens the editor). When the written fields are not read by any sort, column filter or grouping (and there is no quick filter, advanced filter, tree data or pivot) the rows are not worked out again at all, and the footer and group totals move by the difference; otherwise they are, and the rows are drawn in place when none moved, or laid out again when one did. Adds and removes lay out again. `applyRemoteChanges` and `viewportSource` pushes are drawn the same way.
+- An update that only changes values is drawn in place: the header is left alone and the changed rows' cells are written into the elements already on the page, so a cell under the pointer stays the same element (a double click during fast pushes opens the editor). When the written fields are not read by any sort, column filter or grouping (and there is no quick filter, advanced filter, tree data or pivot) the rows are not worked out again at all, and the footer and group totals move by the difference; otherwise they are, and the rows are drawn in place when none moved, or laid out again when one did. Adds and removes lay out again.
+- Rows with merged cells (`merge`, `rowSpan`, `mergeCells`) are updated in place while the merges stay as they were (a value that joins or splits a merge builds the rows again); `rowStyle` is written into the kept row elements (properties the old style set and the new one does not are taken off); an `autoHeight` row is measured again only when a cell's content changed; mounted content is offered the new value first (see `update` under [Components in cells](#components-in-cells-react-vue)).
+- When a push of up to 64 rows writes a field a sort or a filter reads (flat rows: no grouping, tree data or pivot, no formulas over cells), only the changed rows move: each is taken out of the sorted list, tested against the filters again and put back by binary search, ties kept in data order as the full sort keeps them, so the rows come out in exactly the order a full sort gives. The footer totals are still worked out over every row (moving them by the difference would round sums and averages differently). A larger push, or one that turns a text column of numbers into text (or back), sorts every row again. `applyRemoteChanges` and `viewportSource` pushes are drawn the same way.
 - Cells flash (see [Cell flash](#cell-flash)) as `flashChanges` and the columns' `flash` say; `{ flash: true }` or `false` decides for this call.
 - With a `dataSource` only `update` applies, to the rows loaded; `add` and `remove` are ignored (call `refreshServerRows()`).
 - An open editor is committed first, as with `setRowData`.
@@ -1198,6 +1200,8 @@ const columns: VueColumnDef<Order>[] = [
 ```
 
 Components mount when a cell is drawn and unmount when it leaves (scrolling, sorting, new data), so keep long-lived state outside the cell. Without a framework, return `{ mount(el) { …; return cleanup } }` from a renderer to manage content yourself.
+
+When a pushed value (`applyTransaction`, `applyRemoteChanges`, `viewportSource`) redraws a cell in place, the content mounted there is offered the new content first: `{ mount, update(el) }`, where `update` shows the new content in `el` (the element the earlier content was mounted into) and returns true; that content then stays, and its first cleanup still runs when the cell goes. Without `update`, or when it returns false, the earlier content is cleaned up and the new one mounted, in the same cell element. The React, Vue, Svelte and Angular wrappers provide `update`: the same portal re-renders (React), the vnode is patched (Vue), the props of the same component are set (Svelte `cell()`, Angular `ngCell()` inputs), so component state and focus stay. Content inside such a cell shown by a framework updates asynchronously, so an `autoHeight` cell is measured again only when its plain content changed.
 
 ## Menus
 
@@ -2924,7 +2928,23 @@ What changed, none of it visible in the API:
 | Jump to a random place each frame    |      16.7 ms |   16.7 ms |        1 / 300 |         4.9 ms |                 2.8 ms |
 | Sideways, 40 columns, 120 px a frame |      16.7 ms |   16.8 ms |        0 / 300 |         1.7 ms |                 1.4 ms |
 
-Building the million rows took 0.7 s and `createGrid` 0.9 s. A frame that redraws every row in view (fling, jump) costs about 8 ms of the 16.7 ms budget; the row at the top of the view was missing in 1 frame of 300 in those two cases. Headless Chromium paints without a GPU, so paint and compositing are not in these numbers, and a slower machine or a 120 Hz display has less room. Firefox and Safari were not measured.
+Building the million rows took 0.7 s and `createGrid` 0.9 s. A frame that redraws every row in view (fling, jump) costs about 8 ms of the 16.7 ms budget; the row at the top of the view was missing in 1 frame of 300 in those two cases. Headless Chromium paints without a GPU, so paint and compositing are not in these numbers, and a slower machine or a 120 Hz display has less room.
+
+### Firefox and WebKit
+
+The bench runs in the three browsers of Playwright (`BENCH_BROWSERS=firefox` or a comma list runs fewer; `BENCH_OUT=out.json` writes `out.chromium.json`, `out.firefox.json`, `out.webkit.json`). Firefox and WebKit have no DevTools protocol, so script and layout time per frame are only measured in Chromium, and both round `performance.now()` to whole milliseconds. Same laptop, Playwright 1.66 (Firefox 162, WebKit 27.2 for Windows), 1,000,000 rows, one run while other work shared the machine (Chromium in the same run for comparison):
+
+| Case                                 | Chromium median / p95 | Firefox median / p95 | WebKit median / p95 |
+| ------------------------------------ | --------------------: | -------------------: | ------------------: |
+| Smooth, 100 px a frame               |        16.7 / 16.8 ms |        8.3 / 10.5 ms |          58 / 64 ms |
+| Fling, 3,000 px a frame              |        16.7 / 33.4 ms |        8.4 / 15.6 ms |          79 / 86 ms |
+| Jump to a random place each frame    |        16.7 / 33.4 ms |        8.3 / 12.0 ms |          78 / 85 ms |
+| Sideways, 40 columns, 120 px a frame |        16.7 / 16.8 ms |       17.3 / 46.3 ms |          66 / 78 ms |
+| Push 20 prices, unsorted (call)      |          5.2 / 7.1 ms |             6 / 8 ms |            7 / 9 ms |
+| Push, sorted by another column       |          5.4 / 7.3 ms |             6 / 8 ms |            6 / 8 ms |
+| Push, sorted by the pushed column    |          138 / 158 ms |         254 / 836 ms |        208 / 284 ms |
+
+Headless Firefox runs its frames at 120 Hz, not 60, so 8.3 ms is its full rate: smooth, fling and jump keep it; sideways scrolling over 40 columns drops to about 60 fps with some long frames (36 of 300 over 25 ms). WebKit for Windows (Playwright's build, software painting) takes 58–79 ms a frame whatever the grid does: a push that costs 7 ms of script still gives 33 ms frames, so its frame times measure that build, not the grid; Safari on a Mac needs its own run. The grid's own work per push (the call times) is close in the three browsers, except the push into the sorted column, where Firefox and WebKit are slower at the million-row totals and list copies.
 
 ### Server pushes in a browser
 
@@ -2936,7 +2956,9 @@ The same bench also pushes 20 new prices of rows in view with `applyTransaction`
 | Sorted by a column the push leaves |             156 ms |            3.0 ms |              167 ms |            16.7 ms |                       56 |     0 |
 | Sorted by the pushed column        |             360 ms |            456 ms |              367 ms |             467 ms |                       56 |    56 |
 
-Sorted by the pushed column, rows move, so the million rows are sorted again on each push, as before; the difference between the two runs there is noise of the busy machine (a second pair of runs gave 444 and 462 ms).
+Sorted by the pushed column, rows move, so the million rows were sorted again on each push; the difference between the two runs there is noise of the busy machine (a second pair of runs gave 444 and 462 ms).
+
+Since the changed rows alone are moved (round 5), the same case on the same laptop, run after run in one session: a median call of 303 ms before, 97 ms after (p95 372 → 130 ms). Of what is left, about 7 ms moves the rows, 43 ms works the footer totals (`sum` of Qty, `avg` of Price) out over the million rows and 9 ms lays the rows in view out again; the rows still move, so the 56 rows in view are built again.
 
 ## Theming
 

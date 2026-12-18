@@ -1,9 +1,10 @@
 import { writeFileSync } from 'node:fs';
-import { test, type Page } from '@playwright/test';
+import { test, type Page, type TestInfo } from '@playwright/test';
 
-// Frame times while the grid scrolls in Chromium, one step per frame. The page (bench/page)
-// builds the rows and the grid; this drives it and reads Chromium's own counters of script,
-// style and layout time. ROWS and COLS set the size (default 1,000,000 × 6).
+// Frame times while the grid scrolls, one step per frame, in each browser of bench.config.ts.
+// The page (bench/page) builds the rows and the grid; this drives it. In Chromium it also reads
+// the browser's own counters of script, style and layout time (DevTools protocol, which
+// Firefox and WebKit do not offer: there those columns are empty). ROWS and COLS set the size (default 1,000,000 × 6).
 
 const ROWS = Number(process.env.ROWS ?? 1_000_000);
 const FRAMES = Number(process.env.FRAMES ?? 300);
@@ -16,17 +17,20 @@ interface Result {
   'max ms': number;
   'dropped (> 25 ms)': number;
   'blank frames': number;
-  'script ms/frame': number;
-  'layout+style ms/frame': number;
+  'script ms/frame': number | null;
+  'layout+style ms/frame': number | null;
 }
 
 const results: Result[] = [];
 const setup: Record<string, number> = {};
 
+let browser = '';
+
 async function run(page: Page, name: string, kind: string): Promise<void> {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Performance.enable');
+  const cdp = browser === 'chromium' ? await page.context().newCDPSession(page) : null;
+  await cdp?.send('Performance.enable');
   const metric = async () => {
+    if (!cdp) return { script: NaN, layout: NaN };
     const { metrics } = await cdp.send('Performance.getMetrics');
     const get = (n: string) => (metrics.find((m) => m.name === n)?.value ?? 0) * 1000;
     return {
@@ -45,6 +49,7 @@ async function run(page: Page, name: string, kind: string): Promise<void> {
   const sorted = [...gaps].sort((a: number, b: number) => a - b);
   const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
   const r1 = (v: number) => Math.round(v * 10) / 10;
+  const perFrame = (v: number) => (Number.isNaN(v) ? null : r1(v / gaps.length));
   results.push({
     case: name,
     frames: gaps.length,
@@ -54,10 +59,14 @@ async function run(page: Page, name: string, kind: string): Promise<void> {
     // a frame that took more than one and a half display frames (60 Hz): one was skipped
     'dropped (> 25 ms)': gaps.filter((g: number) => g > 25).length,
     'blank frames': misses,
-    'script ms/frame': r1((after.script - before.script) / gaps.length),
-    'layout+style ms/frame': r1((after.layout - before.layout) / gaps.length),
+    'script ms/frame': perFrame(after.script - before.script),
+    'layout+style ms/frame': perFrame(after.layout - before.layout),
   });
 }
+
+test.beforeEach(({ browserName }) => {
+  browser = browserName;
+});
 
 test('scroll frame times', async ({ page }) => {
   await page.goto(`/__bench/index.html?rows=${ROWS}`);
@@ -128,10 +137,16 @@ test('push frame times', async ({ page }) => {
   }
 });
 
-test.afterAll(() => {
-  console.log(`\nsetup: ${JSON.stringify(setup)}`);
+// eslint-disable-next-line no-empty-pattern -- Playwright wants the fixtures object destructured
+test.afterAll(({}, info: TestInfo) => {
+  console.log(`\n${info.project.name} setup: ${JSON.stringify(setup)}`);
   if (results.length) console.table(results);
   if (pushes.length) console.table(pushes);
-  if (process.env.BENCH_OUT)
-    writeFileSync(process.env.BENCH_OUT, JSON.stringify({ setup, results, pushes }, null, 2));
+  // one file per browser: BENCH_OUT=out.json writes out.chromium.json, out.firefox.json, ...
+  const out = process.env.BENCH_OUT;
+  if (out)
+    writeFileSync(
+      out.replace(/(\.json)?$/, `.${info.project.name}.json`),
+      JSON.stringify({ browser: info.project.name, setup, results, pushes }, null, 2),
+    );
 });
