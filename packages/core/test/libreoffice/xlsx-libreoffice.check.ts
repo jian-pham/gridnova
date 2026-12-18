@@ -548,6 +548,8 @@ interface Case {
     unlocked?: string[];
     /** Cells (`B2`) that keep an Excel hyperlink to an outside address. */
     links?: string[];
+    /** Cells of rich text, read back with the same runs as from the grid's file. */
+    richText?: number;
   };
   /** Cells whose value LibreOffice cannot give (volatile functions): left out of the check. */
   skip?: string[];
@@ -889,7 +891,76 @@ const CASES: Case[] = [
       }).getExcelBytes(),
     keeps: { links: ['B2', 'B3'] },
   },
+  {
+    // runs of rich text over cell formats; a formula reads the runs' text
+    name: 'rich text',
+    bytes: () => {
+      const grid = make({
+        columns: [
+          { field: 'note', richText: true },
+          { field: 'len', type: 'number', formulas: true },
+        ],
+        rowData: [
+          {
+            id: 1,
+            note: {
+              richText: [
+                { text: 'Due ' },
+                { text: 'today', bold: true, color: '#dc2626' },
+                { text: ', call', italic: true, underline: true },
+              ],
+            },
+            len: '=LEN(A1)',
+          },
+          {
+            id: 2,
+            note: {
+              richText: [
+                { text: 'old', strike: true, fontFamily: 'Courier New' },
+                { text: ' new', fontSize: 16 },
+              ],
+            },
+            len: '=LEN(A2)&""',
+          },
+        ],
+      });
+      grid.setCellFormat([{ rowId: 2, colId: 'note' }], { italic: true, color: '#1d4ed8' });
+      return grid.getExcelBytes();
+    },
+    keeps: { richText: 2 },
+  },
 ];
+
+/**
+ * The rich text cells of a file's first sheet as they look: each run's font over its cell's,
+ * over the file's normal font. The reader keeps a run's look relative to its cell, and two
+ * writers split a font between cell and run differently (LibreOffice gives the cell its first
+ * run's font and every run a whole font of its own), so that is what is compared.
+ */
+async function shownRuns(bytes: Uint8Array) {
+  const sheet = await readXlsxSheet(bytes, { richText: true, formats: 'full' });
+  const styles = text(unzip(bytes).get('xl/styles.xml'));
+  const normal = /<fonts[^>]*>\s*<font>([\s\S]*?)<\/font>/.exec(styles)?.[1] ?? '';
+  const name = /<name val="([^"]*)"/.exec(normal)?.[1];
+  const size = Number(/<sz val="([^"]*)"/.exec(normal)?.[1] ?? 11);
+  return (sheet.richText ?? []).map(({ row, col, runs }) => {
+    const f = sheet.formats.find((x) => x.row === row && x.col === col)?.format ?? {};
+    return {
+      row,
+      col,
+      runs: runs.map((r) => ({
+        text: r.text,
+        bold: !!(r.bold || f.bold),
+        italic: !!(r.italic || f.italic),
+        underline: !!(r.underline || f.underline),
+        strike: !!r.strike,
+        color: r.color ?? f.color ?? null,
+        font: r.fontFamily ?? f.fontFamily ?? name,
+        size: r.fontSize ?? f.fontSize ?? size,
+      })),
+    };
+  });
+}
 
 // ------------------------------------------------------------------ the checks
 
@@ -1034,6 +1105,11 @@ describe.skipIf(!soffice)('LibreOffice opens the exported files', () => {
               sheet.formats.filter((f) => f.format.locked === false).map((f) => at(f.row, f.col)),
             ).toEqual(unlocked);
           }
+        }
+        if (c.keeps?.richText !== undefined) {
+          const back = await shownRuns(saved);
+          expect(back.length).toBe(c.keeps.richText);
+          expect(back).toEqual(await shownRuns(files.get(c.name)!));
         }
       });
 

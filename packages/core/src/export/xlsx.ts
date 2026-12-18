@@ -1,4 +1,5 @@
-import type { CellFormat, SheetProtection } from '../types/cells';
+import type { CellFormat, RichTextRun, SheetProtection } from '../types/cells';
+import { cleanRuns } from '../utils/richText';
 import { zip, type ZipEntry } from './zip';
 import { toSerial } from '../utils/value';
 import { safeUrl } from '../utils/url';
@@ -23,7 +24,39 @@ export interface XlsxFormulaCell {
   spill?: { rows: number; cols: number };
 }
 
-export type XlsxCell = string | number | boolean | Date | null | undefined | XlsxFormulaCell;
+/**
+ * A cell of rich text: runs of text, each with its own font (bold, italic, underline, strike,
+ * color, name, size), written as an inline string of runs, each with a whole font: the run's
+ * look over the cell's format.
+ */
+export interface XlsxRichTextCell {
+  richText: RichTextRun[];
+}
+
+export type XlsxCell =
+  string | number | boolean | Date | null | undefined | XlsxFormulaCell | XlsxRichTextCell;
+
+/** True for a cell of rich text. */
+export const isRichTextCell = (v: XlsxCell): v is XlsxRichTextCell =>
+  !!v && typeof v === 'object' && 'richText' in v;
+
+/** The runs of a rich text cell as the runs of an inline string, over the cell's format `f`. */
+function richTextXml(runs: RichTextRun[], f: CellFormat | undefined, bold: boolean): string {
+  let out = '';
+  for (const run of cleanRuns({ richText: runs })) {
+    const t = `<t xml:space="preserve">${esc(run.text)}</t>`;
+    // every run holds a whole font, what it leaves out being the cell's: a run without one is
+    // read as the cell's font by Excel but as the default style's by LibreOffice
+    const color = toArgb(run.color ?? f?.color);
+    const size = run.fontSize ?? (f?.fontSize && f.fontSize > 0 ? f.fontSize : 11);
+    out +=
+      `<r><rPr>${run.bold || bold || f?.bold ? '<b/>' : ''}${run.italic || f?.italic ? '<i/>' : ''}` +
+      `${run.strike ? '<strike/>' : ''}${run.underline || f?.underline ? '<u/>' : ''}` +
+      `<sz val="${Math.round(size * 100) / 100}"/>${color ? `<color rgb="${color}"/>` : ''}` +
+      `<rFont val="${esc(run.fontFamily ?? f?.fontFamily ?? 'Calibri')}"/></rPr>${t}</r>`;
+  }
+  return out || '<t></t>';
+}
 
 /** Error values an Excel cell can hold: a formula result among them is written as an error. */
 const EXCEL_ERRORS = new Set([
@@ -568,6 +601,14 @@ function sheetXml(
       let f = '';
       // cell metadata: 1 marks a dynamic-array formula (the only kind metadata.xml holds)
       let cm = '';
+      if (isRichTextCell(v)) {
+        const n = style(c, 0, b ? 2 : 0);
+        const f = formats.size ? formats.get(`${i}:${c}`) : undefined;
+        cells.push(
+          `<c r="${ref}" t="inlineStr"${s(n)}><is>${richTextXml(v.richText, f, b)}</is></c>`,
+        );
+        continue;
+      }
       if (v && typeof v === 'object' && !(v instanceof Date)) {
         if (v.dynamic) {
           const to = v.spill

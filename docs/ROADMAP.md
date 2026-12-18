@@ -1895,6 +1895,52 @@ copying a link cell as an HTML link.
 - **106:** with merges allowed, a pasted HTML table's `colspan` / `rowspan` become merged
   cells (round 6 gave the covered cells the area's format only).
 
+Done (105): a value `{ richText: [{ text, bold?, italic?, underline?, strike?, color?, fontFamily?,
+fontSize? }] }` (the shape ExcelJS uses), helpers in `utils/richText.ts`. Cells draw plain runs as
+text nodes and the others as spans styled through `element.style`, as cell formats are, so the
+strict CSP page draws them; looks are checked (`runLook`: hex, `rgb()` / `hsl()` or a color
+name, font names of letters, digits, spaces, dots and dashes, sizes 0 to 410 pt) before any
+writer sees them, and text is never parsed. The text of a rich value (runs joined) is what sort,
+filters, find, rules, formulas, CSV and the clipboard's text read. Editing: the editor shows the
+text; on save the text shared at the start and the end keeps its runs and what was typed between
+takes the look of the character before it (of the first one at the start), a value with no look
+left is a string again, an unchanged text is no change, a typed formula replaces the runs; the row
+editor does the same. Rejected: a `contenteditable` rich editor (markup from a paste would reach
+the page, it needs a toolbar and its own undo), dropping the runs on any edit (fixing a typo would
+lose the formatting), keeping the runs only when the length is unchanged (any insertion would
+lose them). Excel export writes inline string runs, every run with a whole font (its look over the
+cell's format): LibreOffice reads a run without one as its default style's font, not the
+cell's; print writes spans with classes of its
+constructed stylesheet; the PDF draws runs on one line in their own fonts, sizes, colors, slant,
+underline and strike, cut with an ellipsis; Word writes a run per run with `<w:strike/>`. Import:
+`readXlsxSheet({ richText: true })` reads runs of shared and inline strings, leaving out a font
+name, size or color equal to the font of the cell that shows them (Excel and LibreOffice write a
+whole font on every run, so a run keeps only what differs from its cell); the import option `richText` (on with `xlsx: 'full'`). Copy writes a `<span
+style>` per run; paste (`pasteFormats`) reads tags and classes inside a cell (`<b>`, `<s>`,
+Excel's `<font class=font5>`, styled spans), drops what the cell's own format and the source's
+normal style already say, and lays the pieces over the pasted text with white space matched
+loosely (`alignRuns`); one look over the whole text stays a cell format, as in round 6. Pasted
+and imported runs are kept only in columns with a new `richText: true`, so no app that pastes or
+imports with `'full'` today finds objects in its rows (rejected: runs everywhere under
+`pasteFormats` / `'full'`, which would change the values those apps save). LibreOffice: the
+check has a rich text case: after LibreOffice saves the file the runs look the same (each run's
+font over its cell's, compared, since LibreOffice gives a cell its first run's font and splits
+fonts between cell and run otherwise than the grid), and `LEN` of a rich cell is worked out to
+the grid's value. Not done: Ctrl+B / I / U and the cell menu still format
+whole cells, not a part of the text; runs in a formula's result; runs wrapped onto several lines
+in the PDF; the row form (`editType: 'form'`, group E) is not checked for rich values.
+
+Done (106): a new option `pasteMerges` (default false, independent of `pasteFormats`): when the
+pasted HTML matches the text, the cells pasted over lose their merged areas (an area reaching out
+of the range is unmerged whole) and the table's `colspan` / `rowspan` are merged over the cells
+they land on, cut at the last row and the pasted columns, as Excel's Paste all does; values,
+formats and areas are one undo step. An area is left out when its first cell is read-only, when it
+crosses a pinned edge or a column that is not data, and when one value fills a range.
+`beforePaste` gets `merges`. Rejected: merging whenever spreadsheet mode is on ("merges
+allowed" read as the cell menu's rule), which would change what a paste does in grids that exist
+today; refusing the paste over part of a merged area, as Excel does (the grid has no message for
+it; unmerging is what the user asked for by pasting).
+
 ## 107–108. Functions (group D)
 
 - **107:** `INDIRECT` and `OFFSET` (volatile, with their dependencies tracked so a change

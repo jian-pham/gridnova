@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { CellParams, ColumnDef, ColumnType, PinSide, RowData, SelectOption } from '../types';
 import { fromSerial, getPath, isBlank, setPath, toDate, toNumber, toSerial } from '../utils/value';
+import { isRichText, plainValue, richTextString } from '../utils/richText';
 import {
   FormulaEngine,
   FormulaError,
@@ -407,6 +408,8 @@ export function defaultFormat(
   row?: unknown,
 ): string {
   if (value === null || value === undefined) return '';
+  // rich text shows its runs in the cell; as text it is the runs' texts
+  if (isRichText(value)) value = richTextString(value);
   if (Array.isArray(value) && col.def.editor === 'daterange') {
     const [from, to] = value.map((v) => (v == null ? '' : defaultFormat(col, v, locale, row)));
     return from || to ? `${from} – ${to ?? ''}`.trim() : '';
@@ -734,8 +737,8 @@ export class ColumnModel<T = RowData> {
   private cellValue(col: Column<T> | undefined, row: T | undefined): any {
     if (!col) throw new FormulaError('#REF!');
     if (row === undefined) return null; // past the last row: an empty cell
-    const v = col.getValue(row);
-    return v;
+    // formulas read a rich text cell as its text
+    return plainValue(col.getValue(row));
   }
 
   private scopeCol: Column<T> | null = null;
@@ -749,9 +752,9 @@ export class ColumnModel<T = RowData> {
         : this.names.get(name);
       let v: any;
       if (other === col) throw new FormulaError('#CYCLE!');
-      if (other) v = other.getValue(row);
+      if (other) v = plainValue(other.getValue(row));
       else if (bracket) throw new FormulaError('#NAME?');
-      else v = getPath(row, name);
+      else v = plainValue(getPath(row, name));
       if (isErrorCode(v)) throw new FormulaError(v);
       return v;
     },
@@ -814,7 +817,7 @@ export class ColumnModel<T = RowData> {
           const col = this.sheetColumns[c];
           let v: any = null;
           if (col) {
-            v = col.getValue(rows[r]);
+            v = plainValue(col.getValue(rows[r]));
             // an error stays in the range: the function using it decides (IFERROR, COUNTIF…)
             if (isErrorCode(v)) v = new FormulaError(v);
           }

@@ -145,3 +145,28 @@ export interface UserFormattingOptions {
   /** Fill colors in the "Fill color" submenu. */
   fillColors?: string[];
 }
+
+/**
+ * A piece of a rich text value with its own look. Keys left out take the cell's look (its
+ * format, else the grid's). Colors are CSS colors; `fontSize` is in points.
+ */
+export interface RichTextRun {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  /** Struck through. */
+  strike?: boolean;
+  color?: string;
+  fontFamily?: string;
+  fontSize?: number;
+}
+
+/**
+ * A cell value made of runs of text, each with its own look (part of the text bold, part
+ * red), as Excel's rich text. Its text is the runs' texts joined: sorting, filtering, find,
+ * formulas, CSV and the clipboard's text see that. See [Rich text](#rich-text).
+ */
+export interface RichText {
+  richText: RichTextRun[];
+}

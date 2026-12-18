@@ -36,6 +36,11 @@ export interface ImportOptions {
   formulas?: boolean;
   /** .xlsx: merged ranges of the data become merged cells (`mergeCells`). Default false. */
   merges?: boolean;
+  /**
+   * .xlsx: text cells formatted in part (runs of rich text) keep their runs in columns with
+   * `richText: true`; other columns get the text. Default false.
+   */
+  richText?: boolean;
   /** .xlsx: the frozen rows and columns of the sheet become freeze panes. Default false. */
   freeze?: boolean;
   /**
@@ -66,8 +71,8 @@ export interface ImportOptions {
   names?: boolean;
   /**
    * .xlsx: `'full'` reads everything the reader can: notes, `includeCellFormats: 'full'`,
-   * `formulas`, `merges`, `freeze`, `names`, `protection`, `hyperlinks` and `headerRows: 'auto'`. Options given
-   * beside it win.
+   * `formulas`, `merges`, `freeze`, `names`, `protection`, `hyperlinks`, `richText` and
+   * `headerRows: 'auto'`. Options given beside it win.
    */
   xlsx?: 'full';
 }

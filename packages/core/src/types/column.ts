@@ -361,6 +361,13 @@ export interface ColumnDef<T = RowData> {
   /** Wraps long text onto more lines instead of cutting it off. */
   wrapText?: boolean;
   /**
+   * The column keeps rich text (`{ richText: runs }`, part of the text bold or red) that comes
+   * from outside: a paste with `pasteFormats` of a cell formatted in part, an Excel import with
+   * `richText` (`xlsx: 'full'`). Default false: those give plain text, as before. Rich values
+   * the app puts in the rows are drawn in any column. See [Rich text](#rich-text).
+   */
+  richText?: boolean;
+  /**
    * Grows the row to fit this cell's content (wrapped text, rich content). Heights are
    * measured as rows come into view. Implies `wrapText`.
    */

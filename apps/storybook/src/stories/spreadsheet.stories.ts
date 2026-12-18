@@ -27,7 +27,11 @@ function budget(): Row[] {
     const n = i + 1;
     return {
       id: n,
-      item,
+      // one item is rich text: part of it bold and italic
+      item:
+        item === 'Software'
+          ? { richText: [{ text: 'Soft' }, { text: 'ware', bold: true, italic: true }] }
+          : item,
       q1: 1000 + ((i * 370) % 900),
       q2: 1100 + ((i * 530) % 800),
       q3: 900 + ((i * 290) % 1000),
@@ -77,6 +81,7 @@ interface SheetArgs {
   notes: boolean;
   userFormatting: boolean;
   pasteFormats: boolean;
+  pasteMerges: boolean;
   conditionalFormats: boolean;
   sparkType: 'line' | 'area' | 'bar' | 'winloss';
   protection: boolean;
@@ -102,6 +107,7 @@ function common(args: SheetArgs): Partial<GridOptions<Row>> {
     pasteFormats: args.pasteFormats,
     // the sheet is protected after its input cells are unlocked (see the story's render)
     protection: args.protection ? false : undefined,
+    pasteMerges: args.pasteMerges,
   };
 }
 
@@ -120,7 +126,7 @@ function budgetSheet(s: Scope, args: SheetArgs): Grid<Row> {
   const grid = s.grid<Row>({
     ...common(args),
     columns: [
-      { field: 'item', header: 'Item', width: 130 },
+      { field: 'item', header: 'Item', width: 130, richText: true },
       quarter('q1', 'Q1'),
       quarter('q2', 'Q2'),
       quarter('q3', 'Q3'),
@@ -315,6 +321,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
     notes: true,
     userFormatting: true,
     pasteFormats: true,
+    pasteMerges: true,
     conditionalFormats: true,
     sparkType: 'area',
     protection: false,
@@ -339,6 +346,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
     notes: cat('Cells'),
     userFormatting: cat('Cells'),
     pasteFormats: cat('Cells'),
+    pasteMerges: cat('Cells'),
     conditionalFormats: cat('Cells', { if: { arg: 'sheet', eq: 'orders' } }),
     sparkType: cat('Cells', {
       control: 'inline-radio',
@@ -349,7 +357,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
     links: cat('Links', { if: { arg: 'sheet', eq: 'orders' } }),
   },
   parameters: params(
-    'Formulas, cell references and spreadsheet chrome: column letters, row numbers, a name box and a formula bar. Cells with a note have a corner mark (hover); with notes, right-click a cell or Shift+F2 to add one. With userFormatting, Ctrl+B / I / U and the cell menu format the selection; the buttons call setCellFormat. Copy carries the formats as HTML (paste into Excel, Calc or Sheets); with pasteFormats a paste from them keeps bold, colors, borders and number formats. With links (orders sheet) the Site column links each order (a link renderer) and the third Note cell is a HYPERLINK formula: a click selects, Ctrl+click or Ctrl+Enter opens (beforeLinkOpen is logged); the javascript: address stays text. With protection (budget sheet) only the quarter cells can change: the others are locked, sort and filter are allowed, and Locked in the cell menu unlocks cells while the sheet is unprotected. Pick a sheet in Controls.',
+    'Formulas, cell references and spreadsheet chrome: column letters, row numbers, a name box and a formula bar. Cells with a note have a corner mark (hover); with notes, right-click a cell or Shift+F2 to add one. With userFormatting, Ctrl+B / I / U and the cell menu format the selection; the buttons call setCellFormat. Copy carries the formats as HTML (paste into Excel, Calc or Sheets); with pasteFormats a paste from them keeps bold, colors, borders and number formats. With links (orders sheet) the Site column links each order (a link renderer) and the third Note cell is a HYPERLINK formula: a click selects, Ctrl+click or Ctrl+Enter opens (beforeLinkOpen is logged); the javascript: address stays text. With protection (budget sheet) only the quarter cells can change: the others are locked, sort and filter are allowed, and Locked in the cell menu unlocks cells while the sheet is unprotected. In Item (richText) a paste keeps a word bold or red inside a cell; with pasteMerges merged cells stay merged. Software in the budget is rich text: edit it and the bold part stays bold. Pick a sheet in Controls.',
     [
       { sheet: 'orders', sparkType: 'winloss' },
       { protection: true },
@@ -363,6 +371,7 @@ export const Spreadsheet: StoryObj<SheetArgs> = {
         notes: false,
         userFormatting: false,
         pasteFormats: false,
+        pasteMerges: false,
       },
     ],
   ),

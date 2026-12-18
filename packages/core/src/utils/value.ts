@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { ColumnType } from '../types';
+import { plainValue } from './richText';
 
 export function getPath(obj: any, path: string): any {
   if (obj == null) return undefined;
@@ -102,6 +103,9 @@ export function toNumber(v: any): number | null {
 export const textCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 export function compareValues(a: any, b: any, type: ColumnType | undefined): number {
+  // rich text compares by its text
+  a = plainValue(a);
+  b = plainValue(b);
   const aBlank = isBlank(a);
   const bBlank = isBlank(b);
   if (aBlank || bBlank) return aBlank === bBlank ? 0 : aBlank ? 1 : -1;

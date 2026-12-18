@@ -1,5 +1,6 @@
 /** Reads a sheet of an .xlsx file: rows of cell values, and its notes and cell formats. */
-import type { CellFormat, SheetProtection } from '../types/cells';
+import type { CellFormat, RichTextRun, SheetProtection } from '../types/cells';
+import { cleanRuns, hasLook, runLook } from '../utils/richText';
 import { fromSerial } from '../utils/value';
 import { shiftReferences } from '../formula/formula';
 import { gradientCss, type GradientStop } from '../export/cellLook';
@@ -97,6 +98,11 @@ export interface XlsxReadOptions {
   formulas?: boolean;
   /** Also read merged ranges into `merges`. Default false. */
   merges?: boolean;
+  /**
+   * Also read text cells made of runs with fonts of their own (rich text) into `richText`.
+   * `cells` still holds their text. Default false.
+   */
+  richText?: boolean;
   /** Also read frozen panes into `freeze`. Default false. */
   freeze?: boolean;
   /**
@@ -152,6 +158,12 @@ export interface XlsxReadSheet {
   columnFormats?: Array<{ col: number; format: CellFormat }>;
   /** With `formulas: true`: the cells that hold a formula. */
   formulas?: XlsxReadFormula[];
+  /**
+   * With `richText: true`: the text cells whose runs have fonts of their own, as runs (a
+   * font the same as the workbook's normal one is no look of its own). `cells` holds their
+   * text.
+   */
+  richText?: Array<{ row: number; col: number; runs: RichTextRun[] }>;
   /** With `merges: true`: merged ranges, `rows` × `cols` cells from `row` / `col` (0-based). */
   merges?: Array<{ row: number; col: number; rows: number; cols: number }>;
   /**
@@ -565,28 +577,31 @@ export async function readXlsxSheet(
   const doc = xml(files.get(sheetPath));
   if (!doc) throw new Error('The workbook has no sheet');
 
-  const strings = (() => {
-    const sst = xml(files.get('xl/sharedStrings.xml'));
-    if (!sst) return [];
-    return all(sst, 'si').map((si) =>
-      all(si, 't')
-        .filter((t) => t.parentElement?.localName !== 'rPh') // skip phonetic hints
-        .map((t) => t.textContent ?? '')
-        .join(''),
-    );
-  })();
+  const sst = xml(files.get('xl/sharedStrings.xml'));
+  const sharedItems = sst ? all(sst, 'si') : [];
+  const strings = sharedItems.map((si) =>
+    all(si, 't')
+      .filter((t) => t.parentElement?.localName !== 'rPh') // skip phonetic hints
+      .map((t) => t.textContent ?? '')
+      .join(''),
+  );
 
   const styles = xml(files.get('xl/styles.xml'));
   const full = options.formats === 'full';
-  const theme = full
-    ? themeColors(xml(files.get(relsOf(files, 'xl/workbook.xml').byType.get('theme') ?? '')))
-    : [];
+  const theme =
+    full || options.richText
+      ? themeColors(xml(files.get(relsOf(files, 'xl/workbook.xml').byType.get('theme') ?? '')))
+      : [];
   const cellFormats = formatsOf(
     styles,
     colorReader(full, theme, styles),
     full,
     !!options.protection,
   );
+  // rich text: the runs of a string item (shared or inline), null when none has a look
+  const runsOf = options.richText ? runReader(styles, colorReader(true, theme, styles)) : null;
+  const sharedRuns = new Map<string, RichTextRun[] | null>();
+  const richText: NonNullable<XlsxReadSheet['richText']> = [];
   const dateStyles = (() => {
     if (!styles) return new Set<number>();
     const custom = new Map<number, string>();
@@ -635,14 +650,27 @@ export async function readXlsxSheet(
       const type = c.getAttribute('t') ?? 'n';
       const v = first(c, 'v')?.textContent ?? null;
       let value: ImportCell = null;
-      if (type === 's') value = v === null ? null : (strings[Number(v)] ?? '');
-      else if (type === 'inlineStr') {
+      if (type === 's') {
+        value = v === null ? null : (strings[Number(v)] ?? '');
+        const k = Number(v);
+        if (runsOf && v !== null && sharedItems[k] && ci >= 0) {
+          // a shared string's runs are read against the font of the cell that shows it
+          const s = Number(c.getAttribute('s') ?? 0);
+          const key = `${k}:${s}`;
+          if (!sharedRuns.has(key)) sharedRuns.set(key, runsOf(sharedItems[k], s));
+          const runs = sharedRuns.get(key);
+          if (runs) richText.push({ row: r, col: ci, runs: runs.map((x) => ({ ...x })) });
+        }
+      } else if (type === 'inlineStr') {
         const is = first(c, 'is');
         value = is
           ? all(is, 't')
+              .filter((t) => t.parentElement?.localName !== 'rPh')
               .map((t) => t.textContent ?? '')
               .join('')
           : '';
+        const runs = is && runsOf && ci >= 0 ? runsOf(is, Number(c.getAttribute('s') ?? 0)) : null;
+        if (runs) richText.push({ row: r, col: ci, runs });
       } else if (type === 'str') value = v ?? '';
       else if (type === 'b') value = v === '1';
       else if (type === 'e') value = null;
@@ -701,6 +729,7 @@ export async function readXlsxSheet(
     ? { name: picked.name, cells: out, notes, formats, columnFormats }
     : { name: picked.name, cells: out, notes, formats };
   if (options.formulas) result.formulas = formulas;
+  if (options.richText) result.richText = richText;
   if (options.merges)
     result.merges = all(doc, 'mergeCell').flatMap((m) => {
       const area = rangeRef(m.getAttribute('ref') ?? '');
@@ -761,6 +790,74 @@ function protectionOf(e: Element | undefined): SheetProtection | null {
     };
   } else if (legacy) out.hash = { algorithm: 'legacy', value: legacy };
   return out;
+}
+
+/**
+ * Reads the runs (`<r>`) of a string item (`<si>`, `<is>`) shown in a cell of style `style`:
+ * their texts and fonts (`<rPr>`), a font name, size or color the same as the cell's font left
+ * out (Excel and LibreOffice write a whole font on every run; what the cell has already is not a
+ * look of the run's). Null when the item has no runs or none has a look of its own.
+ */
+function runReader(
+  styles: Document | null,
+  color: ColorReader,
+): (item: Element, style: number) => RichTextRun[] | null {
+  const list = (name: string, item: string) => {
+    const box = styles ? all(styles, name)[0] : undefined;
+    return box ? [...box.children].filter((e) => e.localName === item) : [];
+  };
+  const fonts = list('fonts', 'font');
+  const xfs = list('cellXfs', 'xf');
+  const val = (e: Element | undefined, name: string) =>
+    (e && first(e, name)?.getAttribute('val')) || undefined;
+  const bases = new Map<number, { name?: string; size: number; color?: string }>();
+  const baseOf = (style: number) => {
+    let b = bases.get(style);
+    if (!b) {
+      const font = fonts[Number(xfs[style]?.getAttribute('fontId') ?? 0)] ?? fonts[0];
+      b = {
+        name: val(font, 'name'),
+        size: Number(val(font, 'sz') ?? 11),
+        color: font ? color(first(font, 'color')) : undefined,
+      };
+      bases.set(style, b);
+    }
+    return b;
+  };
+  const on = (props: Element, name: string) => {
+    const e = first(props, name);
+    const v = e?.getAttribute('val');
+    return !!e && v !== '0' && v !== 'false' && v !== 'none';
+  };
+  return (item, style) => {
+    const runList = [...item.children].filter((e) => e.localName === 'r');
+    if (!runList.length) return null;
+    const { name: plainName, size: plainSize, color: plainColor } = baseOf(style);
+    const runs: RichTextRun[] = runList.map((r) => {
+      const text = all(r, 't')
+        .map((t) => t.textContent ?? '')
+        .join('');
+      const props = [...r.children].find((e) => e.localName === 'rPr');
+      if (!props) return { text };
+      const name = val(props, 'rFont');
+      const size = Number(val(props, 'sz'));
+      const c = color(first(props, 'color'));
+      return {
+        text,
+        ...runLook({
+          bold: on(props, 'b'),
+          italic: on(props, 'i'),
+          underline: on(props, 'u'),
+          strike: on(props, 'strike'),
+          color: c && c !== plainColor ? c : undefined,
+          fontFamily: name && name !== plainName ? name : undefined,
+          fontSize: size > 0 && size !== plainSize ? size : undefined,
+        }),
+      };
+    });
+    const clean = cleanRuns({ richText: runs });
+    return clean.some(hasLook) ? clean : null;
+  };
 }
 
 /** The defined names the sheet at `index` sees: its own over the workbook's. */

@@ -9,6 +9,7 @@ import type {
   ExportOptions,
   PdfOptions,
   PrintOptions,
+  RichTextRun,
   RowNode,
   WordOptions,
 } from '../types';
@@ -18,9 +19,16 @@ import { toDelimited } from '../export/delimited';
 import { DOCX_MIME, type DocxLayout } from '../export/docx';
 import type { PdfImage } from '../export/pdf/pdf';
 
-import { cssBorder, type PrintAlign, type PrintRow, type PrintTable } from '../export/pdf/table';
+import {
+  cssBorder,
+  type PrintAlign,
+  type PrintCell,
+  type PrintRow,
+  type PrintTable,
+} from '../export/pdf/table';
 import { formatWithCode } from '../formula/textformat';
 import {
+  isRichTextCell,
   sheetNames,
   toArgb,
   XLSX_MIME,
@@ -40,6 +48,7 @@ import { conditionalFormat, type ColorMix } from '../ui/conditional';
 import { srcOf } from '../ui/renderers/media';
 import { downloadBlob } from '../ui/elements';
 import { getPath, toDate, toDateInputValue, toNumber, toSerial } from '../utils/value';
+import { cleanRuns, isRichText, plainValue } from '../utils/richText';
 import { columnLetter } from '../formula/a1';
 import { columnRange } from '../ui/sparkline';
 import { rowSpanRuns, type SpanRuns } from '../model/rowspan';
@@ -178,7 +187,7 @@ export class ExportService<T> {
           const v = c.valueOf(node);
           if (formatted) return this.format(c, v, node);
           if (v === null || v === undefined) return '';
-          return c.type === 'date' ? toDateInputValue(v) : String(v);
+          return c.type === 'date' ? toDateInputValue(v) : String(plainValue(v));
         }),
       );
     });
@@ -665,6 +674,8 @@ export class ExportService<T> {
       if (c.type === 'date') return toDate(v);
       if (c.type === 'boolean') return !!v;
       if (c.def.formatter && node) return this.format(c, v, node);
+      // rich text as runs of an inline string
+      if (isRichText(v)) return { richText: cleanRuns(v) };
       return typeof v === 'number' || typeof v === 'boolean' ? v : String(v);
     };
 
@@ -871,9 +882,13 @@ export class ExportService<T> {
       targets.push({ row: footer, leaves: null, depth: -2, totals: this.g.display.totals });
     targets.sort((a, b) => b.depth - a.depth);
     const plain = (v: XlsxCell) =>
-      v && typeof v === 'object' && !(v instanceof Date) ? v.value : v;
+      isRichTextCell(v) ? null : v && typeof v === 'object' && !(v instanceof Date) ? v.value : v;
     const isSubtotal = (v: XlsxCell) =>
-      !!v && typeof v === 'object' && !(v instanceof Date) && v.formula.startsWith('SUBTOTAL(');
+      !!v &&
+      typeof v === 'object' &&
+      !(v instanceof Date) &&
+      !isRichTextCell(v) &&
+      v.formula.startsWith('SUBTOTAL(');
     for (const t of targets) {
       const nodes = t.leaves ?? [...at.keys()];
       if (!nodes.length || nodes.some((n) => n.state === 'deleted' || !at.has(n))) continue;
@@ -1101,13 +1116,19 @@ export class ExportService<T> {
                       ? check
                       : ''
                     : this.format(c, v, node)));
-            return rowSpan > 1 || format || link
+            // rich text keeps its runs, as the cell draws them
+            const richRuns =
+              coded === null && isRichText(v) && !c.def.formatter && !c.labelled
+                ? cleanRuns(v)
+                : undefined;
+            return rowSpan > 1 || format || link || richRuns
               ? {
                   text,
                   indent: indent(node, c),
                   ...(rowSpan > 1 ? { rowSpan } : {}),
                   ...(format ? { format } : {}),
                   ...(link ? { link: link.url } : {}),
+                  ...(richRuns ? { runs: richRuns } : {}),
                 }
               : { text, indent: indent(node, c) };
           }),
@@ -1171,13 +1192,27 @@ ${css}</style></head><body>${body}</body></html>`;
       .join('');
     const cls = { data: '', group: ' class="group"', total: ' class="total"' };
     const indents = new Set<number>();
+    // the looks of rich text runs as classes too
+    const runLooks = new Map<string, number>();
+    const content = (c: PrintCell) => {
+      if (!c.runs) return html(c.text);
+      return c.runs
+        .map((run) => {
+          const css = runCss(run);
+          if (!css) return html(run.text);
+          let n = runLooks.get(css);
+          if (n === undefined) runLooks.set(css, (n = runLooks.size));
+          return `<span class="r-${n}">${html(run.text)}</span>`;
+        })
+        .join('');
+    };
     const body = t.rows.map(
       (r) =>
         `<tr${cls[r.kind]}>${r.cells
           .map((c, i) =>
             c.spanned
               ? ''
-              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}${indentClass(c.indent, indents)}${lookClass(c.format)}">${c.link ? `<a href="${html(c.link)}">${html(c.text)}</a>` : html(c.text)}</td>`,
+              : `<td${c.rowSpan ? ` rowspan="${c.rowSpan}"` : ''} class="a-${t.columns[i].align}${indentClass(c.indent, indents)}${lookClass(c.format)}">${c.link ? `<a href="${html(c.link)}">${content(c)}</a>` : content(c)}</td>`,
           )
           .join('')}</tr>`,
     );
@@ -1207,6 +1242,7 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
 * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 ${[...indents].map((n) => `.i-${n} { padding-left: ${8 + n}px; }`).join('\n')}
 ${[...looks].map(([css, n]) => `td.f-${n} { ${css} }`).join('\n')}
+${[...runLooks].map(([css, n]) => `span.r-${n} { ${css} }`).join('\n')}
 `;
     return {
       title,
@@ -1403,6 +1439,21 @@ function headerRows<T>(
 
 /** A CSS value from a format, or undefined when it holds more than a value may (`;`, `<`, `{`). */
 const safeCss = (v: string | undefined) => (v && /^[#\w\s.,()%-]+$/.test(v) ? v.trim() : undefined);
+
+/** A rich text run's look as the declarations of a print class; '' for a plain run. */
+function runCss(r: RichTextRun): string {
+  const out: string[] = [];
+  if (r.bold) out.push('font-weight: 700');
+  if (r.italic) out.push('font-style: italic');
+  const lines = [r.underline && 'underline', r.strike && 'line-through'].filter(Boolean);
+  if (lines.length) out.push(`text-decoration-line: ${lines.join(' ')}`);
+  const color = safeCss(r.color);
+  if (color) out.push(`color: ${color}`);
+  const family = r.fontFamily?.replace(/[^\p{L}\p{N} _.-]/gu, '').trim();
+  if (family) out.push(`font-family: '${family}', sans-serif`);
+  if (r.fontSize && Number.isFinite(r.fontSize)) out.push(`font-size: ${r.fontSize}pt`);
+  return out.join('; ');
+}
 
 /**
  * A cell format as the declarations of a print class: what the grid draws (fonts, colors,

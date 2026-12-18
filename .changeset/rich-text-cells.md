@@ -1,0 +1,5 @@
+---
+'gridnova': minor
+---
+
+Rich text in cells: a value may be `{ richText: [{ text, bold?, italic?, underline?, strike?, color?, fontFamily?, fontSize? }] }`, runs of text each with its own look. Cells draw the runs as text nodes and spans styled through the CSSOM (never HTML, so a strict CSP holds; colors, font names and sizes are checked). Sorting, filters, find, rules, formulas, CSV and the clipboard's text read the runs' joined text. Editing a rich cell edits its text and keeps the runs of what did not change; typed text takes the look of the character before it. Print, PDF and Word draw the runs; the Excel export writes inline runs; `readXlsxSheet(bytes, { richText: true })` and the import option `richText` (on with `xlsx: 'full'`) read them; copy writes a styled span per run and a paste with `pasteFormats` reads a cell formatted in part (Excel's `<font class>`, `<b>` round one word). Pasted and imported runs are kept only in columns with the new `richText: true`; other columns get the text, as before. `isRichText`, `richTextString`, `editRichText` and `richValue` are exported, and `beforePaste` gets `richText`.

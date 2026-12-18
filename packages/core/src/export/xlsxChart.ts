@@ -5,7 +5,7 @@
  * 2006 chart schema, cached values beside the cell references), so Excel 2007 and later and
  * LibreOffice open them.
  */
-import type { XlsxCell, XlsxChart, XlsxChartRange, XlsxColumn } from './xlsx';
+import type { XlsxCell, XlsxChart, XlsxChartRange, XlsxColumn, XlsxRichTextCell } from './xlsx';
 
 const NS_C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
 const NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
@@ -86,7 +86,12 @@ const LABELS_ON = LABELS_OFF.replace('<c:showVal val="0"/>', '<c:showVal val="1"
 const LABELS_PERCENT = LABELS_OFF.replace('<c:showPercent val="0"/>', '<c:showPercent val="1"/>');
 
 /** The plain value of a cell (a formula's cached result). */
+/** True for a cell of rich text (`XlsxRichTextCell`). */
+const isRich = (v: XlsxCell): v is XlsxRichTextCell =>
+  !!v && typeof v === 'object' && 'richText' in v;
+
 function plain(v: XlsxCell): unknown {
+  if (isRich(v)) return v.richText.map((r) => r.text).join('');
   return v && typeof v === 'object' && !(v instanceof Date) ? v.value : v;
 }
 
@@ -145,7 +150,8 @@ export class ChartHelpers {
     const rows: string[] = [];
     for (let r = 0; r < height; r++) {
       const row = this.columns.map((l, c) => {
-        const v = l[r];
+        const raw = l[r];
+        const v = isRich(raw) ? (plain(raw) as string) : raw;
         const ref = `${colName(c)}${r + 1}`;
         if (v && typeof v === 'object' && !(v instanceof Date)) {
           const f = `<f>${esc(v.formula)}</f>`;

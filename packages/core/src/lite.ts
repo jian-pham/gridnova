@@ -90,6 +90,7 @@ export type { FormulaFunction, FormulaErrorCode, FormulaReference } from './form
 // utilities
 export { parseFilterText } from './model/filter';
 export { parseDelimited, toDelimited } from './export/delimited';
+export { editRichText, isRichText, richTextString, richValue } from './utils/richText';
 export { exportWorkbook, getWorkbookBytes, getWorkbookBytesAsync } from './api/workbook';
 export type { WorkbookSheet } from './api/workbook';
 export { createWorkbook, linkSheets, Workbook, SheetLinker } from './api/workbookView';

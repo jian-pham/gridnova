@@ -5,6 +5,7 @@ import type { GridCore } from '../core/GridCore';
 import type { LocaleText } from '../core/locale';
 import { fillText } from '../core/locale';
 import { isBlank, textCollator, toDate, toDateInputValue, toNumber } from '../utils/value';
+import { plainValue } from '../utils/richText';
 
 type Kind = 'number' | 'date' | 'text';
 
@@ -14,7 +15,8 @@ type Kind = 'number' | 'date' | 'text';
  */
 export function checkRules<T>(g: GridCore<T>, col: Column<T>, row: T, value: any): string | null {
   for (const rule of col.def.rules ?? []) {
-    const failed = failure(g, col, row, value, rule);
+    // rules read rich text as its text; a custom rule gets the value as it is
+    const failed = failure(g, col, row, rule.type === 'custom' ? value : plainValue(value), rule);
     if (failed) return failed;
   }
   return null;

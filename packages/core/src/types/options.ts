@@ -675,6 +675,13 @@ export interface GridOptions<T = RowData> {
    * grid. Default false. See [Clipboard](#clipboard).
    */
   pasteFormats?: boolean;
+  /**
+   * A paste of a table with merged areas (`colspan` / `rowspan` in the clipboard's HTML, as
+   * Excel, LibreOffice Calc, Google Sheets and the grid write them) merges those cells in the
+   * grid, and the cells pasted over lose the merged areas they had, as in Excel. Default false.
+   * See [Clipboard](#clipboard).
+   */
+  pasteMerges?: boolean;
   /** Enable Ctrl+C / Ctrl+V. Default true. */
   enableClipboard?: boolean;
   /**

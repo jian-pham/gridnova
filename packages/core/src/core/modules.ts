@@ -52,6 +52,7 @@ export interface GridModuleParts {
   clipboardHtml: {
     toClipboardHtml: typeof import('../export/clipboardHtml').toClipboardHtml;
     parseClipboardHtml: typeof import('../export/clipboardHtml').parseClipboardHtml;
+    alignRuns: typeof import('../export/clipboardHtml').alignRuns;
   };
   ai: { create<T>(core: GridCore<T>): AiServices<T> };
 }

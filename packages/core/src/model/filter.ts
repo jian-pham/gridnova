@@ -7,13 +7,14 @@ import type {
 } from '../types';
 import type { Column } from './ColumnModel';
 import { compareValues, isBlank, toDate, toNumber } from '../utils/value';
+import { plainValue } from '../utils/richText';
 
 /** Key of a blank value (null, undefined, '', NaN) in `in` filters and the filter popup. */
 export const BLANK_KEY = '\u0000blank';
 
 /** Key a value is listed and matched under: `in` filters compare these keys. */
 export function valueKey(v: unknown): string {
-  return isBlank(v) ? BLANK_KEY : String(v);
+  return isBlank(v) ? BLANK_KEY : String(plainValue(v));
 }
 
 /** `in` conditions as key sets, built once per condition: a row test is then one lookup. */

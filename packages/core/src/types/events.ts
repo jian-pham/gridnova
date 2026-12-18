@@ -12,7 +12,7 @@ import type { ImportResult } from './import';
 import type { AskResult } from './query';
 import type { SmartPasteResult } from './ai';
 import type { PivotConfig } from './pivot';
-import type { CellFormat, CellMetaSource } from './cells';
+import type { CellFormat, CellMetaSource, RichTextRun } from './cells';
 
 /** One cell write, as `beforeCellValueChange` and `cellValuesChanged` report it. */
 export interface CellValueChange<T = RowData> {
@@ -89,7 +89,18 @@ export interface GridEventPayloads<T = RowData> {
    * (null for a cell without one), when `pasteFormats` is on and that HTML holds the same
    * texts; otherwise null. Set it to null to paste the values only.
    */
-  beforePaste: { range: CellRange; data: string[][]; formats: (CellFormat | null)[][] | null };
+  beforePaste: {
+    range: CellRange;
+    data: string[][];
+    formats: (CellFormat | null)[][] | null;
+    /**
+     * With `pasteFormats`: the runs of the cells formatted in part, laid out as `data` (null
+     * for a cell without), or null when none. Columns with `richText` keep them.
+     */
+    richText: (RichTextRun[] | null)[][] | null;
+    /** With `pasteMerges`: the merged areas of the pasted table, by place in `data`. */
+    merges: Array<{ row: number; col: number; rowSpan: number; colSpan: number }> | null;
+  };
   paste: { range: CellRange; changes: CellValueChange<T>[] };
   /** Cancelable. Before a fill-handle drag writes `target` from `source`. */
   beforeFill: { source: CellRange; target: CellRange; invert: boolean };
