@@ -47,6 +47,10 @@ export interface SheetLinks {
   models?(): ColumnModel<any>[];
   /** Rewrites the references of the workbook's shared names. */
   rewriteNames?(fn: (ref: FormulaReference) => FormulaReference | '#REF!' | null): void;
+  /** Keeps the workbook's names as they are now; the function puts them back (for undo). */
+  saveNames?(): () => void;
+  /** Makes every sheet work its formulas out again (after their cells changed in place). */
+  recalculate?(): void;
 }
 
 /** A leaf column, resolved from a ColumnDef. */

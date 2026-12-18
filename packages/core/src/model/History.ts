@@ -33,6 +33,13 @@ export type HistoryEntry =
   | { kind: 'formats'; changes: FormatChange[] }
   /** A view applied by `grid.ask`: sort, filters, grouping and pivot before and after. */
   | { kind: 'view'; before: GridQuery; after: GridQuery }
+  /**
+   * A change to the sheet itself (its columns, merged cells, names, other sheets' formulas),
+   * replayed by the service that made it.
+   */
+  | { kind: 'sheet'; undo: () => void; redo: () => void }
+  /** Steps made as one (`History.batch`): undone last to first, redone first to last. */
+  | { kind: 'batch'; entries: HistoryEntry[] }
   | {
       kind: 'delete';
       marked: RowNode<any>[];
@@ -44,13 +51,33 @@ export class History {
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
 
+  /** Where `batch` collects the entries pushed while it runs. */
+  private collecting: HistoryEntry[] | null = null;
+
   constructor(private limit = 100) {}
 
   push(entry: HistoryEntry): void {
     if ('changes' in entry && !entry.changes.length) return;
+    if (this.collecting) {
+      this.collecting.push(entry);
+      return;
+    }
     this.undoStack.push(entry);
     if (this.undoStack.length > this.limit) this.undoStack.shift();
     this.redoStack = [];
+  }
+
+  /** Runs `run`; what it pushes becomes one undo step. */
+  batch(run: () => void): void {
+    const outer = this.collecting;
+    const list: HistoryEntry[] = [];
+    this.collecting = list;
+    try {
+      run();
+    } finally {
+      this.collecting = outer;
+    }
+    if (list.length) this.push(list.length === 1 ? list[0] : { kind: 'batch', entries: list });
   }
 
   popUndo(): HistoryEntry | undefined {
@@ -111,7 +138,12 @@ export class History {
           return changes.length ? { ...e, changes } : null;
         }
         case 'view':
+        case 'sheet':
           return e;
+        case 'batch': {
+          const entries = e.entries.map(keep).filter((x): x is HistoryEntry => x !== null);
+          return entries.length ? { ...e, entries } : null;
+        }
       }
     };
     const clean = (list: HistoryEntry[]) =>

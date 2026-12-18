@@ -2407,8 +2407,9 @@ Every part defaults to on; switch the mode or a part at any time with `setOption
 In spreadsheet mode with `editable`, right-clicking a cell offers **Insert column left**, **Insert column right** and **Delete column** (turn the sheet items off with `spreadsheet: { cellMenu: false }`). From code: `grid.insertColumn(colId, 'left' | 'right', def?)` and `grid.removeColumn(colId)`.
 
 - A new column gets a field no column or row uses yet (`col1`, `col2`…), is editable, takes formulas and is headed by its field. `spreadsheet.newColumn: (field) => Partial<ColumnDef>` changes that; `def` overrides both.
-- The columns after it move one letter on, and cell references in formulas follow, as in Excel: `=C1*D1` becomes `=D1*E1`. Deleting a column turns references to it into `#REF!` and shrinks ranges across it (`SUM(A1:C1)` → `SUM(A1:B1)`). This rewrites typed formulas (`formulas` columns) in the row data of this grid and of linked workbook sheets, and the grid's `names`; `formula` column definitions are not rewritten.
-- The rewritten formulas are written to the row objects directly: they are not edits, so they are not in `getChanges()` and cannot be undone. Inserting or deleting a column cannot be undone either.
+- The columns after it move one letter on, and cell references in formulas follow, as in Excel: `=C1*D1` becomes `=D1*E1`. Deleting a column turns references to it into `#REF!` and shrinks ranges across it (`SUM(A1:C1)` → `SUM(A1:B1)`). This rewrites typed formulas (`formulas` columns) in the row data of this grid and of linked workbook sheets (also `ThisSheet!A1` references inside this grid), the grid's `names` and the workbook's names; `formula` column definitions are not rewritten.
+- Inserting or deleting a column is **one undo step** with everything it rewrote: Ctrl+Z puts back the columns (with their pins and hidden state), the formulas, the names and the merged areas as they were. The rewritten formulas of this grid are edits: their rows are marked changed (`getChanges()`), and undo unmarks them. Those of linked sheets are written to their row objects without marking (each sheet keeps its own change tracking); undo puts them back too.
+- A merged area across the place of an inserted column takes it in, as in Excel; deleting a column takes it out of the areas over it.
 - A deleted column's values stay in the row objects. Pins, hidden columns and frozen columns are kept.
 - Events: `columnInserted` (`{ colId, field, index }`), `columnRemoved` (`{ colId, field }`), then `columnsChanged`.
 
@@ -2416,11 +2417,12 @@ Rows are not inserted from this menu.
 
 ### Merge cells
 
-`mergeCells: [{ rowId, colId, rowSpan, colSpan }]` merges areas into one box; in spreadsheet mode with `editable` users select a range and choose **Merge cells** or **Unmerge cells** from the cell menu. From code: `grid.mergeCells(range?)`, `grid.unmergeCells(range?)` (default: the selected range), `grid.getMergedCells()`, `grid.setMergedCells(list)`. The event is `mergedCellsChanged`.
+`mergeCells: [{ rowId, colId, rowSpan, colSpan }]` (or `[{ rowIds, colIds }]`) merges areas into one box; in spreadsheet mode with `editable` users select a range and choose **Merge cells** or **Unmerge cells** from the cell menu. From code: `grid.mergeCells(range?)`, `grid.unmergeCells(range?)` (default: the selected range), `grid.getMergedCells()`, `grid.setMergedCells(list)`. The event is `mergedCellsChanged`.
 
 - The box shows, edits and validates the value of its top-left cell. The covered cells are not drawn, are read-only (paste, fill and Delete skip them) and copy as blank, as Excel keeps only the top-left value on screen; their data is not cleared.
 - A selection that touches a box grows to hold all of it; arrows step over it.
-- An area is anchored at a row id and a column id and covers rows and columns **in display order**: after sorting or moving columns it covers the rows and columns now next to its anchor (Excel refuses to sort merged ranges; the grid does not). It stops at the edge of its pinned side and at group rows. Merging a range across a pinned edge, or with group rows, is refused (`false`).
+- An area is kept by the **ids of its rows and columns** (`rowIds`, `colIds` in `getMergedCells()`; `rowId` / `colId` are the first of them, `rowSpan` / `colSpan` their counts). It is drawn over those of its rows and columns that show, when they are next to each other in their order on one pinned side: a filtered-out row leaves the rest merged; a sort that parts its rows or turns them around hides the area until they are back (Excel refuses to sort merged ranges; the grid does not). An area given by `rowSpan` / `colSpan` only takes the rows and columns next to its anchor in display order when the anchor first shows, stopping at the edge of its pinned side and at group rows. Merging a range across a pinned edge, or with group rows, is refused (`false`).
+- Merging and unmerging (menu, `mergeCells`, `unmergeCells`) are undo steps; `setMergedCells` and the option are not.
 - Areas are not saved in `getState`; keep `getMergedCells()` if you need them.
 - Excel export writes them as merged cells. CSV, print, PDF and Word do not merge.
 

@@ -1,24 +1,53 @@
-import type { CellRange, ColumnDef, FreezePanes, MergeArea } from '../types';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { CellRange, ColumnDef, FreezePanes, MergeArea, RowNode } from '../types';
 import type { GridCore } from '../core/GridCore';
-import type { ColumnModel } from '../model/ColumnModel';
+import type { Column, ColumnModel } from '../model/ColumnModel';
+import type { CellChange } from '../model/History';
 import { isValidName, rewriteReferences, type FormulaReference } from '../formula/formula';
 import { sheetOptions } from '../ui/SheetBar';
 
+/**
+ * A merged area, kept by the ids of the rows and columns it covers (in display order when it
+ * was made), so sorting, filtering and moving columns do not move it onto other cells. An
+ * area given by `rowSpan` / `colSpan` only is read against the display once its first row
+ * shows (`legacy`).
+ */
+export interface Merge {
+  rows: string[];
+  cols: string[];
+  legacy?: { rowSpan: number; colSpan: number };
+}
+
 /** A merged area in display coordinates, clipped to the rows and the pinned side it lies in. */
 export interface MergeBox {
-  area: MergeArea;
+  area: Merge;
   r0: number;
   r1: number;
   c0: number;
   c1: number;
 }
 
+/** What an undo of a sheet change puts back: columns, merged areas and names. */
+interface SheetShape<T> {
+  /** The leaf definitions in order, to tell whether the columns changed. */
+  leaves: ColumnDef<T>[];
+  columns: ColumnDef<T>[];
+  states: Map<string, { pinned: Column<T>['pinned']; hidden: boolean }>;
+  merges: Merge[];
+  names: Record<string, string> | undefined;
+  /** Puts the workbook's names back. */
+  workbook?: () => void;
+}
+
+type Rewrite = (ref: FormulaReference) => FormulaReference | '#REF!' | null;
+
 /**
  * The spreadsheet features that change the sheet itself: named ranges and serial dates for
- * formulas, inserting and deleting columns, merged cells and freeze panes.
+ * formulas, inserting and deleting columns and rows, merged cells and freeze panes. Changes
+ * to the sheet are undo steps together with the formulas they rewrite.
  */
 export class SheetService<T> {
-  private merges: MergeArea[] = [];
+  private merges: Merge[] = [];
   /** Bumped when the merged areas change, for the caches of the body. */
   mergeVersion = 0;
   private boxCache: {
@@ -36,7 +65,7 @@ export class SheetService<T> {
   /** Applies the options on creation. */
   setup(): void {
     this.applyFormulaOptions();
-    this.merges = (this.g.opts.mergeCells ?? []).map(normalize).filter((a) => a !== null);
+    this.merges = toMerges(this.g.opts.mergeCells);
     this.mergeVersion++;
   }
 
@@ -74,12 +103,68 @@ export class SheetService<T> {
     this.g.renderer.refresh();
   }
 
+  // ------------------------------------------------------------ undo
+
+  /**
+   * Runs a change to the sheet as one undo step: what `run` pushes (added rows, rewritten
+   * formulas) and the columns, merged areas and names before and after. `run` returns false
+   * when nothing changed.
+   */
+  private step(run: () => boolean): boolean {
+    const { g } = this;
+    g.editing.commitQuietly();
+    const before = this.shape();
+    let done = false;
+    g.history.batch(() => {
+      done = run();
+      if (!done) return;
+      const after = this.shape();
+      g.history.push({
+        kind: 'sheet',
+        undo: () => this.restore(before),
+        redo: () => this.restore(after),
+      });
+    });
+    if (done) g.edits.emitHistory();
+    return done;
+  }
+
+  private shape(): SheetShape<T> {
+    const { g } = this;
+    return {
+      leaves: leafDefs(g.opts.columns),
+      columns: cloneTree(g.opts.columns),
+      states: new Map(
+        g.columns.all.map((c) => [c.colId, { pinned: c.pinned, hidden: !!c.hidden }]),
+      ),
+      merges: this.merges.map(copyMerge),
+      names: g.opts.names ? { ...g.opts.names } : undefined,
+      workbook: g.columns.links?.saveNames?.(),
+    };
+  }
+
+  private restore(shape: SheetShape<T>): void {
+    const { g } = this;
+    g.editing.commitQuietly();
+    if (shape.names) g.opts.names = { ...shape.names };
+    else delete g.opts.names;
+    this.applyFormulaOptions();
+    shape.workbook?.();
+    const merged = JSON.stringify(this.merges) !== JSON.stringify(shape.merges);
+    this.merges = shape.merges.map(copyMerge);
+    if (!sameList(leafDefs(g.opts.columns), shape.leaves))
+      this.rebuildColumns(cloneTree(shape.columns), shape.states);
+    if (merged) this.mergesChanged();
+    this.redrawValues();
+  }
+
   // ------------------------------------------------------------ inserting and deleting columns
 
   /**
    * Inserts a column to the left or right of another one (`colId`), as a sheet's Insert
    * Column does: the columns after it move one letter on, and formulas that point at them
-   * follow. Returns the new column's id.
+   * follow. A merged area across the place takes the new column in. One undo step. Returns
+   * the new column's id.
    */
   insertColumn(
     colId: string,
@@ -89,43 +174,57 @@ export class SheetService<T> {
     const { g } = this;
     const index = g.columns.sheetColumns.findIndex((c) => c.colId === colId);
     if (index < 0) return null;
-    const at = side === 'left' ? index : index + 1;
-    const field = def.field ?? this.freeField();
-    const made = sheetOptions(g.opts.spreadsheet)?.newColumn?.(field) ?? {};
-    const column: ColumnDef<T> = {
-      field,
-      header: field,
-      editable: true,
-      formulas: true,
-      ...(made as Partial<ColumnDef<T>>),
-      ...def,
-    };
-    this.shiftColumns(at, 1);
-    const leaves = leafSlots(g.opts.columns);
-    const anchor = leaves[index];
-    anchor.list.splice(side === 'left' ? anchor.at : anchor.at + 1, 0, column);
-    this.rebuildColumns(g.opts.columns);
-    const id = g.columns.sheetColumns[at]?.colId ?? field;
-    g.events.emit('columnInserted', { colId: id, field, index: at });
+    let id: string | null = null;
+    this.step(() => {
+      const at = side === 'left' ? index : index + 1;
+      const leftId = g.columns.sheetColumns[at - 1]?.colId;
+      const rightId = g.columns.sheetColumns[at]?.colId;
+      const field = def.field ?? this.freeField();
+      const made = sheetOptions(g.opts.spreadsheet)?.newColumn?.(field) ?? {};
+      const column: ColumnDef<T> = {
+        field,
+        header: field,
+        editable: true,
+        formulas: true,
+        ...(made as Partial<ColumnDef<T>>),
+        ...def,
+      };
+      this.shiftColumns(at, 1);
+      const leaves = leafSlots(g.opts.columns);
+      const anchor = leaves[index];
+      anchor.list.splice(side === 'left' ? anchor.at : anchor.at + 1, 0, column);
+      this.rebuildColumns(g.opts.columns);
+      id = g.columns.sheetColumns[at]?.colId ?? field;
+      let wider = false;
+      if (leftId !== undefined && rightId !== undefined)
+        for (const m of this.merges) wider = widen(m.cols, leftId, rightId, id) || wider;
+      if (wider) this.mergesChanged();
+      g.events.emit('columnInserted', { colId: id, field, index: at });
+      return true;
+    });
     return id;
   }
 
   /**
    * Deletes a column, as a sheet's Delete Column does: formulas that pointed at it give
-   * `#REF!`, those after it move one letter back. The values stay in the row objects.
+   * `#REF!`, those after it move one letter back, merged areas over it shrink. The values
+   * stay in the row objects. One undo step.
    */
   removeColumn(colId: string): boolean {
     const { g } = this;
     const index = g.columns.sheetColumns.findIndex((c) => c.colId === colId);
     if (index < 0) return false;
-    const field = g.columns.sheetColumns[index].field;
-    this.shiftColumns(index, -1);
-    const slot = leafSlots(g.opts.columns)[index];
-    slot.list.splice(slot.at, 1);
-    this.merges = this.merges.filter((m) => m.colId !== colId);
-    this.rebuildColumns(pruneGroups(g.opts.columns));
-    g.events.emit('columnRemoved', { colId, field });
-    return true;
+    return this.step(() => {
+      const field = g.columns.sheetColumns[index].field;
+      this.shiftColumns(index, -1);
+      const slot = leafSlots(g.opts.columns)[index];
+      slot.list.splice(slot.at, 1);
+      const shrunk = this.dropFromMerges([], [colId]);
+      this.rebuildColumns(pruneGroups(g.opts.columns));
+      if (shrunk) this.mergesChanged();
+      g.events.emit('columnRemoved', { colId, field });
+      return true;
+    });
   }
 
   /** A field no column and no row uses yet: `col1`, `col2`… */
@@ -146,17 +245,22 @@ export class SheetService<T> {
     }
   }
 
-  /** Sets the columns again, keeping what the user changed (pins, hidden columns, freeze). */
-  private rebuildColumns(columns: ColumnDef<T>[]): void {
+  /**
+   * Sets the columns again, keeping what the user changed (pins, hidden columns, freeze), or
+   * the pins and hidden columns of `states` (undo).
+   */
+  private rebuildColumns(
+    columns: ColumnDef<T>[],
+    states: SheetShape<T>['states'] = new Map(
+      this.g.columns.all.map((c) => [c.colId, { pinned: c.pinned, hidden: !!c.hidden }]),
+    ),
+  ): void {
     const { g } = this;
-    const kept = new Map(
-      g.columns.all.map((c) => [c.colId, { pinned: c.pinned, hidden: c.hidden }]),
-    );
     g.editing.commitQuietly();
     g.opts.columns = columns;
     g.cols.setup();
     for (const c of g.columns.all) {
-      const k = kept.get(c.colId);
+      const k = states.get(c.colId);
       if (!k) continue;
       c.pinned = k.pinned;
       c.hidden = k.hidden;
@@ -169,14 +273,12 @@ export class SheetService<T> {
 
   /**
    * Moves the column part of cell references at or after sheet column `at` by `by` (+1 for an
-   * insert, -1 for a delete of column `at`), in this sheet's formulas and in the formulas of
-   * linked sheets that point here.
+   * insert, -1 for a delete of column `at`).
    */
   private shiftColumns(at: number, by: 1 | -1): void {
-    const model = this.g.columns;
     const mapLo = (c: number) => (by > 0 ? (c >= at ? c + 1 : c) : c > at ? c - 1 : c);
     const mapHi = (c: number) => (by > 0 ? (c >= at ? c + 1 : c) : c >= at ? c - 1 : c);
-    const shift = (ref: FormulaReference): FormulaReference | '#REF!' | null => {
+    this.rewriteSheet((ref) => {
       const from = ref.from.col;
       const to = ref.to?.col ?? from;
       const lo = Math.min(from, to);
@@ -193,40 +295,101 @@ export class SheetService<T> {
         from: { ...ref.from, col: flip ? nhi : nlo },
         to: { ...ref.to, col: flip ? nlo : nhi },
       };
-    };
-    const own = (ref: FormulaReference) => (ref.sheet === undefined ? shift(ref) : null);
-    rewriteModel(model, own);
-    // the grid's own names
-    for (const [key, formula] of model.formulas.names)
-      model.formulas.names.set(key, rewriteReferences(formula, own));
+    });
+  }
+
+  /**
+   * Rewrites the references to this sheet: in its typed formulas (as edits: the cells are
+   * marked changed), in its names, in the formulas of linked workbook sheets and in the
+   * workbook's names. The cell changes are pushed to the history (inside `step`).
+   */
+  private rewriteSheet(shift: Rewrite): void {
+    const { g } = this;
+    const model = g.columns;
     const links = model.links;
-    const name = links?.nameOf?.(model);
+    const name = links?.nameOf?.(model)?.toLowerCase();
+    const own: Rewrite = (ref) =>
+      ref.sheet === undefined || ref.sheet.toLowerCase() === name ? shift(ref) : null;
+    const nodes = new Map<unknown, RowNode<T>>(g.rows.allNodes().map((n) => [n.data, n]));
+    const changes: CellChange[] = [];
+    rewriteModel(model, own, (row, col, value) => {
+      const node = nodes.get(row);
+      if (!node) return col.setValue(row, value);
+      const oldValue = col.getRaw(row);
+      g.rows.setValue(node, col, value);
+      changes.push({ node, colId: col.colId, oldValue, newValue: value });
+    });
+    if (changes.length) g.history.push({ kind: 'cells', changes });
+    const names = g.opts.names;
+    if (names) {
+      const next: Record<string, string> = {};
+      for (const [key, formula] of Object.entries(names)) {
+        const text = String(formula);
+        const eq = text.trim().startsWith('=') ? '=' : '';
+        const body = strip(text);
+        const moved = rewriteReferences(body, own);
+        next[key] = moved === body ? text : `${eq}${moved}`;
+      }
+      g.opts.names = next;
+      this.applyFormulaOptions();
+    }
     if (!links || name === undefined) return;
-    const here = (ref: FormulaReference) =>
-      ref.sheet !== undefined && ref.sheet.toLowerCase() === name.toLowerCase() ? shift(ref) : null;
-    for (const other of links.models?.() ?? []) rewriteModel(other, here);
+    const here: Rewrite = (ref) =>
+      ref.sheet !== undefined && ref.sheet.toLowerCase() === name ? shift(ref) : null;
+    const written: Array<{ col: Column<any>; row: any; before: unknown; after: unknown }> = [];
+    for (const other of links.models?.() ?? []) {
+      if (other === model) continue;
+      rewriteModel(other, here, (row, col, value) => {
+        written.push({ col, row, before: col.getRaw(row), after: value });
+        col.setValue(row, value);
+      });
+    }
     links.rewriteNames?.(here);
+    links.recalculate?.();
+    if (!written.length) return;
+    const put = (undo: boolean) => {
+      for (const w of written) {
+        w.col.setValue(w.row, undo ? w.before : w.after);
+        w.col.model?.clearFormulaResults();
+      }
+      links.recalculate?.();
+    };
+    g.history.push({ kind: 'sheet', undo: () => put(true), redo: () => put(false) });
   }
 
   // ------------------------------------------------------------ merged cells
 
-  /** The merged areas, as set. */
+  /** The merged areas, by the ids of their rows and columns. */
   getMerges(): MergeArea[] {
-    return this.merges.map((m) => ({ ...m }));
+    this.resolveLegacy();
+    return this.merges.map((m) =>
+      m.legacy
+        ? { rowId: m.rows[0], colId: m.cols[0], ...m.legacy }
+        : {
+            rowId: m.rows[0],
+            colId: m.cols[0],
+            rowSpan: m.rows.length,
+            colSpan: m.cols.length,
+            rowIds: [...m.rows],
+            colIds: [...m.cols],
+          },
+    );
   }
 
   get hasMerges(): boolean {
     return this.merges.length > 0;
   }
 
+  /** Replaces every merged area (not an undo step: the app's or the saved state's). */
   setMerges(merges: MergeArea[]): void {
-    this.merges = merges.map(normalize).filter((a) => a !== null);
+    this.merges = toMerges(merges);
     this.mergesChanged();
   }
 
   /**
    * Merges a range of the display into one cell. Areas it overlaps are taken in. Returns
-   * false when the range is one cell, crosses a pinned edge or holds group rows.
+   * false when the range is one cell, crosses a pinned edge or holds group rows. One undo
+   * step.
    */
   merge(range: CellRange): boolean {
     const { g } = this;
@@ -239,21 +402,24 @@ export class SheetService<T> {
     const rows = g.display.rows;
     for (let i = r.startRow; i <= r.endRow; i++)
       if (!rows[i] || rows[i].group || rows[i].loading) return false;
-    const inside = this.boxes().filter(
-      (b) => b.r0 <= r.endRow && b.r1 >= r.startRow && b.c0 <= r.endCol && b.c1 >= r.startCol,
-    );
-    this.merges = this.merges.filter((m) => !inside.some((b) => b.area === m));
-    this.merges.push({
-      rowId: rows[r.startRow].id,
-      colId: cols[r.startCol].colId,
-      rowSpan: r.endRow - r.startRow + 1,
-      colSpan: r.endCol - r.startCol + 1,
+    return this.step(() => {
+      const inside = this.boxes().filter(
+        (b) => b.r0 <= r.endRow && b.r1 >= r.startRow && b.c0 <= r.endCol && b.c1 >= r.startCol,
+      );
+      this.merges = this.merges.filter((m) => !inside.some((b) => b.area === m));
+      this.merges.push({
+        rows: rows.slice(r.startRow, r.endRow + 1).map((n) => n.id),
+        cols: cols.slice(r.startCol, r.endCol + 1).map((c) => c.colId),
+      });
+      this.mergesChanged();
+      return true;
     });
-    this.mergesChanged();
-    return true;
   }
 
-  /** Unmerges every merged area a range touches. Returns false when it touches none. */
+  /**
+   * Unmerges every merged area a range touches. Returns false when it touches none. One undo
+   * step.
+   */
   unmerge(range: CellRange): boolean {
     const hit = this.boxes().filter(
       (b) =>
@@ -263,9 +429,11 @@ export class SheetService<T> {
         b.c1 >= range.startCol,
     );
     if (!hit.length) return false;
-    this.merges = this.merges.filter((m) => !hit.some((b) => b.area === m));
-    this.mergesChanged();
-    return true;
+    return this.step(() => {
+      this.merges = this.merges.filter((m) => !hit.some((b) => b.area === m));
+      this.mergesChanged();
+      return true;
+    });
   }
 
   /** The merged area that covers a display cell, if any. */
@@ -298,7 +466,48 @@ export class SheetService<T> {
     return r;
   }
 
-  /** The merged areas in display coordinates, for the current rows and columns. */
+  /**
+   * Reads areas given by `rowSpan` / `colSpan` against the display, once their first row
+   * shows: the rows and columns next to the anchor then become the area's ids.
+   */
+  private resolveLegacy(): void {
+    const { g } = this;
+    if (!this.merges.some((m) => m.legacy)) return;
+    const rows = g.display.rows;
+    if (!rows.length) return;
+    const rowIndex = new Map<string, number>();
+    rows.forEach((n, i) => rowIndex.set(String(n.id), i));
+    const cols = g.columns.displayed;
+    const left = g.columns.panes.left.length;
+    const center = g.columns.panes.center.length;
+    for (const m of this.merges) {
+      if (!m.legacy) continue;
+      const r0 = rowIndex.get(m.rows[0]);
+      const c0 = cols.findIndex((col) => col.colId === m.cols[0]);
+      if (r0 === undefined || c0 < 0) continue;
+      // the area stops at the edge of its pinned side, at group rows and at the last row
+      const paneEnd = c0 < left ? left : c0 < left + center ? left + center : cols.length;
+      const c1 = Math.min(c0 + m.legacy.colSpan, paneEnd) - 1;
+      let r1 = r0;
+      while (
+        r1 + 1 < Math.min(rows.length, r0 + m.legacy.rowSpan) &&
+        !rows[r1 + 1].group &&
+        !rows[r1 + 1].loading
+      )
+        r1++;
+      m.rows = rows.slice(r0, r1 + 1).map((n) => n.id);
+      m.cols = cols.slice(c0, c1 + 1).map((c) => c.colId);
+      m.legacy = undefined;
+    }
+    this.merges = this.merges.filter((m) => m.legacy || m.rows.length * m.cols.length > 1);
+  }
+
+  /**
+   * The merged areas in display coordinates, for the current rows and columns. An area is
+   * drawn over the rows and columns of it that show, when they are next to each other on one
+   * pinned side, in their order; after a sort that parts or turns them it is not drawn until they
+   * are back.
+   */
   boxes(): MergeBox[] {
     const { g } = this;
     const c = this.boxCache;
@@ -309,29 +518,25 @@ export class SheetService<T> {
       c.version === this.mergeVersion
     )
       return c.boxes;
+    this.resolveLegacy();
     const boxes: MergeBox[] = [];
     if (this.merges.length) {
       const rowIndex = new Map<string, number>();
-      g.display.rows.forEach((n, i) => rowIndex.set(String(n.id), i));
+      const rows = g.display.rows;
+      rows.forEach((n, i) => rowIndex.set(String(n.id), i));
       const cols = g.columns.displayed;
-      const left = g.columns.panes.left.length;
-      const center = g.columns.panes.center.length;
+      const colIndex = new Map(cols.map((col, i) => [col.colId, i]));
       for (const area of this.merges) {
-        const r0 = rowIndex.get(String(area.rowId));
-        const c0 = cols.findIndex((col) => col.colId === area.colId);
-        if (r0 === undefined || c0 < 0) continue;
-        // a merge stops at the edge of its pinned side, at group rows and at the last row
-        const paneEnd = c0 < left ? left : c0 < left + center ? left + center : cols.length;
-        const c1 = Math.min(c0 + area.colSpan, paneEnd) - 1;
-        let r1 = r0;
-        const rows = g.display.rows;
-        while (
-          r1 + 1 < Math.min(rows.length, r0 + area.rowSpan) &&
-          !rows[r1 + 1].group &&
-          !rows[r1 + 1].loading
-        )
-          r1++;
-        if (r1 > r0 || c1 > c0) boxes.push({ area, r0, r1, c0, c1 });
+        if (area.legacy) continue;
+        const rs = adjacentSpan(area.rows.map((id) => rowIndex.get(id)));
+        const cs = adjacentSpan(area.cols.map((id) => colIndex.get(id)));
+        if (!rs || !cs) continue;
+        if (g.columns.paneOf(cols[cs[0]]) !== g.columns.paneOf(cols[cs[1]])) continue;
+        let plain = true;
+        for (let i = rs[0]; i <= rs[1]; i++) if (rows[i].group || rows[i].loading) plain = false;
+        if (!plain) continue;
+        if (rs[1] > rs[0] || cs[1] > cs[0])
+          boxes.push({ area, r0: rs[0], r1: rs[1], c0: cs[0], c1: cs[1] });
       }
     }
     this.boxCache = {
@@ -341,6 +546,26 @@ export class SheetService<T> {
       boxes,
     };
     return boxes;
+  }
+
+  /** Takes rows and columns out of the merged areas; areas left with one cell go. */
+  private dropFromMerges(rowIds: string[], colIds: string[]): boolean {
+    const rows = new Set(rowIds);
+    const cols = new Set(colIds);
+    const was = JSON.stringify(this.merges);
+    for (const m of this.merges) {
+      if (m.legacy) {
+        // an area not read yet loses its anchor only
+        if (rows.has(m.rows[0]) || cols.has(m.cols[0])) m.rows = [];
+        continue;
+      }
+      m.rows = m.rows.filter((id) => !rows.has(id));
+      m.cols = m.cols.filter((id) => !cols.has(id));
+    }
+    this.merges = this.merges.filter(
+      (m) => m.rows.length && m.cols.length && (m.legacy || m.rows.length * m.cols.length > 1),
+    );
+    return JSON.stringify(this.merges) !== was;
   }
 
   private mergesChanged(): void {
@@ -427,12 +652,68 @@ function strip(formula: string): string {
   return t.startsWith('=') ? t.slice(1) : t;
 }
 
-function normalize(m: MergeArea): MergeArea | null {
-  if (!m || m.rowId === undefined || m.rowId === null || !m.colId) return null;
-  const rowSpan = Math.max(1, Math.floor(Number(m.rowSpan) || 1));
-  const colSpan = Math.max(1, Math.floor(Number(m.colSpan) || 1));
-  if (rowSpan === 1 && colSpan === 1) return null;
-  return { rowId: m.rowId, colId: m.colId, rowSpan, colSpan };
+/** Merged areas from the option or the state: by ids when given, else by spans. */
+function toMerges(list: MergeArea[] | undefined): Merge[] {
+  const out: Merge[] = [];
+  for (const m of list ?? []) {
+    if (!m) continue;
+    if (m.rowIds?.length && m.colIds?.length) {
+      const rows = m.rowIds.map(String);
+      const cols = m.colIds.map(String);
+      if (rows.length * cols.length > 1) out.push({ rows, cols });
+      continue;
+    }
+    if (m.rowId === undefined || m.rowId === null || !m.colId) continue;
+    const rowSpan = Math.max(1, Math.floor(Number(m.rowSpan) || 1));
+    const colSpan = Math.max(1, Math.floor(Number(m.colSpan) || 1));
+    if (rowSpan === 1 && colSpan === 1) continue;
+    out.push({ rows: [String(m.rowId)], cols: [m.colId], legacy: { rowSpan, colSpan } });
+  }
+  return out;
+}
+
+function copyMerge(m: Merge): Merge {
+  return m.legacy
+    ? { rows: [...m.rows], cols: [...m.cols], legacy: { ...m.legacy } }
+    : { rows: [...m.rows], cols: [...m.cols] };
+}
+
+/**
+ * Puts `id` between `a` and `b` when they are next to each other in `ids` (an insert inside a
+ * merged area widens it, as in Excel). True when it did.
+ */
+function widen(ids: string[], a: string, b: string, id: string): boolean {
+  const i = ids.indexOf(a);
+  const j = ids.indexOf(b);
+  if (i < 0 || j < 0 || Math.abs(i - j) !== 1) return false;
+  ids.splice(Math.max(i, j), 0, id);
+  return true;
+}
+
+/**
+ * The first and last of the indexes found (undefined: not shown) when they follow each other
+ * one by one, in the order given; else null. A merged area whose rows a sort parted or turned
+ * around is not drawn: its first cell would no longer be the one it shows.
+ */
+export function adjacentSpan(indexes: Array<number | undefined>): [number, number] | null {
+  const found = indexes.filter((i): i is number => i !== undefined);
+  if (!found.length) return null;
+  for (let i = 1; i < found.length; i++) if (found[i] !== found[i - 1] + 1) return null;
+  return [found[0], found[found.length - 1]];
+}
+
+/** The leaf column definitions in sheet order. */
+function leafDefs<T>(defs: ColumnDef<T>[]): ColumnDef<T>[] {
+  return leafSlots(defs).map((s) => s.list[s.at]);
+}
+
+/** A copy of the column tree: new lists and groups, the same leaf definitions. */
+function cloneTree<T>(defs: ColumnDef<T>[]): ColumnDef<T>[] {
+  return defs.map((d) => (d.children ? { ...d, children: cloneTree(d.children) } : d));
+}
+
+function sameList<V>(a: V[], b: V[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
 /** Where each leaf column definition sits: its list and its place in it, in sheet order. */
@@ -455,22 +736,24 @@ function pruneGroups<T>(defs: ColumnDef<T>[]): ColumnDef<T>[] {
   return defs;
 }
 
-/** Rewrites the cell references of a sheet's typed formulas, in its row data. */
+/**
+ * Rewrites the cell references of a sheet's typed formulas, in its row data. `write` puts a
+ * rewritten formula in (default: straight into the row).
+ */
 export function rewriteModel(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   model: ColumnModel<any>,
   fn: (ref: FormulaReference) => FormulaReference | '#REF!' | null,
+  write: (row: any, col: Column<any>, value: string) => void = (row, col, value) =>
+    col.setValue(row, value),
 ): void {
   const cols = model.sheetColumns.filter((c) => c.def.formulas);
   if (!cols.length || !model.sheet) return;
-  const isName = (name: string) =>
-    !!model.get(name) || model.sheetColumns.some((c) => c.field === name);
   for (const row of model.sheet.rows()) {
     for (const col of cols) {
       const raw = col.getRaw(row);
       if (!col.isFormulaText(raw)) continue;
-      const next = rewriteReferences(raw.slice(1), fn, isName);
-      if (next !== raw.slice(1)) col.setValue(row, `=${next}`);
+      const next = rewriteReferences(raw.slice(1), fn, model.isFieldName);
+      if (next !== raw.slice(1)) write(row, col, `=${next}`);
     }
   }
   model.clearFormulaResults();

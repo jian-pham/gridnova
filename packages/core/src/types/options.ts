@@ -388,8 +388,9 @@ export interface GridOptions<T = RowData> {
    */
   dateSerials?: boolean;
   /**
-   * Cells merged into one box, as Excel's Merge Cells: each area is anchored at a row id and a
-   * column id and covers `rowSpan` rows and `colSpan` columns in display order. The box
+   * Cells merged into one box, as Excel's Merge Cells: each area covers the rows and columns
+   * of `rowIds` / `colIds`, or `rowSpan` rows and `colSpan` columns from its anchor (`rowId`,
+   * `colId`) in display order, read once when the anchor shows. The box
    * shows, edits and validates the value of its first cell. Users merge and unmerge from the
    * cell menu in spreadsheet mode; `mergeCells` / `unmergeCells` do it from code.
    */
@@ -827,6 +828,13 @@ export interface MergeArea {
   rowSpan: number;
   /** Columns covered, counting the first; at least 1. */
   colSpan: number;
+  /**
+   * Ids of the rows covered, in order (`rowId` first). Given, they define the area and
+   * `rowSpan` is ignored; `getMergedCells` and the state always give them.
+   */
+  rowIds?: Array<string | number>;
+  /** Ids of the columns covered, in order (`colId` first); as `rowIds` for `colSpan`. */
+  colIds?: string[];
 }
 
 /** Frozen rows and columns (`freeze`). */

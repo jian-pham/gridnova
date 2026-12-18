@@ -440,6 +440,17 @@ export class EditService<T> {
 
   private replay(entry: HistoryEntry, undo: boolean): void {
     const { g } = this;
+    if (entry.kind === 'batch') {
+      const list = undo ? [...entry.entries].reverse() : entry.entries;
+      for (const e of list) this.replay(e, undo);
+      return;
+    }
+    if (entry.kind === 'sheet') {
+      if (undo) entry.undo();
+      else entry.redo();
+      this.emitHistory();
+      return;
+    }
     if (entry.kind === 'view') {
       g.query.set(undo ? entry.before : entry.after);
       this.emitHistory();

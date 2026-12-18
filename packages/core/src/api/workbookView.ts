@@ -105,6 +105,22 @@ export class SheetLinker implements SheetLinks {
       this.names[key] = rewriteReferences(this.names[key], fn);
   }
 
+  /** Keeps the workbook names as they are now; the function returned puts them back. */
+  saveNames(): () => void {
+    const shared = new Map(this.shared);
+    const names = { ...this.names };
+    return () => {
+      this.shared = new Map(shared);
+      this.names = { ...names };
+      this.changed(null);
+    };
+  }
+
+  /** Works out the formulas of every sheet again. */
+  recalculate(): void {
+    this.changed(null);
+  }
+
   /** The sheets, in order. */
   sheets(): WorkbookSheetInfo[] {
     return this.list.map((s) => ({ ...s }));
