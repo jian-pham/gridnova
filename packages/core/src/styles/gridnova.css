@@ -6211,6 +6211,76 @@ a.gn-file-name:hover {
   font-style: italic;
 }
 
+/* AI column filling every server row: a thin bar along the header's bottom edge, and how far */
+.gn-ai-progress {
+  display: contents;
+}
+
+.gn-ai-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--gn-accent) 18%, transparent);
+  pointer-events: none;
+}
+
+.gn-ai-progress-bar {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--gn-accent);
+  transition: width 0.2s;
+}
+
+.gn-ai-progress-indeterminate .gn-ai-progress-bar {
+  width: 30%;
+  animation: gn-ai-progress 1.2s ease-in-out infinite;
+}
+
+@keyframes gn-ai-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.gn-ai-progress-text {
+  flex: none;
+  color: var(--gn-fg-subtle);
+  font-size: 11px;
+  font-weight: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gn-ai-progress-bar {
+    transition: none;
+  }
+
+  .gn-ai-progress-indeterminate .gn-ai-progress-bar {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
+}
+
+@media (forced-colors: active) {
+  .gn-ai-progress-track {
+    forced-color-adjust: none;
+    background: Canvas;
+    outline: 1px solid CanvasText;
+  }
+
+  .gn-ai-progress-bar {
+    background: Highlight;
+  }
+}
+
 /* =============================================================== forced colors */
 
 /*

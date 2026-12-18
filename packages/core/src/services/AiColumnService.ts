@@ -1,8 +1,14 @@
 import type { GridCore } from '../core/GridCore';
 import type { Column } from '../model/ColumnModel';
-import type { AiColumnOptions, AiFillResult, AiServerFillRequest, RowNode } from '../types';
+import type {
+  AiColumnOptions,
+  AiFillProgress,
+  AiFillResult,
+  AiServerFillRequest,
+  RowNode,
+} from '../types';
 import { el } from '../ui/elements';
-import { isBlank, setPath } from '../utils/value';
+import { cssEscape, isBlank, setPath } from '../utils/value';
 import { describeColumn } from './QueryService';
 
 /** A cell of an AI column that is not a plain value: on its way, or failed. */
@@ -31,6 +37,10 @@ export class AiColumnService<T> {
   private whole = new Set<string>();
   /** Per column: rows the server was asked for and left blank: not asked again until a refill. */
   private asked = new Map<string, Set<string>>();
+  /** Per column: rows whose fill was cancelled: not asked again until a fill or refill. */
+  private held = new Map<string, Set<string>>();
+  /** Per column: how far a fill of every server row is, while it runs. */
+  private progress = new Map<string, AiFillProgress>();
 
   constructor(private readonly g: GridCore<T>) {
     g.events.on('cellValuesChanged', ({ changes, source }) => {
@@ -49,6 +59,7 @@ export class AiColumnService<T> {
       this.stale.clear();
       this.queue.clear();
       this.asked.clear();
+      this.held.clear();
     });
   }
 
@@ -87,6 +98,7 @@ export class AiColumnService<T> {
     if (!ai.fill && !remote) return false;
     if (this.stateOf(col.colId).has(node.id)) return false;
     if (this.stale.get(col.colId)?.has(node.id)) return true;
+    if (this.held.get(col.colId)?.has(node.id)) return false;
     // a server that left a row blank is not asked again for it (its rows load again after
     // each fill, and would ask forever)
     if (remote && this.asked.get(col.colId)?.has(node.id)) return false;
@@ -255,6 +267,7 @@ export class AiColumnService<T> {
     ai: AiColumnOptions<T>,
     signal: AbortSignal,
     rows: { rowIds?: string[]; refill: boolean },
+    report?: (progress: AiFillProgress) => void,
   ): AiServerFillRequest {
     const { g } = this;
     const query: AiServerFillRequest['query'] = {
@@ -274,6 +287,7 @@ export class AiColumnService<T> {
       query,
       columns: g.query.dataColumns().map(describeColumn),
       signal,
+      ...(report ? { report } : {}),
     };
   }
 
@@ -294,18 +308,41 @@ export class AiColumnService<T> {
     let set = this.controllers.get(colId);
     if (!set) this.controllers.set(colId, (set = new Set()));
     set.add(controller);
+    // the bar in the header, until the fill ends; reports of an older fill are ignored
+    const progress: AiFillProgress = { done: 0 };
+    this.progress.set(colId, progress);
+    this.paintHeader(colId);
+    g.announcer.announce(g.text('aiFillStarted', { column: col.header || colId }));
+    const report = (p: AiFillProgress) => {
+      if (controller.signal.aborted || this.progress.get(colId) !== progress) return;
+      const done = Number(p?.done);
+      const total = Number(p?.total);
+      progress.done = Number.isFinite(done) ? Math.max(0, done) : progress.done;
+      if (Number.isFinite(total) && total > 0) progress.total = total;
+      else delete progress.total;
+      this.paintHeader(colId);
+    };
     this.redraw();
     let result: AiFillResult | void | undefined;
     let failure: string | null = null;
     try {
-      result = await ai.fillServer!(this.serverRequest(col, ai, controller.signal, { refill }));
+      result = await ai.fillServer!(
+        this.serverRequest(col, ai, controller.signal, { refill }, report),
+      );
     } catch (err) {
       failure = err instanceof Error ? err.message : String(err);
     } finally {
       set.delete(controller);
       this.running.set(colId, Math.max(0, (this.running.get(colId) ?? 1) - 1));
+      if (this.progress.get(colId) === progress) {
+        this.progress.delete(colId);
+        this.paintHeader(colId);
+      }
     }
     if (controller.signal.aborted || g.destroyed) return this.flush();
+    g.announcer.announce(
+      g.text(failure === null ? 'aiFillDone' : 'aiFillFailed', { column: col.header || colId }),
+    );
     this.whole.delete(colId);
     const errors: Array<{ rowId: string; error: string }> = [];
     const filled: string[] = [];
@@ -360,6 +397,93 @@ export class AiColumnService<T> {
     this.queue.delete(colId);
     this.running.delete(colId);
     this.whole.delete(colId);
+    if (this.progress.delete(colId)) this.paintHeader(colId);
+  }
+
+  /** True while the column has rows queued or a fill running. */
+  busy(colId: string): boolean {
+    return !!this.queue.get(colId)?.length || (this.running.get(colId) ?? 0) > 0;
+  }
+
+  /**
+   * Stops what the column is filling: the hook's signal aborts, rows waiting go back to
+   * blank and are not asked again until `fill` or a refill. False when nothing was running.
+   */
+  cancel(colId: string): boolean {
+    const col = this.g.columns.find(colId);
+    if (!col?.def.ai || !this.busy(colId)) return false;
+    const whole = this.whole.has(colId);
+    this.abort(colId);
+    const states = this.stateOf(colId);
+    let held = this.held.get(colId);
+    if (!held) this.held.set(colId, (held = new Set()));
+    for (const [id, st] of [...states]) {
+      if (typeof st !== 'string') continue;
+      states.delete(id);
+      held.add(id);
+    }
+    this.stale.delete(colId);
+    this.redraw();
+    if (whole)
+      this.g.announcer.announce(this.g.text('aiFillCancelled', { column: col.header || colId }));
+    this.settle();
+    return true;
+  }
+
+  /** Draws the progress bar of a column's header again (`decorateHeader`). */
+  private paintHeader(colId: string): void {
+    const { g } = this;
+    const col = g.columns.find(colId);
+    if (!col) return;
+    g.frame.header.el
+      .querySelectorAll<HTMLElement>(`.gn-header-leaf[data-col-id="${cssEscape(colId)}"]`)
+      .forEach((cell) => this.decorateHeader(cell, col));
+  }
+
+  /**
+   * Called for every header cell drawn: an AI column filling every server row shows a thin
+   * bar and how far it is ("120 of 1,000"). The bar is for the eye; the header says it is
+   * busy, and the start and end are announced.
+   */
+  decorateHeader(cell: HTMLElement, col: Column<T>): void {
+    cell.querySelector(':scope > .gn-ai-progress')?.remove();
+    const p = this.progress.get(col.colId);
+    cell.classList.toggle('gn-header-ai-busy', !!p);
+    if (!p) {
+      cell.removeAttribute('aria-busy');
+      if (cell.dataset.gnAiProgress !== undefined) {
+        if (cell.getAttribute('aria-description') === cell.dataset.gnAiProgress)
+          cell.removeAttribute('aria-description');
+        delete cell.dataset.gnAiProgress;
+      }
+      return;
+    }
+    const { g } = this;
+    const nf = new Intl.NumberFormat(g.opts.locale);
+    const text =
+      p.total !== undefined
+        ? g.text('aiFillProgress', { done: nf.format(p.done), total: nf.format(p.total) })
+        : p.done > 0
+          ? g.text('aiFillCount', { done: nf.format(p.done) })
+          : g.text('aiLoading');
+    const box = el('span', 'gn-ai-progress');
+    box.setAttribute('aria-hidden', 'true');
+    const track = el('span', 'gn-ai-progress-track', box);
+    const bar = el('span', 'gn-ai-progress-bar', track);
+    if (p.total !== undefined) bar.style.width = `${Math.min(100, (p.done / p.total) * 100)}%`;
+    else track.classList.add('gn-ai-progress-indeterminate');
+    el('span', 'gn-ai-progress-text', box).textContent = text;
+    const resize = cell.querySelector(':scope > .gn-resize');
+    cell.insertBefore(box, resize);
+    cell.setAttribute('aria-busy', 'true');
+    cell.setAttribute('aria-description', text);
+    cell.dataset.gnAiProgress = text;
+  }
+
+  /** How far the column's fill of every server row is, or null when none runs. */
+  progressOf(colId: string): AiFillProgress | null {
+    const p = this.progress.get(colId);
+    return p ? { ...p } : null;
   }
 
   /**
@@ -373,13 +497,18 @@ export class AiColumnService<T> {
       this.abort(colId);
       this.states.delete(colId);
       this.asked.delete(colId);
+      this.held.delete(colId);
       // the server fills every row of its query again, in one call
       if (this.remote(col.def.ai)) {
         this.stale.delete(colId);
         void this.runWhole(col, col.def.ai, true).then(() => this.settle());
         return;
       }
-    } else for (const id of rowIds) this.asked.get(colId)?.delete(id);
+    } else
+      for (const id of rowIds) {
+        this.asked.get(colId)?.delete(id);
+        this.held.get(colId)?.delete(id);
+      }
     let stale = this.stale.get(colId);
     if (!stale) this.stale.set(colId, (stale = new Set()));
     const ids = rowIds ?? this.nodes().map((n) => n.id);
@@ -401,6 +530,7 @@ export class AiColumnService<T> {
   fill(colId: string): Promise<void> {
     const col = this.g.columns.find(colId);
     if (!col?.def.ai) return Promise.resolve();
+    this.held.delete(colId);
     if (this.remote(col.def.ai)) {
       // every row of the server's query, not only the loaded ones
       if (!this.whole.has(colId)) void this.runWhole(col, col.def.ai, false);

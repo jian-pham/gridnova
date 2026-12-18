@@ -124,6 +124,10 @@ export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
     if (col.def.ai)
       menu.add([
         { id: 'aiRefill', label: t('menuAiRefill'), action: () => g.ai.refill(col.colId) },
+        // while it fills: a way to stop it without code
+        ...(g.ai.busy(col.colId)
+          ? [{ id: 'aiCancel', label: t('menuAiCancel'), action: () => g.ai.cancel(col.colId) }]
+          : []),
       ]);
 
     if (!g.rows.isTree) {

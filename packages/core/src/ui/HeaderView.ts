@@ -305,6 +305,7 @@ export class HeaderView<T> {
         addIcon(g, btn, 'filter');
       }
     }
+    if (col.def.ai) g.ai.decorateHeader(cell, col);
     if (col.def.resizable !== false) el('span', 'gn-resize', cell);
     for (const hook of g.registry.headerHooks) hook(cell, col);
     return cell;

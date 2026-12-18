@@ -1447,6 +1447,23 @@ Done:
   parse it). Not done: plain date fields without an interval still travel as instants (the
   server cannot tell them from other values); the cache holds the source rows through its
   pivots, so its size is the app's memory call.
+- **97:** `fillServer` without `rowIds` gets `request.report({ done, total? })`. Chosen over an async
+  iterator: the hook's return value already carries values by row id, and a callback fits any
+  transport (a polled job, an event stream) without making the hook a generator. The AI
+  column's header shows a 3px bar along its bottom edge and the count ("120 of 250", "1,200
+  filled" without a total, a moving bar before the first report, a still one under reduced
+  motion;
+  Highlight in forced colours); the bar is `aria-hidden`, the header gets `aria-busy` and the
+  count as `aria-description`, and the start, end or failure are announced in the polite live
+  region (not every report: a screen reader would talk over itself). `grid.cancelAiFill(colId)`
+  and a **Stop filling** item in the header menu (shown while it fills, so no code and no
+  pointer is needed) abort the hook's signal, the bar goes, and rows that were waiting go back
+  to blank and are held (not asked again on the next draw) until `fillAiColumn` or a refill;
+  it works for `fill` batches too. Seven texts in eight languages. Rejected: a cancel button
+  inside the header cell (a second focus stop inside a `columnheader` and a click target that
+  fights sorting); announcing every report. Not done: no `aiColumnFilled` event on a cancel
+  (the `fillAiColumn` promise resolves); stopping the work on the server is the app's, through
+  the signal.
 
 ## 98–100. Pointer, undo and sheets (group G)
 

@@ -220,7 +220,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Queries:** `ask(question)` → `Promise<AskResult>`, `applyQuery(query)` → errors, `getQuery()`. See [Natural-language queries](#natural-language-queries).
 
-**AI hooks:** `refillAiColumn(colId, rowIds?)`, `fillAiColumn(colId)` → `Promise<void>`, `setAiPrompt(colId, prompt)`, `smartPaste({ text?, into? })` → `Promise<SmartPasteResult>`, `getAgentTools({ edits?, prefix?, maxRows? })` → tool definitions, `runAgentTool(name, input, options?)` → `Promise<AgentToolResult>`; `agentToolsAs(tools, shape)` is exported. See [AI hooks](#ai-hooks).
+**AI hooks:** `refillAiColumn(colId, rowIds?)`, `fillAiColumn(colId)` → `Promise<void>`, `cancelAiFill(colId)` → `boolean`, `setAiPrompt(colId, prompt)`, `smartPaste({ text?, into? })` → `Promise<SmartPasteResult>`, `getAgentTools({ edits?, prefix?, maxRows? })` → tool definitions, `runAgentTool(name, input, options?)` → `Promise<AgentToolResult>`; `agentToolsAs(tools, shape)` is exported. See [AI hooks](#ai-hooks).
 
 **Pivot:** `setPivot(config | null)`, `getPivot()`, `computePivot(config)`. See [Pivot](#pivot).
 
@@ -538,6 +538,8 @@ With a `dataSource` the grid holds only the loaded rows. `fillServer` lets the s
 - **The answer.** Resolve when the values are stored; the grid then loads its rows again (`refreshServerRows({ purge: false })`, so the rows stay on screen until the new ones come). To show values at once, return them by row id (or in the order of `rowIds`), as `fill` does: when every asked row has its value nothing is loaded again. An `Error` or `{ error }` for a row marks that cell failed; a thrown error marks every waiting loaded row.
 - **States** are as for `fill`: loaded rows waiting for the server show as loading (all loaded rows while the column is filled again), failed rows show `aiError`. `fillAiColumn` resolves when the server is done; `aiColumnFilled` gives the loaded rows it covered.
 - A row the server was asked for and left blank is not asked again (it loads again after every fill, and would be asked forever) until the column is filled again, `refillAiColumn` names it, or the rows are replaced.
+- **Progress.** A fill of every row (no `rowIds`) gets `request.report({ done, total? })`: call it as the server reports (polling a job, an event stream). The column header shows a thin bar along its bottom edge and the count (`localeText.aiFillProgress`, "120 of 1,000"; `aiFillCount`, "120 filled", without a `total`; `aiLoading` before the first report, with a bar that moves without a share). The bar is for the eye: the header cell has `aria-busy` and the count as its `aria-description`, and the start (`aiFillStarted`) and the end (`aiFillDone`, `aiFillFailed`) are announced in the polite live region. Reports after the fill ended are ignored. For a server that runs the fill as a job: `while (!(job = await poll(id, signal)).finished) report?.({ done: job.done, total: job.total });`. A callback rather than an async iterator returned by `fillServer`: the return value already carries the values by row id, and a callback works with whatever the app reads progress from without turning the hook into a generator.
+- **Cancel.** `grid.cancelAiFill(colId)`, or **Stop filling** in the header menu while the column fills, aborts `request.signal` (of the whole fill and of any batch), takes the bar off and announces `aiFillCancelled`. Rows that were waiting go back to blank and are not asked again until `fillAiColumn` or a refill; `fillAiColumn`'s promise resolves. Stopping the work on the server is the app's: pass the signal to `fetch`, or call the server's cancel when it aborts. Returns false when the column was not filling. It works the same for `fill` without a data source.
 
 ### Smart paste
 
@@ -629,7 +631,8 @@ parameters } }`) or MCP (as is).
 - Row data reaches the model only through `read_rows` and `summarize_column`; leave them out
   of what you pass the model if it should not see rows.
 
-Texts: `localeText.aiLoading`, `aiError`, `menuAiRefill`, `menuSmartPaste`, `smartPasteOff`,
+Texts: `localeText.aiLoading`, `aiError`, `menuAiRefill`, `menuAiCancel`, `aiFillStarted`,
+`aiFillProgress`, `aiFillCount`, `aiFillDone`, `aiFillFailed`, `aiFillCancelled`, `menuSmartPaste`, `smartPasteOff`,
 `smartPasteEmpty`, `smartPasteWorking`, `smartPasteBadAnswer`.
 
 ## Filtering groups

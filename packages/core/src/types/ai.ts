@@ -59,8 +59,25 @@ export interface AiServerFillRequest {
   query: Pick<DataSourceParams, 'sort' | 'filter' | 'quickFilter' | 'advancedFilter' | 'groupBy'>;
   /** The grid's columns, as the query assistant sees them: to describe a row to the model. */
   columns: QueryColumn[];
-  /** Aborted when the column is filled again, the rows change or the grid is destroyed. */
+  /**
+   * Aborted when the column is filled again, the rows change, the fill is cancelled
+   * (`cancelAiFill`) or the grid is destroyed.
+   */
   signal: AbortSignal;
+  /**
+   * Only when every row of `query` is filled (no `rowIds`): tells the grid how far the fill
+   * is, for the progress bar in the column header. Call it as often as you like; calls after
+   * the fill ended are ignored.
+   */
+  report?: (progress: AiFillProgress) => void;
+}
+
+/** How far a fill of every server row is (`AiServerFillRequest.report`). */
+export interface AiFillProgress {
+  /** Rows filled so far. */
+  done: number;
+  /** Rows to fill in all, when the server knows: without it the bar shows no share. */
+  total?: number;
 }
 
 /** `ColumnDef.ai`: the column's values come from a hook, row by row. */
