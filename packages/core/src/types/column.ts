@@ -306,8 +306,11 @@ export interface ColumnDef<T = RowData> {
   merge?: boolean | ((a: T, b: T) => boolean);
   /** Name of a registered column preset to start from (see `grid.registerPreset`). */
   preset?: string;
-  /** Row form settings. `false` leaves the column out of the form. */
-  form?: false | { span?: 1 | 2; placeholder?: string };
+  /**
+   * Row form settings. `false` leaves the column out of the form. `span`: how many of the
+   * form's columns the field takes (at most the form's `columns`).
+   */
+  form?: false | { span?: number; placeholder?: string };
   cellClass?: string | ((params: CellParams<T>) => string | undefined);
   /**
    * Cell tooltip: `'overflow'` shows the cell text when it is cut off, `true` always shows it,

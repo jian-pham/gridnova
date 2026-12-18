@@ -1941,6 +1941,56 @@
   background: color-mix(in srgb, var(--gn-accent) 88%, #000);
 }
 
+/* row form layout (the `form` option): fields per line, groups, wide fields */
+.gn-dialog.gn-row-form {
+  width: min(calc(var(--gn-form-columns, 2) * 280px), calc(100vw - 32px));
+}
+
+.gn-row-form .gn-form-body,
+.gn-row-form .gn-form-grid {
+  grid-template-columns: repeat(var(--gn-form-columns, 2), minmax(0, 1fr));
+}
+
+.gn-row-form .gn-form-grid {
+  display: grid;
+  gap: 14px 16px;
+}
+
+.gn-row-form .gn-form-body.gn-form-grouped {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.gn-form-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.gn-form-group-title {
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--gn-border);
+  color: var(--gn-fg);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.gn-row-form .gn-field-wide:not([data-span]) {
+  grid-column: auto;
+}
+
+.gn-row-form .gn-field[data-span] {
+  grid-column: span var(--gn-field-span, 2);
+}
+
+.gn-row-form .gn-field-text:only-child {
+  grid-column: 1 / -1;
+}
+
 /* the column's own editor in the form: in the flow, drawn like the form's boxes */
 .gn-field-editor {
   position: relative;
@@ -1998,11 +2048,14 @@
 }
 
 @media (max-width: 520px) {
-  .gn-form-body {
+  .gn-form-body,
+  .gn-row-form .gn-form-body,
+  .gn-row-form .gn-form-grid {
     grid-template-columns: 1fr;
   }
 
-  .gn-field-wide {
+  .gn-field-wide,
+  .gn-row-form .gn-form-body .gn-field {
     grid-column: auto;
   }
 }

@@ -1862,6 +1862,20 @@ field as the user types (one burst on save matches `save()` and does not query t
 half-typed values). Not done: Escape with an editor's list open (combo, multi-select) cancels
 the form, as it cancels the edit in a cell.
 
+Done (110): the `form` option (`RowFormLayout`: `fields`, `groups` of `{ title, fields, columns?
+}`, `columns` 1 to 4) and `openRowForm`'s `layout`. `fields` orders (the rest follow in column
+order); groups are `<fieldset>`s with a `<legend>`, the fields in no group after them in a plain
+block; a column with `hidden: true` listed in the layout is a form-only field. The columns go in
+as `--gn-form-columns` (and a field's span as `--gn-field-span`) through the CSSOM, so the
+strict CSP page passes; the dialog is 280 px per column, at most the window less 32 px;
+`form.span` takes any number, kept to the form's columns. Below 520 px every field stacks (the
+browser test checks it at 420 px). Without a layout the form's markup is as before. Storybook:
+Editing › Editing has `editType: 'form'` and a Row form section (fields per line, groups, a
+form-only field). Rejected: a `formOnly` column flag (`hidden` plus a listing says the same, and
+a hidden column already showed in the form with its own `form` settings); container queries for
+the stacking (the dialog is sized by the window, so a media query is enough, and the form's
+existing 520 px rule already used one).
+
 ## 111–112. Data adapters (group F)
 
 - **111:** its own entry point (`gridnova/adapters`, nothing added to the main bundle):

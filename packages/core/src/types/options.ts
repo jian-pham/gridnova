@@ -14,6 +14,7 @@ import type { GridApi } from '../api/Grid';
 import type { QueryAssistant } from './query';
 import type { SmartPasteHandler } from './ai';
 import type { ImageLoader } from '../export/images';
+import type { RowFormLayout } from './form';
 
 export interface TreeDataOptions<T = RowData> {
   /** Field that holds child rows (nested data). Default `children`. */
@@ -360,6 +361,11 @@ export interface GridOptions<T = RowData> {
    * and [Row form](#row-form).
    */
   editType?: 'cell' | 'row' | 'form';
+  /**
+   * Layout of the row form (`openRowForm`, `editType: 'form'`): field order, groups with
+   * titles, fields per line. Columns hidden in the grid show in the form when listed here.
+   */
+  form?: RowFormLayout;
   /**
    * Adds a column pinned right with an Edit button on each row, and Save / Cancel on the row
    * being edited (full-row editing, whatever `editType` is). Default false.

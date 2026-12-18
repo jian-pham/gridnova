@@ -86,6 +86,9 @@ function editToolbar(s: Scope): (grid: Grid<Row>) => void {
 
 interface EditingArgs {
   editType: 'cell' | 'row' | 'form';
+  formColumns: number;
+  formGroups: boolean;
+  formOnlyField: boolean;
   statusColumn: boolean;
   rowEditActions: boolean;
   validationMode: ValidationMode | 'unset';
@@ -108,6 +111,9 @@ const cat = (category: string, extra: Record<string, unknown> = {}) => ({
 export const Editing: StoryObj<EditingArgs> = {
   args: {
     editType: 'cell',
+    formColumns: 2,
+    formGroups: false,
+    formOnlyField: false,
     statusColumn: true,
     rowEditActions: true,
     validationMode: 'unset',
@@ -123,6 +129,9 @@ export const Editing: StoryObj<EditingArgs> = {
   },
   argTypes: {
     editType: cat('Editing', { control: 'inline-radio', options: ['cell', 'row', 'form'] }),
+    formColumns: cat('Row form', { control: { type: 'range', min: 1, max: 4, step: 1 } }),
+    formGroups: cat('Row form'),
+    formOnlyField: cat('Row form'),
     statusColumn: cat('Editing'),
     rowEditActions: cat('Editing', { if: { arg: 'editType', eq: 'row' } }),
     editEvents: cat('Editing'),
@@ -146,11 +155,11 @@ export const Editing: StoryObj<EditingArgs> = {
     findBar: cat('Clipboard & find'),
   },
   parameters: params(
-    'Enter, F2, typing or a double click edits a cell; the status column shows I / U / D until Save, which waits for running checks and refuses invalid rows. Product uses the combo editor, Note the textarea (Alt+Enter for a new line), Port lists the ports of the row\'s Country (inOptions + dependsOn), Account searches a pretend server as you type. Rules: Customer required; Qty an even number from 1 to 100; Discount ≤ Price; Max qty ≥ Qty (dependsOn); Delivery by ≥ Date. Select a range and Ctrl+C / Ctrl+V (TSV, works with Excel), drag the fill handle, Ctrl+Z / Ctrl+Y; Ctrl+F finds, Ctrl+H replaces, Ctrl+S saves (also inside an editor). The server refuses customers named "error". Switch editType to row for full-row editing, or to form to edit a row in the row form (Enter, F2, typing or a double click; the + Add in form… button adds one): the Note field is the column\'s own textarea editor, Port follows Country, and with asyncCheck the form waits for the Ref check before it closes. Turn on asyncCheck for a server check of Ref ("X…" is taken) and editEvents for cancelable events.',
+    'Enter, F2, typing or a double click edits a cell; the status column shows I / U / D until Save, which waits for running checks and refuses invalid rows. Product uses the combo editor, Note the textarea (Alt+Enter for a new line), Port lists the ports of the row\'s Country (inOptions + dependsOn), Account searches a pretend server as you type. Rules: Customer required; Qty an even number from 1 to 100; Discount ≤ Price; Max qty ≥ Qty (dependsOn); Delivery by ≥ Date. Select a range and Ctrl+C / Ctrl+V (TSV, works with Excel), drag the fill handle, Ctrl+Z / Ctrl+Y; Ctrl+F finds, Ctrl+H replaces, Ctrl+S saves (also inside an editor). The server refuses customers named "error". Switch editType to row for full-row editing, or to form to edit a row in the row form (Enter, F2, typing or a double click; the + Add in form… button adds one): the Row form controls set its fields per line, groups with titles, and a field shown only in the form; the Note field is the column\'s own textarea editor, Port follows Country, and with asyncCheck the form waits for the Ref check before it closes. Turn on asyncCheck for a server check of Ref ("X…" is taken) and editEvents for cancelable events.',
     [
       { editType: 'row', validationMode: 'highlight', validateRowOnEdit: true },
       { asyncCheck: true, latency: 0, editEvents: true, statusColumn: false, findBar: false },
-      { editType: 'form', asyncCheck: true },
+      { editType: 'form', formColumns: 3, formGroups: true, formOnlyField: true, asyncCheck: true },
     ],
   ),
   render: (args, ctx) =>
@@ -261,6 +270,16 @@ export const Editing: StoryObj<EditingArgs> = {
           wrapText: true,
           form: { span: 2, placeholder: 'Optional' },
         },
+        ...(args.formOnlyField
+          ? [
+              {
+                field: 'internalNote',
+                header: 'Internal note',
+                hidden: true,
+                form: { span: 2, placeholder: 'Only in the form' },
+              } satisfies ColumnDef<Row>,
+            ]
+          : []),
       ];
       const grid = s.grid<Row>({
         columns,
@@ -278,6 +297,23 @@ export const Editing: StoryObj<EditingArgs> = {
         getRowId: (r) => r.id,
         editable: true,
         editType: args.editType,
+        form:
+          args.formColumns !== 2 || args.formGroups
+            ? {
+                columns: args.formColumns,
+                fields: ['customer', 'ref'],
+                groups: args.formGroups
+                  ? [
+                      {
+                        title: 'Order',
+                        fields: ['customer', 'product', 'qty', 'price', 'discount'],
+                      },
+                      { title: 'Shipping', fields: ['country', 'port', 'date', 'due', 'status'] },
+                      { title: 'Notes', fields: ['note', 'internalNote'], columns: 1 },
+                    ]
+                  : undefined,
+              }
+            : undefined,
         rowEditActions: args.editType === 'row' ? args.rowEditActions : undefined,
         statusColumn: args.statusColumn,
         checkboxColumn: true,

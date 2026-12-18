@@ -1,5 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { OptionList, RowNode, SelectControl, SelectItem, SelectOption } from '../types';
+import type {
+  OptionList,
+  RowFormLayout,
+  RowNode,
+  SelectControl,
+  SelectItem,
+  SelectOption,
+} from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { CellUpdate } from '../services/EditService';
@@ -9,6 +16,7 @@ import { el, placeFixed } from './elements';
 import { createSelect } from './Select';
 import { attachNumberInput, formatNumberForEdit } from '../editing/numberInput';
 import { editorField, usesColumnEditor } from './rowFormEditor';
+import { listedIds, planSections, sectionElement, spanOf } from './rowFormLayout';
 import { RowFormChecks, sameValue } from './rowFormChecks';
 
 export interface RowFormOptions<T> {
@@ -17,6 +25,8 @@ export interface RowFormOptions<T> {
   initial?: Partial<T>;
   /** Column id of the field that gets the keyboard first (default: the first one). */
   focus?: string;
+  /** Layout for this form, in place of the grid's `form` option. */
+  layout?: RowFormLayout;
 }
 
 interface Field<T> {
@@ -54,7 +64,8 @@ function tabStops(root: HTMLElement): HTMLElement[] {
 }
 
 /**
- * A dialog to add or edit one row, built from the column definitions. Uses the same validation as cell editing, and waits
+ * A dialog to add or edit one row, built from the column definitions, laid out by the `form`
+ * option (order, groups, fields per line). Uses the same validation as cell editing, and waits
  * for `asyncValidator` answers before it closes; saving goes through the normal edit path (one
  * undo step).
  */
@@ -70,12 +81,13 @@ export class RowForm<T> {
     return !!this.dialog;
   }
 
-  /** Columns shown in the form. */
-  fields(): Column<T>[] {
+  /** Columns shown in the form, in column order. */
+  fields(layout: RowFormLayout | undefined = this.g.opts.form): Column<T>[] {
+    const listed = listedIds(layout);
     return this.g.columns.all.filter((c) => {
       if (!c.isData || c.def.form === false) return false;
       if (!c.def.field && !c.def.valueSetter) return false; // computed columns
-      return !c.hidden || c.def.form !== undefined;
+      return !c.hidden || c.def.form !== undefined || listed.has(c.colId);
     });
   }
 
@@ -96,6 +108,7 @@ export class RowForm<T> {
     }
     const isNew = !node;
     const draft: T = node ? cloneRow(node.data) : ({ ...(options.initial ?? {}) } as T);
+    const layout = options.layout ?? g.opts.form;
     const id = `gn-form-${++formSeq}`;
 
     const dialog = el('dialog', 'gn-dialog gn-row-form', g.root) as HTMLDialogElement;
@@ -109,17 +122,26 @@ export class RowForm<T> {
     const rowError = el('p', 'gn-form-row-error', form);
     rowError.hidden = true;
 
-    const fields = this.fields().map((col, i) =>
-      this.field(
-        body,
-        col,
-        draft,
-        node,
-        isNew,
-        `${id}-${i}`,
-        col.colId === options.focus ? initialKey : undefined,
-      ),
-    );
+    const sections = planSections(this.fields(layout), layout);
+    const widest = Math.max(...sections.map((s) => s.columns), 1);
+    dialog.style.setProperty('--gn-form-columns', String(widest));
+    const fields: Field<T>[] = [];
+    for (const section of sections) {
+      const parent = sectionElement(body, section, sections.length === 1);
+      for (const col of section.cols) {
+        const key = col.colId === options.focus ? initialKey : undefined;
+        const f = this.field(parent, col, draft, node, isNew, `${id}-${fields.length}`, key);
+        const span = spanOf(col, section.columns);
+        if (span > 1) {
+          f.input.closest('.gn-field')?.setAttribute('data-span', String(span));
+          (f.input.closest('.gn-field') as HTMLElement | null)?.style.setProperty(
+            '--gn-field-span',
+            String(span),
+          );
+        }
+        fields.push(f);
+      }
+    }
     for (const f of fields) if (f.dispose) this.disposers.push(f.dispose);
     if (fields.some((f) => f.refresh)) {
       // a choice can depend on another field (country → port): follow the form, not the row
