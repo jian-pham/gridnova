@@ -5,11 +5,19 @@ import type { GridCore } from '../core/GridCore';
 import { SheetLinker } from './workbookView';
 import {
   readXlsxSheet,
-  readXlsxSheetNames,
+  readXlsxSheetList,
   type ImportCell,
+  type XlsxReadName,
   type XlsxReadSheet,
 } from '../import/readXlsx';
-import { resolveImportOptions, type PendingFormulas } from '../services/ImportService';
+import {
+  fileHeaders,
+  headerLinesOf,
+  resolveImportOptions,
+  type PendingFormulas,
+} from '../services/ImportService';
+import { fromExcelName } from '../import/fromExcelFormula';
+import { isValidName } from '../formula/formula';
 
 /** A sheet of the file, as the factory of `importWorkbook` sees it before its grid exists. */
 export interface WorkbookImportSheet {
@@ -17,8 +25,16 @@ export interface WorkbookImportSheet {
   name: string;
   /** Its place among the file's sheets, from 0. */
   index: number;
-  /** The cells of its first row (the headers, unless `header: false`). */
+  /**
+   * The column headers: the cells of its first row, or of the last header line when
+   * `headerRows` reads several (none with `header: false`).
+   */
   headers: ImportCell[];
+  /**
+   * The header groups above each column, outermost first, when `headerRows` reads several
+   * header lines (`[]` for a column under none): enough to build `children` columns.
+   */
+  headerGroups: string[][];
   /** The sheet as `readXlsxSheet` read it. */
   sheet: XlsxReadSheet;
 }
@@ -69,7 +85,8 @@ export async function importWorkbook(
   options: WorkbookImportOptions = {},
 ): Promise<WorkbookImportResult> {
   const bytes = await bytesOf(data);
-  const names = await readXlsxSheetNames(bytes);
+  const list = await readXlsxSheetList(bytes);
+  const names = list.map((s) => s.name);
   const { sheets: perSheet, ...common } = options;
   const optionsOf = (name: string): ImportOptions => {
     const own = Object.entries(perSheet ?? {}).find(
@@ -86,8 +103,9 @@ export async function importWorkbook(
         sheet: index,
         formats: o.includeCellFormats === 'full' ? 'full' : 'basic',
         formulas: !!o.formulas,
-        merges: !!o.merges,
+        merges: !!o.merges || o.headerRows === 'auto',
         freeze: !!o.freeze,
+        names: !!o.names,
       });
       return { name, index, o, sheet };
     }),
@@ -96,19 +114,26 @@ export async function importWorkbook(
   const gridOf = (s: (typeof read)[number]): Grid<any> | null => {
     if (target instanceof SheetLinker) return target.getSheet(s.name) ?? null;
     if (Array.isArray(target)) return target[s.index] ?? null;
-    if (typeof target === 'function')
+    if (typeof target === 'function') {
+      const lines =
+        s.o.header === false ? 0 : headerLinesOf(s.sheet.cells, s.o.headerRows, s.sheet.merges);
+      const heads = fileHeaders(s.sheet.cells, lines, s.sheet.merges ?? []);
       return (
         target({
           name: s.name,
           index: s.index,
-          headers: s.o.header === false ? [] : (s.sheet.cells[0] ?? []),
+          headers: lines ? heads.names : [],
+          headerGroups: lines ? heads.groups : [],
           sheet: s.sheet,
         }) ?? null
       );
+    }
     const key = Object.keys(target).find((k) => k.toLowerCase() === s.name.toLowerCase());
     return key === undefined ? null : target[key];
   };
-  const grids = read.map(gridOf);
+  // the hidden sheets the Excel export adds for itself (dropdown lists, chart helpers) hold no
+  // data of the app: no grid for them
+  const grids = read.map((s) => (isHelperSheet(list[s.index]) ? null : gridOf(s)));
 
   // grids that are not sheets of a workbook yet: linked by their names in the file, into the
   // workbook the others belong to, else into a new one
@@ -133,21 +158,56 @@ export async function importWorkbook(
       sheets.push({ name: s.name, grid: null, result: null });
       return;
     }
-    const { result, pending: formulas } = coreOf(grid).importer.sheet(s.sheet, s.o, true);
+    // the workbook's names go in below, once every sheet's places are known
+    const own = s.sheet.names && { ...s.sheet, names: s.sheet.names.filter((n) => n.local) };
+    const { result, pending: formulas } = coreOf(grid).importer.sheet(own || s.sheet, s.o, true);
     if (formulas) pending.set(s.name.toLowerCase(), { grid, formulas });
     sheets.push({ name: s.name, grid, result });
   });
 
-  // the formulas, now that every sheet's rows are in their grids
-  for (const { grid, formulas } of pending.values()) {
-    const own = linkerOf(grid);
-    formulas.write((name) => {
-      const hit = pending.get(name.toLowerCase());
-      if (!hit || !own || linkerOf(hit.grid) !== own) return null;
-      const sheetName = own.nameOf?.(coreOf(hit.grid).columns);
-      return sheetName === undefined ? null : { name: sheetName, places: hit.formulas.places };
-    });
+  /** Another sheet of the file as the sheets of the workbook `own` name it. */
+  const otherOf = (own: ReturnType<typeof linkerOf>) => (name: string) => {
+    const hit = pending.get(name.toLowerCase());
+    if (!hit || !own || linkerOf(hit.grid) !== own) return null;
+    const sheetName = own.nameOf?.(coreOf(hit.grid).columns);
+    return sheetName === undefined ? null : { name: sheetName, places: hit.formulas.places };
+  };
+
+  // the workbook's own names (a sheet's own name of the same spelling hides one: look at all)
+  // into the workbook of the grids, as their definitions may read any sheet
+  const shared = new Set<string>();
+  const global = new Map<string, XlsxReadName>();
+  for (const s of read)
+    if (s.o.names)
+      for (const n of s.sheet.names ?? [])
+        if (!n.local && !global.has(n.name.toUpperCase())) global.set(n.name.toUpperCase(), n);
+  const book = grids.map((g) => (g ? linkerOf(g) : undefined)).find((l) => !!l);
+  if (global.size && book instanceof SheetLinker) {
+    const other = otherOf(book);
+    let todo = [...global.values()].filter((n) => isValidName(n.name));
+    const known = new Set<string>();
+    for (let progress = true; progress && todo.length;) {
+      progress = false;
+      todo = todo.filter((n) => {
+        const formula = fromExcelName(n.formula, {
+          sheet: (name) => (name === undefined ? null : other(name)),
+          isName: () => false,
+          builtin: () => true,
+          definedName: (key) => known.has(key.toUpperCase()),
+        });
+        if (formula === null) return true;
+        book.defineName(n.name, formula);
+        known.add(n.name.toUpperCase());
+        progress = true;
+        return false;
+      });
+    }
+    for (const k of known) shared.add(k);
   }
+
+  // the formulas, now that every sheet's rows are in their grids
+  for (const { grid, formulas } of pending.values())
+    formulas.write(otherOf(linkerOf(grid)), shared);
   for (const l of new Set(grids.map((g) => (g ? linkerOf(g) : undefined))))
     if (l instanceof SheetLinker) l.recalculate();
   return { sheets, links };
@@ -156,4 +216,9 @@ export async function importWorkbook(
 /** The workbook a grid is a sheet of, if any. */
 function linkerOf(grid: Grid<any>) {
   return coreOf(grid).columns.links;
+}
+
+/** A hidden sheet the Excel export writes for itself: `Lists`, `Chart data` (with ` (2)`...). */
+export function isHelperSheet(sheet: { name: string; hidden: boolean }): boolean {
+  return sheet.hidden && /^(Lists|Chart data)( \(\d+\))?$/.test(sheet.name);
 }

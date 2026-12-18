@@ -10,20 +10,29 @@ import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { CellUpdate } from './EditService';
 import { parseDelimited } from '../export/delimited';
-import { readXlsxSheet, type ImportCell, type XlsxReadSheet } from '../import/readXlsx';
+import {
+  readXlsxSheet,
+  type ImportCell,
+  type XlsxReadName,
+  type XlsxReadSheet,
+} from '../import/readXlsx';
 import {
   fromExcelFormula,
+  fromExcelName,
   importedPlaces,
   type FromExcelContext,
   type ImportedSheetPlaces,
 } from '../import/fromExcelFormula';
-import { BUILTIN_FUNCTIONS } from '../formula/formula';
+import { BUILTIN_FUNCTIONS, isValidName } from '../formula/formula';
 import { LAZY_FUNCTIONS } from '../formula/functions';
 import { isSame, toDateInputValue } from '../utils/value';
 
 /** What a sheet of a file brings besides its cells, by place in its table of cells. */
 export type ImportMeta = Pick<XlsxReadSheet, 'notes' | 'formats'> &
-  Partial<Pick<XlsxReadSheet, 'name' | 'formulas' | 'merges' | 'freeze'>>;
+  Partial<Pick<XlsxReadSheet, 'name' | 'formulas' | 'merges' | 'freeze' | 'names'>> & {
+    /** The merged ranges of the sheet, to find header rows over several lines (`'auto'`). */
+    headerMerges?: XlsxReadSheet['merges'];
+  };
 
 /**
  * The formulas of a sheet imported with `defer`, written once every sheet of the workbook is
@@ -32,8 +41,14 @@ export type ImportMeta = Pick<XlsxReadSheet, 'notes' | 'formats'> &
 export interface PendingFormulas {
   /** Where the file's columns and rows went in this grid's sheet. */
   places: ImportedSheetPlaces;
-  /** Writes the formulas, `sheet` finding the other sheets by their name in the file. */
-  write(sheet: (name: string) => { name: string; places: ImportedSheetPlaces } | null): void;
+  /**
+   * Writes the sheet's own defined names and its formulas, `sheet` finding the other sheets by
+   * their name in the file; `names` are the workbook's names already defined (upper case).
+   */
+  write(
+    sheet: (name: string) => { name: string; places: ImportedSheetPlaces } | null,
+    names?: ReadonlySet<string>,
+  ): void;
 }
 
 /** The options `xlsx: 'full'` stands for, under the ones given beside it. */
@@ -45,6 +60,8 @@ export function resolveImportOptions(o: ImportOptions): ImportOptions {
     formulas: true,
     merges: true,
     freeze: true,
+    names: true,
+    headerRows: 'auto',
     ...o,
   };
 }
@@ -82,8 +99,9 @@ export class ImportService<T> {
         sheet,
         formats: o.includeCellFormats === 'full' ? 'full' : 'basic',
         formulas: !!o.formulas,
-        merges: !!o.merges,
+        merges: !!o.merges || o.headerRows === 'auto',
         freeze: !!o.freeze,
+        names: !!o.names,
       });
     let text = new TextDecoder('utf-8').decode(bytes);
     if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
@@ -163,8 +181,13 @@ export class ImportService<T> {
       unmatched: [],
     };
     const header = options.header !== false;
-    const cols = this.mapColumns(header ? (table[0] ?? []) : null, options, result);
-    const body = header ? table.slice(1) : table;
+    const headerLines = header ? headerLinesOf(table, options.headerRows, meta.headerMerges) : 0;
+    const cols = this.mapColumns(
+      header ? fileHeaders(table, headerLines, meta.headerMerges ?? []) : null,
+      options,
+      result,
+    );
+    const body = table.slice(headerLines);
 
     const rows: T[] = [];
     // the place in `table` each row came from, for its notes and formats
@@ -175,7 +198,7 @@ export class ImportService<T> {
         continue;
       }
       const row = {} as T;
-      lineOf.set(row, header ? k + 1 : k);
+      lineOf.set(row, headerLines + k);
       cols.forEach((col, i) => {
         if (col) col.setValue(row, this.convert(col, line[i] ?? null));
       });
@@ -187,10 +210,10 @@ export class ImportService<T> {
     let toAdd = ask.rows;
     // the node each line of the file ended in
     const landed = new Map<number, RowNode<T>>();
-    const headerLines = header ? 1 : 0;
     const formulas = meta.formulas?.length ? meta.formulas : null;
     // with formulas, merges or panes, the rows and those are one undo step
-    const sheetParts = !!(formulas || meta.merges?.length || meta.freeze || defer);
+    const names = meta.names?.length ? meta.names : null;
+    const sheetParts = !!(formulas || names || meta.merges?.length || meta.freeze || defer);
     const land = () => {
       if (mode === 'update') {
         const key = this.keyColumn(options, cols);
@@ -235,12 +258,16 @@ export class ImportService<T> {
           });
       }
       if (!sheetParts || !landed.size) return;
-      if (formulas || defer) {
+      if (formulas || names || defer) {
         const places = this.places(landed, cols, table.length);
         const pending: PendingFormulas = {
           places,
-          write: (other) =>
-            formulas && this.writeFormulas(formulas, landed, cols, places, meta.name, other),
+          write: (other, shared) => {
+            const own = names ? this.applyNames(names, places, meta.name, other, shared) : null;
+            const known = new Set([...(shared ?? []), ...(own ?? [])]);
+            if (formulas)
+              this.writeFormulas(formulas, landed, cols, places, meta.name, other, known);
+          },
         };
         if (defer) defer(pending);
         else pending.write(() => null);
@@ -311,6 +338,72 @@ export class ImportService<T> {
     );
   }
 
+  /** How references of the file and its names read in this grid (see `fromExcelFormula`). */
+  private context(
+    places: ImportedSheetPlaces,
+    ownName: string | undefined,
+    other: (name: string) => { name: string; places: ImportedSheetPlaces } | null,
+    names: ReadonlySet<string>,
+  ): FromExcelContext {
+    const model = this.g.columns;
+    const own = ownName?.toLowerCase();
+    return {
+      sheet: (name) =>
+        name === undefined || name.toLowerCase() === own ? { places } : other(name),
+      isName: model.isFieldName,
+      builtin: (name) =>
+        name in LAZY_FUNCTIONS || model.formulas.functions.get(name) === BUILTIN_FUNCTIONS[name],
+      definedName: (name) => names.has(name.toUpperCase()),
+    };
+  }
+
+  /**
+   * The file's defined names the sheet sees as the grid's names, their addresses moved to
+   * where the cells went, as one undo step; a name over another name goes in once that one
+   * does. `shared` are the workbook's names already defined. Returns the names defined
+   * (upper case).
+   */
+  private applyNames(
+    names: XlsxReadName[],
+    places: ImportedSheetPlaces,
+    ownName: string | undefined,
+    other: (name: string) => { name: string; places: ImportedSheetPlaces } | null,
+    shared: ReadonlySet<string> = new Set(),
+  ): Set<string> {
+    const { g } = this;
+    const done = new Map<string, { name: string; formula: string }>();
+    const known = new Set(shared);
+    const ctx = this.context(places, ownName, other, known);
+    let todo = names.filter((n) => isValidName(n.name) && !g.columns.isFieldName(n.name));
+    for (let progress = true; progress && todo.length;) {
+      progress = false;
+      todo = todo.filter((n) => {
+        const formula = fromExcelName(n.formula, ctx);
+        if (formula === null) return true;
+        done.set(n.name.toUpperCase(), { name: n.name, formula });
+        known.add(n.name.toUpperCase());
+        progress = true;
+        return false;
+      });
+    }
+    if (!done.size) return new Set();
+    const before = { ...g.opts.names };
+    const spelled = (key: string) =>
+      Object.keys(before).find((k) => k.toUpperCase() === key) ?? null;
+    const apply = (back: boolean) => {
+      for (const [key, n] of done) {
+        const old = spelled(key);
+        if (back) {
+          g.sheetSvc.defineName(n.name, null);
+          if (old !== null) g.sheetSvc.defineName(old, before[old]);
+        } else g.sheetSvc.defineName(n.name, n.formula);
+      }
+    };
+    apply(false);
+    g.history.push({ kind: 'sheet', undo: () => apply(true), redo: () => apply(false) });
+    return new Set(done.keys());
+  }
+
   /**
    * Writes the file's formulas into the cells they were on, as typed formulas of columns that
    * take them, addresses moved to where the cells went (`places`); other sheets of the file
@@ -324,17 +417,10 @@ export class ImportService<T> {
     places: ImportedSheetPlaces,
     ownName: string | undefined,
     other: (name: string) => { name: string; places: ImportedSheetPlaces } | null,
+    names: ReadonlySet<string>,
   ): void {
     const { g } = this;
-    const model = g.columns;
-    const own = ownName?.toLowerCase();
-    const ctx: FromExcelContext = {
-      sheet: (name) =>
-        name === undefined || name.toLowerCase() === own ? { places } : other(name),
-      isName: model.isFieldName,
-      builtin: (name) =>
-        name in LAZY_FUNCTIONS || model.formulas.functions.get(name) === BUILTIN_FUNCTIONS[name],
-    };
+    const ctx = this.context(places, ownName, other, names);
     const items: CellUpdate<T>[] = [];
     for (const f of formulas) {
       const node = landed.get(f.row);
@@ -434,7 +520,7 @@ export class ImportService<T> {
 
   /** Which column each file column goes to (undefined: not imported). */
   private mapColumns(
-    headers: ImportCell[] | null,
+    headers: FileHeaders | null,
     options: ImportOptions,
     result: ImportResult,
   ): Array<Column<T> | undefined> {
@@ -444,13 +530,34 @@ export class ImportService<T> {
       // no header row: the shown columns, in order
       return columns.shown.filter((c) => data.includes(c));
     }
-    return headers.map((h) => {
+    // of columns with the same header, the one under the file column's groups, else (when the
+    // file has groups) the first one no file column took yet; a flat file keeps the first
+    const grouped = headers.groups.some((g) => g.length);
+    const taken = new Set<Column<T>>();
+    const pick = (list: Column<T>[], groups: string[]) => {
+      if (list.length < 2) return list[0];
+      const path = groups.map(norm).join('\u0000');
+      return (
+        list.find((c) => c.groups.map((g) => norm(g.header)).join('\u0000') === path) ??
+        (grouped ? list.find((c) => !taken.has(c)) : undefined) ??
+        list[0]
+      );
+    };
+    return headers.names.map((h, i) => {
       const name = norm(h);
+      const groups = headers.groups[i] ?? [];
       const wanted = options.columns?.[String(h ?? '').trim()];
       const col =
         (wanted !== undefined ? columns.get(wanted) : undefined) ??
-        data.find((c) => norm(c.header) === name) ??
-        data.find((c) => norm(c.colId) === name || norm(c.def.field) === name);
+        pick(
+          data.filter((c) => norm(c.header) === name),
+          groups,
+        ) ??
+        pick(
+          data.filter((c) => norm(c.colId) === name || norm(c.def.field) === name),
+          groups,
+        );
+      if (col) taken.add(col);
       if (!col && name) result.unmatched.push(String(h).trim());
       return col && data.includes(col) ? col : undefined;
     });
@@ -497,7 +604,81 @@ function metaOf(sheet: Partial<XlsxReadSheet>, o: ImportOptions): ImportMeta {
     ...(o.formulas && sheet.formulas ? { formulas: sheet.formulas } : {}),
     ...(o.merges && sheet.merges ? { merges: sheet.merges } : {}),
     ...(o.freeze && sheet.freeze ? { freeze: sheet.freeze } : {}),
+    ...(o.names && sheet.names ? { names: sheet.names } : {}),
+    ...(o.headerRows === 'auto' && sheet.merges ? { headerMerges: sheet.merges } : {}),
   };
+}
+
+/**
+ * How many lines at the top of `table` are headers: `rows` when it is a number; with
+ * `'auto'`, as many as the merged cells at the top take (a cell merged down over the header
+ * lines, a group merged across columns has its columns' headers on the line below); else 1.
+ */
+export function headerLinesOf(
+  table: ImportCell[][],
+  rows: ImportOptions['headerRows'],
+  merges: XlsxReadSheet['merges'] = [],
+): number {
+  if (typeof rows === 'number') return Math.max(0, Math.min(Math.floor(rows) || 0, table.length));
+  if (rows !== 'auto') return 1;
+  let lines = 1;
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const m of merges) {
+      if (m.row >= lines) continue;
+      const group = m.rows === 1 && m.cols > 1 && m.row === lines - 1;
+      const end = group ? lines + 1 : m.row + m.rows;
+      if (end > lines && end < table.length) {
+        lines = end;
+        grew = true;
+      }
+    }
+  }
+  return lines;
+}
+
+/** Each file column's header (the last header line) and the groups above it, outermost first. */
+export interface FileHeaders {
+  names: ImportCell[];
+  groups: string[][];
+}
+
+/**
+ * The headers of the file's columns over `lines` header lines: a merged cell gives its text
+ * to every cell it covers; a group is a merged (or plain) cell above the last line that is
+ * not the column's own header merged down.
+ */
+export function fileHeaders(
+  table: ImportCell[][],
+  lines: number,
+  merges: NonNullable<XlsxReadSheet['merges']>,
+): FileHeaders {
+  const width = Math.max(0, ...table.slice(0, lines).map((r) => r.length));
+  const owner = (r: number, c: number) =>
+    merges.find((m) => r >= m.row && r < m.row + m.rows && c >= m.col && c < m.col + m.cols);
+  const label = (r: number, c: number): { text: ImportCell; area: unknown } => {
+    const m = owner(r, c);
+    return m
+      ? { text: table[m.row]?.[m.col] ?? null, area: m }
+      : { text: table[r]?.[c] ?? null, area: null };
+  };
+  const names: ImportCell[] = [];
+  const groups: string[][] = [];
+  for (let c = 0; c < width; c++) {
+    const leaf = lines ? label(lines - 1, c) : { text: null, area: null };
+    names.push(leaf.text);
+    const path: string[] = [];
+    const seen = new Set<unknown>([leaf.area]);
+    for (let r = 0; r < lines - 1; r++) {
+      const l = label(r, c);
+      const text = String(l.text ?? '').trim();
+      if (!text || (l.area !== null && seen.has(l.area))) continue;
+      seen.add(l.area);
+      path.push(text);
+    }
+    groups.push(path);
+  }
+  return { names, groups };
 }
 
 /** Delimited text; the separator is guessed from the first line unless given. */

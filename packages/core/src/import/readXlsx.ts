@@ -97,6 +97,21 @@ export interface XlsxReadOptions {
   merges?: boolean;
   /** Also read frozen panes into `freeze`. Default false. */
   freeze?: boolean;
+  /**
+   * Also read the defined names the sheet sees into `names`: the workbook's and its own.
+   * Default false.
+   */
+  names?: boolean;
+}
+
+/**
+ * A defined name of the file as the sheet sees it: its definition as Excel stores it (without
+ * `=`, `'Sheet1'!$B$2`), and `local` when it belongs to the sheet rather than the workbook.
+ */
+export interface XlsxReadName {
+  name: string;
+  formula: string;
+  local: boolean;
 }
 
 /**
@@ -135,6 +150,12 @@ export interface XlsxReadSheet {
    * included. Absent when the sheet has no frozen panes.
    */
   freeze?: { rows: number; columns: number };
+  /**
+   * With `names: true`: the defined names the sheet sees, the workbook's and its own (a name
+   * of its own wins over the workbook's of the same spelling). Excel's own names
+   * (`_xlnm.Print_Area`, filters) and hidden ones are left out.
+   */
+  names?: XlsxReadName[];
 }
 
 const bytesOf = (data: Uint8Array | ArrayBuffer) =>
@@ -173,7 +194,9 @@ function relsOf(files: Map<string, Uint8Array>, part: string) {
 }
 
 /** The sheets the workbook lists, in order, with their parts. */
-function sheetsOf(files: Map<string, Uint8Array>): Array<{ name: string; path: string }> {
+function sheetsOf(
+  files: Map<string, Uint8Array>,
+): Array<{ name: string; path: string; hidden?: boolean }> {
   const book = xml(files.get('xl/workbook.xml'));
   if (!book)
     return files.has('xl/worksheets/sheet1.xml')
@@ -183,7 +206,15 @@ function sheetsOf(files: Map<string, Uint8Array>): Array<{ name: string; path: s
   return all(book, 'sheet').map((s, i) => ({
     name: s.getAttribute('name') ?? `Sheet${i + 1}`,
     path: rels.get(relId(s) ?? '') ?? `xl/worksheets/sheet${i + 1}.xml`,
+    ...(/^(hidden|veryHidden)$/.test(s.getAttribute('state') ?? '') ? { hidden: true } : {}),
   }));
+}
+
+/** The workbook's sheets in order, with whether each is hidden (for `importWorkbook`). */
+export async function readXlsxSheetList(
+  data: Uint8Array | ArrayBuffer,
+): Promise<Array<{ name: string; hidden: boolean }>> {
+  return sheetsOf(await unzip(bytesOf(data))).map((s) => ({ name: s.name, hidden: !!s.hidden }));
 }
 
 /** The names of the workbook's sheets, in order (hidden ones too). */
@@ -577,12 +608,31 @@ export async function readXlsxSheet(
     });
   const pane = options.freeze ? all(doc, 'pane')[0] : undefined;
   const state = pane?.getAttribute('state');
+  if (options.names) result.names = namesOf(files, sheets.indexOf(picked));
   if (pane && (state === 'frozen' || state === 'frozenSplit')) {
     const split = (name: string) =>
       Math.max(0, Math.floor(Number(pane.getAttribute(name) ?? 0)) || 0);
     result.freeze = { rows: split('ySplit'), columns: split('xSplit') };
   }
   return result;
+}
+
+/** The defined names the sheet at `index` sees: its own over the workbook's. */
+function namesOf(files: Map<string, Uint8Array>, index: number): XlsxReadName[] {
+  const book = xml(files.get('xl/workbook.xml'));
+  const byName = new Map<string, XlsxReadName>();
+  for (const d of book ? all(book, 'definedName') : []) {
+    const name = d.getAttribute('name') ?? '';
+    const formula = (d.textContent ?? '').trim().replace(/^=/, '');
+    const hidden = d.getAttribute('hidden');
+    if (!name || !formula || /^_xl/i.test(name) || hidden === '1' || hidden === 'true') continue;
+    const at = d.getAttribute('localSheetId');
+    if (at !== null && Number(at) !== index) continue;
+    const key = name.toUpperCase();
+    if (at === null && byName.has(key)) continue;
+    byName.set(key, { name, formula, local: at !== null });
+  }
+  return [...byName.values()];
 }
 
 /** "B2:C4" (or one cell) → its first cell and size; null when it is not a range. */

@@ -1387,6 +1387,62 @@ testing and an audited VPAT, SSR in meta-framework apps, CI on GitHub, Safari on
   groups, and defined names into the grid's or workbook's names, so formulas using them stay
   formulas.
 
+Done (86): LibreOffice 26.8.3 (the official Windows MSI, checksum checked, unpacked with
+`msiexec /a` into a temp folder, nothing installed) runs `pnpm --filter gridnova check:libreoffice`
+(`test/libreoffice/xlsx-libreoffice.check.ts`, its own vitest config, skipped without `SOFFICE`
+or `soffice` on the PATH). It writes six files: one formula per function the export writes as
+Excel's (all of `NATIVE` and `PREFIXED` but `RAND`, `RANDBETWEEN`, `TODAY` and `NOW`, with the
+operators); names, constants and other sheets in a workbook; spills (`SEQUENCE`, `UNIQUE`,
+`SORT`, `FILTER`, `TRANSPOSE`, a range times a number); nested group rows and the footer with
+`SUBTOTAL`; header groups, a pinned column and a frozen row, a merged cell, short and long
+dropdowns (the hidden `Lists` sheet), conditional formats as rules (between, greater, text,
+blank, a row formula, a color scale, a data bar), a note and a cell format; native bar, line, pie
+and combo charts with a chart picture and cell pictures. Each is converted to `.xlsx` (with a
+profile of its own that always recalculates on loading) and, with the cached results taken out
+of every formula cell, to `.csv` (every sheet), so the values are LibreOffice's own. Checked:
+every file loads and saves without an error; the saved file keeps every formula cell as a
+formula, every `cfRule`, the defined names (sheet-local ones local), the four chart kinds as
+charts, the three pictures, the merges, the pane, both dropdowns and the note, and reads back
+with `readXlsxSheet` (LibreOffice deflates; same formula count per sheet); every recalculated
+value equals the grid's (numbers to 1e-9). Accepted as written: dynamic arrays (LibreOffice
+keeps `cm` and `t="array"` and writes `xl/metadata.xml` again), the `_xlfn.` / `_xlws.`
+prefixes, names over names, `SUBTOTAL` over inner `SUBTOTAL`s, one-cell array formulas, the
+empty-cell guards of the rules. Found and fixed: a formula giving a day (`DATE`, `DATEVALUE`)
+was written as the Date's text in the export's time zone (`Thu Feb 29 2024 00:00:00 GMT+0700`),
+and in a number column as milliseconds; it is now the serial number with a date format. A
+`FILTER` that keeps no row is `#N/A` in the grid (as in Google Sheets) but `#CALC!` in Excel and
+LibreOffice; the export now writes the grid's answer as its third argument
+(`FILTER(a,b,NA())`). Rejected: changing the engine's `FILTER` to `#CALC!` (a change of the
+grid's own behaviour, and Sheets agrees with the grid). Not proven without Excel: that Excel
+opens the files without its repair prompt (LibreOffice repairs silently and never asks), how
+Excel 365 draws the dynamic arrays and styles the charts, Excel's own results for the functions
+(LibreOffice computes them; corner cases such as `DATEDIF` and `YEARFRAC` bases are known to
+differ between the two and are not covered), and Excel's rule priority against the cell's own
+format. Not checked: `TODAY`, `NOW` and the random functions (their values differ by design),
+and the chart kinds group B adds (a case in `CASES` each when they land).
+
+Done (87): opt-in `headerRows` (a number, or `'auto'`: as many lines as the merged header cells at
+the top take, the way the export writes header groups) and `names`, both in `xlsx: 'full'` (so
+`importWorkbook`, `'full'` by default, does both). Over several header lines the last names the
+columns and the lines above their groups (a merged cell's text covers its cells; a header merged
+down is not its own group); of grid columns with the same header the one under the same group
+path wins, else the first one not taken yet. `readXlsxSheet(bytes, { names: true })` returns the
+names the sheet sees (its own over the workbook's; `_xlnm.` and hidden ones left out);
+`fromExcelName` translates a definition like a cell formula, but only when every address is fixed
+(`$` on both parts: the grid's names always read the same cells, Excel's relative ones move with
+the cell), and `fromExcelFormula` keeps a formula that uses a name the import defined.
+`importFile` defines the names before writing the formulas, in the same undo step;
+`importWorkbook` puts the workbook's names into the workbook (they may read any sheet) and a
+sheet's own into its grid. The factory gets `headerGroups` beside the column headers. By the
+lead's note on group B's `Chart data` sheet: `importWorkbook` makes no grid for the hidden helper
+sheets the export adds (`Lists`, `Chart data`, also with ` (n)`; hidden and so named, so an app's
+own hidden sheets still import); they stay in `sheets` with `grid: null`. Rejected: building the
+grid's header groups from the file in `importFile` (the grid's columns are the app's; a factory
+can, from `headerGroups`), skipping every hidden sheet (an app may keep data there). Not done:
+names whose definition reads another sheet in `importFile` (no other grid to read), the
+workbook's names in an undo history, header groups in CSV (no merges, so a group names only the
+column under its cell).
+
 ## 88–89. Excel and PDF output (group B)
 
 - **88:** native charts for area, scatter, doughnut, stacked and 100% stacked bars and areas;

@@ -104,6 +104,7 @@ export { readXlsx, readXlsxSheet, readXlsxSheetNames } from './import/readXlsx';
 export type {
   ImportCell,
   XlsxReadFormula,
+  XlsxReadName,
   XlsxReadOptions,
   XlsxReadSheet,
 } from './import/readXlsx';
