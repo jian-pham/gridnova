@@ -793,6 +793,28 @@ export interface ExportOptions {
    * of the rows shown. Default false.
    */
   includeHiddenRows?: boolean;
+  /**
+   * Excel: which formulas go into the file as formulas, with their result as the value shown
+   * until Excel works them out (on opening). `'cells'`: formulas typed into `formulas`
+   * columns; `'columns'`: also each column `formula`, in every cell of the column; `'values'`:
+   * results only, as before. Cell addresses point to where the cells went in the file, field
+   * names to the cell of the row. A formula Excel cannot work out the same way (a cell, column
+   * or sheet not in the file, a range whose rows are not side by side there, a named range,
+   * a function Excel lacks or a result that spills) keeps its value. Not with `formatted`.
+   * Default `'cells'`.
+   */
+  formulas?: 'cells' | 'columns' | 'values';
+  /**
+   * Excel: how columns' `conditionalFormats` go in. `'styles'`: with `includeCellStyles`, each
+   * cell gets the look the rules gave it at export, as before. `'rules'`: rules Excel can
+   * work out itself become Excel conditional formatting on the column's data cells, so a
+   * value changed in Excel gets its new look: tests on the value (comparisons, between,
+   * blank, text contains / starts / ends / equals), row formulas Excel can read, color
+   * scales, and `renderer: 'bar'` data bars. A column with a rule that cannot be written
+   * (a `when` function, `stop` before another rule, `in`, `and` / `or` conditions) keeps the
+   * static styles of `includeCellStyles`. Default `'styles'`.
+   */
+  conditionalFormats?: 'styles' | 'rules';
 }
 
 /** The parts of spreadsheet mode (`spreadsheet` option); each defaults to true. */

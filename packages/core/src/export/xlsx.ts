@@ -2,7 +2,32 @@ import type { CellFormat } from '../types/cells';
 import { zip, type ZipEntry } from './zip';
 import { toSerial } from '../utils/value';
 
-export type XlsxCell = string | number | boolean | Date | null | undefined;
+/**
+ * A cell holding a formula (without its `=`), as Excel writes it: `A2*B2`, `SUM(C2:C9)`,
+ * `'Other sheet'!B3`, newer functions with their `_xlfn.` prefix. `value` is the result shown
+ * until Excel works the formula out again (an error as its code, `#DIV/0!`). `array` makes it
+ * an array formula of its one cell, for operators on ranges in Excel before dynamic arrays.
+ */
+export interface XlsxFormulaCell {
+  formula: string;
+  value?: string | number | boolean | Date | null;
+  array?: boolean;
+}
+
+export type XlsxCell = string | number | boolean | Date | null | undefined | XlsxFormulaCell;
+
+/** Error values an Excel cell can hold: a formula result among them is written as an error. */
+const EXCEL_ERRORS = new Set([
+  '#NULL!',
+  '#DIV/0!',
+  '#VALUE!',
+  '#REF!',
+  '#NAME?',
+  '#NUM!',
+  '#N/A',
+  '#SPILL!',
+  '#CALC!',
+]);
 
 export interface XlsxColumn {
   header: string;
@@ -50,6 +75,45 @@ export interface XlsxSheet {
    * written; entries without `data` are left out. Rows with a picture grow to fit it.
    */
   images?: XlsxImage[];
+  /**
+   * Excel conditional formatting, worked out by Excel as values change: rules on a column's
+   * cells (`rows`: runs `[from, to]` 0-based in `rows`, inclusive; default every row).
+   */
+  conditionalFormats?: XlsxConditionalFormat[];
+}
+
+/** Comparisons of a `cellIs` rule. */
+export type XlsxCellIsOperator =
+  | 'greaterThan'
+  | 'greaterThanOrEqual'
+  | 'lessThan'
+  | 'lessThanOrEqual'
+  | 'equal'
+  | 'notEqual'
+  | 'between'
+  | 'notBetween';
+
+/**
+ * One Excel conditional formatting rule. `format` is what a matching cell gets (bold, italic,
+ * underline, text and fill colors); `stop` skips the rules after it where it applies.
+ * `expression` formulas are written as for the first cell of the range (`B2>C2`), and
+ * Excel moves their relative parts to each cell.
+ */
+export type XlsxConditionalRule = (
+  | { type: 'cellIs'; operator: XlsxCellIsOperator; formulas: string[] }
+  | { type: 'expression'; formula: string }
+  | { type: 'containsText' | 'notContainsText' | 'beginsWith' | 'endsWith'; text: string }
+  | { type: 'containsBlanks' | 'notContainsBlanks' }
+  /** Two or three colors from the lowest value to the highest; `min` / `max` fix the scale. */
+  | { type: 'colorScale'; colors: string[]; min?: number; max?: number }
+  | { type: 'dataBar'; color: string; min?: number; max?: number }
+) & { format?: CellFormat; stop?: boolean };
+
+/** The rules of one column, the first winning over the others where they disagree. */
+export interface XlsxConditionalFormat {
+  col: number;
+  rows?: Array<[number, number]>;
+  rules: XlsxConditionalRule[];
 }
 
 /** A picture in a cell of an `XlsxSheet`. */
@@ -108,6 +172,46 @@ export function toArgb(css: string | undefined): string | null {
 }
 
 /**
+ * Excel's border style and color of a CSS border (`1px solid #000`, `2px dashed red`), or
+ * null for none. Widths: 1px thin, 2px medium, 3px and more thick; colors as `toArgb` reads them.
+ */
+export function excelBorder(
+  css: string | undefined,
+): { style: string; color: string | null } | null {
+  if (!css) return null;
+  let width = 1;
+  let kind = 'solid';
+  const rest: string[] = [];
+  for (const part of css.trim().split(/\s+(?![^(]*\))/)) {
+    const w = /^(\d*\.?\d+)px$/.exec(part);
+    if (w) width = Number(w[1]);
+    else if (part === 'thin' || part === 'medium' || part === 'thick')
+      width = { thin: 1, medium: 2, thick: 3 }[part];
+    else if (/^(none|hidden|solid|dashed|dotted|double|groove|ridge|inset|outset)$/.test(part))
+      kind = part;
+    else rest.push(part);
+  }
+  if (kind === 'none' || kind === 'hidden' || width <= 0) return null;
+  const style =
+    kind === 'double'
+      ? 'double'
+      : kind === 'dotted'
+        ? width > 1
+          ? 'mediumDashDotDot'
+          : 'dotted'
+        : kind === 'dashed'
+          ? width > 1
+            ? 'mediumDashed'
+            : 'dashed'
+          : width >= 3
+            ? 'thick'
+            : width >= 2
+              ? 'medium'
+              : 'thin';
+  return { style, color: toArgb(rest.join(' ')) };
+}
+
+/**
  * The styles part, shared by every sheet of a workbook. The first cell styles are fixed:
  * 0 normal, 1 header, 2 bold, 3 date; the rest are added as cells need them.
  */
@@ -122,6 +226,14 @@ class Styles {
     `<fill><patternFill patternType="solid"><fgColor rgb="FFEFF2F6"/></patternFill></fill>`,
   ];
   private readonly numFmts: string[] = [];
+  /** 0 none, 1 the header cells'; then cells' own borders. */
+  private readonly borders = [
+    '<border/>',
+    `<border><left style="thin"><color rgb="FFC8CDD5"/></left><right style="thin"><color rgb="FFC8CDD5"/></right>` +
+      `<top style="thin"><color rgb="FFC8CDD5"/></top><bottom style="thin"><color rgb="FFC8CDD5"/></bottom></border>`,
+  ];
+  /** Formats of conditional formatting rules. */
+  private readonly dxfs: string[] = [];
   private readonly xfs = [
     `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>`,
     `<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf>`,
@@ -143,6 +255,9 @@ class Styles {
 
   /** The cell style for a number format, a bold row, and a cell's own format. */
   cell(numFmtId: number, bold: boolean, f?: CellFormat): number {
+    // the cell's own number format wins over its column's
+    if (f?.numberFormat) numFmtId = this.numFmt(f.numberFormat);
+    const borderId = this.border(f);
     const color = toArgb(f?.color);
     const fill = toArgb(f?.background);
     const b = bold || !!f?.bold;
@@ -161,19 +276,50 @@ class Styles {
         )
       : 0;
     const align = f?.align ?? '';
-    const key = `${numFmtId}|${fontId}|${fillId}|${align}`;
+    const key = `${numFmtId}|${fontId}|${fillId}|${align}${borderId ? `|${borderId}` : ''}`;
     let id = this.xfIds.get(key);
     if (id === undefined) {
       id = this.xfs.length;
       this.xfIds.set(key, id);
       this.xfs.push(
-        `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="0" xfId="0"` +
+        `<xf numFmtId="${numFmtId}" fontId="${fontId}" fillId="${fillId}" borderId="${borderId}" xfId="0"` +
           `${numFmtId ? ' applyNumberFormat="1"' : ''}${fontId ? ' applyFont="1"' : ''}` +
-          `${fillId ? ' applyFill="1"' : ''}` +
+          `${fillId ? ' applyFill="1"' : ''}${borderId ? ' applyBorder="1"' : ''}` +
           (align ? ` applyAlignment="1"><alignment horizontal="${align}"/></xf>` : '/>'),
       );
     }
     return id;
+  }
+
+  /** The border of a cell's CSS borders; 0 (none) when it has none Excel can draw. */
+  private border(f?: CellFormat): number {
+    if (!f?.borderTop && !f?.borderRight && !f?.borderBottom && !f?.borderLeft) return 0;
+    const side = (name: string, css?: string) => {
+      const b = excelBorder(css);
+      return b
+        ? `<${name} style="${b.style}">${b.color ? `<color rgb="${b.color}"/>` : '<color auto="1"/>'}</${name}>`
+        : `<${name}/>`;
+    };
+    const xml =
+      `<border>${side('left', f.borderLeft)}${side('right', f.borderRight)}` +
+      `${side('top', f.borderTop)}${side('bottom', f.borderBottom)}<diagonal/></border>`;
+    return xml === '<border><left/><right/><top/><bottom/><diagonal/></border>'
+      ? 0
+      : this.add(this.borders, xml);
+  }
+
+  /** The id of a conditional format's look: font parts and a fill. */
+  dxf(f: CellFormat | undefined): number {
+    const color = toArgb(f?.color);
+    const fill = toArgb(f?.background);
+    const font =
+      f?.bold || f?.italic || f?.underline || color
+        ? `<font>${f?.bold ? '<b/>' : ''}${f?.italic ? '<i/>' : ''}${f?.underline ? '<u/>' : ''}` +
+          `${color ? `<color rgb="${color}"/>` : ''}</font>`
+        : '';
+    // a rule's fill is its background color, not its pattern color
+    const pattern = fill ? `<fill><patternFill><bgColor rgb="${fill}"/></patternFill></fill>` : '';
+    return this.add(this.dxfs, `<dxf>${font}${pattern}</dxf>`);
   }
 
   private add(list: string[], xml: string): number {
@@ -189,10 +335,10 @@ class Styles {
       `${XML}<styleSheet xmlns="${NS_MAIN}">${numFmts}` +
       `<fonts count="${this.fonts.length}">${this.fonts.join('')}</fonts>` +
       `<fills count="${this.fills.length}">${this.fills.join('')}</fills>` +
-      `<borders count="2"><border/><border><left style="thin"><color rgb="FFC8CDD5"/></left><right style="thin"><color rgb="FFC8CDD5"/></right>` +
-      `<top style="thin"><color rgb="FFC8CDD5"/></top><bottom style="thin"><color rgb="FFC8CDD5"/></bottom></border></borders>` +
+      `<borders count="${this.borders.length}">${this.borders.join('')}</borders>` +
       `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
       `<cellXfs count="${this.xfs.length}">${this.xfs.join('')}</cellXfs>` +
+      (this.dxfs.length ? `<dxfs count="${this.dxfs.length}">${this.dxfs.join('')}</dxfs>` : '') +
       `</styleSheet>`
     );
   }
@@ -209,6 +355,8 @@ function sheetXml(
   notes: Array<{ ref: string; row: number; col: number; text: string }>;
   /** The sheet row (1-based) of the first data row. */
   first: number;
+  /** Whether a cell holds a formula. */
+  formulas: boolean;
 } {
   // number format id per column, for its numbers and dates
   const colFmt = sheet.columns.map((c) => (c.numFmt ? styles.numFmt(c.numFmt) : 0));
@@ -243,6 +391,7 @@ function sheetXml(
   const dateStyle: number[] = [];
   // the tallest picture of each row, in pixels, for the row's height
   const tall = new Map<number, number>();
+  let formulas = false;
   for (const p of pictures) tall.set(p.row, Math.max(tall.get(p.row) ?? 0, p.height));
   sheet.rows.forEach((row, i) => {
     const cells: string[] = [];
@@ -258,21 +407,35 @@ function sheetXml(
       ...(formats.size ? sheet.columns.map((_, c) => c + 1) : [0]),
     );
     for (let c = 0; c < width; c++) {
-      const v = row[c];
+      let v = row[c];
       const ref = `${names[c] ?? colName(c)}${r}`;
+      // a formula goes before the value it gave
+      let f = '';
+      if (v && typeof v === 'object' && !(v instanceof Date)) {
+        f = `<f${v.array ? ` t="array" ref="${ref}"` : ''}>${esc(v.formula)}</f>`;
+        v = v.value;
+        formulas = true;
+      }
       if (v === null || v === undefined || v === '') {
         const n = style(c, 0, b ? 2 : 0);
-        if (n) cells.push(`<c r="${ref}"${s(n)}/>`);
+        if (n || f) cells.push(f ? `<c r="${ref}"${s(n)}>${f}</c>` : `<c r="${ref}"${s(n)}/>`);
       } else if (typeof v === 'number' && Number.isFinite(v)) {
         cells.push(
-          `<c r="${ref}"${s(style(c, b ? 0 : colFmt[c], b ? 2 : (numStyle[c] ??= styles.cell(colFmt[c] ?? 0, false))))}><v>${v}</v></c>`,
+          `<c r="${ref}"${s(style(c, b ? 0 : colFmt[c], b ? 2 : (numStyle[c] ??= styles.cell(colFmt[c] ?? 0, false))))}>${f}<v>${v}</v></c>`,
         );
       } else if (typeof v === 'boolean') {
-        cells.push(`<c r="${ref}" t="b"${s(style(c, 0, b ? 2 : 0))}><v>${v ? 1 : 0}</v></c>`);
+        cells.push(`<c r="${ref}" t="b"${s(style(c, 0, b ? 2 : 0))}>${f}<v>${v ? 1 : 0}</v></c>`);
       } else if (v instanceof Date && !Number.isNaN(v.getTime())) {
         const fmt = colFmt[c] || 14;
         cells.push(
-          `<c r="${ref}"${s(style(c, fmt, (dateStyle[c] ??= styles.cell(fmt, false))))}><v>${toSerial(v)}</v></c>`,
+          `<c r="${ref}"${s(style(c, fmt, (dateStyle[c] ??= styles.cell(fmt, false))))}>${f}<v>${toSerial(v)}</v></c>`,
+        );
+      } else if (f) {
+        // a formula's text result is a plain string; an error code is an error value
+        const text = String(v);
+        const type = EXCEL_ERRORS.has(text) ? 'e' : 'str';
+        cells.push(
+          `<c r="${ref}" t="${type}"${s(style(c, 0, b ? 2 : 0))}>${f}<v>${esc(text)}</v></c>`,
         );
       } else {
         cells.push(
@@ -337,6 +500,7 @@ function sheetXml(
     (merges.length
       ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`
       : '') +
+    conditionalXml(sheet, first, styles) +
     (validations.length
       ? `<dataValidations count="${validations.length}">${validations.join('')}</dataValidations>`
       : '') +
@@ -344,7 +508,84 @@ function sheetXml(
     // Excel draws notes from a legacy VML part; without it the comments are not shown
     (notes.length ? `<legacyDrawing r:id="rId2"/>` : '') +
     `</worksheet>`;
-  return { xml, notes, first };
+  return { xml, notes, first, formulas };
+}
+
+/** A text for a formula: in quotes, quotes doubled. */
+const quoted = (s: string) => `"${s.replace(/"/g, '""')}"`;
+
+/** The `<conditionalFormatting>` parts of a sheet; priorities count from 1 in the sheet. */
+function conditionalXml(sheet: XlsxSheet, first: number, styles: Styles): string {
+  let priority = 0;
+  const out: string[] = [];
+  const last = first + sheet.rows.length - 1;
+  for (const cf of sheet.conditionalFormats ?? []) {
+    if (cf.col < 0 || !cf.rules.length) continue;
+    const col = colName(cf.col);
+    const runs = (cf.rows ?? [[0, sheet.rows.length - 1]])
+      .map(([a, b]) => [first + Math.max(0, a), Math.min(last, first + b)])
+      .filter(([a, b]) => a <= b);
+    if (!runs.length) continue;
+    const sqref = runs
+      .map(([a, b]) => (a === b ? `${col}${a}` : `${col}${a}:${col}${b}`))
+      .join(' ');
+    // the first cell of the range: relative references are written for it
+    const cell = `${col}${runs[0][0]}`;
+    const rules = cf.rules.map((rule) => {
+      const head = (type: string, extra = '') =>
+        `<cfRule type="${type}"${rule.type !== 'colorScale' && rule.type !== 'dataBar' ? ` dxfId="${styles.dxf(rule.format)}"` : ''}` +
+        ` priority="${++priority}"${rule.stop ? ' stopIfTrue="1"' : ''}${extra}>`;
+      const formula = (f: string) => `<formula>${esc(f)}</formula>`;
+      const value = (v: number | undefined, kind: 'min' | 'max') =>
+        v === undefined ? `<cfvo type="${kind}"/>` : `<cfvo type="num" val="${v}"/>`;
+      switch (rule.type) {
+        case 'cellIs':
+          return `${head('cellIs', ` operator="${rule.operator}"`)}${rule.formulas.map(formula).join('')}</cfRule>`;
+        case 'expression':
+          return `${head('expression')}${formula(rule.formula)}</cfRule>`;
+        case 'containsText':
+        case 'notContainsText':
+        case 'beginsWith':
+        case 'endsWith': {
+          // SEARCH reads * ? ~ as wildcards: ~ keeps them as they are
+          const search = quoted(rule.text.replace(/[~*?]/g, (c) => `~${c}`));
+          const text = quoted(rule.text);
+          const test = {
+            containsText: `NOT(ISERROR(SEARCH(${search},${cell})))`,
+            notContainsText: `ISERROR(SEARCH(${search},${cell}))`,
+            beginsWith: `LEFT(${cell},LEN(${text}))=${text}`,
+            endsWith: `RIGHT(${cell},LEN(${text}))=${text}`,
+          }[rule.type];
+          const operator = rule.type === 'notContainsText' ? 'notContains' : rule.type;
+          return `${head(rule.type, ` operator="${operator}" text="${esc(rule.text)}"`)}${formula(test)}</cfRule>`;
+        }
+        case 'containsBlanks':
+          return `${head(rule.type)}${formula(`LEN(${cell})=0`)}</cfRule>`;
+        case 'notContainsBlanks':
+          return `${head(rule.type)}${formula(`LEN(${cell})>0`)}</cfRule>`;
+        case 'colorScale': {
+          const colors = rule.colors.map(toArgb);
+          if (colors.length < 2 || colors.length > 3 || colors.some((c) => !c)) return '';
+          const mid = colors.length === 3 ? `<cfvo type="percent" val="50"/>` : '';
+          return (
+            `${head('colorScale')}<colorScale>${value(rule.min, 'min')}${mid}${value(rule.max, 'max')}` +
+            `${colors.map((c) => `<color rgb="${c}"/>`).join('')}</colorScale></cfRule>`
+          );
+        }
+        case 'dataBar': {
+          const color = toArgb(rule.color);
+          if (!color) return '';
+          return (
+            `${head('dataBar')}<dataBar>${value(rule.min, 'min')}${value(rule.max, 'max')}` +
+            `<color rgb="${color}"/></dataBar></cfRule>`
+          );
+        }
+      }
+    });
+    if (rules.some(Boolean))
+      out.push(`<conditionalFormatting sqref="${sqref}">${rules.join('')}</conditionalFormatting>`);
+  }
+  return out.join('');
 }
 
 /** The comments part of a sheet's notes. */
@@ -502,10 +743,10 @@ function drawingXml(pictures: PlacedImage[], first: number): string {
 }
 
 /** Sheet names as Excel allows them: no `[]*?/\:`, at most 31 characters, unique. */
-function sheetNames(sheets: XlsxSheet[]): string[] {
+export function sheetNames(names: string[]): string[] {
   const used = new Set<string>();
-  return sheets.map((s, i) => {
-    const base = s.name.replace(/[[\]*?/\\:]/g, ' ').slice(0, 31) || `Sheet${i + 1}`;
+  return names.map((n, i) => {
+    const base = n.replace(/[[\]*?/\\:]/g, ' ').slice(0, 31) || `Sheet${i + 1}`;
     let name = base;
     for (let k = 2; used.has(name.toLowerCase()); k++) {
       const tail = ` (${k})`;
@@ -523,7 +764,7 @@ function sheetNames(sheets: XlsxSheet[]): string[] {
 export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
   if (!sheets.length) throw new Error('A workbook needs at least one sheet');
   const styles = new Styles();
-  const names = sheetNames(sheets);
+  const names = sheetNames(sheets.map((s) => s.name));
   // the hidden sheet of long dropdown lists, named apart from the others
   const used = new Set(names.map((n) => n.toLowerCase()));
   let listName = 'Lists';
@@ -534,6 +775,7 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
   const WORKSHEET = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
   // picture files, once each however many cells show them
   const media = new Map<Uint8Array, string>();
+  let formulas = false;
   const pictureTypes = new Set<PictureType>();
   sheets.forEach((sheet, i) => {
     const no = i + 1;
@@ -550,7 +792,8 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
       }
       pictures.push({ row: img.row, col: img.col, media: file, ...pictureBox(img, img.data) });
     }
-    const { xml, notes, first } = sheetXml(sheet, styles, lists, pictures);
+    const { xml, notes, first, formulas: withFormulas } = sheetXml(sheet, styles, lists, pictures);
+    formulas ||= withFormulas;
     parts.push({ name: `xl/worksheets/sheet${no}.xml`, data: xml });
     types.push(`<Override PartName="/xl/worksheets/sheet${no}.xml" ContentType="${WORKSHEET}"/>`);
     const rels: string[] = [];
@@ -637,7 +880,8 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
               `<sheet name="${esc(n)}" sheetId="${i + 1}"${i >= names.length ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`,
           )
           .join('') +
-        `</sheets></workbook>`,
+        // the cached results are the grid's: Excel works every formula out again on opening
+        `</sheets>${formulas ? '<calcPr fullCalcOnLoad="1"/>' : ''}</workbook>`,
     },
     {
       name: 'xl/_rels/workbook.xml.rels',

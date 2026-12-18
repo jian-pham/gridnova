@@ -742,9 +742,9 @@ every new behaviour is opt-in unless an item says it fixes a bug.
 | 61  | Column group headers for assistive technology                 | C     | planned |
 | 62  | Keyboard column resize                                        | C     | planned |
 | 63  | `forced-colors` styles                                        | C     | planned |
-| 64  | Excel export writes formulas                                  | D     | planned |
-| 65  | Excel export writes conditional formats as Excel rules        | D     | planned |
-| 66  | Excel import reads number formats, fonts, fills and borders   | D     | planned |
+| 64  | Excel export writes formulas                                  | D     | done    |
+| 65  | Excel export writes conditional formats as Excel rules        | D     | done    |
+| 66  | Excel import reads number formats, fonts, fills and borders   | D     | done    |
 | 67  | Pivot `showAs`: % of parent, difference from, rank            | E     | done    |
 | 68  | Charts: keyboard access to marks; cross-filter on pivot charts | E     | done    |
 
@@ -807,10 +807,36 @@ Update ACCESSIBILITY.md and re-run axe.
   mapped to the exported columns and rows (field-name formulas translated to A1 when every
   field is exported, else the value only). Column `formula`s optional (`formulas: 'values' |
   'cells'`).
+  Done: `formulas: 'cells' | 'columns' | 'values'` (default `'cells'`). Typed formulas become
+  `<f>` with the grid's result cached and `fullCalcOnLoad` set; the tree is re-emitted (not the
+  text patched) so `==`, `!=`, `AND` / `OR` words, right-to-left `^` and field names come out
+  as Excel reads them, and newer functions get their `_xlfn.` prefix. Ranges translate only
+  when their rows stay side by side in the file; `exportWorkbook` resolves `Sheet2!` through
+  the linked grids to the sheet's name in the file. Functions Excel lacks or reads differently
+  (`COALESCE`, `ERROR.TYPE`, `ROW()` / `COLUMN()`, registered ones), named ranges and
+  spilling results keep their value. Not done: named ranges as Excel defined names, spill
+  (dynamic array) formulas, `SUBTOTAL` formulas on group rows.
 - **65:** rule-based conditional formats (comparisons, color scales, data bars) become Excel
   conditional formatting; function rules stay static styles as today.
+  Done: opt-in `conditionalFormats: 'rules'` (default `'styles'`, the old output). Comparisons,
+  between, blank, text tests, row formulas Excel can read, color scales and `renderer: 'bar'`
+  data bars become `<conditionalFormatting>` with `dxf` styles over the data cells (group rows
+  left out), rules reversed so the grid's last rule wins as in the grid. A column with a rule
+  Excel cannot hold (`when`, `stop` before another rule, `in`, `and` / `or`) stays static as a
+  whole: mixing static and Excel rules in one column would change which look wins. The grid
+  has no top / bottom rules, so none are written. Not done: in Excel a rule's look wins over
+  the user's own cell format (the grid does it the other way round).
 - **66:** `readXlsx` reads number formats, fonts, fills, borders and theme colors into
   `cellFormats` and column formats.
+  Done: opt-in `includeCellFormats: 'full'` / `readXlsxSheet(bytes, { formats: 'full' })` (`true`
+  and the default read what they read before). Theme colors come from the workbook's theme part
+  with Excel's tint rule, indexed colors from the legacy palette (or the file's own); fonts,
+  solid fills, borders (as CSS borders) and number format codes go into `CellFormat`, which
+  gained `numberFormat` and `borderTop` / `Right` / `Bottom` / `Left`: the grid draws them,
+  and the Excel export writes them back, so a file round-trips. Column and row styles
+  (`<col style>`, `customFormat` rows) apply to the cells without their own, and
+  `columnFormats` lists them. Not done: font names and sizes, pattern and gradient fills, the
+  new parts in print, PDF and Word.
 
 ## 67–68. Pivot and charts
 

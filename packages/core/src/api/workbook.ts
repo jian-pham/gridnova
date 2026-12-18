@@ -1,7 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { ExportOptions } from '../types';
 import type { Grid } from './Grid';
-import { buildWorkbook, XLSX_MIME } from '../export/xlsx';
+import type { GridCore } from '../core/GridCore';
+import { buildWorkbook, sheetNames, XLSX_MIME } from '../export/xlsx';
+import type { SheetLayout } from '../export/excelFormula';
+import type { WorkbookFormulaLinks } from '../services/ExportService';
 import { downloadBlob } from '../ui/elements';
 
 /** One sheet of `exportWorkbook`: a grid, the sheet's name and the grid's export options. */
@@ -18,18 +21,46 @@ const optionsOf = (s: WorkbookSheet, i: number): ExportOptions => ({
   sheetName: s.sheetName ?? s.options?.sheetName ?? `Sheet${i + 1}`,
 });
 
+/** The grid's core, for its exporter (the class keeps it private to apps). */
+const coreOf = (grid: Grid<any>): GridCore<any> =>
+  (grid as unknown as { core: GridCore<any> }).core;
+
+/**
+ * The sheets of the file to each other, for formulas that read another sheet (`Sheet2!B3`):
+ * a linked grid's name in the file and where its cells went, worked out when first needed.
+ */
+function linksOf(sheets: WorkbookSheet[]): WorkbookFormulaLinks {
+  const names = sheetNames(sheets.map((s, i) => optionsOf(s, i).sheetName!));
+  const layouts = new Map<number, SheetLayout>();
+  return (model) => {
+    const i = sheets.findIndex((s) => coreOf(s.grid).columns === model);
+    if (i < 0) return null;
+    let layout = layouts.get(i);
+    if (!layout) {
+      layout = coreOf(sheets[i].grid).exporter.formulaLayout(optionsOf(sheets[i], i));
+      layouts.set(i, layout);
+    }
+    return { name: names[i], layout };
+  };
+}
+
 /**
  * .xlsx bytes with each grid as a sheet, in order. Image cells keep their address: see
- * `getWorkbookBytesAsync` for `includeImages`.
+ * `getWorkbookBytesAsync` for `includeImages`. A formula that reads another sheet of the file
+ * points to that sheet's cells there.
  */
 export function getWorkbookBytes(sheets: WorkbookSheet[]): Uint8Array {
-  return buildWorkbook(sheets.map((s, i) => s.grid.getExcelSheet(optionsOf(s, i))));
+  const links = linksOf(sheets);
+  return buildWorkbook(sheets.map((s, i) => coreOf(s.grid).exporter.sheet(optionsOf(s, i), links)));
 }
 
 /** `getWorkbookBytes`, with the pictures of each sheet's `includeImages` loaded and placed. */
 export async function getWorkbookBytesAsync(sheets: WorkbookSheet[]): Promise<Uint8Array> {
+  const links = linksOf(sheets);
   return buildWorkbook(
-    await Promise.all(sheets.map((s, i) => s.grid.getExcelSheetAsync(optionsOf(s, i)))),
+    await Promise.all(
+      sheets.map((s, i) => coreOf(s.grid).exporter.sheetAsync(optionsOf(s, i), links)),
+    ),
   );
 }
 

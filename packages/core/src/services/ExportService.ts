@@ -3,6 +3,8 @@ import type {
   CellFormat,
   CellStyle,
   ColumnDef,
+  ConditionalFormat,
+  FilterCondition,
   ExportOptions,
   PdfOptions,
   PrintOptions,
@@ -16,13 +18,42 @@ import { buildDocx, DOCX_MIME, type DocxLayout } from '../export/docx';
 import { buildPdf, loadFonts, type PdfImage } from '../export/pdf/pdf';
 
 import type { PrintAlign, PrintRow, PrintTable } from '../export/pdf/table';
-import { buildXlsx, toArgb, XLSX_MIME, type XlsxCell, type XlsxSheet } from '../export/xlsx';
+import {
+  buildXlsx,
+  toArgb,
+  XLSX_MIME,
+  type XlsxCell,
+  type XlsxCellIsOperator,
+  type XlsxConditionalFormat,
+  type XlsxConditionalRule,
+  type XlsxFormulaCell,
+  type XlsxSheet,
+} from '../export/xlsx';
+import {
+  sheetLayout,
+  toExcelFormula,
+  type ExcelFormula,
+  type ExcelFormulaContext,
+  type SheetLayout,
+} from '../export/excelFormula';
+import type { ColumnModel } from '../model/ColumnModel';
+import { isErrorCode } from '../formula/formula';
 import { loadImages } from '../export/images';
 import { conditionalFormat, type ColorMix } from '../ui/conditional';
 import { srcOf } from '../ui/renderers/media';
 import { downloadBlob } from '../ui/elements';
-import { toDate, toDateInputValue } from '../utils/value';
+import { getPath, toDate, toDateInputValue, toNumber, toSerial } from '../utils/value';
+import { columnLetter } from '../formula/a1';
+import { columnRange } from '../ui/sparkline';
 import { rowSpanRuns, type SpanRuns } from '../model/rowspan';
+
+/**
+ * The other sheets of a workbook export, for formulas that read them (`Sheet2!B3`): a linked
+ * sheet's name in the file and where its cells went, or null when it is not in the file.
+ */
+export type WorkbookFormulaLinks = (
+  model: ColumnModel<any>,
+) => { name: string; layout: SheetLayout } | null;
 
 /** CSV and Excel export of what is displayed. */
 export class ExportService<T> {
@@ -125,8 +156,8 @@ export class ExportService<T> {
   }
 
   /** `sheet`, with the pictures of `includeImages` loaded and `charts` placed under the rows. */
-  async sheetAsync(o: ExportOptions = {}): Promise<XlsxSheet> {
-    const plain = this.sheet(o);
+  async sheetAsync(o: ExportOptions = {}, book?: WorkbookFormulaLinks): Promise<XlsxSheet> {
+    const plain = this.sheet(o, book);
     const sheet = o.includeImages ? await loadImages(plain, o.loadImage) : plain;
     if (!o.charts?.length) return sheet;
     // each chart in a row of its own, after an empty row
@@ -147,8 +178,181 @@ export class ExportService<T> {
     return { ...sheet, rows, images };
   }
 
+  /**
+   * Where the sheet's cells (as formulas address them) go in the file `sheet(o)` writes: for
+   * the formulas of other sheets of a workbook that read this one.
+   */
+  formulaLayout(o: ExportOptions = {}): SheetLayout {
+    const cols = this.columns(o);
+    return this.layoutOf(cols, this.rows(o), headerRows(cols, true).length + 1);
+  }
+
+  private layoutOf(cols: Column<T>[], list: RowNode<T>[], first: number): SheetLayout {
+    const model = this.g.columns;
+    const { rows, index } = model.sheetRows();
+    const rowOut = new Array<number>(rows.length).fill(0);
+    list.forEach((n, i) => {
+      const k = n.group ? undefined : index.get(n.data);
+      if (k !== undefined) rowOut[k] = first + i;
+    });
+    return sheetLayout(
+      model.sheetColumns.map((c) => cols.indexOf(c)),
+      rowOut,
+    );
+  }
+
+  /**
+   * The formula of an exported data cell as Excel's, or null to write its value: formulas
+   * typed into `formulas` columns, and with `formulas: 'columns'` the column `formula`s.
+   * Null for the whole sheet when nothing can hold one (pivot, server rows, formatted text).
+   */
+  /**
+   * Turns the grid's formulas into Excel's for one exported sheet: `at` says which row (its
+   * file row) and column the formula belongs to, for field names; `absolute` writes cell
+   * addresses with `$` (conditional formatting, whose relative parts Excel moves).
+   */
+  private translator(
+    cols: Column<T>[],
+    list: RowNode<T>[],
+    first: number,
+    book: WorkbookFormulaLinks | undefined,
+    absolute = false,
+  ): (
+    src: string,
+    at: { node?: RowNode<T>; column?: Column<T>; row: number },
+  ) => ExcelFormula | null {
+    const model = this.g.columns;
+    let own: SheetLayout | undefined;
+    const layout = () => (own ??= this.layoutOf(cols, list, first));
+    let here: { node?: RowNode<T>; column?: Column<T>; row: number } = { row: first };
+    const isField = (name: string) =>
+      !!model.columnOf(name, false) || getPath(here.node?.data, name) !== undefined;
+    const ctx: ExcelFormulaContext = {
+      name: (name, bracket) => {
+        // a named range or constant, unless a column or field of the row has the name
+        if (!bracket && !isField(name) && model.formulas.nameFormula(name) !== undefined)
+          return null;
+        const col = model.columnOf(name, bracket);
+        const i = col && col !== here.column ? cols.indexOf(col) : -1;
+        return i < 0 ? null : { col: i, row: here.row };
+      },
+      isName: isField,
+      sheet: (name) => {
+        if (name === undefined) return { layout: layout() };
+        const other = model.links?.resolve(name);
+        if (!other) return null;
+        if (book) return book(other);
+        return other === model ? { layout: layout() } : null;
+      },
+      absolute,
+    };
+    return (src, at) => {
+      here = at;
+      return toExcelFormula(src, ctx);
+    };
+  }
+
+  /**
+   * The formula of an exported data cell as Excel's, or null to write its value: formulas
+   * typed into `formulas` columns, and with `formulas: 'columns'` the column `formula`s.
+   * Null for the whole sheet when nothing can hold one (pivot, server rows, formatted text).
+   */
+  private formulaCells(
+    o: ExportOptions,
+    cols: Column<T>[],
+    list: RowNode<T>[],
+    first: number,
+    book: WorkbookFormulaLinks | undefined,
+  ): ((node: RowNode<T>, c: Column<T>, row: number) => ExcelFormula | null) | null {
+    const { g } = this;
+    const mode = o.formulas ?? 'cells';
+    if (mode === 'values' || o.formatted || g.pivot.active || g.server.active) return null;
+    const columns = mode === 'columns';
+    if (!cols.some((c) => c.def.formulas || (columns && c.computed))) return null;
+    const translate = this.translator(cols, list, first, book);
+    return (node, column, row) => {
+      let src: string | undefined;
+      if (column.computed) {
+        if (columns) src = column.def.formula;
+      } else if (column.def.formulas) {
+        const raw = column.getRaw(node.data);
+        if (column.isFormulaText(raw)) src = raw.slice(1);
+      }
+      if (src === undefined) return null;
+      // the cell shows a label or formatted text: Excel would show the bare result
+      if (
+        column.labelled ||
+        (column.def.formatter && !['number', 'date', 'boolean'].includes(column.type))
+      )
+        return null;
+      return translate(src, { node, column, row });
+    };
+  }
+
+  /**
+   * `conditionalFormats: 'rules'`: the columns whose `conditionalFormats` (and `renderer:
+   * 'bar'` data bars) Excel can work out itself, as its conditional formatting over their data
+   * cells. A column is left to the static styles of `includeCellStyles` as a whole when one of
+   * its rules cannot be written: a `when` function, `stop` before another rule, a test Excel
+   * cannot make the same way. The rules go in reversed, so the grid's last rule has Excel's
+   * first priority and wins where rules disagree, as in the grid.
+   */
+  private conditionalRules(
+    o: ExportOptions,
+    cols: Column<T>[],
+    list: RowNode<T>[],
+    first: number,
+    book: WorkbookFormulaLinks | undefined,
+  ): { formats: XlsxConditionalFormat[]; ruled: Set<Column<T>> } {
+    const formats: XlsxConditionalFormat[] = [];
+    const ruled = new Set<Column<T>>();
+    if (o.conditionalFormats !== 'rules' || o.formatted || this.g.pivot.active)
+      return { formats, ruled };
+    // runs of data rows: group rows stay out of the ranges
+    const runs: Array<[number, number]> = [];
+    list.forEach((n, i) => {
+      if (n.group) return;
+      const run = runs[runs.length - 1];
+      if (run && run[1] === i - 1) run[1] = i;
+      else runs.push([i, i]);
+    });
+    if (!runs.length) return { formats, ruled };
+    const top = first + runs[0][0];
+    const translate = this.translator(cols, list, first, book, true);
+    cols.forEach((c, col) => {
+      const rules: XlsxConditionalRule[] = [];
+      const cell = `${columnLetter(col)}${top}`;
+      if (c.def.renderer === 'bar') {
+        const bar = c.def.dataBar ?? {};
+        // the grid's default scale: from 0, or from the lowest value when one is negative
+        const min = bar.min ?? (columnRange(this.g, c).min < 0 ? undefined : 0);
+        rules.push({
+          type: 'dataBar',
+          color: bar.color ?? '#4f46e5',
+          ...(min === undefined ? {} : { min }),
+          ...(bar.max === undefined ? {} : { max: bar.max }),
+        });
+      }
+      const own = c.def.conditionalFormats ?? [];
+      const written = own.length
+        ? excelRules(
+            c,
+            own,
+            cell,
+            (f) => translate(f, { node: list[runs[0][0]], row: top })?.formula ?? null,
+          )
+        : [];
+      if (written) {
+        rules.push(...written);
+        if (own.length) ruled.add(c);
+      }
+      if (rules.length) formats.push({ col, rows: runs, rules });
+    });
+    return { formats, ruled };
+  }
+
   /** The sheet `excel` writes, also for workbooks of several grids. */
-  sheet(o: ExportOptions = {}): XlsxSheet {
+  sheet(o: ExportOptions = {}, book?: WorkbookFormulaLinks): XlsxSheet {
     const { g } = this;
     const cols = this.columns(o);
     const formatted = o.formatted ?? false;
@@ -172,12 +376,28 @@ export class ExportService<T> {
     const formats: NonNullable<XlsxSheet['cellFormats']> = [];
     const withNotes = o.includeNotes !== false;
     const withFormats = o.includeCellFormats !== false;
-    const looks = o.includeCellStyles ? this.looks(cols) : null;
+    const list = this.rows(o);
+    const header = headerRows(cols, true);
+    // the file row of the first data row: after the header rows
+    const first = header.length + 1;
+    const conditional = this.conditionalRules(o, cols, list, first, book);
+    const looks = o.includeCellStyles ? this.looks(cols, conditional.ruled) : null;
     const images: NonNullable<XlsxSheet['images']> = [];
     const pictured = o.includeImages ? cols.map((c) => c.def.renderer === 'image') : null;
-    const list = this.rows(o);
     const spans = this.rowSpans(cols, list);
     const merges = this.mergeAreas(cols, list, spans);
+    const formulaOf = this.formulaCells(o, cols, list, first, book);
+    const cell = (c: Column<T>, node: RowNode<T>): XlsxCell => {
+      const v = c.valueOf(node);
+      const fx = formulaOf?.(node, c, first + rows.length);
+      if (!fx) return value(c, v, node);
+      const out: XlsxFormulaCell = {
+        formula: fx.formula,
+        value: isErrorCode(v) ? v : (value(c, v, node) as XlsxFormulaCell['value']),
+      };
+      if (fx.array) out.array = true;
+      return out;
+    };
     // the cells a merged area covers, other than its first: blank, without notes or formats
     const covered = new Set<string>();
     for (const m of merges)
@@ -216,11 +436,7 @@ export class ExportService<T> {
           cols.map((c) => (c === tree ? groupText(node) : value(c, grp.aggregates[c.colId]))),
         );
       } else {
-        rows.push(
-          cols.map((c, col) =>
-            covered.has(`${i}:${col}`) ? null : value(c, c.valueOf(node), node),
-          ),
-        );
+        rows.push(cols.map((c, col) => (covered.has(`${i}:${col}`) ? null : cell(c, node))));
       }
     }
     if (g.showFooter && !o.onlySelected) {
@@ -260,7 +476,7 @@ export class ExportService<T> {
         width: c.width,
         numFmt: c.type === 'number' ? excelNumFmt(c) : c.type === 'date' ? 'yyyy-mm-dd' : undefined,
       })),
-      headerRows: headerRows(cols, true),
+      headerRows: header,
       rows,
       boldRows: bold,
       outline,
@@ -270,6 +486,7 @@ export class ExportService<T> {
       ...(frozenColumns ? { frozenColumns } : {}),
       ...(validations.length ? { validations } : {}),
       ...(images.length ? { images } : {}),
+      ...(conditional.formats.length ? { conditionalFormats: conditional.formats } : {}),
     };
   }
 
@@ -337,6 +554,7 @@ export class ExportService<T> {
    */
   private looks(
     cols: Column<T>[],
+    ruled: Set<Column<T>> = new Set(),
   ): Map<Column<T>, (node: RowNode<T>, i: number) => { before?: CellFormat; after?: CellFormat }> {
     const { g } = this;
     const out = new Map<
@@ -345,17 +563,19 @@ export class ExportService<T> {
     >();
     for (const c of cols) {
       const d = c.def;
-      if (!d.cellClass && !d.conditionalFormats?.length && !d.cellStyle) continue;
+      // rules written as Excel conditional formatting are not worked out here
+      const rules = !ruled.has(c) && !!d.conditionalFormats?.length;
+      if (!d.cellClass && !rules && !d.cellStyle) continue;
       out.set(c, (node, i) => {
         const params = g.cellParams(node, c, i);
         const classes: string[] = [];
         const extra = typeof d.cellClass === 'function' ? d.cellClass(params) : d.cellClass;
         if (extra) classes.push(...extra.split(/\s+/));
-        const ruled = conditionalFormat(g, params, classes, hexMix);
+        const ruledStyle = rules ? conditionalFormat(g, params, classes, hexMix) : null;
         let before: CellFormat | undefined;
         for (const cls of classes)
           if (CLASS_FORMATS[cls]) before = merged(before, CLASS_FORMATS[cls]);
-        if (ruled) before = merged(before, cssFormat(ruled));
+        if (ruledStyle) before = merged(before, cssFormat(ruledStyle));
         const style = typeof d.cellStyle === 'function' ? d.cellStyle(params) : d.cellStyle;
         return { before, after: style ? cssFormat(style) : undefined };
       });
@@ -713,6 +933,174 @@ function cssFormat(style: CellStyle | Record<string, string>): CellFormat | unde
   else if (align === 'right' || align === 'end') f.align = 'right';
   else if (align === 'center') f.align = 'center';
   return Object.keys(f).length ? f : undefined;
+}
+
+/** A test of a conditional format as Excel writes it: a formula, and a rule type if it has one. */
+interface ExcelTest {
+  expr: string;
+  rule?: XlsxConditionalRule;
+}
+
+const CELL_IS: Partial<Record<FilterCondition['op'], XlsxCellIsOperator>> = {
+  gt: 'greaterThan',
+  gte: 'greaterThanOrEqual',
+  lt: 'lessThan',
+  lte: 'lessThanOrEqual',
+  equals: 'equal',
+  contains: 'equal',
+  notEquals: 'notEqual',
+  between: 'between',
+};
+const OP_SIGN: Record<string, string> = {
+  gt: '>',
+  gte: '>=',
+  lt: '<',
+  lte: '<=',
+  equals: '=',
+  contains: '=',
+  notEquals: '<>',
+};
+
+/**
+ * A rule's `condition` as an Excel test on `cell` (the first cell of the range), testing what
+ * the grid tests: numbers and dates by value (dates as serial numbers), other columns by their
+ * text, case ignored. Null when Excel cannot test it the same way (`in`, `and` / `or`,
+ * values that are not of the column's type).
+ */
+function conditionTest(c: Column<any>, cond: FilterCondition, cell: string): ExcelTest | null {
+  if (cond.op === 'blank') return { expr: `LEN(${cell})=0`, rule: { type: 'containsBlanks' } };
+  if (cond.op === 'notBlank')
+    return { expr: `LEN(${cell})>0`, rule: { type: 'notContainsBlanks' } };
+  if (cond.op === 'in' || cond.op === 'and' || cond.op === 'or' || cond.op === 'multi') return null;
+  const type = c.type;
+  if (type === 'number' || type === 'date') {
+    const conv = (v: unknown): number | null => {
+      if (type === 'number') return toNumber(v);
+      const d = toDate(v);
+      return d ? toSerial(d) : null;
+    };
+    const a = conv(cond.value);
+    const b = cond.op === 'between' ? conv(cond.value2) : 0;
+    const op = cond.op in OP_SIGN || cond.op === 'between' ? cond.op : 'equals';
+    if (a === null || b === null) return null;
+    const num = (n: number) => String(n).toUpperCase();
+    const isNum = `ISNUMBER(${cell})`;
+    if (type === 'date' && (op === 'equals' || op === 'contains' || op === 'notEquals')) {
+      // the same day, whatever the time
+      const day = num(Math.floor(a));
+      return op === 'notEquals'
+        ? { expr: `OR(LEN(${cell})=0,AND(${isNum},INT(${cell})<>${day}))` }
+        : { expr: `AND(${isNum},INT(${cell})=${day})` };
+    }
+    const expr =
+      op === 'between'
+        ? `AND(${isNum},${cell}>=${num(a)},${cell}<=${num(b)})`
+        : op === 'notEquals'
+          ? `OR(LEN(${cell})=0,AND(${isNum},${cell}<>${num(a)}))`
+          : `AND(${isNum},${cell}${OP_SIGN[op]}${num(a)})`;
+    // Excel compares an empty cell as 0; the grid fails it (notEquals passes it): a cellIs
+    // rule only where both agree on empty cells
+    const zero =
+      op === 'between'
+        ? 0 >= a && 0 <= b
+        : ((
+            { gt: 0 > a, gte: 0 >= a, lt: 0 < a, lte: 0 <= a, notEquals: 0 !== a } as Record<
+              string,
+              boolean
+            >
+          )[op] ?? 0 === a);
+    if (zero !== (op === 'notEquals')) return { expr };
+    const formulas = op === 'between' ? [num(a), num(b)] : [num(a)];
+    return { expr, rule: { type: 'cellIs', operator: CELL_IS[op]!, formulas } };
+  }
+  const needle = String(cond.value ?? '');
+  const lower = `"${needle.toLowerCase().replace(/"/g, '""')}"`;
+  const search = `"${needle.replace(/[~*?]/g, (m) => `~${m}`).replace(/"/g, '""')}"`;
+  switch (cond.op) {
+    case 'equals':
+      return { expr: `LOWER(${cell})=${lower}` };
+    case 'notEquals':
+      return { expr: `LOWER(${cell})<>${lower}` };
+    case 'notContains':
+      return {
+        expr: `ISERROR(SEARCH(${search},${cell}))`,
+        rule: { type: 'notContainsText', text: needle },
+      };
+    case 'startsWith':
+      return {
+        expr: `LEFT(LOWER(${cell}),LEN(${lower}))=${lower}`,
+        rule: { type: 'beginsWith', text: needle },
+      };
+    case 'endsWith':
+      return {
+        expr: `RIGHT(LOWER(${cell}),LEN(${lower}))=${lower}`,
+        rule: { type: 'endsWith', text: needle },
+      };
+    default:
+      // `contains`, and what the grid tests as contains on text
+      return {
+        expr: `NOT(ISERROR(SEARCH(${search},${cell})))`,
+        rule: { type: 'containsText', text: needle },
+      };
+  }
+}
+
+/**
+ * A column's `conditionalFormats` as Excel rules, highest priority first (the grid's last rule
+ * wins, so it goes first), or null when one of them cannot be written. `formula` turns a
+ * rule's row formula into Excel's for the first data row, or null.
+ */
+function excelRules(
+  c: Column<any>,
+  rules: ConditionalFormat<any>[],
+  cell: string,
+  formula: (src: string) => string | null,
+): XlsxConditionalRule[] | null {
+  const out: XlsxConditionalRule[] = [];
+  for (const [k, rule] of rules.entries()) {
+    // code, and a stop that would hold back later rules, have no Excel form
+    if (rule.when || (rule.stop && k < rules.length - 1)) return null;
+    const look = merged(
+      rule.className ? CLASS_FORMATS[rule.className] : undefined,
+      rule.style ? cssFormat(rule.style) : undefined,
+    );
+    // conditional formats cannot align: what is left is the font and the fill
+    const format = look && { ...look, align: undefined };
+    const tests: ExcelTest[] = [];
+    if (rule.condition) {
+      const t = conditionTest(c, rule.condition, cell);
+      if (!t) return null;
+      tests.push(t);
+    }
+    if (rule.formula) {
+      const f = formula(rule.formula);
+      if (!f) return null;
+      tests.push({ expr: f });
+    }
+    if (rule.colorScale) {
+      const { colors, min, max } = rule.colorScale;
+      if (tests.length || colors.some((x) => !toArgb(x))) return null;
+      out.push({
+        type: 'colorScale',
+        colors: [...colors],
+        ...(min === undefined ? {} : { min }),
+        ...(max === undefined ? {} : { max }),
+      });
+      // the rule's own look goes on the numbers the scale colors
+      if (format) out.push({ type: 'expression', formula: `ISNUMBER(${cell})`, format });
+      continue;
+    }
+    if (!format || !Object.values(format).some((v) => v !== undefined)) continue;
+    if (!tests.length) out.push({ type: 'expression', formula: 'TRUE', format });
+    else if (tests.length === 1 && tests[0].rule) out.push({ ...tests[0].rule, format });
+    else
+      out.push({
+        type: 'expression',
+        formula: tests.length === 1 ? tests[0].expr : `AND(${tests.map((t) => t.expr).join(',')})`,
+        format,
+      });
+  }
+  return out.reverse();
 }
 
 /** The label of a group row with its row count; a total row's label alone. */

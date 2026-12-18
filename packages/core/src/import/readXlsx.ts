@@ -81,6 +81,12 @@ function isDateFormat(code: string): boolean {
 export interface XlsxReadOptions {
   /** The sheet's name (case ignored) or its place among the workbook's sheets, from 0. Default 0. */
   sheet?: string | number;
+  /**
+   * What `formats` holds. `'basic'` (default): bold, italic, underline, text and fill colors
+   * given as RGB, alignment. `'full'`: also theme and indexed colors (with their tint), number
+   * formats, borders, and the styles of whole columns and rows on the cells that have none.
+   */
+  formats?: 'basic' | 'full';
 }
 
 /** A sheet as `readXlsxSheet` reads it. `row` and `col` are 0-based places in `cells`. */
@@ -95,6 +101,8 @@ export interface XlsxReadSheet {
    * and left / center / right alignment. Only cells whose style has one of them.
    */
   formats: Array<{ row: number; col: number; format: CellFormat }>;
+  /** With `formats: 'full'`: the formats of whole columns (`<col style>`), by place from 0. */
+  columnFormats?: Array<{ col: number; format: CellFormat }>;
 }
 
 const bytesOf = (data: Uint8Array | ArrayBuffer) =>
@@ -162,15 +170,149 @@ export async function readXlsx(
   return (await readXlsxSheet(data, options)).cells;
 }
 
-/** `#rrggbb` from Excel's `AARRGGBB` (or `RRGGBB`), or undefined. */
-function rgbOf(e: Element | null | undefined): string | undefined {
-  const v = e?.getAttribute('rgb');
-  if (!v || !/^([0-9a-f]{2})?[0-9a-f]{6}$/i.test(v)) return undefined;
-  return `#${v.slice(-6).toLowerCase()}`;
+/** The legacy palette of `indexed` colors (64 is the text color, 65 the background). */
+const INDEXED = (
+  '000000 FFFFFF FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF 000000 FFFFFF FF0000 00FF00 0000FF ' +
+  'FFFF00 FF00FF 00FFFF 800000 008000 000080 808000 800080 008080 C0C0C0 808080 9999FF 993366 ' +
+  'FFFFCC CCFFFF 660066 FF8080 0066CC CCCCFF 000080 FF00FF FFFF00 00FFFF 800080 800000 008080 ' +
+  '0000FF 00CCFF CCFFFF CCFFCC FFFF99 99CCFF FF99CC CC99FF FFCC99 3366FF 33CCCC 99CC00 FFCC00 ' +
+  'FF9900 FF6600 666699 969696 003366 339966 003300 333300 993300 993366 333399 333333'
+).split(' ');
+
+/** Number formats Excel does not write into the file, by id (14, the short date, is left to the grid). */
+const BUILTIN_FORMATS: Record<number, string> = {
+  1: '0',
+  2: '0.00',
+  3: '#,##0',
+  4: '#,##0.00',
+  9: '0%',
+  10: '0.00%',
+  11: '0.00E+00',
+  12: '# ?/?',
+  13: '# ??/??',
+  15: 'd-mmm-yy',
+  16: 'd-mmm',
+  17: 'mmm-yy',
+  18: 'h:mm AM/PM',
+  19: 'h:mm:ss AM/PM',
+  20: 'h:mm',
+  21: 'h:mm:ss',
+  22: 'm/d/yy h:mm',
+  37: '#,##0 ;(#,##0)',
+  38: '#,##0 ;[Red](#,##0)',
+  39: '#,##0.00;(#,##0.00)',
+  40: '#,##0.00;[Red](#,##0.00)',
+  45: 'mm:ss',
+  46: '[h]:mm:ss',
+  47: 'mmss.0',
+  48: '##0.0E+0',
+};
+
+/** Excel border styles as CSS borders (width and line). */
+const BORDERS: Record<string, string> = {
+  thin: '1px solid',
+  hair: '1px dotted',
+  dotted: '1px dotted',
+  dashed: '1px dashed',
+  dashDot: '1px dashed',
+  dashDotDot: '1px dotted',
+  medium: '2px solid',
+  mediumDashed: '2px dashed',
+  mediumDashDot: '2px dashed',
+  mediumDashDotDot: '2px dotted',
+  slantDashDot: '2px dashed',
+  thick: '3px solid',
+  double: '3px double',
+};
+
+/** `#rrggbb` of six hex digits after a tint: below 0 darker, above 0 lighter (Excel's HLS rule). */
+function tinted(hex: string, tint: number): string {
+  if (!tint) return `#${hex.toLowerCase()}`;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let sat = 0;
+  let l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h /= 6;
+  }
+  l = tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint;
+  const hue = (p: number, q: number, t: number) => {
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  };
+  let rgb: number[];
+  if (!sat) rgb = [l, l, l];
+  else {
+    const q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat;
+    const p = 2 * l - q;
+    rgb = [hue(p, q, h + 1 / 3), hue(p, q, h), hue(p, q, h - 1 / 3)];
+  }
+  return `#${rgb
+    .map((v) =>
+      Math.round(Math.min(1, Math.max(0, v)) * 255)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
+
+/** The colors of the workbook's theme, by Excel's theme index (light 1 first, then dark 1). */
+function themeColors(theme: Document | null): string[] {
+  if (!theme) return [];
+  const scheme = all(theme, 'clrScheme')[0];
+  if (!scheme) return [];
+  const list = [...scheme.children].map((e) => {
+    const c = e.children[0];
+    const v = c?.localName === 'sysClr' ? c.getAttribute('lastClr') : c?.getAttribute('val');
+    return v && /^[0-9a-f]{6}$/i.test(v) ? v : '';
+  });
+  // the scheme lists dark 1, light 1, dark 2, light 2; theme indexes count light first
+  [list[0], list[1], list[2], list[3]] = [list[1], list[0], list[3], list[2]];
+  return list;
+}
+
+/** Reads the colors of a styles part: RGB only, or theme and indexed colors too. */
+type ColorReader = (e: Element | null | undefined) => string | undefined;
+
+function colorReader(full: boolean, theme: string[], styles: Document | null): ColorReader {
+  // a workbook may change the indexed palette
+  const own = styles ? all(styles, 'indexedColors')[0] : undefined;
+  const palette = own
+    ? [...own.children].map((e) => (e.getAttribute('rgb') ?? '').slice(-6))
+    : INDEXED;
+  return (e) => {
+    if (!e) return undefined;
+    const tint = full ? Number(e.getAttribute('tint') ?? 0) || 0 : 0;
+    const rgb = e.getAttribute('rgb');
+    if (rgb && /^([0-9a-f]{2})?[0-9a-f]{6}$/i.test(rgb)) return tinted(rgb.slice(-6), tint);
+    if (!full) return undefined;
+    const t = e.getAttribute('theme');
+    if (t !== null && theme[Number(t)]) return tinted(theme[Number(t)], tint);
+    const i = e.getAttribute('indexed');
+    if (i !== null) {
+      const n = Number(i);
+      const hex = n === 64 ? '000000' : n === 65 ? 'FFFFFF' : palette[n];
+      if (hex && /^[0-9a-f]{6}$/i.test(hex)) return tinted(hex, tint);
+    }
+    return undefined;
+  };
 }
 
 /** The cell format of each cell style (index in `cellXfs`) that has one. */
-function formatsOf(styles: Document | null): Map<number, CellFormat> {
+function formatsOf(
+  styles: Document | null,
+  color: ColorReader,
+  full: boolean,
+): Map<number, CellFormat> {
   const out = new Map<number, CellFormat>();
   if (!styles) return out;
   const list = (name: string, item: string) => {
@@ -179,13 +321,18 @@ function formatsOf(styles: Document | null): Map<number, CellFormat> {
   };
   const fonts = list('fonts', 'font');
   const fills = list('fills', 'fill');
+  const borders = full ? list('borders', 'border') : [];
+  const custom = new Map<number, string>();
+  if (full)
+    for (const f of all(styles, 'numFmt'))
+      custom.set(Number(f.getAttribute('numFmtId')), f.getAttribute('formatCode') ?? '');
   const on = (font: Element, name: string) => {
     const e = first(font, name);
     const v = e?.getAttribute('val');
     return !!e && v !== '0' && v !== 'false' && v !== 'none';
   };
   // the workbook's normal text color is not a format of its own
-  const plainColor = fonts[0] && rgbOf(first(fonts[0], 'color'));
+  const plainColor = fonts[0] && color(first(fonts[0], 'color'));
   list('cellXfs', 'xf').forEach((xf, i) => {
     const f: CellFormat = {};
     const font = fonts[Number(xf.getAttribute('fontId') ?? 0)];
@@ -193,17 +340,36 @@ function formatsOf(styles: Document | null): Map<number, CellFormat> {
       if (on(font, 'b')) f.bold = true;
       if (on(font, 'i')) f.italic = true;
       if (on(font, 'u')) f.underline = true;
-      const color = rgbOf(first(font, 'color'));
-      if (color && color !== plainColor) f.color = color;
+      const c = color(first(font, 'color'));
+      if (c && c !== plainColor) f.color = c;
     }
     const pattern = fills[Number(xf.getAttribute('fillId') ?? 0)];
     const pf = pattern && first(pattern, 'patternFill');
     if (pf?.getAttribute('patternType') === 'solid') {
-      const fill = rgbOf(first(pf, 'fgColor'));
+      const fill = color(first(pf, 'fgColor'));
       if (fill) f.background = fill;
     }
     const align = first(xf, 'alignment')?.getAttribute('horizontal');
     if (align === 'left' || align === 'center' || align === 'right') f.align = align;
+    if (full) {
+      const id = Number(xf.getAttribute('numFmtId') ?? 0);
+      const code = custom.get(id) ?? BUILTIN_FORMATS[id];
+      if (code && code.toLowerCase() !== 'general' && code !== '@') f.numberFormat = code;
+      const border = borders[Number(xf.getAttribute('borderId') ?? 0)];
+      if (border) {
+        const sides = [
+          ['top', 'borderTop'],
+          ['right', 'borderRight'],
+          ['bottom', 'borderBottom'],
+          ['left', 'borderLeft'],
+        ] as const;
+        for (const [name, key] of sides) {
+          const side = first(border, name);
+          const line = BORDERS[side?.getAttribute('style') ?? ''];
+          if (side && line) f[key] = `${line} ${color(first(side, 'color')) ?? '#000000'}`;
+        }
+      }
+    }
     if (Object.keys(f).length) out.set(i, f);
   });
   return out;
@@ -241,7 +407,11 @@ export async function readXlsxSheet(
   })();
 
   const styles = xml(files.get('xl/styles.xml'));
-  const cellFormats = formatsOf(styles);
+  const full = options.formats === 'full';
+  const theme = full
+    ? themeColors(xml(files.get(relsOf(files, 'xl/workbook.xml').byType.get('theme') ?? '')))
+    : [];
+  const cellFormats = formatsOf(styles, colorReader(full, theme, styles), full);
   const dateStyles = (() => {
     if (!styles) return new Set<number>();
     const custom = new Map<number, string>();
@@ -261,9 +431,23 @@ export async function readXlsxSheet(
   const rows: ImportCell[][] = [];
   const formats: XlsxReadSheet['formats'] = [];
   let width = 0;
+  // styles of whole columns and rows, for the cells without one of their own
+  const columnStyle: number[] = [];
+  const rowStyle: number[] = [];
+  if (full)
+    for (const col of all(doc, 'col')) {
+      const style = Number(col.getAttribute('style') ?? 0);
+      if (!style) continue;
+      const min = Number(col.getAttribute('min') ?? 0);
+      const max = Math.min(Number(col.getAttribute('max') ?? min), min + 16384);
+      for (let k = min; k <= max; k++) if (k > 0) columnStyle[k - 1] = style;
+    }
+  const written = new Set<string>();
   for (const row of all(doc, 'row')) {
     let r = Number(row.getAttribute('r') ?? rows.length + 1) - 1;
     if (!(r >= 0)) r = rows.length;
+    if (full && row.getAttribute('customFormat') === '1')
+      rowStyle[r] = Number(row.getAttribute('s') ?? 0);
     const line: ImportCell[] = (rows[r] ??= []);
     let next = 0;
     for (const c of [...row.children].filter((e) => e.localName === 'c')) {
@@ -291,8 +475,11 @@ export async function readXlsxSheet(
       }
       line[ci] = value;
       width = Math.max(width, ci + 1);
-      const format = cellFormats.get(Number(c.getAttribute('s') ?? 0));
+      const own = c.getAttribute('s');
+      const style = own !== null ? Number(own) : (rowStyle[r] ?? columnStyle[ci] ?? 0);
+      const format = cellFormats.get(style);
       if (format && ci >= 0) formats.push({ row: r, col: ci, format: { ...format } });
+      if (full) written.add(`${r}:${ci}`);
     }
   }
   // fill holes, drop trailing empty rows
@@ -300,6 +487,21 @@ export async function readXlsxSheet(
     Array.from({ length: width }, (_, j) => rows[i]?.[j] ?? null),
   );
   while (out.length && out[out.length - 1].every((v) => v === null || v === '')) out.pop();
+
+  // cells not in the file take the style of their row, else of their column, as in Excel
+  const columnFormats: NonNullable<XlsxReadSheet['columnFormats']> = [];
+  if (full) {
+    columnStyle.forEach((style, col) => {
+      const format = cellFormats.get(style);
+      if (format && col < width) columnFormats.push({ col, format: { ...format } });
+    });
+    for (let r = 0; r < out.length; r++)
+      for (let ci = 0; ci < width; ci++) {
+        if (written.has(`${r}:${ci}`)) continue;
+        const format = cellFormats.get(rowStyle[r] ?? columnStyle[ci] ?? 0);
+        if (format) formats.push({ row: r, col: ci, format: { ...format } });
+      }
+  }
 
   const notes: XlsxReadSheet['notes'] = [];
   const comments = xml(files.get(relsOf(files, sheetPath).byType.get('comments') ?? ''));
@@ -313,5 +515,7 @@ export async function readXlsxSheet(
       .join('');
     if (value.trim()) notes.push({ row, col, text: value });
   }
-  return { name: picked.name, cells: out, notes, formats };
+  return full
+    ? { name: picked.name, cells: out, notes, formats, columnFormats }
+    : { name: picked.name, cells: out, notes, formats };
 }

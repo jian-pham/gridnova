@@ -702,6 +702,16 @@ export class ColumnModel<T = RowData> {
     },
   };
 
+  /**
+   * The column a name in a formula reads: an id or field, or a header in `[brackets]`, as
+   * formulas look them up. Undefined for a field of the row that is no column.
+   */
+  columnOf(name: string, bracket: boolean): Column<T> | undefined {
+    return bracket
+      ? (this.names.get(name) ?? this.names.get(`h:${name.toLowerCase()}`))
+      : this.names.get(name);
+  }
+
   /** Another sheet of the workbook by name; `#REF!` when there is none. */
   private linked(name: string): ColumnModel<any> {
     const other = this.links?.resolve(name);
