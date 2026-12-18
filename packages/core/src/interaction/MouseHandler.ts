@@ -1,7 +1,7 @@
 import type { CellRange, RowNode } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { CellHit } from '../ui/BodyView';
-import { openCellMenu, rowNumberMenu } from '../ui/cellMenu';
+import { openCellMenu, openFillHandleMenu, rowNumberMenu } from '../ui/cellMenu';
 import type { RowEditAction } from '../editing/CellEditing';
 
 /** Clicks, double clicks and drag-selection in the body. */
@@ -246,6 +246,7 @@ export class MouseHandler<T> {
 
   onContextMenu(e: MouseEvent): void {
     const { g } = this;
+    if (openFillHandleMenu(g, e)) return;
     const hit = g.body.cellAt(e.target, e.clientY);
     if (!hit) return;
     const node = g.display.rows[hit.rowIndex];

@@ -1434,6 +1434,30 @@ outside a list.
 - **100:** cutting cells in one sheet and pasting in another rewrites the formulas of every
   linked sheet that pointed at the cut cells, as Excel does.
 
+Done (98): every drag has a single-pointer way, so ACCESSIBILITY.md 2.5.7 now supports.
+**Rows:** a right click on a row's handle opens Move up, Move down, Move to top and Move to
+bottom (`moveRowUp` …), the same items join the cell menu where the grid shows one and the
+row-number menu of spreadsheet mode; they move the row with the selected rows or the range's
+rows, as Alt+Shift+↑ / ↓ do (one path: `DataService.moveRowsAt`, which the keys use too), are
+disabled where nothing can move and read the move out. `moveFocusedRows` takes `'top'` /
+`'bottom'` too. Only where a column has `rowDrag` and rows can move; a right click elsewhere
+in a row is the browser's as before. **Columns:** the header menu has Move left / Move right
+(as seen, swapped right to left; within the column's pane, hidden columns stepped over, not
+for `movable: false`) and Column width…, a small dialog under the header: a number field with
+the column's `minWidth` / `maxWidth` as `min` / `max` and the range as its description, Enter
+or OK sets the width within the limits through `setColumnWidth` and reads it out, Escape /
+Cancel / a click outside leave it, Tab stays inside, a wrong entry stays open with
+`aria-invalid`. **Fill handle:** a right click on it opens Fill series for the range (before,
+only a cell menu the grid showed anyway had it). Thirteen new texts in the eight languages.
+Unit tests 15 new (one header-menu list updated for the three new items); browser tests: the
+dialog by keys alone with axe, and the handle's menu with axe, in Chromium, Firefox and WebKit.
+Rejected: a cell menu on every cell of a row-drag grid (it would take the browser's menu away
+from cells that never had one), a click without movement on the handle opening the menu (a
+press that slips a few pixels would start a drag instead), a slider in the header menu (no
+exact value, and a drag again). Not done: a single-pointer way to drop rows on another grid
+(`addRowDropTarget`): the app's part, through `moveRows` / `addRows`; the floating chart panel
+moves only by a drag of its header (it closes with ×, and `container` places it).
+
 Done (99): a transaction's untracked rewrite (`SheetService.afterServerRows`) now also runs the
 same reference change over what an undo or a revert would write back: `History.rewriteFormulas`
 walks the undo and redo stacks of this grid and of every linked sheet (`SheetLinks.historyOf`),
