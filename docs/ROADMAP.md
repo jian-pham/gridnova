@@ -1566,6 +1566,55 @@ bar panels" (audited by the axe story pass).
 - **94:** when a push moves rows, rows that stay in view keep their elements (moved, not rebuilt).
 - **95:** an Angular cell component's inputs left out of a new `ngCell` reset to their defaults.
 
+Done (93): the flat pass after `moveChanged` takes its footer totals from `ColumnTotals`
+(`model/aggregate.ts`): each built-in aggregate column keeps every top-level row's number in a
+`Float64Array` (NaN when not counted), from the first such push until anything else changes
+the rows. `count`, `min`/`max` (unless the old extreme, or a zero, is what changed: its sign
+depends on which zero the pass met first) and sums of whole numbers whose sizes add up below 2^53
+(every partial sum exact, in any order) move by the difference; any other sum or average is
+added up again from the array, in data order with the same operations, so with the same
+rounding. The output is the very numbers of a full pass (`Object.is`, so a -0 or a last bit
+counts), which is why it is on by default. A property test runs 1,500 random changes over 25
+columns (whole numbers, cents, mixes, values near 2^52, ±0, ±Infinity, NaN, numeric text,
+counted rows toggled) against `computeAggregates`; mutating any exactness guard (the
+whole-number test, the 2^53 bound, the old-extreme test, the zero test) fails it or its
+companion tests. A grid test pushes 40 random batches into a sorted, filtered grid with float
+averages and compares with a full pass. Custom aggregates keep the full pass. Group totals: a
+grouped list does not take the moved path (round 5), so its pushes still run the full pipeline;
+pushes into fields nothing reads keep moving totals by the difference as before (rounded to 15
+digits, not identical; unchanged here). Bench (1M rows, 20 prices a frame, sorted by price,
+Chromium): 133 → 42 / 45 ms a call (two runs), p95 160 → 57 / 65 ms. Rejected: Kahan or
+Neumaier compensation (rounds differently from the plain sum of the full pass); a correctly
+rounded sum in the full pass too (changes every float total a grid shows today).
+
+Done (94): when the rows worked out again after a push are not the rows drawn,
+`Renderer.recomputeInPlace` calls `BodyView.moveRows` instead of a full redraw: rendered rows
+are matched to the new rows in view by node; a kept row gets its new position, `data-r`,
+`aria-rowindex`, odd / even and hover classes, and every cell is drawn afresh into its element
+(`updateCell`, so mounted framework content is offered the new value); rows leaving the view
+are removed and `render` builds the ones coming in. The header, side panel and toolbar are left
+alone; a layout that changed a column (responsive columns, a scrollbar under `fitColumns`)
+still redraws everything. `animateRows` slides kept rows too (`slide` takes them beside the
+built ones). Merged cells, `autoHeight`, frozen rows and full-row editing keep the full
+redraw: their runs, measured heights, band and editors follow indexes. Tests: 5 in core (the
+same elements, a DOM equal to a full rebuild after the move, one row built for one coming in,
+the slide, mounted content updated in its cell, merges rebuilt); an e2e test moves the top row
+of a 2,000-row sorted grid to the bottom and checks no row in view was rebuilt and each sits at
+its index, in Chromium, Firefox and WebKit. Bench (1M rows, sorted by price, Chromium): rows
+built per push 56 → 0.3, a call 42 / 45 → 34 / 28 ms. Rejected: keeping rows by index and
+morphing every cell into whatever row now sits there (a row element would change identity,
+which is what the double-click fix of 57 relies on not happening).
+
+Done (95): the Angular wrapper reads each cell component's inputs right after `createComponent`
+and before any `setInput` (`reflectComponentType` gives the inputs, by the name `setInput`
+takes; a signal input is read through its signal, a required one has nothing to read and is not
+reset). On an update, an input the previous `ngCell` set and the new one leaves out is set back
+to that value before the new inputs go in. An adapter test flips an aliased input on and off on
+the same component element. Not tested: signal inputs (the adapter tests run Angular in JIT
+without the compiler transform that makes `input()` an input). Rejected: resetting to
+`undefined` (a component's default would be lost, unlike React's defaults or Svelte's fallback
+values).
+
 ## 96–97. Server (group F)
 
 - **96:** `serverPivot` caches its model per query (keyed by the request, invalidated by a
