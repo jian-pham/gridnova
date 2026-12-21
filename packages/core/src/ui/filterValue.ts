@@ -1,5 +1,4 @@
 import type { GridCore } from '../core/GridCore';
-import { el } from './elements';
 import { toDate, toDateInputValue } from '../utils/value';
 
 /**
@@ -18,7 +17,7 @@ export interface ValueBox {
 
 /**
  * A value box for a filter kind: the grid's date control for dates (see `GridCore.dateControl`),
- * its number control for numbers, else a text box.
+ * its number control for numbers, else its text box (`components.input`).
  */
 export function valueBox<T>(
   g: GridCore<T>,
@@ -73,25 +72,24 @@ export function valueBox<T>(
       destroy: () => num.destroy?.(),
     };
   }
-  const input = el('input', className);
-  input.type = 'text';
-  input.setAttribute('aria-label', label);
+  const text = g.inputControl({ value: '', className, label, onInput: () => {} });
   return {
-    el: input,
-    input,
+    el: text.el,
+    // suggestions (`list`) need the browser's text box itself
+    input: text.el instanceof HTMLInputElement ? text.el : undefined,
     get value() {
-      return input.value;
+      return text.value;
     },
-    set value(text: string) {
-      input.value = text;
+    set value(v: string) {
+      text.value = v;
     },
     get hidden() {
-      return input.hidden;
+      return text.el.hidden;
     },
     set hidden(on: boolean) {
-      input.hidden = on;
+      text.el.hidden = on;
     },
-    focus: () => input.focus(),
-    destroy: () => {},
+    focus: () => text.focus(),
+    destroy: () => text.destroy?.(),
   };
 }

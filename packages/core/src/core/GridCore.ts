@@ -4,6 +4,8 @@ import type {
   DateControl,
   DateFactory,
   DateParams,
+  InputControl,
+  InputParams,
   NumberControl,
   NumberParams,
   EditorFactory,
@@ -24,6 +26,7 @@ import type { Grid } from '../api/Grid';
 import { createDate } from '../ui/dateControl';
 import { createNumber } from '../ui/numberControl';
 import { createCheckbox } from '../ui/checkboxControl';
+import { createInput } from '../ui/inputControl';
 import { Column, ColumnModel } from '../model/ColumnModel';
 import { RowModel, type PipelineResult } from '../model/RowModel';
 import { History } from '../model/History';
@@ -465,6 +468,11 @@ export class GridCore<T = RowData> {
   /** A check box for the grid's own panels: the app's (`components.checkbox`), or the grid's. */
   checkboxControl(p: CheckboxParams): CheckboxControl {
     return createCheckbox(this.opts, p);
+  }
+
+  /** A text box for the grid's own panels: the app's (`components.input`), or the grid's. */
+  inputControl(p: InputParams): InputControl {
+    return createInput(this.opts, p);
   }
 
   text(key: keyof LocaleText, vars?: Record<string, string | number>): string {

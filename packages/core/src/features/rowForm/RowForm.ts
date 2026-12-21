@@ -462,14 +462,20 @@ export class RowForm<T> implements FeatureService {
         break;
       }
       default: {
-        const t = el('input', 'gn-input');
-        t.type = 'text';
         // a lookup column shows the label: parse turns it back into the value
-        t.value = value == null ? '' : col.labelled ? col.labelOf(value, draft) : String(value);
-        // a key typed on the cell (`editType: 'form'`) replaces the text, as in the cell
-        if (initialKey !== undefined) t.value = initialKey;
-        input = t;
+        const text = value == null ? '' : col.labelled ? col.labelOf(value, draft) : String(value);
+        const t = g.inputControl({
+          // a key typed on the cell (`editType: 'form'`) replaces the text, as in the cell
+          value: initialKey ?? text,
+          className: 'gn-input',
+          label: col.header,
+          placeholder: opts.placeholder,
+          onInput: () => {},
+        });
+        control = t;
+        input = t.el;
         read = () => col.parse(t.value, draft);
+        dispose = () => t.destroy?.();
       }
     }
     if (opts.placeholder && 'placeholder' in input)

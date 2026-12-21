@@ -11,6 +11,7 @@ import type {
 } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { Column } from '../model/ColumnModel';
+import type { InputControl } from '../types';
 import { el } from '../ui/elements';
 import { parseIntervalName } from '../model/dateInterval';
 
@@ -94,7 +95,7 @@ export class QueryService<T> {
   private controller: AbortController | null = null;
   private lastEntry: object | null = null;
   readonly bar: HTMLElement;
-  private readonly input: HTMLInputElement;
+  private readonly input: InputControl;
   private readonly status: HTMLElement;
   private readonly undoButton: HTMLButtonElement;
 
@@ -102,9 +103,14 @@ export class QueryService<T> {
     const bar = (this.bar = el('form', 'gn-ask'));
     bar.hidden = true;
     bar.setAttribute('role', 'search');
-    this.input = el('input', 'gn-ask-input', bar) as HTMLInputElement;
-    this.input.type = 'search';
-    this.input.autocomplete = 'off';
+    this.input = g.inputControl({
+      value: '',
+      kind: 'search',
+      className: 'gn-ask-input',
+      onInput: () => {},
+    });
+    bar.appendChild(this.input.el);
+    if (this.input.el instanceof HTMLInputElement) this.input.el.autocomplete = 'off';
     const ask = el('button', 'gn-ask-button', bar) as HTMLButtonElement;
     ask.type = 'submit';
     this.undoButton = el('button', 'gn-ask-undo', bar) as HTMLButtonElement;
@@ -142,8 +148,9 @@ export class QueryService<T> {
       // after the row count, before the range values
       host.insertBefore(this.bar, host.querySelector('.gn-pager-grow'));
     }
-    this.input.placeholder = g.text('askPlaceholder');
-    this.input.setAttribute('aria-label', g.text('askLabel'));
+    const box = this.input.el;
+    if (box instanceof HTMLInputElement) box.placeholder = g.text('askPlaceholder');
+    box.setAttribute('aria-label', g.text('askLabel'));
     (this.bar.querySelector('.gn-ask-button') as HTMLElement).textContent = g.text('askButton');
     this.undoButton.textContent = g.text('askUndo');
   }

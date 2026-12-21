@@ -1738,6 +1738,7 @@ export type GridApi<T = RowData> = Grid<T>;
 export interface GridComponents {
     checkbox?: CheckboxFactory;
     date?: DateFactory;
+    input?: InputFactory;
     number?: NumberFactory;
     select?: SelectFactory;
 }
@@ -2441,6 +2442,31 @@ export interface ImportResult {
     unmatched: string[];
     // (undocumented)
     updated: number;
+}
+
+// @public
+export interface InputControl {
+    destroy?(): void;
+    disabled?: boolean;
+    el: HTMLElement;
+    // (undocumented)
+    focus(): void;
+    select?(): void;
+    value: string;
+}
+
+// @public (undocumented)
+export type InputFactory = (params: InputParams) => InputControl;
+
+// @public
+export interface InputParams {
+    className?: string;
+    kind?: 'text' | 'search' | 'multiline';
+    label?: string;
+    onInput(value: string): void;
+    // (undocumented)
+    placeholder?: string;
+    value: string;
 }
 
 // @public

@@ -460,22 +460,24 @@ export class HeaderView<T> {
       return date.el;
     }
 
-    const input = el('input', 'gn-filter-input');
-    input.type = 'text';
-    input.placeholder = g.text(
-      kind === 'number' || kind === 'date' ? 'filterRangePlaceholder' : 'filterPlaceholder',
-    );
-    if (byGroups) {
-      // this input filters groups by their aggregate, not rows
-      input.classList.add('gn-filter-group');
-      input.placeholder = g.text('filterGroupPlaceholder');
-      input.title = g.text('filterGroupTitle', {
+    // byGroups: this box filters groups by their aggregate, not rows
+    const input = g.inputControl({
+      value: g.state.filterText[col.colId] ?? '',
+      className: byGroups ? 'gn-filter-input gn-filter-group' : 'gn-filter-input',
+      placeholder: g.text(
+        byGroups
+          ? 'filterGroupPlaceholder'
+          : kind === 'number' || kind === 'date'
+            ? 'filterRangePlaceholder'
+            : 'filterPlaceholder',
+      ),
+      onInput: typed,
+    });
+    if (byGroups)
+      input.el.title = g.text('filterGroupTitle', {
         aggregate: typeof agg === 'string' ? agg : 'aggregate',
       });
-    }
-    input.value = g.state.filterText[col.colId] ?? '';
-    input.addEventListener('input', () => typed(input.value));
-    return input;
+    return input.el;
   }
 
   /** Values offered by a select filter. */

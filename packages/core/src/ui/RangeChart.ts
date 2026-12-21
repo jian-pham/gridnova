@@ -665,11 +665,12 @@ function openPanel<T>(
     if (!NO_AXES.has(type)) {
       const axes = section(g.text('chartAxes'));
       const text = (key: 'xTitle' | 'yTitle', label: keyof LocaleText) => {
-        const input = el('input', `gn-chart-side-${key}`) as HTMLInputElement;
-        input.type = 'text';
-        input.value = format[key] ?? '';
-        input.addEventListener('input', () => update({ [key]: input.value || undefined }));
-        field(axes, g.text(label), input);
+        const input = g.inputControl({
+          value: format[key] ?? '',
+          className: `gn-chart-side-${key}`,
+          onInput: (v) => update({ [key]: v || undefined }),
+        });
+        field(axes, g.text(label), input.el);
       };
       text('xTitle', 'chartXTitle');
       text('yTitle', 'chartYTitle');

@@ -176,6 +176,41 @@ export interface CheckboxControl {
 
 export type CheckboxFactory = (params: CheckboxParams) => CheckboxControl;
 
+/** What the grid asks of a text box it builds (filters, searches, find, the row form, notes). */
+export interface InputParams {
+  /** The text shown at first. */
+  value: string;
+  /** `search`: a search box. `multiline`: a text area (Enter adds a line). Default `text`. */
+  kind?: 'text' | 'search' | 'multiline';
+  /** Classes the grid styles and finds the control by (e.g. `gn-filter-input`, `gn-input`). */
+  className?: string;
+  /** Its accessible name, when no `<label>` names it. */
+  label?: string;
+  placeholder?: string;
+  /** Call after each change of the text, as it is typed. */
+  onInput(value: string): void;
+}
+
+/**
+ * A text box the grid places and reads. Keys typed in it (Enter, Escape, Tab) must reach the
+ * grid through `el`: the find bar, the filter popup and the dialogs act on them.
+ */
+export interface InputControl {
+  /** The element placed in the grid. */
+  el: HTMLElement;
+  /** The text it holds; setting it does not call `onInput`. */
+  value: string;
+  /** Read-only. Optional for your own. */
+  disabled?: boolean;
+  focus(): void;
+  /** Selects all the text (the find bar does on open). Optional for your own. */
+  select?(): void;
+  /** Called when the grid drops the control. */
+  destroy?(): void;
+}
+
+export type InputFactory = (params: InputParams) => InputControl;
+
 /**
  * Controls the grid builds that an app can replace with its own (its design system's), for
  * every place the grid uses them: cell editors, the filter row, the filter menu and builder,
@@ -203,4 +238,13 @@ export interface GridComponents {
    * grid's style; `nativeControls` leaves the browser's own look.
    */
   checkbox?: CheckboxFactory;
+  /**
+   * Text boxes: the filter row (text and number columns), the filter popup's search and values,
+   * the builder's values, the side panel's search, the toolbar's search, the ask bar, the find
+   * bar, the row form's text fields, the note editor and the chart panel's titles. Not the
+   * formula bar, its name box or the row form's lookup field, which work on the caret and
+   * selection of the browser's own box, nor a workbook's tab names, which belong to no one
+   * grid. Cell editors keep `editor`. Default: the browser's text box in the grid's style.
+   */
+  input?: InputFactory;
 }

@@ -193,19 +193,21 @@ export class SidePanel<T> implements FeatureService {
     const { g } = this;
     const body = this.body;
     // keep the search box (and its focus) while the list redraws
-    let input = body.querySelector<HTMLInputElement>('.gn-side-search');
-    if (!input || body.dataset.panel !== 'columns') {
+    if (!body.querySelector('.gn-side-search') || body.dataset.panel !== 'columns') {
       body.replaceChildren();
       body.dataset.panel = 'columns';
-      input = el('input', 'gn-side-search', body) as HTMLInputElement;
-      input.type = 'search';
-      input.placeholder = g.text('sideSearch');
-      input.setAttribute('aria-label', g.text('sideSearch'));
-      input.value = this.search;
-      input.addEventListener('input', () => {
-        this.search = input!.value;
-        this.fillColumns();
+      const input = g.inputControl({
+        value: this.search,
+        kind: 'search',
+        className: 'gn-side-search',
+        label: g.text('sideSearch'),
+        placeholder: g.text('sideSearch'),
+        onInput: (text) => {
+          this.search = text;
+          this.fillColumns();
+        },
       });
+      body.appendChild(input.el);
       el('div', 'gn-side-groups', body);
       el('div', 'gn-side-list', body).setAttribute('role', 'list');
     }

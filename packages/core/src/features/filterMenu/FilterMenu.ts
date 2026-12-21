@@ -363,10 +363,16 @@ export class FilterMenu<T> implements FeatureService {
         ? values.map(valueKey).filter((k) => entries.some((e) => e.key === k))
         : entries.map((e) => e.key),
     );
-    const search = el('input', 'gn-fm-search', box);
-    search.type = 'search';
-    search.placeholder = t('filterSearch');
-    search.setAttribute('aria-label', t('filterSearch'));
+    // `paint` exists by the time the user types
+    const search = g.inputControl({
+      value: '',
+      kind: 'search',
+      className: 'gn-fm-search',
+      label: t('filterSearch'),
+      placeholder: t('filterSearch'),
+      onInput: () => paint(),
+    });
+    box.appendChild(search.el);
     const all = el('label', 'gn-fm-item gn-fm-all', box);
     // Select all: ticks or unticks every value shown
     const allBox = this.g.checkboxControl({
@@ -404,7 +410,7 @@ export class FilterMenu<T> implements FeatureService {
     const note = el('div', 'gn-fm-note', box);
     // a data source has no full list of values unless the column gives one
     const hidden = g.server.active && !col.def.filterValues;
-    if (hidden) for (const part of [search, all, list, note]) part.hidden = true;
+    if (hidden) for (const part of [search.el, all, list, note]) part.hidden = true;
 
     let shown: ValueEntry[] = entries;
     const paintTree = (q: string) => {
@@ -456,13 +462,12 @@ export class FilterMenu<T> implements FeatureService {
       allBox.checked = shown.length > 0 && on === shown.length;
       allBox.indeterminate = on > 0 && on < shown.length;
     };
-    search.addEventListener('input', paint);
     paint();
     return {
       entries,
       checked,
       read: () => buildFilter([], [], 'and', entries, checked),
-      focus: hidden ? null : search,
+      focus: hidden ? null : search.el,
     };
   }
 

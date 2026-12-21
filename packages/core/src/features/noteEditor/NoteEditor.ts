@@ -1,6 +1,7 @@
 import type { GridCore } from '../../core/GridCore';
 import { el, placeFixed } from '../../ui/elements';
 import type { FeatureService } from '../../core/modules';
+import type { InputControl } from '../../types';
 
 declare module '../../core/modules' {
   interface FeatureServices<T> {
@@ -17,6 +18,7 @@ export class NoteEditor<T> implements FeatureService {
   private box: HTMLElement | null = null;
   private offs: Array<() => void> = [];
   private target: { rowId: string; colId: string } | null = null;
+  private area: InputControl | null = null;
 
   constructor(private readonly g: GridCore<T>) {}
 
@@ -43,10 +45,15 @@ export class NoteEditor<T> implements FeatureService {
     const box = (this.box = el('div', 'gn-note-editor', g.root));
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', g.text('noteEditorLabel'));
-    const area = el('textarea', 'gn-note-input', box);
-    area.value = g.notes.get(rowId, colId) ?? '';
-    area.setAttribute('aria-label', g.text('noteEditorLabel'));
-    area.rows = 4;
+    const area = (this.area = g.inputControl({
+      value: g.notes.get(rowId, colId) ?? '',
+      kind: 'multiline',
+      className: 'gn-note-input',
+      label: g.text('noteEditorLabel'),
+      onInput: () => {},
+    }));
+    if (area.el instanceof HTMLTextAreaElement) area.el.rows = 4;
+    box.appendChild(area.el);
     const actions = el('div', 'gn-note-actions', box);
     const cancel = el('button', 'gn-btn', actions);
     cancel.type = 'button';
@@ -83,8 +90,10 @@ export class NoteEditor<T> implements FeatureService {
       () => cancelAnimationFrame(frame),
       () => g.frame.scroller.removeEventListener('scroll', onScroll),
     );
-    area.focus({ preventScroll: true });
-    area.select();
+    // the popup sits beside the cell: focusing it must not scroll the grid
+    if (area.el instanceof HTMLTextAreaElement) area.el.focus({ preventScroll: true });
+    else area.focus();
+    area.select?.();
     return true;
   }
 
@@ -96,7 +105,9 @@ export class NoteEditor<T> implements FeatureService {
   close(save: boolean): void {
     const { box, target } = this;
     if (!box || !target) return;
-    const text = box.querySelector('textarea')!.value;
+    const text = this.area?.value ?? '';
+    this.area?.destroy?.();
+    this.area = null;
     this.box = null;
     this.target = null;
     this.offs.forEach((off) => off());

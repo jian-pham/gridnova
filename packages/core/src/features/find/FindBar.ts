@@ -1,4 +1,4 @@
-import type { CheckboxControl, FindMatch, FindOptions, RowNode } from '../../types';
+import type { CheckboxControl, FindMatch, FindOptions, InputControl, RowNode } from '../../types';
 import type { Column } from '../../model/ColumnModel';
 import type { GridCore } from '../../core/GridCore';
 import type { CellUpdate } from '../../services/EditService';
@@ -25,8 +25,8 @@ interface Hit<T> {
  */
 export class FindBar<T> implements FeatureService {
   private bar: HTMLElement | null = null;
-  private input!: HTMLInputElement;
-  private replaceInput!: HTMLInputElement;
+  private input!: InputControl;
+  private replaceInput!: InputControl;
   private replaceRow!: HTMLElement;
   private count!: HTMLElement;
   private caseBox!: CheckboxControl;
@@ -97,7 +97,7 @@ export class FindBar<T> implements FeatureService {
       }
     }
     this.input.focus();
-    this.input.select();
+    this.input.select?.();
   }
 
   destroy(): void {
@@ -107,6 +107,8 @@ export class FindBar<T> implements FeatureService {
   close(): void {
     if (!this.bar) return;
     if (this.timer) clearTimeout(this.timer);
+    this.input.destroy?.();
+    this.replaceInput.destroy?.();
     this.bar.remove();
     this.bar = null;
     this.query = '';
@@ -131,10 +133,15 @@ export class FindBar<T> implements FeatureService {
     this.bar = bar;
 
     const row = el('div', 'gn-find-row', bar);
-    this.input = el('input', 'gn-find-input', row) as HTMLInputElement;
-    this.input.type = 'search';
-    this.input.placeholder = t('findPlaceholder');
-    this.input.setAttribute('aria-label', t('findPlaceholder'));
+    this.input = g.inputControl({
+      value: '',
+      kind: 'search',
+      className: 'gn-find-input',
+      label: t('findPlaceholder'),
+      placeholder: t('findPlaceholder'),
+      onInput: () => this.scheduleSearch(true),
+    });
+    row.appendChild(this.input.el);
     this.count = el('span', 'gn-find-count', row);
     this.count.setAttribute('aria-live', 'polite');
     const btn = (
@@ -175,9 +182,14 @@ export class FindBar<T> implements FeatureService {
     this.wholeBox = check(t('findWholeCell'));
 
     this.replaceRow = el('div', 'gn-find-row gn-find-replace', bar);
-    this.replaceInput = el('input', 'gn-find-input', this.replaceRow) as HTMLInputElement;
-    this.replaceInput.placeholder = t('findReplacePlaceholder');
-    this.replaceInput.setAttribute('aria-label', t('findReplacePlaceholder'));
+    this.replaceInput = g.inputControl({
+      value: '',
+      className: 'gn-find-input',
+      label: t('findReplacePlaceholder'),
+      placeholder: t('findReplacePlaceholder'),
+      onInput: () => {},
+    });
+    this.replaceRow.appendChild(this.replaceInput.el);
     btn(
       'gn-find-replace-one',
       t('findReplace'),
@@ -193,14 +205,13 @@ export class FindBar<T> implements FeatureService {
       this.replaceRow,
     );
 
-    this.input.addEventListener('input', () => this.scheduleSearch(true));
     bar.addEventListener('keydown', (e) => {
       e.stopPropagation(); // typing here is not for the grid
       if (runShortcut(this.g, e, true)) return; // `registerShortcut(…, { inEditors: true })`
       if (e.key === 'Escape') {
         e.preventDefault();
         this.close();
-      } else if (e.key === 'Enter' && e.target === this.replaceInput) {
+      } else if (e.key === 'Enter' && this.replaceInput.el.contains(e.target as Node)) {
         e.preventDefault();
         if (e.ctrlKey || e.metaKey) this.replaceAll();
         else this.replaceCurrent();
