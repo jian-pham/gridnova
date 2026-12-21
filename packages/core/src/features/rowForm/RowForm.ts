@@ -3,7 +3,6 @@ import type {
   RowFormLayout,
   RowFormOptions,
   RowNode,
-  SelectControl,
   SelectItem,
   SelectOption,
 } from '../../types';
@@ -11,10 +10,9 @@ import type { Column } from '../../model/ColumnModel';
 import type { GridCore } from '../../core/GridCore';
 import type { CellUpdate } from '../../services/EditService';
 import { normalizeOptions } from '../../model/ColumnModel';
-import { cloneRow, toDateInputValue } from '../../utils/value';
+import { cloneRow, toDate, toDateInputValue } from '../../utils/value';
 import { el, placeFixed } from '../../ui/elements';
 import { createSelect } from '../../ui/Select';
-import { attachNumberInput, formatNumberForEdit } from '../../editing/numberInput';
 import { editorField, usesColumnEditor } from './editor';
 import { listedIds, planSections, sectionElement, spanOf } from './layout';
 import { RowFormChecks, sameValue } from './checks';
@@ -343,7 +341,8 @@ export class RowForm<T> implements FeatureService {
 
     const value = col.getValue(draft);
     let input: HTMLElement;
-    let control: SelectControl | undefined;
+    /** A control of the grid's (a drop-down, a date box): read-only through `disabled`. */
+    let control: { disabled?: boolean; focus(): void } | undefined;
     let read: () => unknown;
     let refresh: (() => void) | undefined;
     let check: (() => string) | undefined;
@@ -361,11 +360,16 @@ export class RowForm<T> implements FeatureService {
         break;
       }
       case 'boolean': {
-        const box = el('input', 'gn-field-check');
-        box.type = 'checkbox';
-        box.checked = !!value;
-        input = box;
+        const box = g.checkboxControl({
+          checked: !!value,
+          className: 'gn-field-check',
+          // the form follows values that others depend on (see `open`)
+          onChange: () => box.el.dispatchEvent(new Event('change', { bubbles: true })),
+        });
+        control = box;
+        input = box.el;
         read = () => box.checked;
+        dispose = () => box.destroy?.();
         break;
       }
       case 'select': {
@@ -404,45 +408,74 @@ export class RowForm<T> implements FeatureService {
         break;
       }
       case 'date': {
-        const d = el('input', 'gn-input');
-        d.type = 'date';
-        d.value = toDateInputValue(value);
-        input = d;
+        const bounds = col.def.dateInput;
+        const date = g.dateControl({
+          value: toDate(value),
+          className: 'gn-input',
+          label: col.header,
+          placeholder: opts.placeholder,
+          min: toDate(bounds?.min),
+          max: toDate(bounds?.max),
+          required: !!col.def.required,
+          container: this.dialog ?? g.root,
+          // the form follows values that others depend on (see `open`)
+          onChange: () => date.el.dispatchEvent(new Event('change', { bubbles: true })),
+        });
+        control = date;
+        input = date.el;
+        // the data keeps its type: a Date stays a Date, else `YYYY-MM-DD` text
         read = () => {
-          if (!d.value) return null;
-          if (value instanceof Date) {
-            const [y, m, day] = d.value.split('-').map(Number);
-            return new Date(y, m - 1, day);
-          }
-          return d.value;
+          const d = date.value;
+          if (!(d instanceof Date)) return null;
+          return value instanceof Date ? d : toDateInputValue(d);
         };
+        dispose = () => date.destroy?.();
         break;
       }
       case 'number': {
-        const n = el('input', 'gn-input gn-input-number');
-        n.type = 'text';
-        const locale = g.opts.locale;
-        n.value = formatNumberForEdit(value, locale);
-        // takes only a number, typed the locale's way
-        const num = attachNumberInput(n, {
-          locale,
-          decimals: col.def.numberFormat?.maximumFractionDigits,
-          ...col.def.numberInput,
+        // takes only a number, typed the locale's way (the grid's), or the app's own box
+        const o = col.def.numberInput;
+        const num = g.numberControl({
+          value: typeof value === 'number' ? value : null,
+          className: 'gn-input gn-input-number',
+          label: col.header,
+          placeholder: opts.placeholder,
+          locale: o?.locale,
+          min: o?.min,
+          max: o?.max,
+          step: o?.step,
+          decimals: o?.decimals ?? col.def.numberFormat?.maximumFractionDigits,
+          // the form follows values that others depend on (see `open`)
+          onChange: () => num.el.dispatchEvent(new Event('change', { bubbles: true })),
         });
-        if (initialKey !== undefined && /^[\d.,-]$/.test(initialKey)) n.value = initialKey;
-        input = n;
-        read = () => num.read();
+        // a key typed on the cell (`editType: 'form'`) starts the number, as in the cell
+        if (
+          initialKey !== undefined &&
+          /^[\d.,-]$/.test(initialKey) &&
+          num.el instanceof HTMLInputElement
+        )
+          num.el.value = initialKey;
+        control = num;
+        input = num.el;
+        read = () => num.value;
+        dispose = () => num.destroy?.();
         break;
       }
       default: {
-        const t = el('input', 'gn-input');
-        t.type = 'text';
         // a lookup column shows the label: parse turns it back into the value
-        t.value = value == null ? '' : col.labelled ? col.labelOf(value, draft) : String(value);
-        // a key typed on the cell (`editType: 'form'`) replaces the text, as in the cell
-        if (initialKey !== undefined) t.value = initialKey;
-        input = t;
+        const text = value == null ? '' : col.labelled ? col.labelOf(value, draft) : String(value);
+        const t = g.inputControl({
+          // a key typed on the cell (`editType: 'form'`) replaces the text, as in the cell
+          value: initialKey ?? text,
+          className: 'gn-input',
+          label: col.header,
+          placeholder: opts.placeholder,
+          onInput: () => {},
+        });
+        control = t;
+        input = t.el;
         read = () => col.parse(t.value, draft);
+        dispose = () => t.destroy?.();
       }
     }
     if (opts.placeholder && 'placeholder' in input)
@@ -450,6 +483,7 @@ export class RowForm<T> implements FeatureService {
     if (control) {
       control.disabled = readOnly;
       input.dataset.name = col.colId;
+      if (input instanceof HTMLInputElement) input.name = col.colId;
     } else {
       (input as HTMLInputElement).name = col.colId;
       (input as HTMLInputElement).disabled = readOnly;
@@ -464,12 +498,20 @@ export class RowForm<T> implements FeatureService {
       field.classList.toggle('gn-invalid', invalid);
       field.setAttribute('aria-invalid', String(invalid));
     };
+    const ctl = control;
     const focus = () => {
-      field.focus();
+      if (ctl) ctl.focus();
+      else field.focus();
       // after a typed key the caret goes after it
-      if (initialKey !== undefined && field instanceof HTMLInputElement && field.type === 'text') {
-        const end = field.value.length;
-        field.setSelectionRange(end, end);
+      const box = document.activeElement;
+      if (
+        initialKey !== undefined &&
+        box instanceof HTMLInputElement &&
+        box.type === 'text' &&
+        field.contains(box)
+      ) {
+        const end = box.value.length;
+        box.setSelectionRange(end, end);
       }
     };
     return { col, read, input, error, focus, mark, refresh, check, dispose };

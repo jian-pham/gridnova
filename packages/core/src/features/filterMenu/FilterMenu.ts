@@ -1,4 +1,5 @@
 import type {
+  CheckboxControl,
   FilterCondition,
   FilterOperator,
   RowNode,
@@ -20,6 +21,7 @@ import { compareValues, cssEscape, isBlank } from '../../utils/value';
 import { el, placeFixed } from '../../ui/elements';
 import { DateTreeList } from './FilterDateTree';
 import { createSelect } from '../../ui/Select';
+import { valueBox, type ValueBox } from '../../ui/filterValue';
 import { filterKind, opsFor } from '../../ui/filterOps';
 import type { FeatureService } from '../../core/modules';
 
@@ -52,8 +54,8 @@ const LIST_LIMIT = 500;
 /** A condition row of the popup. */
 interface CondRow {
   op: SelectControl;
-  a: HTMLInputElement;
-  b: HTMLInputElement;
+  a: ValueBox;
+  b: ValueBox;
 }
 
 /**
@@ -236,7 +238,8 @@ export class FilterMenu<T> implements FeatureService {
         this.close();
       } else if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
         const input = e.target as HTMLInputElement;
-        if (input.type === 'checkbox') return;
+        // Enter on a check box (the grid's or an app's) does not apply
+        if (input.type === 'checkbox' || input.closest('.gn-fm-check')) return;
         e.preventDefault();
         apply();
       }
@@ -250,7 +253,8 @@ export class FilterMenu<T> implements FeatureService {
     const outside = (e: Event) => {
       const target = e.target as Element;
       // a drop-down's list lies on the grid root, outside the popup
-      if (popup.contains(target) || target.closest?.('.gn-filter-btn, .gn-list')) return;
+      if (popup.contains(target) || target.closest?.('.gn-filter-btn, .gn-list, .gn-calendar'))
+        return;
       this.close();
     };
     const close = () => this.close();
@@ -303,10 +307,9 @@ export class FilterMenu<T> implements FeatureService {
       );
       const inputs = el('div', 'gn-fm-inputs', line);
       const input = () => {
-        const i = el('input', 'gn-fm-value', inputs);
-        i.type = kind === 'date' ? 'date' : kind === 'number' ? 'number' : 'text';
-        i.setAttribute('aria-label', t('filterValue'));
-        return i;
+        const box = valueBox(this.g, kind, 'gn-fm-value', t('filterValue'));
+        inputs.appendChild(box.el);
+        return box;
       };
       const a = input();
       const b = input();
@@ -360,13 +363,34 @@ export class FilterMenu<T> implements FeatureService {
         ? values.map(valueKey).filter((k) => entries.some((e) => e.key === k))
         : entries.map((e) => e.key),
     );
-    const search = el('input', 'gn-fm-search', box);
-    search.type = 'search';
-    search.placeholder = t('filterSearch');
-    search.setAttribute('aria-label', t('filterSearch'));
+    // `paint` exists by the time the user types
+    const search = g.inputControl({
+      value: '',
+      kind: 'search',
+      className: 'gn-fm-search',
+      label: t('filterSearch'),
+      placeholder: t('filterSearch'),
+      onInput: () => paint(),
+    });
+    box.appendChild(search.el);
     const all = el('label', 'gn-fm-item gn-fm-all', box);
-    const allBox = el('input', 'gn-fm-check', all);
-    allBox.type = 'checkbox';
+    // Select all: ticks or unticks every value shown
+    const allBox = this.g.checkboxControl({
+      checked: false,
+      className: 'gn-fm-check',
+      onChange: (on) => {
+        for (const e of shown) {
+          if (on) checked.add(e.key);
+          else checked.delete(e.key);
+        }
+        if (tree) tree.refresh();
+        else for (const box of boxes) box.checked = on;
+        paintAll();
+      },
+    });
+    all.appendChild(allBox.el);
+    /** The check boxes of the values listed. */
+    let boxes: CheckboxControl[] = [];
     el('span', 'gn-fm-label', all).textContent = t('filterSelectAll');
     const list = el('div', 'gn-fm-list', box);
     list.setAttribute('aria-label', t('filterPartValues'));
@@ -376,7 +400,7 @@ export class FilterMenu<T> implements FeatureService {
           list,
           entries,
           g.opts.locale,
-          { checked, changed: () => paintAll() },
+          { checked, changed: () => paintAll(), checkbox: (p) => g.checkboxControl(p) },
           LIST_LIMIT,
           g.rtl,
         )
@@ -386,7 +410,7 @@ export class FilterMenu<T> implements FeatureService {
     const note = el('div', 'gn-fm-note', box);
     // a data source has no full list of values unless the column gives one
     const hidden = g.server.active && !col.def.filterValues;
-    if (hidden) for (const part of [search, all, list, note]) part.hidden = true;
+    if (hidden) for (const part of [search.el, all, list, note]) part.hidden = true;
 
     let shown: ValueEntry[] = entries;
     const paintTree = (q: string) => {
@@ -406,12 +430,22 @@ export class FilterMenu<T> implements FeatureService {
       if (tree) return paintTree(q);
       shown = q ? entries.filter((e) => e.label.toLowerCase().includes(q)) : entries;
       list.replaceChildren();
+      boxes.forEach((b) => b.destroy?.());
+      boxes = [];
       for (const e of shown.slice(0, LIST_LIMIT)) {
         const item = el('label', 'gn-fm-item', list);
-        const box = el('input', 'gn-fm-check', item);
-        box.type = 'checkbox';
-        box.checked = checked.has(e.key);
-        box.dataset.key = e.key;
+        const box = this.g.checkboxControl({
+          checked: checked.has(e.key),
+          className: 'gn-fm-check',
+          onChange: (on) => {
+            if (on) checked.add(e.key);
+            else checked.delete(e.key);
+            paintAll();
+          },
+        });
+        box.el.dataset.key = e.key;
+        item.appendChild(box.el);
+        boxes.push(box);
         el('span', 'gn-fm-label', item).textContent = e.label;
         el('span', 'gn-fm-count', item).textContent = e.count ? String(e.count) : '';
       }
@@ -428,32 +462,12 @@ export class FilterMenu<T> implements FeatureService {
       allBox.checked = shown.length > 0 && on === shown.length;
       allBox.indeterminate = on > 0 && on < shown.length;
     };
-    list.addEventListener('change', (e) => {
-      if (tree) return;
-      const box = e.target as HTMLInputElement;
-      if (box.checked) checked.add(box.dataset.key!);
-      else checked.delete(box.dataset.key!);
-      paintAll();
-    });
-    allBox.addEventListener('change', () => {
-      for (const e of shown) {
-        if (allBox.checked) checked.add(e.key);
-        else checked.delete(e.key);
-      }
-      if (tree) tree.refresh();
-      else
-        for (const box of list.querySelectorAll<HTMLInputElement>('input')) {
-          box.checked = allBox.checked;
-        }
-      paintAll();
-    });
-    search.addEventListener('input', paint);
     paint();
     return {
       entries,
       checked,
       read: () => buildFilter([], [], 'and', entries, checked),
-      focus: hidden ? null : search,
+      focus: hidden ? null : search.el,
     };
   }
 

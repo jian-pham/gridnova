@@ -401,6 +401,32 @@ export interface ChartFormat {
 }
 
 // @public
+export interface CheckboxControl {
+    checked: boolean;
+    destroy?(): void;
+    disabled?: boolean;
+    el: HTMLElement;
+    // (undocumented)
+    focus(): void;
+    // (undocumented)
+    indeterminate: boolean;
+}
+
+// @public (undocumented)
+export type CheckboxFactory = (params: CheckboxParams) => CheckboxControl;
+
+// @public
+export interface CheckboxParams {
+    // (undocumented)
+    checked: boolean;
+    className?: string;
+    decorative?: boolean;
+    indeterminate?: boolean;
+    label?: string;
+    onChange(checked: boolean): void;
+}
+
+// @public
 export class Column<T = RowData> {
     constructor(def: ColumnDef<T>, colId: string, groups: ColumnDef<T>[], special?: SpecialColumn);
     autoHidden: boolean;
@@ -695,6 +721,16 @@ export interface DataSourceResult<T> {
 }
 
 // @public
+export interface DateControl {
+    destroy?(): void;
+    disabled?: boolean;
+    el: HTMLElement;
+    // (undocumented)
+    focus(): void;
+    value: DateValue;
+}
+
+// @public
 export function dateEditor<T extends RowData = RowData>(options?: DateEditorOptions): EditorFactory<T>;
 
 // @public
@@ -706,14 +742,47 @@ export interface DateEditorOptions {
     valueType?: 'date' | 'string';
 }
 
+// @public (undocumented)
+export type DateFactory = (params: DateParams) => DateControl;
+
 // @public
 export type DateInterval = 'year' | 'quarter' | 'month' | 'week' | 'day' | 'quarterOfYear' | 'monthOfYear' | 'dayOfWeek';
+
+// @public
+export interface DateParams {
+    className?: string;
+    container: HTMLElement;
+    label?: string;
+    locale?: string;
+    // (undocumented)
+    localeText?: Readonly<Record<string, string | undefined>>;
+    // (undocumented)
+    max?: Date | null;
+    min?: Date | null;
+    mode?: 'single' | 'range';
+    onChange(value: DateValue): void;
+    // (undocumented)
+    placeholder?: string;
+    required?: boolean;
+    // (undocumented)
+    rtl?: boolean;
+    text?: {
+        value: string;
+        onInput(text: string): void;
+        format(value: Exclude<DateValue, null>): string;
+        days?(text: string): DateValue;
+    };
+    value: DateValue;
+}
 
 // @public
 export function dateRangeEditor<T extends RowData = RowData>(options?: DateEditorOptions): EditorFactory<T>;
 
 // @public
 export function dateTimeEditor<T extends RowData = RowData>(options?: DateEditorOptions): EditorFactory<T>;
+
+// @public
+export type DateValue = Date | [Date, Date] | null;
 
 // @public
 export const DEFAULT_KEY_BINDINGS: Readonly<Record<KeyAction, readonly KeyCombo[]>>;
@@ -1667,6 +1736,10 @@ export type GridApi<T = RowData> = Grid<T>;
 
 // @public
 export interface GridComponents {
+    checkbox?: CheckboxFactory;
+    date?: DateFactory;
+    input?: InputFactory;
+    number?: NumberFactory;
     select?: SelectFactory;
 }
 
@@ -2372,6 +2445,31 @@ export interface ImportResult {
 }
 
 // @public
+export interface InputControl {
+    destroy?(): void;
+    disabled?: boolean;
+    el: HTMLElement;
+    // (undocumented)
+    focus(): void;
+    select?(): void;
+    value: string;
+}
+
+// @public (undocumented)
+export type InputFactory = (params: InputParams) => InputControl;
+
+// @public
+export interface InputParams {
+    className?: string;
+    kind?: 'text' | 'search' | 'multiline';
+    label?: string;
+    onInput(value: string): void;
+    // (undocumented)
+    placeholder?: string;
+    value: string;
+}
+
+// @public
 export function isErrorCode(v: unknown): v is FormulaErrorCode;
 
 // @public
@@ -2470,7 +2568,20 @@ export interface MultiSelectEditorOptions {
 }
 
 // @public
+export interface NumberControl {
+    destroy?(): void;
+    disabled?: boolean;
+    el: HTMLElement;
+    // (undocumented)
+    focus(): void;
+    value: number | null;
+}
+
+// @public
 export function numberEditor<T extends RowData = RowData>(options?: NumberInputOptions): EditorFactory<T>;
+
+// @public (undocumented)
+export type NumberFactory = (params: NumberParams) => NumberControl;
 
 // @public
 export interface NumberInputHandle {
@@ -2485,6 +2596,22 @@ export interface NumberInputOptions {
     max?: number;
     min?: number;
     step?: number;
+}
+
+// @public
+export interface NumberParams {
+    className?: string;
+    decimals?: number;
+    label?: string;
+    locale?: string;
+    // (undocumented)
+    max?: number;
+    min?: number;
+    onChange(value: number | null): void;
+    // (undocumented)
+    placeholder?: string;
+    step?: number;
+    value: number | null;
 }
 
 // @public

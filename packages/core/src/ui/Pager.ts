@@ -1,5 +1,5 @@
 import type { GridCore } from '../core/GridCore';
-import type { SelectControl } from '../types';
+import type { NumberControl, SelectControl } from '../types';
 import { el } from './elements';
 import { createSelect } from './Select';
 
@@ -16,7 +16,7 @@ export class Pager<T> {
   private readonly prev: HTMLButtonElement;
   private readonly next: HTMLButtonElement;
   private readonly last: HTMLButtonElement;
-  private readonly input: HTMLInputElement;
+  private readonly input: NumberControl;
   private readonly of: HTMLElement;
   private sizesKey = '';
 
@@ -53,20 +53,26 @@ export class Pager<T> {
     this.prev = button('gn-pager-prev', '‹', () => g.state.page - 1);
     const page = el('label', 'gn-pager-page', nav);
     el('span', 'gn-pager-label', page).dataset.text = 'pagerPage';
-    this.input = el('input', 'gn-pager-input', page) as HTMLInputElement;
-    this.input.type = 'number';
-    this.input.min = '1';
+    // the page number: told on Enter or when the box is left, not on every key
+    this.input = g.numberControl({
+      value: null,
+      className: 'gn-pager-input',
+      min: 1,
+      decimals: 0,
+      onChange: () => {},
+    });
+    page.appendChild(this.input.el);
     this.of = el('span', 'gn-pager-of', page);
     this.next = button('gn-pager-next', '›', () => g.state.page + 1);
     this.last = button('gn-pager-last', '»', () => g.view.pageCount() - 1);
 
     const goTo = () => {
-      const n = Number(this.input.value);
-      if (Number.isFinite(n) && n >= 1) g.view.setPage(n - 1);
+      const n = this.input.value;
+      if (n !== null && n >= 1) g.view.setPage(n - 1);
       this.render(); // a value out of range snaps back
     };
-    this.input.addEventListener('change', goTo);
-    this.input.addEventListener('keydown', (e) => {
+    this.input.el.addEventListener('change', goTo);
+    this.input.el.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') goTo();
     });
   }
@@ -84,7 +90,7 @@ export class Pager<T> {
     this.label(this.prev, 'pagerPrev');
     this.label(this.next, 'pagerNext');
     this.label(this.last, 'pagerLast');
-    this.input.setAttribute('aria-label', g.text('pagerPage'));
+    this.input.el.setAttribute('aria-label', g.text('pagerPage'));
 
     const { page, pageSize } = g.state;
     const count = g.view.pageCount();
@@ -110,8 +116,8 @@ export class Pager<T> {
           total: fmt(total),
         })
       : g.text('pagerEmpty');
-    this.input.max = String(count);
-    this.input.value = String(page + 1);
+    this.input.el.setAttribute('aria-valuemax', String(count));
+    this.input.value = page + 1;
     this.of.textContent = g.text('pagerOf', { count: fmt(count) });
     this.first.disabled = this.prev.disabled = page <= 0;
     this.next.disabled = this.last.disabled = page >= count - 1;

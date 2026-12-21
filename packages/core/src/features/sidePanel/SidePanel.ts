@@ -193,19 +193,21 @@ export class SidePanel<T> implements FeatureService {
     const { g } = this;
     const body = this.body;
     // keep the search box (and its focus) while the list redraws
-    let input = body.querySelector<HTMLInputElement>('.gn-side-search');
-    if (!input || body.dataset.panel !== 'columns') {
+    if (!body.querySelector('.gn-side-search') || body.dataset.panel !== 'columns') {
       body.replaceChildren();
       body.dataset.panel = 'columns';
-      input = el('input', 'gn-side-search', body) as HTMLInputElement;
-      input.type = 'search';
-      input.placeholder = g.text('sideSearch');
-      input.setAttribute('aria-label', g.text('sideSearch'));
-      input.value = this.search;
-      input.addEventListener('input', () => {
-        this.search = input!.value;
-        this.fillColumns();
+      const input = g.inputControl({
+        value: this.search,
+        kind: 'search',
+        className: 'gn-side-search',
+        label: g.text('sideSearch'),
+        placeholder: g.text('sideSearch'),
+        onInput: (text) => {
+          this.search = text;
+          this.fillColumns();
+        },
       });
+      body.appendChild(input.el);
       el('div', 'gn-side-groups', body);
       el('div', 'gn-side-list', body).setAttribute('role', 'list');
     }
@@ -229,10 +231,12 @@ export class SidePanel<T> implements FeatureService {
           grip.addEventListener('pointerdown', (e) => this.dragColumn(e, col, list));
         }
         const label = el('label', 'gn-side-label', item);
-        const box = el('input', 'gn-side-check', label) as HTMLInputElement;
-        box.type = 'checkbox';
-        box.checked = !col.hidden;
-        box.addEventListener('change', () => g.api.setColumnVisible(col.colId, box.checked));
+        const box = g.checkboxControl({
+          checked: !col.hidden,
+          className: 'gn-side-check',
+          onChange: (on) => g.api.setColumnVisible(col.colId, on),
+        });
+        label.appendChild(box.el);
         el('span', 'gn-side-name', label).textContent = this.label(col);
         if (col.pinned)
           el('span', 'gn-side-pin', item).textContent = col.pinned === 'left' ? '⇤' : '⇥';
@@ -352,14 +356,16 @@ export class SidePanel<T> implements FeatureService {
     const nameOf = (id: string) => source.find(id)?.header ?? id;
 
     const mode = el('label', 'gn-side-pivot-mode', body);
-    const box = el('input', 'gn-side-check', mode) as HTMLInputElement;
-    box.type = 'checkbox';
-    box.checked = this.pivotWanted;
-    el('span', 'gn-side-pivot-mode-label', mode).textContent = g.text('sidePivotMode');
-    box.addEventListener('change', () => {
-      this.pivotWanted = box.checked;
-      this.applyPivot();
+    const box = g.checkboxControl({
+      checked: this.pivotWanted,
+      className: 'gn-side-check',
+      onChange: (on) => {
+        this.pivotWanted = on;
+        this.applyPivot();
+      },
     });
+    mode.appendChild(box.el);
+    el('span', 'gn-side-pivot-mode-label', mode).textContent = g.text('sidePivotMode');
 
     const zone = (
       key: 'rows' | 'columns' | 'values',

@@ -89,7 +89,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `theme`                                                     | `string`                                                                                       |                                    | Extra root classes, e.g. `gn-theme-dark` or your own.                                                                                                                                                                                                                                                                         |
 | `id`                                                        | `string`                                                                                       |                                    | The root's `id`, to style one grid of several: `#orders .gn-cell`. See [Styling the parts](#styling-the-parts).                                                                                                                                                                                                               |
 | `icons`                                                     | `Partial<Record<IconName, IconSpec>>`                                                          | built-in                           | Replace the grid's icons (`sort`, `sortDesc`, `toggle`, `check`, `indeterminate`, `empty`, `filter`) from any icon set. See [Custom content and icons](#custom-content-and-icons).                                                                                                                                            |
-| `components`                                                | `{ select?: SelectFactory }`                                                                   |                                    | Your own controls in place of the grid's: every drop-down (editors, filter row, filter menu and builder, pager, row form, side panel). See [Drop-downs](#drop-downs).                                                                                                                                                         |
+| `components`                                                | `{ select?, date?, number?, checkbox?, input? }`                                               |                                    | Your own controls in place of the grid's: every drop-down, including the editors', and every date, number, text and check box outside cells. See [Drop-downs](#drop-downs), [Date boxes](#date-boxes), [Number boxes](#number-boxes), [Text boxes](#text-boxes) and [Check boxes](#check-boxes).                              |
 | `nativeControls`                                            | `boolean \| 'touch'`                                                                           | `false`                            | The browser's `<select>` instead of the grid's themed drop-down; `'touch'` on touch screens only. See [Drop-downs](#drop-downs).                                                                                                                                                                                              |
 | `headerMenu`                                                | `boolean                                                                                       | ({ column, items }) => MenuItem[]` | `true`                                                                                                                                                                                                                                                                                                                        | Right-click menu on headers. `false` turns it off; a function edits the built-in items.                                             |
 | `headerGroupMenu`                                           | `boolean \| ({ group, columns, items }) => MenuItem[]`                                         | `true`                             | Right-click menu on group headers (columns with `children`). Off as well when `headerMenu` is `false`.                                                                                                                                                                                                                        |
@@ -1342,7 +1342,63 @@ createGrid(el, {
 
 The list is a `.gn-list` with `.gn-list-option` lines (`.gn-active`, `.gn-current`); the button is a `.gn-select`, with the chosen key in `data-value`.
 
+### Date boxes
+
+Dates outside cells (the filter row, the filter popup's conditions, the filter builder and the row form) are typed in the grid's own date box: a text box in the locale's short date (or ISO) with a button that opens the same calendar as the `date` editor. Alt+Down or F4 open it from the keyboard; the arrows and PageUp / PageDown move in it, Enter picks and Escape closes only the calendar. In the filter row the box still takes the typed filters (`>2024-01-01`, `a..b`, `|`), and a range picked in the calendar is written as `from..to`. The calendar comes with the editors module (`gridnova` and `gridnova/lite` register it); without it, and with `nativeControls`, the boxes are the browser's `<input type=date>` (a plain text box in the filter row).
+
+- `components.date` builds every one of them with your own control. It gets `DateParams` (`value`: a `Date`, `[from, to]` with `mode: 'range'`, or null; `className`, `label`, `placeholder`, `min`, `max`, `required`, the grid's `locale`, `rtl` and `localeText`, `container` for pop-ups, and `onChange(value)`) and returns a `DateControl` (`el`, a `value` the grid reads and sets, `focus`, optional `disabled` and `destroy`).
+- In the filter row the params also carry `text`: the typed filter, `onInput(text)` and `format(value)`. A control that can hold that text calls `onInput`; one that cannot leaves it and calls `onChange`, and the row then filters by the picked day or range.
+- Cell editors keep their own: `editor` on the column, or `registerEditor('date', factory)`.
+
+```ts
+createGrid(el, {
+  columns,
+  components: {
+    date: (p) => {
+      const ui = new MyDatePicker({ value: p.value, range: p.mode === 'range', locale: p.locale });
+      ui.on('change', (v: Date | [Date, Date] | null) => p.onChange(v));
+      ui.el.className += ` ${p.className ?? ''}`;
+      return {
+        el: ui.el,
+        get value() {
+          return ui.value;
+        },
+        set value(v) {
+          ui.value = v;
+        },
+        focus: () => ui.focus(),
+        destroy: () => ui.destroy(),
+      };
+    },
+  },
+});
+```
+
+The grid's date box is a `.gn-date-field` (the classes it is given draw its border) holding a `.gn-date-field-input` and a `.gn-date-field-btn`; `.gn-date-invalid` marks text that names no day.
+
+### Number boxes
+
+Numbers outside cells (the filter popup's and builder's values, the row form, the pager's page, the column width dialog and the chart's axis range) are typed in the grid's number box: a text box that takes only a number, with the locale's decimal and group separators (see `attachNumberInput`: Alt+Up / Alt+Down step, PageUp / PageDown ten steps). With `nativeControls` it is the browser's `<input type=number>`.
+
+- `components.number` builds every one of them with your own control. It gets `NumberParams` (`value`: a number or null, `className`, `label`, `placeholder`, `min`, `max`, `step`, `decimals`, the grid's `locale`, and `onChange(value)`) and returns a `NumberControl` (`el`, a `value` the grid reads and sets, `focus`, optional `disabled` and `destroy`).
+- The pager and the width dialog act on Enter and on `change`: let both reach the grid from your control's element.
+- Cell editors keep their own (`editor`, or `numberEditor(options)`).
+
+The grid's number box is an `input.gn-number-box`, lined up on the end edge.
+
+### Check boxes
+
 Check boxes and radio buttons in the grid (the check box editor, the filter popup, the find bar, the row form, the side panel, and those your cell renderers draw) are drawn in the same style, filled with `--gn-accent` when checked. The rules use `:where()`, so any rule of yours wins; `nativeControls` leaves the browser's.
+
+- `components.checkbox` builds the grid's own check boxes with your control: the filter popup's values, Select all and date tree, the side panel's columns and pivot mode, the find bar's options, the chart panel and the row form. It gets `CheckboxParams` (`checked`, `indeterminate`, `className`, `label`, `decorative` for a box that is only drawn, and `onChange(checked)`) and returns a `CheckboxControl` (`el`, `checked` and `indeterminate` the grid reads and sets, `focus`, optional `disabled` and `destroy`).
+- The selection boxes in cells and headers are drawn by the grid (change them with `icons.check` and `icons.indeterminate`); the check box editor is replaced with `editor` or `registerEditor('checkbox', factory)`.
+
+### Text boxes
+
+The grid's text boxes outside cells are the browser's text box in the grid's style.
+
+- `components.input` builds them with your own control: the filter row (text and number columns), the filter popup's search and values, the builder's values, the side panel's and the toolbar's search, the ask bar, the find bar, the row form's text fields, the note editor and the chart panel's titles. It gets `InputParams` (`value`, `kind`: `'text'`, `'search'` or `'multiline'`, `className`, `label`, `placeholder`, and `onInput(value)` on each change) and returns an `InputControl` (`el`, a `value` the grid reads and sets, `focus`, optional `disabled`, `select` and `destroy`). Keys typed in it must reach `el`: Enter and Escape act in the find bar, the popups and the dialogs.
+- The formula bar, its name box and the row form's lookup field keep the browser's box (they work on its caret and selection), and so do a workbook's tab names. Cell editors are replaced with `editor`.
 
 ### Controls
 

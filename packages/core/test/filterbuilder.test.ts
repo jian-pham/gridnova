@@ -338,7 +338,8 @@ describe('filter builder dialog', () => {
     expect(valueOf(first.querySelector('.gn-fb-col')!)).toBe('qty');
     expect(valueOf(first.querySelector('.gn-fb-op')!)).toBe('gte');
     expect(first.querySelector<HTMLInputElement>('.gn-fb-value')!.value).toBe('2');
-    expect(first.querySelector<HTMLInputElement>('.gn-fb-value')!.type).toBe('number');
+    // the grid's number box (`components.number`)
+    expect(first.querySelector('.gn-fb-value')!.classList.contains('gn-number-box')).toBe(true);
     expect(labelOf(second.querySelector('.gn-fb-op')!)).toBe('(custom condition)');
     // a new condition without a value is left out
     dialog()!.querySelector<HTMLButtonElement>('.gn-fb-add-condition')!.click();

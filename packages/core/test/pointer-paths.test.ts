@@ -244,8 +244,9 @@ describe('column width dialog', () => {
     expect(d.getAttribute('aria-label')).toBe('Width of a');
     expect(document.activeElement).toBe(input());
     expect(input().value).toBe('100');
-    expect(input().min).toBe('50');
-    expect(input().max).toBe('400');
+    // the grid's number box: a text box that takes only a number, its limits for assistive tech
+    expect(input().getAttribute('aria-valuemin')).toBe('50');
+    expect(input().getAttribute('aria-valuemax')).toBe('400');
     const hint = document.getElementById(input().getAttribute('aria-describedby')!)!;
     expect(hint.textContent).toBe('From 50 to 400 pixels');
     expect(host.querySelector(`label[for="${input().id}"]`)!.textContent).toBe('Width in pixels');

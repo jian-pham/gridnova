@@ -1,4 +1,13 @@
 import type {
+  CheckboxControl,
+  CheckboxParams,
+  DateControl,
+  DateFactory,
+  DateParams,
+  InputControl,
+  InputParams,
+  NumberControl,
+  NumberParams,
   EditorFactory,
   CellParams,
   AdvancedFilter,
@@ -14,6 +23,10 @@ import type {
   SortItem,
 } from '../types';
 import type { Grid } from '../api/Grid';
+import { createDate } from '../ui/dateControl';
+import { createNumber } from '../ui/numberControl';
+import { createCheckbox } from '../ui/checkboxControl';
+import { createInput } from '../ui/inputControl';
 import { Column, ColumnModel } from '../model/ColumnModel';
 import { RowModel, type PipelineResult } from '../model/RowModel';
 import { History } from '../model/History';
@@ -213,6 +226,8 @@ export class GridCore<T = RowData> {
   readonly modules: Map<GridModuleName, GridModule>;
   /** Renderers known by name: the core's and the modules' (`renderer: 'rating'`). */
   readonly namedRenderers = new Map<string, NamedRenderer>(Object.entries(BUILTIN_RENDERERS));
+  /** The grid's own controls that modules bring (the calendar date box): see `ui/controls.ts`. */
+  readonly controls: { date?: DateFactory } = {};
   /** The services of the feature modules that have one (`feature(name)`). */
   private readonly features = new Map<GridModuleName, FeatureService>();
   /** Named ranges, serial dates, inserting columns, merged cells and freeze panes. */
@@ -231,6 +246,7 @@ export class GridCore<T = RowData> {
         this.registry.editors.set(name, f as EditorFactory<T>);
       for (const [name, r] of Object.entries(m.contributes?.renderers ?? {}))
         this.namedRenderers.set(name, r);
+      Object.assign(this.controls, m.contributes?.controls);
     }
     this.history = new History(this.opts.undoLimit);
     // cell addresses in formulas (`B3`) read the rows in source order
@@ -434,6 +450,30 @@ export class GridCore<T = RowData> {
           : this.text('intervalQuarterYearLabel', { quarter, year }),
       week: (week, year) => this.text('intervalWeekLabel', { week, year }),
     };
+  }
+
+  /**
+   * A date box for the grid's own panels: the app's (`components.date`), the browser's
+   * (`nativeControls`, or no editors module), else the grid's with its calendar.
+   */
+  dateControl(p: Omit<DateParams, 'container'> & { container?: HTMLElement }): DateControl {
+    // `container: undefined` (a caller passing its own optional one on) still means the root
+    return createDate(this.opts, this.controls.date, { ...p, container: p.container ?? this.root });
+  }
+
+  /** A number box for the grid's own panels: the app's (`components.number`), the browser's, or the grid's. */
+  numberControl(p: NumberParams): NumberControl {
+    return createNumber(this.opts, p);
+  }
+
+  /** A check box for the grid's own panels: the app's (`components.checkbox`), or the grid's. */
+  checkboxControl(p: CheckboxParams): CheckboxControl {
+    return createCheckbox(this.opts, p);
+  }
+
+  /** A text box for the grid's own panels: the app's (`components.input`), or the grid's. */
+  inputControl(p: InputParams): InputControl {
+    return createInput(this.opts, p);
   }
 
   text(key: keyof LocaleText, vars?: Record<string, string | number>): string {

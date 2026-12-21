@@ -1,6 +1,7 @@
 import type { GridCore } from '../../core/GridCore';
 import { el, placeFixed } from '../../ui/elements';
 import type { FeatureService } from '../../core/modules';
+import type { NumberControl } from '../../types';
 
 declare module '../../core/modules' {
   interface FeatureServices<T> {
@@ -20,6 +21,7 @@ let seq = 0;
 export class ColumnWidthDialog<T> implements FeatureService {
   private box: HTMLElement | null = null;
   private colId: string | null = null;
+  private width: NumberControl | null = null;
   private offs: Array<() => void> = [];
 
   constructor(private readonly g: GridCore<T>) {}
@@ -45,13 +47,20 @@ export class ColumnWidthDialog<T> implements FeatureService {
     const label = el('label', 'gn-width-label', box);
     label.textContent = g.text('columnWidthInput');
     label.htmlFor = `${id}-input`;
-    const input = el('input', 'gn-width-input', box);
+    const width = (this.width = g.numberControl({
+      value: Math.round(col.width),
+      className: 'gn-width-input',
+      min: col.minWidth,
+      max: Number.isFinite(col.maxWidth) ? col.maxWidth : undefined,
+      decimals: 0,
+      onChange: () => input.removeAttribute('aria-invalid'),
+    }));
+    box.appendChild(width.el);
+    // the text box itself (an app's control may wrap it): the label, the hint, Tab
+    const input = width.el.matches('input')
+      ? width.el
+      : (width.el.querySelector<HTMLElement>('input, [tabindex]') ?? width.el);
     input.id = `${id}-input`;
-    input.type = 'number';
-    input.step = '1';
-    input.min = String(col.minWidth);
-    if (Number.isFinite(col.maxWidth)) input.max = String(col.maxWidth);
-    input.value = String(Math.round(col.width));
     const hint = el('div', 'gn-width-hint', box);
     hint.id = `${id}-hint`;
     hint.textContent = Number.isFinite(col.maxWidth)
@@ -70,13 +79,12 @@ export class ColumnWidthDialog<T> implements FeatureService {
     ok.type = 'button';
     ok.textContent = g.text('columnWidthApply');
     ok.addEventListener('click', () => this.close(true));
-    input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
     box.addEventListener('keydown', (e) => {
       e.stopPropagation();
       if (e.key === 'Escape') {
         e.preventDefault();
         this.close(false);
-      } else if (e.key === 'Enter' && e.target === input) {
+      } else if (e.key === 'Enter' && width.el.contains(e.target as Node)) {
         e.preventDefault();
         this.close(true);
       } else if (e.key === 'Tab') {
@@ -95,8 +103,8 @@ export class ColumnWidthDialog<T> implements FeatureService {
     };
     document.addEventListener('mousedown', outside, true);
     this.offs.push(() => document.removeEventListener('mousedown', outside, true));
-    input.focus({ preventScroll: true });
-    input.select();
+    width.focus();
+    if (input instanceof HTMLInputElement) input.select();
     return true;
   }
 
@@ -112,11 +120,10 @@ export class ColumnWidthDialog<T> implements FeatureService {
     const { box, colId, g } = this;
     if (!box || !colId) return;
     if (apply) {
-      const input = box.querySelector('input')!;
-      const width = Number(input.value.trim().replace(',', '.'));
-      if (!input.value.trim() || !Number.isFinite(width)) {
-        input.setAttribute('aria-invalid', 'true');
-        input.focus();
+      const width = this.width?.value ?? null;
+      if (width === null || !Number.isFinite(width)) {
+        box.querySelector(`[id$="-input"]`)?.setAttribute('aria-invalid', 'true');
+        this.width?.focus();
         return;
       }
       this.dismiss();
@@ -130,6 +137,8 @@ export class ColumnWidthDialog<T> implements FeatureService {
   }
 
   private dismiss(): void {
+    this.width?.destroy?.();
+    this.width = null;
     this.box?.remove();
     this.box = null;
     this.colId = null;

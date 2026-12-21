@@ -12,6 +12,7 @@ import { appendContent } from '../../ui/CellView';
 import { el } from '../../ui/elements';
 import { columnChooserItems } from '../../ui/headerMenu';
 import type { FeatureService } from '../../core/modules';
+import type { InputControl } from '../../types';
 
 declare module '../../core/modules' {
   interface FeatureServices<T> {
@@ -74,7 +75,7 @@ export class Toolbar<T> implements FeatureService {
   private built: unknown = undefined;
   /** The `localeText` the labels were written in: a new language rebuilds the items. */
   private builtText: unknown = undefined;
-  private input: HTMLInputElement | null = null;
+  private input: InputControl | null = null;
   private clearButton: HTMLButtonElement | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private buttons = new Map<string, HTMLButtonElement>();
@@ -138,6 +139,7 @@ export class Toolbar<T> implements FeatureService {
   private clear(): void {
     clearTimeout(this.timer);
     this.g.mounts.disposeWithin(this.el);
+    this.input?.destroy?.();
     this.el.replaceChildren();
     this.input = this.clearButton = null;
     this.buttons.clear();
@@ -237,12 +239,21 @@ export class Toolbar<T> implements FeatureService {
     const { g } = this;
     const box = el('span', 'gn-toolbar-search', this.el);
     el('span', 'gn-toolbar-icon', box).innerHTML = ICONS.search;
-    const input = el('input', 'gn-toolbar-search-input gn-toolbar-item', box);
-    input.type = 'search';
-    input.dataset.id = 'search';
-    input.placeholder = g.text('toolbarSearch');
-    input.setAttribute('aria-label', g.text('toolbarSearchLabel'));
-    input.value = g.state.quickFilter;
+    const delay = this.options?.searchDelay ?? 250;
+    const input = g.inputControl({
+      value: g.state.quickFilter,
+      kind: 'search',
+      className: 'gn-toolbar-search-input gn-toolbar-item',
+      label: g.text('toolbarSearchLabel'),
+      placeholder: g.text('toolbarSearch'),
+      onInput: (text) => {
+        clear.hidden = !text;
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.applySearch(), delay);
+      },
+    });
+    input.el.dataset.id = 'search';
+    box.appendChild(input.el);
     const clear = el('button', 'gn-toolbar-search-clear', box);
     clear.type = 'button';
     clear.tabIndex = -1; // Escape clears from the keyboard
@@ -250,12 +261,6 @@ export class Toolbar<T> implements FeatureService {
     clear.title = g.text('toolbarClearSearch');
     clear.innerHTML = ICONS.clear;
     clear.hidden = !input.value;
-    const delay = this.options?.searchDelay ?? 250;
-    input.addEventListener('input', () => {
-      clear.hidden = !input.value;
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => this.applySearch(), delay);
-    });
     clear.addEventListener('click', () => {
       input.value = '';
       clear.hidden = true;
@@ -326,7 +331,11 @@ export class Toolbar<T> implements FeatureService {
   update(): void {
     const { g } = this;
     const input = this.input;
-    if (input && document.activeElement !== input && input.value !== g.state.quickFilter) {
+    if (
+      input &&
+      !input.el.contains(document.activeElement) &&
+      input.value !== g.state.quickFilter
+    ) {
       input.value = g.state.quickFilter;
       if (this.clearButton) this.clearButton.hidden = !input.value;
     }
@@ -362,7 +371,7 @@ export class Toolbar<T> implements FeatureService {
 
   private onKey(e: KeyboardEvent): void {
     const target = e.target as HTMLElement;
-    if (target === this.input) {
+    if (this.input?.el.contains(target)) {
       if (e.key === 'Escape' && this.input.value) {
         e.preventDefault();
         this.input.value = '';
