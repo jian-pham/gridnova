@@ -5243,11 +5243,12 @@ gn-grid {
   color: var(--gn-fg-subtle);
 }
 
-.gn-cal-today {
+/* today's day: bold with a dot under it (the footer's Today button shares the class) */
+.gn-cal-day.gn-cal-today {
   font-weight: 700;
 }
 
-.gn-cal-today::after {
+.gn-cal-day.gn-cal-today::after {
   content: '';
   position: absolute;
   bottom: 4px;
