@@ -103,7 +103,12 @@ const orderColumns: ColumnDef<Row>[] = [
         asyncValidator: (value, _row, { signal }) =>
           new Promise((resolve, reject) => {
             const timer = setTimeout(
-              () => resolve(/^blocked$/i.test(value) ? `${value} is on the blocked list` : true),
+              () =>
+                resolve(
+                  /^blocked$/i.test(String(value))
+                    ? `${String(value)} is on the blocked list`
+                    : true,
+                ),
               600,
             );
             signal.addEventListener('abort', () => {
@@ -230,7 +235,7 @@ const ordersKit: GridPlugin<Row> = {
   init(grid) {
     grid.registerPreset('money', { type: 'number', numberFormat: money, width: 120 });
     grid.addHook('cell', (cell, p) => {
-      if (p.column.colId === 'amount' && p.value > 20000) cell.classList.add('is-big');
+      if (p.column.colId === 'amount' && Number(p.value) > 20000) cell.classList.add('is-big');
     });
     // a cell menu in the grid's style, built from the same openMenu the header menu uses
     const off = grid.on('cellContextMenu', (e) => {

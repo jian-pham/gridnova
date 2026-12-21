@@ -68,7 +68,7 @@ export const Theming: StoryObj<ThemeArgs> = {
           renderer: (p) => {
             const el = document.createElement('span');
             el.textContent = String(p.value);
-            el.style.cssText = `color:#fff;background:${colors[p.value] ?? '#6b7280'};padding:1px 8px;border-radius:9px`;
+            el.style.cssText = `color:#fff;background:${colors[String(p.value)] ?? '#6b7280'};padding:1px 8px;border-radius:9px`;
             return el;
           },
         },

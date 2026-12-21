@@ -544,7 +544,7 @@ export const ColumnTypes: StoryObj<{ typing: 'declared' | 'inferred'; tooltipDel
             header: 'cellClass',
             type: 'number',
             width: 100,
-            cellClass: (p) => (p.value < 5 ? 'sb-negative' : undefined),
+            cellClass: (p) => (Number(p.value) < 5 ? 'sb-negative' : undefined),
           },
           { field: 'note', header: 'Note', width: 200, flex: 1, tooltip: true },
         ],

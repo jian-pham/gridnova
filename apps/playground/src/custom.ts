@@ -121,7 +121,7 @@ export const customColumns: ColumnDef<Row>[] = [
     renderer: (p) => {
       const wrap = document.createElement('span');
       wrap.className = 'pg-with-icon';
-      wrap.append(lucide(products[p.value] ?? Inbox), String(p.value));
+      wrap.append(lucide(products[String(p.value)] ?? Inbox), String(p.value));
       return wrap;
     },
   },
@@ -139,7 +139,9 @@ export const customColumns: ColumnDef<Row>[] = [
     field: 'progress',
     header: 'Progress',
     // inline styles on the cell element: here a CSS variable the progress bar reads
-    cellStyle: (p) => ({ '--bar': p.value >= 80 ? '#16a34a' : p.value < 30 ? '#e11d48' : '' }),
+    cellStyle: (p) => ({
+      '--bar': Number(p.value) >= 80 ? '#16a34a' : Number(p.value) < 30 ? '#e11d48' : '',
+    }),
     width: 170,
     type: 'number',
     align: 'left',

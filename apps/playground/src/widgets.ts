@@ -69,7 +69,8 @@ const colorEditor: EditorFactory<Row> = (p) => {
   const input = document.createElement('input');
   input.type = 'color';
   input.className = 'gn-editor pg-color-editor';
-  input.value = /^#[0-9a-f]{6}$/i.test(p.value) ? p.value : '#ffffff';
+  const v = String(p.value ?? '');
+  input.value = /^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff';
   input.addEventListener('change', () => p.commit());
   return {
     el: input,
@@ -143,7 +144,7 @@ export const widgetColumns: ColumnDef<Row>[] = [
     type: 'select',
     options: STAGES,
     editor: 'combo',
-    renderer: (p) => span(`pg-stage pg-stage-${STAGES.indexOf(p.value)}`, p.value),
+    renderer: (p) => span(`pg-stage pg-stage-${STAGES.indexOf(String(p.value))}`, String(p.value)),
   },
   // the whole cell takes the color; a color picker edits it
   {
@@ -151,8 +152,8 @@ export const widgetColumns: ColumnDef<Row>[] = [
     header: 'Color',
     width: 110,
     editor: colorEditor,
-    cellStyle: (p) => ({ background: p.value, color: textOn(p.value) }),
-    validator: (v) => (/^#[0-9a-f]{6}$/i.test(v) ? true : 'A color like #a1b2c3'),
+    cellStyle: (p) => ({ background: String(p.value), color: textOn(String(p.value)) }),
+    validator: (v) => (/^#[0-9a-f]{6}$/i.test(String(v)) ? true : 'A color like #a1b2c3'),
   },
   // a slider edits the number; a bar shows it
   {
@@ -181,7 +182,7 @@ export const widgetColumns: ColumnDef<Row>[] = [
     renderer: (p) => {
       const wrap = span('pg-stars');
       for (let i = 1; i <= 5; i++) {
-        const star = span(i <= p.value ? 'pg-star on' : 'pg-star', '★');
+        const star = span(i <= Number(p.value) ? 'pg-star on' : 'pg-star', '★');
         star.title = `${i} / 5`;
         star.addEventListener('click', () => p.api.setValue(p.node.id, 'rating', i));
         wrap.append(star);
@@ -221,7 +222,7 @@ export const widgetColumns: ColumnDef<Row>[] = [
         .filter(Boolean),
     renderer: (p) => {
       const wrap = span('pg-tags');
-      for (const t of p.value ?? []) wrap.append(span('pg-tag', t));
+      for (const t of (p.value as string[] | undefined) ?? []) wrap.append(span('pg-tag', t));
       return wrap;
     },
   },
