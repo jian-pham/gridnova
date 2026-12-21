@@ -1,4 +1,11 @@
-import type { AdvancedFilter, FilterCondition, FilterModel, RowNode, SortItem } from '../types';
+import type {
+  AdvancedFilter,
+  ColumnDef,
+  FilterCondition,
+  FilterModel,
+  RowNode,
+  SortItem,
+} from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { PipelineInput, PipelineResult } from '../model/RowModel';
@@ -489,6 +496,15 @@ export class ViewService<T> {
   isSortable(col: Column<T>): boolean {
     // a protected sheet sorts from the header only with `allowSort`
     return col.isData && col.def.sortable !== false && this.g.protection.allows('allowSort');
+  }
+
+  /**
+   * The column a group header sorts by: the first shown column under it that can sort. None
+   * when the group has `sortable: false`.
+   */
+  groupSortColumn(group: ColumnDef<T>): Column<T> | undefined {
+    if (group.sortable === false) return undefined;
+    return this.g.columns.displayed.find((c) => c.groups.includes(group) && this.isSortable(c));
   }
 
   /** Header click: none → asc → desc → none. `multi` keeps other sorted columns. */

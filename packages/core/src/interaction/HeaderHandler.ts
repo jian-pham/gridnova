@@ -26,7 +26,13 @@ export class HeaderHandler<T> {
         return;
       }
       const hit = g.header.groupAt(e.target);
-      if (hit) g.events.emit('headerGroupClick', { ...hit, event: e });
+      if (!hit) return;
+      g.events.emit('headerGroupClick', { ...hit, event: e });
+      // a group header sorts by its first column; a handler can keep it from that
+      if (e.defaultPrevented || (e.target as Element).closest?.('.gn-resize, .gn-header-tool'))
+        return;
+      const col = g.view.groupSortColumn(hit.group);
+      if (col) g.view.cycleSort(col.colId, e.shiftKey || e.ctrlKey || e.metaKey);
     });
     g.listeners.on<MouseEvent>(g.frame.header.el, 'dblclick', (e) => {
       const column = this.leafAt(e.target);

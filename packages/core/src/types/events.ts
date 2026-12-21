@@ -47,7 +47,11 @@ export interface GridEventPayloads<T = RowData> {
   headerDoubleClick: { column: Column<T>; event: MouseEvent };
   /** Right click on a header. `event.preventDefault()` replaces the built-in menu. */
   headerContextMenu: { column: Column<T>; event: MouseEvent };
-  /** A click on a group header (a column with `children`); `columns` are the shown leaves under it. */
+  /**
+   * A click on a group header (a column with `children`); `columns` are the shown leaves under
+   * it. The grid then sorts by the first of them that can sort (Shift or Ctrl adds to the sort),
+   * unless the handler calls `event.preventDefault()` or the group has `sortable: false`.
+   */
   headerGroupClick: { group: ColumnDef<T>; columns: Column<T>[]; event: MouseEvent };
   headerGroupContextMenu: { group: ColumnDef<T>; columns: Column<T>[]; event: MouseEvent };
   /** An item chosen in a grid menu (header menu or `openMenu`), before its action runs. */

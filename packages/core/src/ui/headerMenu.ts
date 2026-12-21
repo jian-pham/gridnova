@@ -114,24 +114,27 @@ function moveItems<T>(g: GridCore<T>, col: Column<T>, t: (k: TextKey) => string)
  * (with the `filterBuilder` option), pinLeft, pinRight, unpin, moveLeft, moveRight,
  * columnWidth, autosize, autosizeAll, groupBy, hide, columns.
  */
+/** Sort ascending, descending and clear, for one column. */
+function sortItems<T>(g: GridCore<T>, col: Column<T>, t: (key: TextKey) => string): MenuItem[] {
+  const dir = g.state.sort.find((s) => s.colId === col.colId)?.dir;
+  const sortBy = (d: 'asc' | 'desc' | null) => () => {
+    const others = g.state.sort.filter((s) => s.colId !== col.colId);
+    // keep a multi-column sort when this column is already part of it
+    const keep = g.state.sort.length > 1 && dir ? others : [];
+    g.view.setSort(d ? [...keep, { colId: col.colId, dir: d }] : others);
+  };
+  return [
+    { id: 'sortAsc', label: t('menuSortAsc'), checked: dir === 'asc', action: sortBy('asc') },
+    { id: 'sortDesc', label: t('menuSortDesc'), checked: dir === 'desc', action: sortBy('desc') },
+    { id: 'clearSort', label: t('menuClearSort'), disabled: !dir, action: sortBy(null) },
+  ];
+}
+
 export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
   const menu = sections();
   const t = (key: TextKey) => g.text(key, { column: col.header });
 
-  if (g.view.isSortable(col)) {
-    const dir = g.state.sort.find((s) => s.colId === col.colId)?.dir;
-    const sortBy = (d: 'asc' | 'desc' | null) => () => {
-      const others = g.state.sort.filter((s) => s.colId !== col.colId);
-      // keep a multi-column sort when this column is already part of it
-      const keep = g.state.sort.length > 1 && dir ? others : [];
-      g.view.setSort(d ? [...keep, { colId: col.colId, dir: d }] : others);
-    };
-    menu.add([
-      { id: 'sortAsc', label: t('menuSortAsc'), checked: dir === 'asc', action: sortBy('asc') },
-      { id: 'sortDesc', label: t('menuSortDesc'), checked: dir === 'desc', action: sortBy('desc') },
-      { id: 'clearSort', label: t('menuClearSort'), disabled: !dir, action: sortBy(null) },
-    ]);
-  }
+  if (g.view.isSortable(col)) menu.add(sortItems(g, col, t));
 
   const filters: MenuItem[] = [];
   const filterMenu = g.maybe('filterMenu');
@@ -210,6 +213,9 @@ export function headerGroupMenuItems<T>(g: GridCore<T>, group: ColumnDef<T>): Me
   const cols = groupColumns(g, group);
   if (!cols.length) return [];
   const shown = cols.filter((c) => !c.hidden).map((c) => c.colId);
+  // a group header sorts by its first column, from a click and from its menu alike
+  const by = g.view.groupSortColumn(group);
+  if (by) menu.add(sortItems(g, by, t));
   menu.add(pinItems(g, cols, t));
   if (g.protection.allows('allowFormatColumns')) {
     menu.add([

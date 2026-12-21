@@ -88,6 +88,17 @@ describe('header keyboard', () => {
     ]);
   });
 
+  it('Enter on a group that does not collapse sorts by its first column', () => {
+    make([{ field: 'id' }, { header: 'Sales', children: [{ field: 'q1' }, { field: 'q2' }] }]);
+    grid!.setFocusedCell(0, 'q2');
+    press('ArrowUp');
+    press('ArrowUp');
+    expect(focused()!.classList).toContain('gn-header-group');
+    press('Enter');
+    expect(grid!.getSortModel()).toEqual([{ colId: 'q1', dir: 'asc' }]);
+    expect(focused()!.classList).toContain('gn-header-group');
+  });
+
   it('opens and closes a collapsible column group from its header', () => {
     make([{ field: 'id' }, year]);
     grid!.setFocusedCell(0, 'total');

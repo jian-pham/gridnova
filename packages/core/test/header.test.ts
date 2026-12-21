@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGrid, type Grid } from '../src';
+import { createGrid, type ColumnDef, type Grid } from '../src';
 
 type Row = Record<string, number>;
 let host: HTMLElement;
@@ -144,6 +144,57 @@ describe('sorting from the header', () => {
     expect(b.querySelector('.gn-sort-desc')).not.toBeNull();
     expect(b.querySelector('.gn-sort')!.previousElementSibling?.className).toBe('gn-header-label');
     expect(shown()).toEqual(['3', '1', '2']);
+  });
+});
+
+describe('sorting from a group header', () => {
+  const make = (columns: ColumnDef<Row>[]) => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    grid = createGrid<Row>(host, {
+      columns,
+      rowData: [
+        { a: 2, b: 1, c: 3 },
+        { a: 1, b: 2, c: 1 },
+      ],
+    });
+  };
+  const group = () => host.querySelector<HTMLElement>('.gn-header-group')!;
+  const click = (init: MouseEventInit = {}) =>
+    group()
+      .querySelector('.gn-header-label')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
+
+  it('sorts by the first column that can sort, like a click on that column', () => {
+    make([
+      { field: 'a' },
+      { header: 'G', children: [{ field: 'b', sortable: false }, { field: 'c' }] },
+    ]);
+    expect(group().classList).toContain('gn-sortable');
+    click();
+    expect(grid.getSortModel()).toEqual([{ colId: 'c', dir: 'asc' }]);
+    click();
+    expect(grid.getSortModel()).toEqual([{ colId: 'c', dir: 'desc' }]);
+    grid.setSortModel([{ colId: 'a', dir: 'asc' }]);
+    click({ shiftKey: true });
+    expect(grid.getSortModel()).toEqual([
+      { colId: 'a', dir: 'asc' },
+      { colId: 'c', dir: 'asc' },
+    ]);
+  });
+
+  it('does not sort when the click handler prevents it or the group is not sortable', () => {
+    make([{ header: 'G', children: [{ field: 'b' }, { field: 'c' }] }]);
+    const off = grid.on('headerGroupClick', (e) => e.event.preventDefault());
+    click();
+    expect(grid.getSortModel()).toEqual([]);
+    off();
+    grid.destroy();
+    host.remove();
+    make([{ header: 'G', sortable: false, children: [{ field: 'b' }] }]);
+    expect(group().classList).not.toContain('gn-sortable');
+    click();
+    expect(grid.getSortModel()).toEqual([]);
   });
 });
 
