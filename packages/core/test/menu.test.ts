@@ -94,6 +94,19 @@ describe('header menu', () => {
     expect(grid.getColumns().find((c) => c.colId === 'qty')?.hidden).toBe(true);
   });
 
+  it('stays open while the content scrolls under it', () => {
+    grid = make();
+    rightClick(header('name'));
+    const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 });
+    host.querySelector<HTMLElement>('.gn-cell')!.dispatchEvent(wheel);
+    host.querySelector<HTMLElement>('.gn-scroller')!.dispatchEvent(new Event('scroll'));
+    expect(wheel.defaultPrevented).toBe(false);
+    expect(menu()).not.toBeNull();
+
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(menu()).toBeNull();
+  });
+
   it('shows and hides columns from the submenu', () => {
     grid = make();
     grid.setColumnVisible('qty', false);
