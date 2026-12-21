@@ -5,6 +5,21 @@ import { openCellMenu, openFillHandleMenu, rowNumberMenu } from '../ui/cellMenu'
 import type { RowEditAction } from '../editing/CellEditing';
 import { openCellLink } from '../export/links';
 
+/** Keys that move the focus or close an editor: after one, the hover tint is hidden. */
+const HOVER_KEYS = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Enter',
+  'Tab',
+  'Escape',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+]);
+
 /** Clicks, double clicks and drag-selection in the body. */
 export class MouseHandler<T> {
   private dragging = false;
@@ -30,7 +45,15 @@ export class MouseHandler<T> {
         g.body.setHover(row?.dataset.r ? Number(row.dataset.r) : -1);
       });
       g.listeners.on(body, 'mouseleave', () => g.body.setHover(-1));
+      // browsers send a mousemove with no movement when content scrolls under a still pointer
+      g.listeners.on<MouseEvent>(body, 'mousemove', (e) => {
+        if (e.movementX || e.movementY) g.body.pauseHover(false);
+      });
     }
+    // a key that moves the focus, in the grid or in an open editor, hides the hover tint
+    g.listeners.on<KeyboardEvent>(g.root, 'keydown', (e) => {
+      if (HOVER_KEYS.has(e.key)) g.body.pauseHover(true);
+    });
     g.listeners.on<MouseEvent>(document, 'mousemove', (e) => this.onDragMove(e));
     g.listeners.on<MouseEvent>(document, 'mouseup', (e) => this.endDrag(e));
     g.listeners.on(
