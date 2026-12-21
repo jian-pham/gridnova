@@ -744,6 +744,7 @@ export interface DateParams {
         value: string;
         onInput(text: string): void;
         format(value: Exclude<DateValue, null>): string;
+        days?(text: string): DateValue;
     };
     value: DateValue;
 }

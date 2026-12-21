@@ -20,6 +20,7 @@ import { compareValues, cssEscape, isBlank } from '../../utils/value';
 import { el, placeFixed } from '../../ui/elements';
 import { DateTreeList } from './FilterDateTree';
 import { createSelect } from '../../ui/Select';
+import { valueBox, type ValueBox } from '../../ui/filterValue';
 import { filterKind, opsFor } from '../../ui/filterOps';
 import type { FeatureService } from '../../core/modules';
 
@@ -52,8 +53,8 @@ const LIST_LIMIT = 500;
 /** A condition row of the popup. */
 interface CondRow {
   op: SelectControl;
-  a: HTMLInputElement;
-  b: HTMLInputElement;
+  a: ValueBox;
+  b: ValueBox;
 }
 
 /**
@@ -250,7 +251,8 @@ export class FilterMenu<T> implements FeatureService {
     const outside = (e: Event) => {
       const target = e.target as Element;
       // a drop-down's list lies on the grid root, outside the popup
-      if (popup.contains(target) || target.closest?.('.gn-filter-btn, .gn-list')) return;
+      if (popup.contains(target) || target.closest?.('.gn-filter-btn, .gn-list, .gn-calendar'))
+        return;
       this.close();
     };
     const close = () => this.close();
@@ -303,10 +305,9 @@ export class FilterMenu<T> implements FeatureService {
       );
       const inputs = el('div', 'gn-fm-inputs', line);
       const input = () => {
-        const i = el('input', 'gn-fm-value', inputs);
-        i.type = kind === 'date' ? 'date' : kind === 'number' ? 'number' : 'text';
-        i.setAttribute('aria-label', t('filterValue'));
-        return i;
+        const box = valueBox(this.g, kind, 'gn-fm-value', t('filterValue'));
+        inputs.appendChild(box.el);
+        return box;
       };
       const a = input();
       const b = input();

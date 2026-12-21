@@ -3,7 +3,6 @@ import type {
   RowFormLayout,
   RowFormOptions,
   RowNode,
-  SelectControl,
   SelectItem,
   SelectOption,
 } from '../../types';
@@ -11,7 +10,7 @@ import type { Column } from '../../model/ColumnModel';
 import type { GridCore } from '../../core/GridCore';
 import type { CellUpdate } from '../../services/EditService';
 import { normalizeOptions } from '../../model/ColumnModel';
-import { cloneRow, toDateInputValue } from '../../utils/value';
+import { cloneRow, toDate, toDateInputValue } from '../../utils/value';
 import { el, placeFixed } from '../../ui/elements';
 import { createSelect } from '../../ui/Select';
 import { attachNumberInput, formatNumberForEdit } from '../../editing/numberInput';
@@ -343,7 +342,8 @@ export class RowForm<T> implements FeatureService {
 
     const value = col.getValue(draft);
     let input: HTMLElement;
-    let control: SelectControl | undefined;
+    /** A control of the grid's (a drop-down, a date box): read-only through `disabled`. */
+    let control: { disabled?: boolean; focus(): void } | undefined;
     let read: () => unknown;
     let refresh: (() => void) | undefined;
     let check: (() => string) | undefined;
@@ -404,18 +404,28 @@ export class RowForm<T> implements FeatureService {
         break;
       }
       case 'date': {
-        const d = el('input', 'gn-input');
-        d.type = 'date';
-        d.value = toDateInputValue(value);
-        input = d;
+        const bounds = col.def.dateInput;
+        const date = g.dateControl({
+          value: toDate(value),
+          className: 'gn-input',
+          label: col.header,
+          placeholder: opts.placeholder,
+          min: toDate(bounds?.min),
+          max: toDate(bounds?.max),
+          required: !!col.def.required,
+          container: this.dialog ?? g.root,
+          // the form follows values that others depend on (see `open`)
+          onChange: () => date.el.dispatchEvent(new Event('change', { bubbles: true })),
+        });
+        control = date;
+        input = date.el;
+        // the data keeps its type: a Date stays a Date, else `YYYY-MM-DD` text
         read = () => {
-          if (!d.value) return null;
-          if (value instanceof Date) {
-            const [y, m, day] = d.value.split('-').map(Number);
-            return new Date(y, m - 1, day);
-          }
-          return d.value;
+          const d = date.value;
+          if (!(d instanceof Date)) return null;
+          return value instanceof Date ? d : toDateInputValue(d);
         };
+        dispose = () => date.destroy?.();
         break;
       }
       case 'number': {
@@ -464,7 +474,9 @@ export class RowForm<T> implements FeatureService {
       field.classList.toggle('gn-invalid', invalid);
       field.setAttribute('aria-invalid', String(invalid));
     };
+    const ctl = control;
     const focus = () => {
+      if (ctl) return ctl.focus();
       field.focus();
       // after a typed key the caret goes after it
       if (initialKey !== undefined && field instanceof HTMLInputElement && field.type === 'text') {

@@ -1,4 +1,4 @@
-import type { CellParams, ColumnDef } from '../types';
+import type { CellParams, ColumnDef, DateValue } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { FilterCondition } from '../types';
@@ -9,7 +9,7 @@ import {
   parseFilterText,
   withPart,
 } from '../model/filter';
-import { isBlank } from '../utils/value';
+import { isBlank, toDate, toDateInputValue } from '../utils/value';
 import { PANES } from './Frame';
 import { appendContent, checkbox } from './CellView';
 import { filterKind } from './filterOps';
@@ -420,13 +420,52 @@ export class HeaderView<T> {
       return sel.el;
     }
 
+    const agg = col.def.aggregate;
+    const byGroups = !!(g.opts.groupAggFiltering && g.opts.groupBy.length && agg);
+    /** What was typed: kept for the next draw, read as a filter after a pause. */
+    const typed = (text: string) => {
+      g.state.filterText[col.colId] = text;
+      clearTimeout(this.filterTimer);
+      this.filterTimer = window.setTimeout(() => {
+        write(parseFilterText(text, col, as), true);
+      }, 200);
+    };
+
+    if (kind === 'date' && !byGroups) {
+      // the typed filters stay (>a, a..b, |); the calendar writes a day or a range of days
+      const iso = (d: Date) => toDateInputValue(d);
+      const format = (v: Exclude<DateValue, null>) => {
+        const [a, b] = Array.isArray(v) ? v : [v, v];
+        return iso(a) === iso(b) ? iso(a) : `${iso(a)}..${iso(b)}`;
+      };
+      const date = g.dateControl({
+        mode: 'range',
+        value: daysOf(current),
+        className: 'gn-filter-input',
+        label: col.header || col.colId,
+        placeholder: g.text('filterRangePlaceholder'),
+        text: {
+          value: g.state.filterText[col.colId] ?? '',
+          onInput: typed,
+          format,
+          days: (text) => daysOf(parseFilterText(text, col, as) ?? undefined),
+        },
+        // a control of the app's that holds no text: the picked days are the filter
+        onChange: (v) => {
+          g.state.filterText[col.colId] = v ? format(v) : '';
+          const [a, b] = Array.isArray(v) ? v : [v, v];
+          write(a && b ? { op: 'between', value: iso(a), value2: iso(b) } : null, true);
+        },
+      });
+      return date.el;
+    }
+
     const input = el('input', 'gn-filter-input');
     input.type = 'text';
     input.placeholder = g.text(
       kind === 'number' || kind === 'date' ? 'filterRangePlaceholder' : 'filterPlaceholder',
     );
-    const agg = col.def.aggregate;
-    if (g.opts.groupAggFiltering && g.opts.groupBy.length && agg) {
+    if (byGroups) {
       // this input filters groups by their aggregate, not rows
       input.classList.add('gn-filter-group');
       input.placeholder = g.text('filterGroupPlaceholder');
@@ -435,13 +474,7 @@ export class HeaderView<T> {
       });
     }
     input.value = g.state.filterText[col.colId] ?? '';
-    input.addEventListener('input', () => {
-      g.state.filterText[col.colId] = input.value;
-      clearTimeout(this.filterTimer);
-      this.filterTimer = window.setTimeout(() => {
-        write(parseFilterText(input.value, col, as), true);
-      }, 200);
-    });
+    input.addEventListener('input', () => typed(input.value));
     return input;
   }
 
@@ -530,4 +563,13 @@ function distinct(values: unknown[]): unknown[] {
   // cell values order as `<` orders them: numbers, text, dates
   const ordered = out as Ordered[];
   return ordered.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, 500);
+}
+
+/** The day or days a date filter names (`=a`, `a..b`), for the calendar to open on. */
+function daysOf(cond: FilterCondition | undefined): DateValue {
+  if (!cond) return null;
+  const a = toDate(cond.value);
+  if (cond.op === 'equals' && a) return [a, a];
+  const b = toDate(cond.value2);
+  return cond.op === 'between' && a && b ? (a <= b ? [a, b] : [b, a]) : null;
 }

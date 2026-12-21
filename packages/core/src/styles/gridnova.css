@@ -2214,7 +2214,7 @@
   gap: 4px;
 }
 
-.gn-fm-inputs:not(:has(input:not([hidden]))) {
+.gn-fm-inputs:not(:has(> :not([hidden]))) {
   display: none;
 }
 

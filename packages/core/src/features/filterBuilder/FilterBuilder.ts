@@ -13,6 +13,7 @@ import { isAdvancedCondition } from '../../model/filter';
 import { toDateInputValue } from '../../utils/value';
 import { el } from '../../ui/elements';
 import { createSelect } from '../../ui/Select';
+import { valueBox, type ValueBox } from '../../ui/filterValue';
 import { filterKind, opsFor, type OpOption } from '../../ui/filterOps';
 import type { FeatureService } from '../../core/modules';
 
@@ -293,10 +294,26 @@ export class FilterBuilder<T> implements FeatureService {
       sync();
       if (!a.hidden) a.focus();
     });
-    const a = el('input', 'gn-fb-value', line);
-    a.setAttribute('aria-label', t('filterValue'));
-    const b = el('input', 'gn-fb-value gn-fb-value2', line);
-    b.setAttribute('aria-label', t('filterBuilderValueTo'));
+    // the value boxes follow the column's kind: the date control for dates, else text
+    let boxKind = '';
+    let a!: ValueBox;
+    let b!: ValueBox;
+    const boxes = (kind: string) => {
+      const box = kind === 'date' ? 'date' : kind === 'number' ? 'number' : 'text';
+      if (box === boxKind) return;
+      boxKind = box;
+      const next = (cls: string, label: string, old?: ValueBox) => {
+        const made = valueBox(g, box, cls, label, this.dialog ?? undefined);
+        if (old) {
+          made.hidden = old.hidden;
+          old.el.replaceWith(made.el);
+          old.destroy();
+        } else line.insertBefore(made.el, list);
+        return made;
+      };
+      a = next('gn-fb-value', t('filterValue'), a);
+      b = next('gn-fb-value gn-fb-value2', t('filterBuilderValueTo'), b);
+    };
     const list = el('datalist', 'gn-fb-values', line);
     list.id = `gn-fb-list-${++seq}`;
     const x = this.removeButton(line, t('filterBuilderRemoveCondition'));
@@ -317,11 +334,10 @@ export class FilterBuilder<T> implements FeatureService {
         items.push({ value: CUSTOM, label: t('filterBuilderCustom') });
       opSel.setOptions(items);
       opSel.value = keep && ops.some((o) => o.op === was) ? was : (ops[0]?.op ?? '');
-      const type = kind === 'date' ? 'date' : kind === 'number' ? 'number' : 'text';
-      a.type = b.type = type;
+      boxes(kind);
       this.suggest(list, colSel.value);
-      if (list.childElementCount) a.setAttribute('list', list.id);
-      else a.removeAttribute('list');
+      if (list.childElementCount) a.input?.setAttribute('list', list.id);
+      else a.input?.removeAttribute('list');
     };
     const sync = () => {
       const needs =
@@ -332,8 +348,8 @@ export class FilterBuilder<T> implements FeatureService {
     fill(false);
     if (model.op) {
       opSel.value = custom ? CUSTOM : model.op;
-      a.value = this.inputValue(model.value, a.type);
-      b.value = this.inputValue(model.value2, b.type);
+      a.value = this.inputValue(model.value, boxKind);
+      b.value = this.inputValue(model.value2, boxKind);
     }
     sync();
 

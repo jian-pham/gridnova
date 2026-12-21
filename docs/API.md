@@ -89,7 +89,7 @@ The core works in any page. These packages wrap it for a framework; each re-expo
 | `theme`                                                     | `string`                                                                                       |                                    | Extra root classes, e.g. `gn-theme-dark` or your own.                                                                                                                                                                                                                                                                         |
 | `id`                                                        | `string`                                                                                       |                                    | The root's `id`, to style one grid of several: `#orders .gn-cell`. See [Styling the parts](#styling-the-parts).                                                                                                                                                                                                               |
 | `icons`                                                     | `Partial<Record<IconName, IconSpec>>`                                                          | built-in                           | Replace the grid's icons (`sort`, `sortDesc`, `toggle`, `check`, `indeterminate`, `empty`, `filter`) from any icon set. See [Custom content and icons](#custom-content-and-icons).                                                                                                                                            |
-| `components`                                                | `{ select?: SelectFactory }`                                                                   |                                    | Your own controls in place of the grid's: every drop-down (editors, filter row, filter menu and builder, pager, row form, side panel). See [Drop-downs](#drop-downs).                                                                                                                                                         |
+| `components`                                                | `{ select?: SelectFactory; date?: DateFactory }`                                               |                                    | Your own controls in place of the grid's: every drop-down (editors, filter row, filter menu and builder, pager, row form, side panel) and every date box outside cells. See [Drop-downs](#drop-downs) and [Date boxes](#date-boxes).                                                                                          |
 | `nativeControls`                                            | `boolean \| 'touch'`                                                                           | `false`                            | The browser's `<select>` instead of the grid's themed drop-down; `'touch'` on touch screens only. See [Drop-downs](#drop-downs).                                                                                                                                                                                              |
 | `headerMenu`                                                | `boolean                                                                                       | ({ column, items }) => MenuItem[]` | `true`                                                                                                                                                                                                                                                                                                                        | Right-click menu on headers. `false` turns it off; a function edits the built-in items.                                             |
 | `headerGroupMenu`                                           | `boolean \| ({ group, columns, items }) => MenuItem[]`                                         | `true`                             | Right-click menu on group headers (columns with `children`). Off as well when `headerMenu` is `false`.                                                                                                                                                                                                                        |
@@ -1341,6 +1341,40 @@ createGrid(el, {
 ```
 
 The list is a `.gn-list` with `.gn-list-option` lines (`.gn-active`, `.gn-current`); the button is a `.gn-select`, with the chosen key in `data-value`.
+
+### Date boxes
+
+Dates outside cells (the filter row, the filter popup's conditions, the filter builder and the row form) are typed in the grid's own date box: a text box in the locale's short date (or ISO) with a button that opens the same calendar as the `date` editor. Alt+Down or F4 open it from the keyboard; the arrows and PageUp / PageDown move in it, Enter picks and Escape closes only the calendar. In the filter row the box still takes the typed filters (`>2024-01-01`, `a..b`, `|`), and a range picked in the calendar is written as `from..to`. The calendar comes with the editors module (`gridnova` and `gridnova/lite` register it); without it, and with `nativeControls`, the boxes are the browser's `<input type=date>` (a plain text box in the filter row).
+
+- `components.date` builds every one of them with your own control. It gets `DateParams` (`value`: a `Date`, `[from, to]` with `mode: 'range'`, or null; `className`, `label`, `placeholder`, `min`, `max`, `required`, the grid's `locale`, `rtl` and `localeText`, `container` for pop-ups, and `onChange(value)`) and returns a `DateControl` (`el`, a `value` the grid reads and sets, `focus`, optional `disabled` and `destroy`).
+- In the filter row the params also carry `text`: the typed filter, `onInput(text)` and `format(value)`. A control that can hold that text calls `onInput`; one that cannot leaves it and calls `onChange`, and the row then filters by the picked day or range.
+- Cell editors keep their own: `editor` on the column, or `registerEditor('date', factory)`.
+
+```ts
+createGrid(el, {
+  columns,
+  components: {
+    date: (p) => {
+      const ui = new MyDatePicker({ value: p.value, range: p.mode === 'range', locale: p.locale });
+      ui.on('change', (v: Date | [Date, Date] | null) => p.onChange(v));
+      ui.el.className += ` ${p.className ?? ''}`;
+      return {
+        el: ui.el,
+        get value() {
+          return ui.value;
+        },
+        set value(v) {
+          ui.value = v;
+        },
+        focus: () => ui.focus(),
+        destroy: () => ui.destroy(),
+      };
+    },
+  },
+});
+```
+
+The grid's box is a `.gn-date-field` (the classes it is given draw its border) holding a `.gn-date-field-input` and a `.gn-date-field-btn`; `.gn-date-invalid` marks text that names no day.
 
 Check boxes and radio buttons in the grid (the check box editor, the filter popup, the find bar, the row form, the side panel, and those your cell renderers draw) are drawn in the same style, filled with `--gn-accent` when checked. The rules use `:where()`, so any rule of yours wins; `nativeControls` leaves the browser's.
 

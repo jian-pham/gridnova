@@ -85,6 +85,8 @@ export interface DateParams {
     value: string;
     onInput(text: string): void;
     format(value: Exclude<DateValue, null>): string;
+    /** The day or days a text names (`a..b`), for the picker to open on; null when none. */
+    days?(text: string): DateValue;
   };
 }
 

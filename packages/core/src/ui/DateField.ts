@@ -86,7 +86,7 @@ export const calendarDate: DateFactory = (p: DateParams): DateControl => {
     else if (range) cal.setRange(null, null);
     else cal.setValue(v);
   };
-  /** A pick from the calendar: into the box, then told. */
+  /** A pick from the calendar: into the box, then told (as text, with `text`). */
   const picked = (v: DateValue) => {
     value = v;
     typing = false;
@@ -94,7 +94,9 @@ export const calendarDate: DateFactory = (p: DateParams): DateControl => {
     if (text) {
       box.value = v ? text.format(v) : '';
       text.onInput(box.value);
-    } else box.value = fmt(v);
+      return;
+    }
+    box.value = fmt(v);
     p.onChange(v);
   };
 
@@ -123,10 +125,9 @@ export const calendarDate: DateFactory = (p: DateParams): DateControl => {
 
   const open = () => {
     if (disabled || cal.open) return;
-    if (!text) {
-      const v = read();
-      if (v !== undefined) showIn(v);
-    }
+    // the calendar opens on what the box names
+    const v = text ? text.days?.(box.value) : read();
+    if (v) showIn(v);
     cal.show(wrap, box);
   };
 
