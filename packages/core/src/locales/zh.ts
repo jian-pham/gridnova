@@ -390,6 +390,7 @@ export const zh: LocaleText = {
   calendarChooseMonth: '选择年月',
   calendarToday: '今天',
   calendarClear: '清除',
+  calendarOk: '确定',
   calendarHours: '时',
   calendarMinutes: '分',
   multiSelectPlaceholder: '选择…',

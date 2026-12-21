@@ -390,6 +390,7 @@ export const DEFAULT_LOCALE_TEXT = {
   calendarChooseMonth: 'Choose month and year',
   calendarToday: 'Today',
   calendarClear: 'Clear',
+  calendarOk: 'OK',
   calendarHours: 'Hours',
   calendarMinutes: 'Minutes',
   multiSelectPlaceholder: 'Choose…',

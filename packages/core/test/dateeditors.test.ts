@@ -224,6 +224,24 @@ describe('dateTimeEditor', () => {
     expect(grid.getValue(1, 'at')).toBe('2024-01-18T16:30');
   });
 
+  it('OK, between Today and Clear, saves the day and a time still being typed', () => {
+    make();
+    grid.startEditing(0, 1);
+    const foot = [...cal()!.querySelectorAll('.gn-cal-foot button')].map((b) => b.className);
+    expect(foot).toEqual(['gn-cal-today', 'gn-cal-ok', 'gn-cal-clear']);
+    day('2024-01-20').click();
+    cal()!.querySelector<HTMLInputElement>('.gn-cal-minutes')!.value = '05';
+    cal()!.querySelector<HTMLButtonElement>('.gn-cal-ok')!.click();
+    expect(grid.isEditing).toBe(false);
+    expect(grid.getValue(1, 'at')).toBe('2024-01-20T09:05');
+  });
+
+  it('has no OK on a date or a range, which a pick saves', () => {
+    make();
+    grid.startEditing(0, 0);
+    expect(cal()!.querySelector('.gn-cal-ok')).toBeNull();
+  });
+
   it('keeps a Date a Date; the time boxes keep the editor open; Enter there saves', async () => {
     make();
     grid.startEditing(1, 1);

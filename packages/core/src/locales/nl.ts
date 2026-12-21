@@ -392,6 +392,7 @@ export const nl: LocaleText = {
   calendarChooseMonth: 'Maand en jaar kiezen',
   calendarToday: 'Vandaag',
   calendarClear: 'Wissen',
+  calendarOk: 'OK',
   calendarHours: 'Uren',
   calendarMinutes: 'Minuten',
   multiSelectPlaceholder: 'Kiezen…',

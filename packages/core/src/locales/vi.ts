@@ -394,6 +394,7 @@ export const vi: LocaleText = {
   calendarChooseMonth: 'Chọn tháng và năm',
   calendarToday: 'Hôm nay',
   calendarClear: 'Xóa',
+  calendarOk: 'Đồng ý',
   calendarHours: 'Giờ',
   calendarMinutes: 'Phút',
   multiSelectPlaceholder: 'Chọn…',

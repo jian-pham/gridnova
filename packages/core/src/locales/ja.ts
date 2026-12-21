@@ -391,6 +391,7 @@ export const ja: LocaleText = {
   calendarChooseMonth: '年月を選択',
   calendarToday: '今日',
   calendarClear: 'クリア',
+  calendarOk: 'OK',
   calendarHours: '時',
   calendarMinutes: '分',
   multiSelectPlaceholder: '選択…',

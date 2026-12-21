@@ -392,6 +392,7 @@ export const it: LocaleText = {
   calendarChooseMonth: 'Scegli mese e anno',
   calendarToday: 'Oggi',
   calendarClear: 'Cancella',
+  calendarOk: 'OK',
   calendarHours: 'Ore',
   calendarMinutes: 'Minuti',
   multiSelectPlaceholder: 'Scegli…',

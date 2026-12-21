@@ -390,6 +390,7 @@ export const th: LocaleText = {
   calendarChooseMonth: 'เลือกเดือนและปี',
   calendarToday: 'วันนี้',
   calendarClear: 'ล้าง',
+  calendarOk: 'ตกลง',
   calendarHours: 'ชั่วโมง',
   calendarMinutes: 'นาที',
   multiSelectPlaceholder: 'เลือก…',

@@ -5385,6 +5385,18 @@ gn-grid {
   font-weight: 600;
 }
 
+/* the date-time's OK, between Today and Clear */
+.gn-cal-foot .gn-cal-ok {
+  padding-inline: 16px;
+  background: var(--gn-accent);
+  color: var(--gn-accent-fg);
+}
+
+.gn-cal-foot .gn-cal-ok:hover {
+  background: var(--gn-accent);
+  filter: brightness(1.08);
+}
+
 /* ------------------------------------------------------------ the date editors */
 
 .gn-editor-date {

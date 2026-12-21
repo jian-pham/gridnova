@@ -391,6 +391,7 @@ export const id: LocaleText = {
   calendarChooseMonth: 'Pilih bulan dan tahun',
   calendarToday: 'Hari ini',
   calendarClear: 'Hapus',
+  calendarOk: 'OK',
   calendarHours: 'Jam',
   calendarMinutes: 'Menit',
   multiSelectPlaceholder: 'Pilih…',

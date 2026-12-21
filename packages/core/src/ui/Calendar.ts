@@ -98,6 +98,8 @@ export interface CalendarOptions {
   onTimeChange?: (hours: number, minutes: number) => void;
   /** Enter in the time row. */
   onEnter?: () => void;
+  /** Shows an OK button between Today and Clear (a date-time, which a pick does not close). */
+  onOk?: () => void;
   /** The popup closed (Escape, a press outside, a scroll). */
   onClose?: () => void;
 }
@@ -189,6 +191,16 @@ export class Calendar {
     foot.appendChild(
       this.button('gn-cal-today', this.t('calendarToday', 'Today'), () => this.today()),
     );
+    if (o.onOk) {
+      const ok = o.onOk;
+      foot.appendChild(
+        this.button('gn-cal-ok', this.t('calendarOk', 'OK'), () => {
+          // a time still being typed counts
+          if (this.hoursBox) this.readTime();
+          ok();
+        }),
+      );
+    }
     if (!o.noClear)
       foot.appendChild(
         this.button('gn-cal-clear', this.t('calendarClear', 'Clear'), () => this.clear()),

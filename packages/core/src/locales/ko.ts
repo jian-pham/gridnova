@@ -391,6 +391,7 @@ export const ko: LocaleText = {
   calendarChooseMonth: '연도와 월 선택',
   calendarToday: '오늘',
   calendarClear: '지우기',
+  calendarOk: '확인',
   calendarHours: '시',
   calendarMinutes: '분',
   multiSelectPlaceholder: '선택…',
