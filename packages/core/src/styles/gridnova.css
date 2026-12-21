@@ -5409,12 +5409,6 @@ gn-grid {
   pointer-events: none;
 }
 
-/* a range needs room for two dates */
-.gn-editor-daterange,
-.gn-editor-datetime {
-  min-width: 220px;
-}
-
 .gn-editor-date.gn-date-invalid .gn-editor-date-input {
   color: var(--gn-invalid);
 }
