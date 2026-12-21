@@ -998,9 +998,12 @@ export class Grid<T = RowData> {
     this.core.cols.move(colId, toIndex);
   }
 
-  /** Fits columns to their content. */
-  autoSizeColumns(colIds?: string[]): void {
-    this.core.cols.autoSize(colIds);
+  /**
+   * Fits columns (all when `colIds` is left out) to their content. `fill` overrides the
+   * `autoSizeFill` option for this call.
+   */
+  autoSizeColumns(colIds?: string[], options?: { fill?: boolean }): void {
+    this.core.cols.autoSize(colIds, options?.fill);
   }
 
   /**

@@ -194,29 +194,81 @@ export class ColumnService<T> {
     });
   }
 
-  /** Fits each column to its header and the first 200 displayed rows. */
-  autoSize(colIds?: string[]): void {
+  /**
+   * Fits each column to its header (label, required mark and buttons, as drawn), its totals
+   * and the first 200 displayed rows. A column with a renderer only grows: what a renderer
+   * draws (a bar, a sparkline) has no text to measure, and its cells fill the width given.
+   * With `fill` (the `autoSizeFill` option by default) the fitted width becomes the column's
+   * own width, as if set in its definition: `fitColumns` then still grows the columns to fill
+   * the grid, and `flex` columns are left to fill what the others leave. Without it each
+   * column is held at its content width, as if resized by hand.
+   */
+  autoSize(colIds?: string[], fill = this.g.opts.autoSizeFill): void {
     const { g } = this;
+    const headers = drawnCells(g.frame.header.el, '.gn-header-leaf');
+    const footers = g.showFooter
+      ? drawnCells(g.frame.root, '.gn-footer-cell')
+      : new Map<string, HTMLElement>();
     const measure = el('span', 'gn-measure', g.root);
+    const text = (s: string) => {
+      measure.textContent = s;
+      return measure.offsetWidth;
+    };
     const sample = g.display.rows.slice(0, 200);
     for (const col of g.columns.displayed) {
       if (!col.isData || (colIds && !colIds.includes(col.colId))) continue;
-      measure.textContent = col.header;
-      let w = measure.offsetWidth + 40;
-      const indented = col === g.treeColumn && g.hierarchical;
-      for (const node of sample) {
-        measure.textContent = node.group
-          ? node.group.label
-          : col.format(col.getValue(node.data), g.cellParams(node, col, -1), g.opts.locale);
-        w = Math.max(w, measure.offsetWidth + 24 + (indented ? (node.level + 1) * TREE_INDENT : 0));
+      if (fill && col.def.flex) continue; // it keeps filling what the others leave
+      const header = headers.get(col.colId);
+      const footer = footers.get(col.colId);
+      let w = header ? naturalWidth(header) : text(col.header) + 40;
+      if (footer?.textContent) w = Math.max(w, naturalWidth(footer));
+      if (col.def.renderer) w = Math.max(w, fill ? col.baseWidth : col.width);
+      else {
+        const tree = col === g.treeColumn && g.hierarchical;
+        for (const node of sample) {
+          let s: string | undefined;
+          if (!node.group) {
+            s = col.format(col.getValue(node.data), g.cellParams(node, col, -1), g.opts.locale);
+          } else if (tree) {
+            const count = node.group.leafCount;
+            // the count is a pill after the label
+            s = count >= 0 ? `${node.group.label}  ${count}  ` : node.group.label;
+          } else if (col.def.aggregate) {
+            const v = node.group.aggregates[col.colId];
+            const params = { ...g.cellParams(node, col, -1), value: v };
+            if (v !== undefined) s = col.format(v, params, g.opts.locale);
+          }
+          if (!s) continue;
+          w = Math.max(w, text(s) + 24 + (tree ? (node.level + 1) * TREE_INDENT : 0));
+        }
       }
-      if (w > 24) {
-        col.width = Math.max(col.minWidth, Math.min(col.maxWidth, Math.ceil(w)));
-        col.flexLocked = true;
-      }
+      w = Math.max(col.minWidth, Math.min(col.maxWidth, Math.ceil(w)));
+      // filling: the fitted width is the column's own and fitColumns grows it from there, so
+      // the grid still fills its box; not filling: held at that width, as a hand resize is
+      col.width = w;
+      if (fill) col.baseWidth = w;
+      col.flexLocked = !fill;
     }
     measure.remove();
     g.columns.layout();
     g.renderer.redraw();
   }
+}
+
+/** The drawn cells under `root` that match `selector`, by column id. */
+function drawnCells(root: HTMLElement, selector: string): Map<string, HTMLElement> {
+  const cells = new Map<string, HTMLElement>();
+  for (const cell of root.querySelectorAll<HTMLElement>(selector)) {
+    if (cell.dataset.colId) cells.set(cell.dataset.colId, cell);
+  }
+  return cells;
+}
+
+/** The width a drawn cell needs to show all it holds: its own layout at max-content. */
+function naturalWidth(cell: HTMLElement): number {
+  const width = cell.style.width;
+  cell.style.width = 'max-content';
+  const w = cell.getBoundingClientRect().width;
+  cell.style.width = width;
+  return w;
 }

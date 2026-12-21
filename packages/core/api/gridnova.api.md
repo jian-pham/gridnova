@@ -1439,7 +1439,9 @@ export class Grid<T = RowData> {
     applyServerTransaction(tx: ServerTransaction<T>, options?: TransactionOptions): ServerTransactionResult<T>;
     applyTransaction(tx: RowTransaction<T>, options?: TransactionOptions): TransactionResult<T>;
     ask(question: string): Promise<AskResult>;
-    autoSizeColumns(colIds?: string[]): void;
+    autoSizeColumns(colIds?: string[], options?: {
+        fill?: boolean;
+    }): void;
     cancelAiFill(colId: string): boolean;
     // (undocumented)
     get canRedo(): boolean;
@@ -2189,6 +2191,7 @@ export interface GridOptions<T = RowData> {
     announcements?: boolean;
     ariaLabel?: string;
     asyncValidationTimeout?: number;
+    autoSizeFill?: boolean;
     cellFormats?: CellFormatEntry[];
     cellMenu?: boolean | ((params: CellMenuParams<T>) => MenuItem[]);
     cellNotes?: CellNote[];
