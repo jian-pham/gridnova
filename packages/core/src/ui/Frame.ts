@@ -60,6 +60,8 @@ export class Frame<T> {
   private loadingOn = false;
   private lastWidth = -1;
   private resizeObserver?: ResizeObserver;
+  /** The slot and order of each bar or panel around the grid (`mount`). */
+  private readonly places = new Map<Element, { slot: 'top' | 'bottom'; order: number }>();
 
   constructor(private readonly g: GridCore<T>) {
     // The root holds the grid and its chrome (toolbars, pager, status bar, pop-ups); the
@@ -253,7 +255,7 @@ export class Frame<T> {
     this.updateAria();
     this.root.classList.toggle('gn-has-left', left > 0);
     this.root.classList.toggle('gn-has-right', right > 0);
-    this.g.toolbar.fit();
+    this.g.notify('laidOut');
     return changed;
   }
 
@@ -425,6 +427,22 @@ export class Frame<T> {
       this.g.body.render();
       this.g.renderer.paint();
     }
+  }
+
+  /**
+   * Puts a bar or panel around the grid: `top` ones above it (toolbar 10, sheet bar 20, group
+   * panel 30), `bottom` ones after it (pager 10, status bar 20, announcer 30, side panel 40),
+   * each slot in `order`, whichever is mounted first.
+   */
+  mount(part: HTMLElement, slot: 'top' | 'bottom', order: number): void {
+    this.places.set(part, { slot, order });
+    const children = [...this.root.children].filter((c) => c !== part);
+    const after = children.find((c) => {
+      const place = this.places.get(c);
+      return place?.slot === slot && place.order > order;
+    });
+    const end = slot === 'top' ? children.find((c) => this.places.get(c)?.slot !== 'top') : null;
+    this.root.insertBefore(part, after ?? end ?? null);
   }
 
   dispose(): void {

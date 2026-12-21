@@ -38,9 +38,18 @@ Run the bench before and after changes to sorting, filtering, grouping or editin
 
 `pnpm test` ends with `pnpm --filter gridnova size` (`packages/core/scripts/check-size.mjs`): it bundles a minimal app per entry point (`gridnova`, `gridnova/lite`, `gridnova/lite` with each module, a translation) with esbuild and fails when one is over its budget in `packages/core/size-budget.json`. A change that makes the grid larger on purpose raises the budget in the same commit and says why; `node scripts/check-size.mjs --write` sets every budget to the size now plus 5 %.
 
+### Public API
+
+What users can import is recorded in `packages/core/api/*.api.md`, one report per entry point, written by [API Extractor](https://api-extractor.com/) from the built declarations. CI runs `pnpm api:check` after `pnpm build` and fails when a report no longer matches. After a deliberate change, run `pnpm build && pnpm api:update` and commit the reports with the change, so the diff shows what changed for users.
+
+- Adding is a minor change. Removing, renaming or changing the type of anything in a report breaks apps: deprecate it (`@deprecated`, pointing at what replaces it) and remove it in the next major version.
+- Code that only the grid uses is kept out of the reports: classes and functions that no entry point exports stay out by themselves; a member of a public type that exposes the grid's insides (`GridCore`, the services, the models) gets `/** @internal */`, and `stripInternal` drops it from the declarations. Mark members, not whole internal classes: the build fails when one file's declarations refer to a type another file stripped.
+
 ### Feature modules
 
-Heavy features (file writers and readers, charts, pivot, formula functions, AI hooks, rich clipboard) stay out of `gridnova/lite`: the core reaches them only through `GridCore.need(name)` (`core/modules.ts`), and only `src/modules/*.ts` imports their code. A new export goes in `src/index.ts` and, unless it is heavy, in `src/lite.ts` too (heavy ones in their module's entry point); `test/lite.test.ts` fails until it is in one of them.
+Heavy features (file writers and readers, charts, pivot, formula functions, AI hooks, rich clipboard) stay out of `gridnova/lite`: the core reaches them only through `GridCore.need(name)` (`core/modules.ts`), and only `src/modules/*.ts` imports their code. Features with a service of their own (the row form, the bars and panels around the grid, find, import, …) live in `src/features/<name>/`: their module's `create` makes the service, the core reaches it with `GridCore.feature(name)` and knows its type through `FeatureServices`, which the feature fills in with `declare module`. `test/boundaries.test.ts` fails when the core imports a feature or a module entry, or a feature imports another feature. The plan for the rest of the grid is in [docs/MODULES.md](docs/MODULES.md).
+
+A new export goes in `src/index.ts` and, unless it is heavy, in `src/display.ts` too (the exports of `gridnova/lite`; heavy ones in their module's entry point); `test/lite.test.ts` fails until it is in one of them.
 
 ### Excel files in LibreOffice
 

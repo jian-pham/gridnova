@@ -76,7 +76,7 @@ export class TransactionService<T> {
     const written: Written<T>[] = [];
     const conflicts: Conflict<T>[] = [];
     // spreadsheet mode: references follow rows the server adds or removes
-    const rowsBefore = moves ? g.sheetSvc.rowsBeforeServer() : null;
+    const rowsBefore = moves ? (g.maybe('sheet')?.rowsBeforeServer() ?? null) : null;
 
     if (ownRows && tx.remove?.length) this.remove(tx.remove, result);
 
@@ -104,7 +104,7 @@ export class TransactionService<T> {
     }
     result.updated = [...updated];
     if (ownRows && adds.length) result.added = this.add(adds, tx.addIndex);
-    if (rowsBefore) g.sheetSvc.afterServerRows(rowsBefore);
+    if (rowsBefore) g.feature('sheet').afterServerRows(rowsBefore);
 
     if (keep) this.meetDrafts(written, conflicts, open!);
 

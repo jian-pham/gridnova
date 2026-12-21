@@ -12,7 +12,7 @@ import type { GridCore } from '../core/GridCore';
 import type { RowEditAction } from '../editing/CellEditing';
 import { isSame } from '../utils/value';
 import { isErrorCode } from '../formula/formula';
-import { BUILTIN_RENDERERS } from './sparkline';
+import { missingModule } from '../core/modules';
 import { conditionalFormat } from './conditional';
 import { el } from './elements';
 import { formatWithCode } from '../formula/textformat';
@@ -193,6 +193,14 @@ export function fillCell<T>(
 }
 
 /** The renderer a column gets from its editor when it names none. */
+const warned = new Set<string>();
+const RICH_RENDERERS = ['rating', 'progress', 'image', 'avatar', 'tags', 'file', 'treeselect'];
+function warnRenderer(name: string): void {
+  if (!RICH_RENDERERS.includes(name) || warned.has(name)) return;
+  warned.add(name);
+  console.warn(missingModule('renderers').message);
+}
+
 const EDITOR_RENDERERS: Record<string, string> = {
   multiselect: 'tags',
   rating: 'rating',
@@ -220,7 +228,9 @@ export function cellContent<T>(
   // without a renderer of their own, the multi select shows chips, the rating stars
   const name =
     typeof own === 'string' ? own : !own && editor ? EDITOR_RENDERERS[editor] : undefined;
-  const builtin = name && !g.registry.renderers.has(name) ? BUILTIN_RENDERERS[name] : undefined;
+  const builtin = name && !g.registry.renderers.has(name) ? g.namedRenderers.get(name) : undefined;
+  // a renderer named on the column whose module the grid lacks: the plain value, and a warning
+  if (typeof own === 'string' && !builtin && !g.registry.renderers.has(own)) warnRenderer(own);
   const renderer = builtin
     ? (p: CellParams<T>) => builtin(g, p)
     : name

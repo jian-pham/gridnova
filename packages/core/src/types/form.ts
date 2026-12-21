@@ -27,3 +27,14 @@ export interface RowFormLayout {
   /** Fields per line, 1 to 4. Default 2. A screen narrower than 520 px stacks them in one. */
   columns?: number;
 }
+
+/** Options of `openRowForm`. */
+export interface RowFormOptions<T> {
+  title?: string;
+  /** Starting values for a new row. */
+  initial?: Partial<T>;
+  /** Column id of the field that gets the keyboard first (default: the first one). */
+  focus?: string;
+  /** Layout for this form, in place of the grid's `form` option. */
+  layout?: RowFormLayout;
+}

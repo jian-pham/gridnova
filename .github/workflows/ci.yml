@@ -19,6 +19,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm build
+      # the public API reports in packages/core/api/ match the build (see CONTRIBUTING.md)
+      - run: pnpm api:check
       - run: pnpm typecheck
       - run: pnpm test
       # each package's tarball: entry files, types, CSS, README, LICENSE, metadata; then

@@ -78,6 +78,90 @@
       "types": "./dist/modules/ai.d.ts",
       "import": "./dist/modules/ai.js"
     },
+    "./modules/row-form": {
+      "types": "./dist/modules/row-form.d.ts",
+      "import": "./dist/modules/row-form.js"
+    },
+    "./modules/import": {
+      "types": "./dist/modules/import.d.ts",
+      "import": "./dist/modules/import.js"
+    },
+    "./modules/find": {
+      "types": "./dist/modules/find.d.ts",
+      "import": "./dist/modules/find.js"
+    },
+    "./modules/export": {
+      "types": "./dist/modules/export.d.ts",
+      "import": "./dist/modules/export.js"
+    },
+    "./modules/sheet": {
+      "types": "./dist/modules/sheet.d.ts",
+      "import": "./dist/modules/sheet.js"
+    },
+    "./modules/server-rows": {
+      "types": "./dist/modules/server-rows.d.ts",
+      "import": "./dist/modules/server-rows.js"
+    },
+    "./modules/lazy-tree": {
+      "types": "./dist/modules/lazy-tree.d.ts",
+      "import": "./dist/modules/lazy-tree.js"
+    },
+    "./modules/responsive": {
+      "types": "./dist/modules/responsive.d.ts",
+      "import": "./dist/modules/responsive.js"
+    },
+    "./modules/aligned-grids": {
+      "types": "./dist/modules/aligned-grids.d.ts",
+      "import": "./dist/modules/aligned-grids.js"
+    },
+    "./modules/flash": {
+      "types": "./dist/modules/flash.d.ts",
+      "import": "./dist/modules/flash.js"
+    },
+    "./modules/filter-builder": {
+      "types": "./dist/modules/filter-builder.d.ts",
+      "import": "./dist/modules/filter-builder.js"
+    },
+    "./modules/column-width": {
+      "types": "./dist/modules/column-width.d.ts",
+      "import": "./dist/modules/column-width.js"
+    },
+    "./modules/note-editor": {
+      "types": "./dist/modules/note-editor.d.ts",
+      "import": "./dist/modules/note-editor.js"
+    },
+    "./modules/side-panel": {
+      "types": "./dist/modules/side-panel.d.ts",
+      "import": "./dist/modules/side-panel.js"
+    },
+    "./modules/toolbar": {
+      "types": "./dist/modules/toolbar.d.ts",
+      "import": "./dist/modules/toolbar.js"
+    },
+    "./modules/group-panel": {
+      "types": "./dist/modules/group-panel.d.ts",
+      "import": "./dist/modules/group-panel.js"
+    },
+    "./modules/status-bar": {
+      "types": "./dist/modules/status-bar.d.ts",
+      "import": "./dist/modules/status-bar.js"
+    },
+    "./modules/live-viewport": {
+      "types": "./dist/modules/live-viewport.d.ts",
+      "import": "./dist/modules/live-viewport.js"
+    },
+    "./modules/filter-menu": {
+      "types": "./dist/modules/filter-menu.d.ts",
+      "import": "./dist/modules/filter-menu.js"
+    },
+    "./modules/editors": {
+      "types": "./dist/modules/editors.d.ts",
+      "import": "./dist/modules/editors.js"
+    },
+    "./modules/renderers": {
+      "types": "./dist/modules/renderers.d.ts",
+      "import": "./dist/modules/renderers.js"
+    },
     "./locales/vi": {
       "import": {
         "types": "./dist/locales/vi.d.ts",
@@ -251,8 +335,10 @@
     "*.css",
     "./dist/index.js",
     "./dist/index.cjs",
+    "./dist/lite.js",
     "./dist/gridnova.global.js",
-    "./src/index.ts"
+    "./src/index.ts",
+    "./src/lite.ts"
   ],
   "files": [
     "dist",
@@ -264,6 +350,8 @@
     "dev": "tsup --watch",
     "test": "vitest run && node scripts/check-size.mjs",
     "size": "node scripts/check-size.mjs",
+    "api": "node scripts/check-api.mjs",
+    "api:update": "node scripts/check-api.mjs --write",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "bench": "vitest run --config vitest.bench.config.ts",
@@ -273,6 +361,7 @@
     "access": "public"
   },
   "devDependencies": {
+    "@microsoft/api-extractor": "^7.61.1",
     "esbuild": "^0.28.2"
   }
 }

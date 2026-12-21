@@ -1,4 +1,5 @@
 import type {
+  EditorFactory,
   CellParams,
   AdvancedFilter,
   CellRange,
@@ -40,13 +41,8 @@ import { PresenceService } from '../services/PresenceService';
 import { SheetService } from '../services/SheetService';
 import { ColumnService } from '../services/ColumnService';
 import { ClipboardService } from '../services/ClipboardService';
-import { ExportService } from '../services/ExportService';
 import { SaveService } from '../services/SaveService';
-import { RowForm } from '../ui/RowForm';
 import { Menu } from '../ui/Menu';
-import { FilterMenu } from '../ui/FilterMenu';
-import { FilterBuilder } from '../ui/FilterBuilder';
-import { PivotDrill } from '../ui/PivotDrill';
 import { Mounts } from '../ui/mounts';
 import { MouseHandler } from '../interaction/MouseHandler';
 import { RowHeights } from '../ui/RowHeights';
@@ -61,26 +57,17 @@ import { Pager } from '../ui/Pager';
 import { PinnedRows } from '../ui/PinnedRows';
 import { StickyGroupRows } from '../ui/StickyGroupRows';
 import { HeaderKeyboard } from '../interaction/HeaderKeyboard';
-import { StatusBar } from '../ui/StatusBar';
-import { SidePanel } from '../ui/SidePanel';
 import { Tooltip } from '../ui/Tooltip';
-import { ServerRows } from '../services/ServerRows';
-import { FindBar } from '../ui/FindBar';
-import { TreeLoader } from '../services/TreeLoader';
-import { LiveViewport } from '../services/LiveViewport';
-import { ImportService } from '../services/ImportService';
-import { PivotService } from '../services/PivotService';
-import { GroupPanel } from '../ui/GroupPanel';
-import { CellFlash } from '../ui/CellFlash';
+import type { ServerRows } from '../services/ServerRows';
+import type { TreeLoader } from '../services/TreeLoader';
+import type { PivotService } from '../services/PivotService';
+import type { CellFlash } from '../ui/CellFlash';
 import { NoteService } from '../services/NoteService';
-import { NoteEditor } from '../ui/NoteEditor';
-import { ColumnWidthDialog } from '../ui/ColumnWidthDialog';
 import { FormatService } from '../services/FormatService';
 import { ProtectionService } from '../services/ProtectionService';
-import { AlignService } from '../services/AlignService';
-import { SheetBar } from '../ui/SheetBar';
-import { Toolbar } from '../ui/Toolbar';
-import { Adaptive } from '../ui/Adaptive';
+import type { AlignService } from '../services/AlignService';
+import { SheetBar, sheetOptions } from '../ui/SheetBar';
+import type { Adaptive } from '../ui/Adaptive';
 
 /** How much `density` scales row and header heights. */
 const DENSITY_SCALE: Record<Density, number> = { compact: 0.75, standard: 1, comfortable: 1.3 };
@@ -96,8 +83,12 @@ import {
   type GridModuleName,
   type GridModuleParts,
   type AiServices,
+  type FeatureHook,
+  type FeatureService,
+  type FeatureServices,
 } from './modules';
 import { FUNCTIONS as FORMULA_LIBRARY } from '../formula/library';
+import { BUILTIN_RENDERERS, type NamedRenderer } from '../ui/sparkline';
 
 /** Sort, filter and quick filter currently applied. */
 export interface ViewState {
@@ -112,6 +103,9 @@ export interface ViewState {
   page: number;
   pageSize: number;
 }
+
+/** A stand-in method that does nothing (the services of modules a grid does not have). */
+const none = (): undefined => undefined;
 
 /**
  * Internal engine shared by every module: state, models and the modules themselves.
@@ -164,11 +158,7 @@ export class GridCore<T = RowData> {
   readonly header: HeaderView<T>;
   readonly footer: FooterView<T>;
   readonly renderer: Renderer<T>;
-  readonly form: RowForm<T>;
   readonly menu: Menu<T>;
-  readonly filterMenu: FilterMenu<T>;
-  readonly filterBuilder: FilterBuilder<T>;
-  readonly pivotDrill: PivotDrill<T>;
   /** Cleanups of content that renderers mounted into cells and headers. */
   readonly mounts = new Mounts();
 
@@ -184,7 +174,6 @@ export class GridCore<T = RowData> {
   readonly presence: PresenceService<T>;
   readonly cols: ColumnService<T>;
   readonly clipboard: ClipboardService<T>;
-  readonly exporter: ExportService<T>;
   readonly saver: SaveService<T>;
   readonly stateSvc: StateService<T>;
   readonly pager: Pager<T>;
@@ -193,38 +182,26 @@ export class GridCore<T = RowData> {
   readonly stickyRows: StickyGroupRows<T>;
   /** The keyboard in the header (↑ from the first row). */
   readonly headerKeys: HeaderKeyboard<T>;
-  readonly statusBar: StatusBar<T>;
   /** The polite live region that reads sort, filter, grouping and resize changes out. */
   readonly announcer: Announcer<T>;
-  readonly side: SidePanel<T>;
   /** Row dragging, also across grids. */
   rowDrag!: RowDragHandler<T>;
   readonly tooltip: Tooltip<T>;
   readonly server: ServerRows<T>;
   /** Lazy tree children (`treeData.getChildren`). */
   readonly treeLoader: TreeLoader<T>;
-  /** Live values for the rows in view (`viewportSource`). */
-  readonly live: LiveViewport<T>;
-  readonly finder: FindBar<T>;
-  readonly importer: ImportService<T>;
   readonly pivot: PivotService<T>;
-  readonly groupPanel: GroupPanel<T>;
   /** Spreadsheet mode's name box and formula bar (`spreadsheet`). */
   readonly sheetBar: SheetBar<T>;
   readonly flash: CellFlash<T>;
   /** Cell notes and their editor. */
   readonly notes: NoteService<T>;
-  readonly noteEditor: NoteEditor<T>;
-  /** The header menu's "Column width…" dialog. */
-  readonly widthDialog: ColumnWidthDialog<T>;
   /** Cell formats set by the user or by code. */
   readonly formats: FormatService<T>;
   /** Sheet protection and locked cells (`protection`). */
   readonly protection: ProtectionService<T>;
   /** Grids whose columns follow this one's (`alignedGrids`). */
   readonly align: AlignService<T>;
-  /** The bar above the grid (`toolbar`). */
-  readonly toolbar: Toolbar<T>;
   /** Columns hidden for lack of room (`responsive`). */
   readonly adaptive: Adaptive<T>;
   // the AI module's services: stand-ins that throw `missingModule` without it
@@ -234,6 +211,10 @@ export class GridCore<T = RowData> {
   readonly agentTools: AgentTools<T>;
   /** Feature modules this grid has: registered ones and its `modules` option. */
   readonly modules: Map<GridModuleName, GridModule>;
+  /** Renderers known by name: the core's and the modules' (`renderer: 'rating'`). */
+  readonly namedRenderers = new Map<string, NamedRenderer>(Object.entries(BUILTIN_RENDERERS));
+  /** The services of the feature modules that have one (`feature(name)`). */
+  private readonly features = new Map<GridModuleName, FeatureService>();
   /** Named ranges, serial dates, inserting columns, merged cells and freeze panes. */
   readonly sheetSvc: SheetService<T>;
 
@@ -244,6 +225,13 @@ export class GridCore<T = RowData> {
     this.container = container;
     this.opts = resolveOptions(options);
     this.modules = resolveModules(options.modules);
+    for (const name of modulesFor(options)) if (!this.modules.has(name)) throw missingModule(name);
+    for (const m of this.modules.values()) {
+      for (const [name, f] of Object.entries(m.contributes?.editors ?? {}))
+        this.registry.editors.set(name, f as EditorFactory<T>);
+      for (const [name, r] of Object.entries(m.contributes?.renderers ?? {}))
+        this.namedRenderers.set(name, r);
+    }
     this.history = new History(this.opts.undoLimit);
     // cell addresses in formulas (`B3`) read the rows in source order
     this.columns.sheet = {
@@ -271,7 +259,6 @@ export class GridCore<T = RowData> {
     this.cols = new ColumnService(this);
     this.sheetSvc = new SheetService(this);
     this.clipboard = new ClipboardService(this);
-    this.exporter = new ExportService(this);
     this.saver = new SaveService(this);
     this.stateSvc = new StateService(this);
     this.pager = new Pager(this);
@@ -280,26 +267,49 @@ export class GridCore<T = RowData> {
     this.pinned.set('bottom', this.opts.pinnedBottomRowData);
     this.stickyRows = new StickyGroupRows(this);
     this.headerKeys = new HeaderKeyboard(this);
-    this.statusBar = new StatusBar(this);
     this.announcer = new Announcer(this);
-    this.side = new SidePanel(this);
     this.tooltip = new Tooltip(this);
-    this.server = new ServerRows(this);
-    this.treeLoader = new TreeLoader(this);
-    this.live = new LiveViewport(this);
-    this.finder = new FindBar(this);
-    this.importer = new ImportService(this);
-    this.pivot = new PivotService(this);
-    this.groupPanel = new GroupPanel(this);
-    this.flash = new CellFlash(this);
+    this.server = this.modules.has('serverRows')
+      ? this.need('serverRows').create(this)
+      : absentServer<T>(options);
+    this.treeLoader = this.modules.has('lazyTree')
+      ? this.need('lazyTree').create(this)
+      : absentService<TreeLoader<T>>('lazyTree', {
+          active: false,
+          needsLoad: () => false,
+          standIn: none,
+          load: none,
+          loadOpen: none,
+          reset: none,
+          dispose: none,
+        });
+    this.pivot = this.modules.has('pivot') ? this.need('pivot').create(this) : absentPivot(this);
+    this.flash = this.modules.has('flash')
+      ? this.need('flash').create(this)
+      : absentService<CellFlash<T>>('flash', { decorate: none, destroy: none });
     this.notes = new NoteService(this);
-    this.noteEditor = new NoteEditor(this);
-    this.widthDialog = new ColumnWidthDialog(this);
     this.formats = new FormatService(this);
     this.protection = new ProtectionService(this);
-    this.align = new AlignService(this);
-    this.toolbar = new Toolbar(this);
-    this.adaptive = new Adaptive(this);
+    this.align = this.modules.has('alignedGrids')
+      ? this.need('alignedGrids').create(this)
+      : absentService<AlignService<T>>('alignedGrids', {
+          attach: none,
+          afterLayout: none,
+          mark: none,
+          dispose: none,
+          grids: [],
+          set: (grids: readonly unknown[]) => {
+            if (grids.length) throw missingModule('alignedGrids');
+          },
+        });
+    this.adaptive = this.modules.has('responsive')
+      ? this.need('responsive').create(this)
+      : absentService<Adaptive<T>>('responsive', {
+          hidden: [],
+          active: false,
+          update: () => false,
+          listMode: false,
+        });
     const ai = this.modules.has('ai') ? this.need('ai').create(this) : absentAi<T>(options);
     this.query = ai.query;
     this.ai = ai.ai;
@@ -311,19 +321,15 @@ export class GridCore<T = RowData> {
       usesFormulas(options)
     )
       console.warn(missingModule('formulas').message);
-    this.frame.root.prepend(this.groupPanel.el);
     this.sheetBar = new SheetBar(this);
-    this.frame.root.prepend(this.sheetBar.el);
-    this.frame.root.prepend(this.toolbar.el);
-    this.frame.root.appendChild(this.pager.el);
-    this.frame.root.appendChild(this.statusBar.el);
-    this.frame.root.appendChild(this.announcer.el);
-    this.frame.root.appendChild(this.side.el);
-    this.form = new RowForm(this);
+    this.frame.mount(this.pager.el, 'bottom', 10);
+    this.frame.mount(this.announcer.el, 'bottom', 30);
     this.menu = new Menu(this);
-    this.filterMenu = new FilterMenu(this);
-    this.filterBuilder = new FilterBuilder(this);
-    this.pivotDrill = new PivotDrill(this);
+    // the services of the feature modules this grid has, last: they may read any of the above
+    for (const m of this.modules.values())
+      if (m.create) this.features.set(m.name, m.create(this) as FeatureService);
+    // the question input (`queryAssistant`) lives in the status bar
+    if (this.query.barEnabled && !this.features.has('statusBar')) throw missingModule('statusBar');
   }
 
   /** Mounts, sets up plugins, loads data and renders. Called by `Grid` once it holds the core. */
@@ -355,6 +361,7 @@ export class GridCore<T = RowData> {
     this.align.attach();
     this.stickyRows.attach();
     this.frame.observeResize();
+    this.notify('attach');
 
     if (this.opts.loading) this.frame.setLoading(this.opts.loading);
     this.started = true;
@@ -362,6 +369,7 @@ export class GridCore<T = RowData> {
     this.stateSvc.applyAfterRender(initial);
     this.stateSvc.attach();
     if (this.opts.alignedGrids?.length) this.align.set(this.opts.alignedGrids as Grid<RowData>[]);
+    this.notify('ready');
     queueMicrotask(() => !this.destroyed && this.events.emit('ready', {}));
   }
 
@@ -375,10 +383,29 @@ export class GridCore<T = RowData> {
   }
 
   /** The code of a feature module; throws an error naming its import when it is missing. */
-  need<N extends GridModuleName>(name: N): GridModuleParts[N] {
+  need<N extends keyof GridModuleParts>(name: N): GridModuleParts[N] {
     const module = this.modules.get(name);
     if (!module) throw missingModule(name);
     return module.parts as GridModuleParts[N];
+  }
+
+  /** A feature module's service; throws an error naming its import when the module is missing. */
+  feature<N extends keyof FeatureServices<T> & GridModuleName>(name: N): FeatureServices<T>[N] {
+    const service = this.features.get(name);
+    if (!service) throw missingModule(name);
+    return service as FeatureServices<T>[N];
+  }
+
+  /** A feature module's service, or undefined when the grid does not have the module. */
+  maybe<N extends keyof FeatureServices<T> & GridModuleName>(
+    name: N,
+  ): FeatureServices<T>[N] | undefined {
+    return this.features.get(name) as FeatureServices<T>[N] | undefined;
+  }
+
+  /** Runs a lifecycle hook on the service of every feature module that has it. */
+  notify(hook: FeatureHook, options?: Readonly<Record<string, unknown>>): void {
+    for (const service of this.features.values()) service[hook]?.(options as never);
   }
 
   /** Sets up a plugin. Its cleanup runs on destroy. */
@@ -609,25 +636,17 @@ export class GridCore<T = RowData> {
     this.destroyed = true;
     this.pluginCleanups.forEach((f) => f());
     this.align.dispose();
-    this.form.close();
+    for (const service of this.features.values()) service.destroy?.();
     this.menu.close();
-    this.noteEditor.close(false);
-    this.widthDialog.close(false);
-    this.filterMenu.close();
-    this.filterBuilder.close();
-    this.pivotDrill.close();
+    this.pivot.closeDrill();
     this.tooltip.hide();
     this.server.dispose();
     this.treeLoader.dispose();
-    this.live.dispose();
-    this.finder.close();
     this.editing.ring.hide();
     this.body.disposeDetails();
     this.mounts.disposeAll();
     this.renderer.dispose();
-    this.statusBar.dispose();
     this.announcer.dispose();
-    this.toolbar.dispose();
     this.query.dispose();
     this.ai.dispose();
     this.smartPaste.dispose();
@@ -640,6 +659,73 @@ export class GridCore<T = RowData> {
   }
 }
 
+/** The modules a grid's options need: a grid without one throws `missingModule`. */
+export function modulesFor<T>(options: Partial<GridOptions<T>>): GridModuleName[] {
+  const out: GridModuleName[] = [];
+  if (options.dataSource) out.push('serverRows');
+  if (sheetOptions(options.spreadsheet)) out.push('sheet');
+  if (options.responsive) out.push('responsive');
+  if (options.flashChanges) out.push('flash');
+  if (options.alignedGrids?.length) out.push('alignedGrids');
+  const tree = options.treeData;
+  if (tree && typeof tree === 'object' && tree.getChildren) out.push('lazyTree');
+  return out;
+}
+
+/**
+ * The server row model without its module: off (no `dataSource`), with nothing loaded;
+ * `applyServerTransaction` throws `missingModule('serverRows')`. A `dataSource` throws now.
+ */
+function absentServer<T>(options: GridOptions<T>): ServerRows<T> {
+  if (options.dataSource) throw missingModule('serverRows');
+
+  return absentService('serverRows', {
+    active: false,
+    rows: [],
+    leaves: [],
+    totals: {},
+    rowNumbers: [],
+    groupCols: [],
+    isTree: false,
+    sync: none,
+    refresh: () => false,
+    want: none,
+    group: none,
+    expandedIds: () => [],
+    refreshChildren: () => false,
+    setExpanded: none,
+    setAllExpanded: none,
+    forget: none,
+    dispose: none,
+  });
+}
+
+/**
+ * Pivot mode without its module: off. Setting a pivot throws `missingModule('pivot')`.
+ */
+function absentPivot<T>(g: GridCore<T>): PivotService<T> {
+  const same = <V>(v: V) => v;
+  return absentService('pivot', {
+    active: false,
+    config: null,
+    meta: null,
+    savedView: null,
+    sourceColumns: () => g.columns,
+    sourceDefs: () => g.opts.columns,
+    set: (config: unknown) => {
+      if (config) throw missingModule('pivot');
+    },
+    sync: none,
+    serverParams: none,
+    wireKey: same,
+    reviveRow: same,
+    receiveKeys: none,
+    drillParams: () => null,
+    drillDown: () => false,
+    closeDrill: none,
+  });
+}
+
 /**
  * The AI services without the AI module: what the core reads on every render answers
  * "off", anything else throws `missingModule('ai')`. Options that need the module throw now.
@@ -648,7 +734,7 @@ function absentAi<T>(options: GridOptions<T>): AiServices<T> {
   if (options.smartPaste || options.queryAssistant || hasColumn(options.columns, (c) => !!c.ai))
     throw missingModule('ai');
   const off = () => false;
-  const none = () => undefined;
+
   return {
     ai: absentService('ai', { dispose: none, busy: off }),
     smartPaste: absentService('ai', { enabled: false, takeArmed: off, dispose: none }),

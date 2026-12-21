@@ -15,8 +15,6 @@ export type { GridPlugin } from './core/plugin';
 export type { CellHook, HeaderHook, CellRendererFn } from './core/Registry';
 export { DEFAULT_LOCALE_TEXT } from './core/locale';
 export type { LocaleText } from './core/locale';
-export type { RowFormOptions } from './ui/RowForm';
-export type { FindMatch, FindOptions } from './ui/FindBar';
 export type {
   RangeChartData,
   RangeChartHandle,
@@ -99,6 +97,7 @@ export { parseFilterText } from './model/filter';
 export { parseDelimited, toDelimited } from './export/delimited';
 export { parseClipboardHtml, toClipboardHtml } from './export/clipboardHtml';
 export type { ClipboardHtml, ClipboardHtmlCell } from './export/clipboardHtml';
+export type { RunLook } from './utils/richText';
 export { editRichText, isRichText, richTextString, richValue } from './utils/richText';
 export { buildXlsx, buildWorkbook } from './export/xlsx';
 export { exportWorkbook, getWorkbookBytes, getWorkbookBytesAsync } from './api/workbook';
@@ -154,6 +153,27 @@ export {
   formulaModule,
   clipboardHtmlModule,
   aiModule,
+  rowFormModule,
+  sidePanelModule,
+  toolbarModule,
+  groupPanelModule,
+  statusBarModule,
+  filterBuilderModule,
+  columnWidthModule,
+  noteEditorModule,
+  findModule,
+  exportModule,
+  sheetModule,
+  serverRowsModule,
+  lazyTreeModule,
+  responsiveModule,
+  alignedGridsModule,
+  flashModule,
+  importModule,
+  liveViewportModule,
+  filterMenuModule,
+  editorsModule,
+  renderersModule,
 } from './modules';
 
 export * from './types';

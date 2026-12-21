@@ -36,26 +36,32 @@ export interface SheetSource<T> {
  * column model by the workbook that links them.
  */
 export interface SheetLinks {
-  /** The column model of a sheet by name (any case), or undefined. */
+  /** @internal The column model of a sheet by name (any case), or undefined. */
   resolve(name: string): ColumnModel<RowData> | undefined;
-  /** A number that changes whenever the data of any linked sheet changes. */
+  /** @internal A number that changes whenever the data of any linked sheet changes. */
   version(): number;
-  /** The name of a linked sheet's model, for rewriting references to it. */
+  /** @internal The name of a linked sheet's model, for rewriting references to it. */
   nameOf?<R>(model: ColumnModel<R>): string | undefined;
-  /** Every linked sheet's model. */
+  /** @internal Every linked sheet's model. */
   models?(): ColumnModel<RowData>[];
   /** The workbook's shared names as defined (name in its own case → formula). */
   getNames?(): Record<string, string>;
-  /** Rewrites the references of the workbook's shared names. */
+  /** @internal Rewrites the references of the workbook's shared names. */
   rewriteNames?(fn: (ref: FormulaReference) => FormulaReference | '#REF!' | null): void;
-  /** Keeps the workbook's names as they are now; the function puts them back (for undo). */
+  /**
+   * @internal Keeps the workbook's names as they are now; the function puts them back (for
+   * undo).
+   */
   saveNames?(): () => void;
   /** Makes every sheet work its formulas out again (after their cells changed in place). */
   recalculate?(): void;
-  /** The undo history of a linked sheet's grid, for rewriting the formulas it keeps. */
+  /**
+   * @internal The undo history of a linked sheet's grid, for rewriting the formulas it
+   * keeps.
+   */
   historyOf?<R>(model: ColumnModel<R>): History | undefined;
   /**
-   * A linked sheet's grid's own names (its `names` option): `get` reads them, `set` puts
+   * @internal A linked sheet's grid's own names (its `names` option): `get` reads them, `set` puts
    * new ones in and into its formulas (undefined: none).
    */
   namesOf?<R>(model: ColumnModel<R>):
@@ -90,7 +96,7 @@ export class Column<T = RowData> {
    * neither `flex` nor `fitColumns` change it from then on.
    */
   flexLocked = false;
-  /** The model this column belongs to: formulas look up other columns there. */
+  /** @internal The model this column belongs to: formulas look up other columns there. */
   model?: ColumnModel<T>;
   /**
    * Set by `ColumnModel.refresh`: a collapsible header group above the column is open and the

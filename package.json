@@ -17,6 +17,8 @@
     "format:check": "prettier --check .",
     "check:packs": "node scripts/check-packs.mjs",
     "size": "pnpm --filter gridnova size",
+    "api:check": "pnpm --filter gridnova api",
+    "api:update": "pnpm --filter gridnova api:update",
     "format": "prettier --write .",
     "changeset": "changeset",
     "version-packages": "changeset version",

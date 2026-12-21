@@ -1,122 +1,55 @@
 // gridnova/lite: the grid without the heavy features (Excel, PDF and Word files, charts,
 // pivot, the formula functions, AI hooks, rich clipboard). Those are modules from
-// `gridnova/modules`, passed in `modules` or to `registerModules`. Keep this list in step
-// with index.ts: test/lite.test.ts checks every export of the full entry is here or in
-// gridnova/modules.
+// `gridnova/modules`, passed in `modules` or to `registerModules`.
+//
+// The exports are the display grid's (display.ts). The features that lite has always held
+// and that have since become modules (the row form, the bars and panels around the body,
+// find, import, …) are registered here, so that apps on lite keep them.
+import { registerModules } from './core/modules';
+import { rowFormModule } from './modules/row-form';
+import { sidePanelModule } from './modules/side-panel';
+import { toolbarModule } from './modules/toolbar';
+import { groupPanelModule } from './modules/group-panel';
+import { statusBarModule } from './modules/status-bar';
+import { filterBuilderModule } from './modules/filter-builder';
+import { columnWidthModule } from './modules/column-width';
+import { noteEditorModule } from './modules/note-editor';
+import { findModule } from './modules/find';
+import { exportModule } from './modules/export';
+import { sheetModule } from './modules/sheet';
+import { serverRowsModule } from './modules/server-rows';
+import { lazyTreeModule } from './modules/lazy-tree';
+import { responsiveModule } from './modules/responsive';
+import { alignedGridsModule } from './modules/aligned-grids';
+import { flashModule } from './modules/flash';
+import { importModule } from './modules/import';
+import { liveViewportModule } from './modules/live-viewport';
+import { filterMenuModule } from './modules/filter-menu';
+import { editorsModule } from './modules/editors';
+import { renderersModule } from './modules/renderers';
 
-export { createGrid } from './api/createGrid';
-export { Grid } from './api/Grid';
-export type { AnyGrid, GridApi, GridElements } from './api/Grid';
+registerModules(
+  rowFormModule,
+  sidePanelModule,
+  toolbarModule,
+  groupPanelModule,
+  statusBarModule,
+  filterBuilderModule,
+  columnWidthModule,
+  noteEditorModule,
+  findModule,
+  exportModule,
+  sheetModule,
+  serverRowsModule,
+  lazyTreeModule,
+  responsiveModule,
+  alignedGridsModule,
+  flashModule,
+  importModule,
+  liveViewportModule,
+  filterMenuModule,
+  editorsModule,
+  renderersModule,
+);
 
-// extension points
-export type { GridPlugin } from './core/plugin';
-export type { CellHook, HeaderHook, CellRendererFn } from './core/Registry';
-export { DEFAULT_LOCALE_TEXT } from './core/locale';
-export type { LocaleText } from './core/locale';
-export type { RowFormOptions } from './ui/RowForm';
-export type { FindMatch, FindOptions } from './ui/FindBar';
-export type {
-  RangeChartData,
-  RangeChartHandle,
-  RangeChartOptions,
-  RangeChartType,
-  RangeChartSeriesOptions,
-  ChartFormat,
-  PivotChartOptions,
-  PivotChartHandle,
-} from './ui/RangeChart';
-export { Column } from './model/ColumnModel';
-export { builtinEditors } from './editing/editors';
-
-// the grid's own controls, to use with options of your own
-export { attachNumberInput, formatNumberForEdit, numberEditor } from './editing/numberInput';
-export type { NumberInputOptions, NumberInputHandle } from './editing/numberInput';
-export {
-  dateEditor,
-  dateTimeEditor,
-  dateRangeEditor,
-  parseDateText,
-  parseDateTimeText,
-  formatDateText,
-} from './editing/dateEditors';
-export type { DateEditorOptions } from './editing/dateEditors';
-export { Calendar } from './ui/Calendar';
-export type { CalendarOptions } from './ui/Calendar';
-export { multiSelectEditor } from './editing/multiSelect';
-export type { MultiSelectEditorOptions } from './editing/multiSelect';
-export { tagsRenderer, tagValues } from './ui/renderers/tags';
-export type { TagsRendererOptions, TagOption } from './ui/renderers/tags';
-export {
-  treeSelectEditor,
-  treeSelectRenderer,
-  treeFormatter,
-  treeLabel,
-  treePath,
-} from './editing/treeSelect';
-export type { TreeOption, TreeSelectOptions, TreeLabelOptions } from './editing/treeSelect';
-export {
-  fileEditor,
-  fileRenderer,
-  fileText,
-  filesOf,
-  fileOf,
-  formatFileSize,
-} from './editing/fileInput';
-export type {
-  FileValue,
-  FileUploadContext,
-  FileEditorOptions,
-  FileRendererOptions,
-} from './editing/fileInput';
-export { ratingRenderer, ratingEditor } from './ui/renderers/rating';
-export type { RatingOptions } from './ui/renderers/rating';
-export { sliderEditor, progressRenderer } from './ui/renderers/slider';
-export type { SliderOptions, ProgressOptions } from './ui/renderers/slider';
-export { imageRenderer, avatarRenderer } from './ui/renderers/media';
-export type { ImageOptions, AvatarOptions } from './ui/renderers/media';
-export { DEFAULT_KEY_BINDINGS } from './interaction/keys';
-export { aggregates } from './model/aggregate';
-export {
-  BUILTIN_FUNCTIONS,
-  isErrorCode,
-  rewriteReferences,
-  shiftReferences,
-  formatReference,
-  isValidName,
-} from './formula/formula';
-export { columnLetter, columnIndex } from './formula/a1';
-export type { FormulaFunction, FormulaErrorCode, FormulaReference } from './formula/formula';
-
-// utilities
-export { parseFilterText } from './model/filter';
-export { parseDelimited, toDelimited } from './export/delimited';
-export { editRichText, isRichText, richTextString, richValue } from './utils/richText';
-export { exportWorkbook, getWorkbookBytes, getWorkbookBytesAsync } from './api/workbook';
-export type { WorkbookSheet } from './api/workbook';
-export { createWorkbook, linkSheets, Workbook, SheetLinker } from './api/workbookView';
-export type {
-  WorkbookOptions,
-  WorkbookSheetSpec,
-  WorkbookSheetInfo,
-  WorkbookEvents,
-} from './api/workbookView';
-export type {
-  XlsxSheet,
-  XlsxColumn,
-  XlsxCell,
-  XlsxFormulaCell,
-  XlsxImage,
-  XlsxConditionalFormat,
-  XlsxConditionalRule,
-  XlsxCellIsOperator,
-  XlsxDefinedName,
-  XlsxChart,
-  XlsxChartRange,
-  XlsxChartSeries,
-} from './export/xlsx';
-
-// feature modules
-export { registerModules } from './core/modules';
-export type { GridModule, GridModuleName } from './core/modules';
-
-export * from './types';
+export * from './display';

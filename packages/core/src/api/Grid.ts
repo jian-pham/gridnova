@@ -1,7 +1,8 @@
 import { resolveHeaderMenu } from '../ui/headerMenu';
 import { cssEscape } from '../utils/value';
-import type { FindMatch, FindOptions } from '../ui/FindBar';
 import type {
+  FindMatch,
+  FindOptions,
   ImportOptions,
   ImportResult,
   PdfOptions,
@@ -26,7 +27,7 @@ import type {
   Density,
   SheetProtection,
 } from '../types';
-import { summarize } from '../ui/StatusBar';
+import { summarize } from '../ui/rangeSummary';
 import type {
   AggregateFn,
   MenuItem,
@@ -69,7 +70,7 @@ import type {
   MergeArea,
   FreezePanes,
 } from '../types';
-import { GridCore } from '../core/GridCore';
+import { GridCore, modulesFor } from '../core/GridCore';
 import { assignOptions } from '../core/options';
 import type { XlsxSheet } from '../export/xlsx';
 import { parseCombo } from '../interaction/keys';
@@ -81,11 +82,11 @@ import type {
   RangeChartHandle,
   RangeChartOptions,
 } from '../ui/RangeChart';
-import { setupModule } from '../core/modules';
+import { missingModule, setupModule } from '../core/modules';
 import type { FormulaFunction } from '../formula/formula';
 import type { GridPlugin } from '../core/plugin';
 import type { CellHook, CellRendererFn, HeaderHook } from '../core/Registry';
-import type { RowFormOptions } from '../ui/RowForm';
+import type { RowFormOptions } from '../types';
 import type { RowRef } from '../services/DataService';
 
 /** The grid's DOM parts, for plugins that add toolbars, overlays or menus. */
@@ -481,7 +482,7 @@ export class Grid<T = RowData> {
     const f = core.selection.focus;
     const id = rowId !== undefined ? String(rowId) : f ? core.display.rows[f.rowIndex]?.id : '';
     const col = colId ?? (f ? core.columns.displayed[f.colIndex]?.colId : '');
-    return !!id && !!col && core.noteEditor.open(id, col);
+    return !!id && !!col && core.feature('noteEditor').open(id, col);
   }
 
   // ------------------------------------------------------------ cell formats
@@ -571,11 +572,11 @@ export class Grid<T = RowData> {
   /** Opens a column's filter popup, under its header (or at viewport coordinates). */
   openFilterMenu(colId: string, at?: { x: number; y: number }): void {
     const col = this.core.columns.get(colId);
-    if (col) this.core.filterMenu.open(col, at);
+    if (col) this.core.feature('filterMenu').open(col, at);
   }
 
   closeFilterMenu(): void {
-    this.core.filterMenu.close();
+    this.core.maybe('filterMenu')?.close();
   }
 
   /** Recomputes filter, sort and grouping, then redraws. */
@@ -596,7 +597,7 @@ export class Grid<T = RowData> {
     const node =
       rowId === undefined || rowId === null ? null : (this.core.rows.get(String(rowId)) ?? null);
     if (rowId !== undefined && rowId !== null && !node) return Promise.resolve(null);
-    return this.core.form.open(node, options);
+    return this.core.feature('rowForm').open(node, options);
   }
 
   /** Checks a row object (e.g. from your own form) with the grid's rules. Empty object = valid. */
@@ -826,28 +827,28 @@ export class Grid<T = RowData> {
    * column headers, ids or fields. The rows are tracked as changes; see `ImportOptions`.
    */
   importFile(file: Blob & { name?: string }, options: ImportOptions = {}): Promise<ImportResult> {
-    return this.core.importer.file(file, options);
+    return this.core.feature('import').file(file, options);
   }
 
   /** Imports rows of cells (e.g. from `parseDelimited` or your own reader). */
   importRows(table: unknown[][], options: ImportOptions = {}): ImportResult {
-    return this.core.importer.table(table as never, options);
+    return this.core.feature('import').table(table as never, options);
   }
 
   /** Opens the browser's file picker and imports the chosen file. Null when none was chosen. */
   openImportDialog(options: ImportOptions = {}): Promise<ImportResult | null> {
-    return this.core.importer.pick(options);
+    return this.core.feature('import').pick(options);
   }
 
   // ================================================================ find and replace
 
   /** Opens the find bar (Ctrl+F), or find and replace (Ctrl+H) with `replace`. */
   openFind(query?: string, options: { replace?: boolean } = {}): void {
-    this.core.finder.open(!!options.replace, query);
+    this.core.feature('find').open(!!options.replace, query);
   }
 
   closeFind(): void {
-    this.core.finder.close();
+    this.core.maybe('find')?.close();
   }
 
   /**
@@ -855,17 +856,17 @@ export class Grid<T = RowData> {
    * in order. An empty query clears the highlight.
    */
   find(query: string, options: FindOptions = {}): FindMatch[] {
-    return this.core.finder.search(query, options);
+    return this.core.feature('find').search(query, options);
   }
 
   /** Moves to the next (1) or previous (-1) match. */
   findNext(dir: 1 | -1 = 1): void {
-    this.core.finder.step(dir);
+    this.core.feature('find').step(dir);
   }
 
   /** Replaces the current match, or every match with `all`. Returns the number of cells changed. */
   replace(replacement: string, options: { all?: boolean } = {}): number {
-    const f = this.core.finder;
+    const f = this.core.feature('find');
     return options.all ? f.replaceAll(replacement) : f.replaceCurrent(replacement) ? 1 : 0;
   }
 
@@ -1026,7 +1027,7 @@ export class Grid<T = RowData> {
     side: 'left' | 'right' = 'right',
     def: Partial<ColumnDef<T>> = {},
   ): string | null {
-    return this.core.sheetSvc.insertColumn(colId, side, def);
+    return this.core.feature('sheet').insertColumn(colId, side, def);
   }
 
   /**
@@ -1034,7 +1035,7 @@ export class Grid<T = RowData> {
    * `#REF!`, later ones move one letter back. The values stay in the row objects.
    */
   removeColumn(colId: string): boolean {
-    return this.core.sheetSvc.removeColumn(colId);
+    return this.core.feature('sheet').removeColumn(colId);
   }
 
   /**
@@ -1048,7 +1049,7 @@ export class Grid<T = RowData> {
     side: 'above' | 'below' = 'below',
     data?: T,
   ): RowNode<T> | null {
-    return this.core.sheetSvc.insertRow(rowId, side, data);
+    return this.core.feature('sheet').insertRow(rowId, side, data);
   }
 
   /**
@@ -1061,7 +1062,7 @@ export class Grid<T = RowData> {
     side: 'above' | 'below' = 'below',
     rows: number | T[] = 1,
   ): RowNode<T>[] {
-    return this.core.sheetSvc.insertRows(rowId, side, rows);
+    return this.core.feature('sheet').insertRows(rowId, side, rows);
   }
 
   // ================================================================ spreadsheet
@@ -1161,11 +1162,11 @@ export class Grid<T = RowData> {
 
   /** Opens the filter builder: a dialog to edit the cross-column filter. */
   openFilterBuilder(): void {
-    this.core.filterBuilder.open();
+    this.core.feature('filterBuilder').open();
   }
 
   closeFilterBuilder(): void {
-    this.core.filterBuilder.close();
+    this.core.maybe('filterBuilder')?.close();
   }
 
   /**
@@ -1261,7 +1262,7 @@ export class Grid<T = RowData> {
 
   /** Closes the built-in pivot drill-down dialog. */
   closePivotDrillDown(): void {
-    this.core.pivotDrill.close();
+    this.core.pivot.closeDrill();
   }
 
   // ================================================================ groups and tree
@@ -1363,11 +1364,11 @@ export class Grid<T = RowData> {
 
   /** CSV text of the displayed data. */
   getCsv(options: ExportOptions = {}): string {
-    return this.core.exporter.csv(options);
+    return this.core.feature('export').csv(options);
   }
 
   exportCsv(options: ExportOptions = {}): void {
-    this.core.exporter.downloadCsv(options);
+    this.core.feature('export').downloadCsv(options);
   }
 
   /**
@@ -1375,12 +1376,12 @@ export class Grid<T = RowData> {
    * pictures loaded: see `getExcelBytesAsync`; here image cells keep their address.
    */
   getExcelBytes(options: ExportOptions = {}): Uint8Array {
-    return this.core.exporter.excel(options);
+    return this.core.feature('export').excel(options);
   }
 
   /** `getExcelBytes`, with the pictures of `includeImages` loaded and placed in their cells. */
   getExcelBytesAsync(options: ExportOptions = {}): Promise<Uint8Array> {
-    return this.core.exporter.excelAsync(options);
+    return this.core.feature('export').excelAsync(options);
   }
 
   /**
@@ -1388,12 +1389,12 @@ export class Grid<T = RowData> {
    * in one file with `buildWorkbook`. `exportWorkbook` does it for grids.
    */
   getExcelSheet(options: ExportOptions = {}): XlsxSheet {
-    return this.core.exporter.sheet(options);
+    return this.core.feature('export').sheet(options);
   }
 
   /** `getExcelSheet`, with the pictures of `includeImages` loaded. */
   getExcelSheetAsync(options: ExportOptions = {}): Promise<XlsxSheet> {
-    return this.core.exporter.sheetAsync(options);
+    return this.core.feature('export').sheetAsync(options);
   }
 
   /**
@@ -1401,12 +1402,12 @@ export class Grid<T = RowData> {
    * Resolves when the print dialog closes.
    */
   print(options: PrintOptions = {}): Promise<void> {
-    return this.core.exporter.print(options);
+    return this.core.feature('export').print(options);
   }
 
   /** The page `print()` prints, as HTML. */
   getPrintHtml(options: PrintOptions = {}): string {
-    return this.core.exporter.printHtml(options);
+    return this.core.feature('export').printHtml(options);
   }
 
   /**
@@ -1414,7 +1415,7 @@ export class Grid<T = RowData> {
    * with it, once the pictures are loaded. The promise settles when the download started.
    */
   exportExcel(options: ExportOptions = {}): Promise<void> {
-    return this.core.exporter.downloadExcel(options);
+    return this.core.feature('export').downloadExcel(options);
   }
 
   /**
@@ -1422,12 +1423,12 @@ export class Grid<T = RowData> {
    * the page width, group and total rows, page numbers. See `PdfOptions` for fonts.
    */
   getPdfBytes(options: PdfOptions = {}): Uint8Array {
-    return this.core.exporter.pdf(options);
+    return this.core.feature('export').pdf(options);
   }
 
   /** `getPdfBytes`, with `options.charts` drawn on pages after the table. */
   getPdfBytesAsync(options: PdfOptions = {}): Promise<Uint8Array> {
-    return this.core.exporter.pdfAsync(options);
+    return this.core.feature('export').pdfAsync(options);
   }
 
   /**
@@ -1435,7 +1436,7 @@ export class Grid<T = RowData> {
    * `charts`, once they are drawn.
    */
   exportPdf(options: PdfOptions = {}): Promise<void> {
-    return this.core.exporter.downloadPdf(options);
+    return this.core.feature('export').downloadPdf(options);
   }
 
   /**
@@ -1443,7 +1444,7 @@ export class Grid<T = RowData> {
    * header groups, group and total rows, cell formats, page numbers in the footer.
    */
   getWordBytes(options: WordOptions = {}): Uint8Array {
-    return this.core.exporter.word(options);
+    return this.core.feature('export').word(options);
   }
 
   // ================================================================ natural-language queries
@@ -1531,7 +1532,7 @@ export class Grid<T = RowData> {
 
   /** Downloads `getWordBytes(options)` as `options.fileName` (default `export.docx`). */
   exportWord(options: WordOptions = {}): void {
-    this.core.exporter.downloadWord(options);
+    this.core.feature('export').downloadWord(options);
   }
 
   // ================================================================ options and lifecycle
@@ -1541,6 +1542,7 @@ export class Grid<T = RowData> {
     options: Partial<Omit<GridOptions<T>, 'columns' | 'rowData' | 'plugins' | 'modules'>>,
   ): void {
     const { core } = this;
+    for (const name of modulesFor(options)) if (!core.modules.has(name)) throw missingModule(name);
     core.editing.commitQuietly();
     const structural = [
       'checkboxColumn',
@@ -1579,8 +1581,9 @@ export class Grid<T = RowData> {
     if ('mergeCells' in options) core.sheetSvc.setMerges(core.opts.mergeCells ?? []);
     if ('freeze' in options) core.sheetSvc.setFreeze(core.opts.freeze);
     if ('protection' in options) core.protection.read(options.protection);
-    if ('viewportSource' in options) core.live.reset();
+    core.notify('optionsChanging', options);
     core.renderer.refresh();
+    core.notify('optionsChanged', options);
     if ('alignedGrids' in options) core.align.set((options.alignedGrids ?? []) as Grid<RowData>[]);
   }
 
@@ -1685,16 +1688,16 @@ export class Grid<T = RowData> {
 
   /** Opens a side panel (`sidePanel` option): `'columns'` or `'filters'`. */
   openSidePanel(name: SidePanelName = 'columns'): void {
-    this.core.side.toggle(name, true);
+    this.core.feature('sidePanel').toggle(name, true);
   }
 
   closeSidePanel(): void {
-    this.core.side.toggle(null);
+    this.core.maybe('sidePanel')?.toggle(null);
   }
 
   /** The open side panel, or null. */
   getOpenSidePanel(): SidePanelName | null {
-    return this.core.side.open;
+    return this.core.maybe('sidePanel')?.open ?? null;
   }
 
   /** Scrolls so a cell is in view. */

@@ -14,7 +14,7 @@ import {
   headerLinesOf,
   resolveImportOptions,
   type PendingFormulas,
-} from '../services/ImportService';
+} from '../import/importSheet';
 import { fromExcelName } from '../import/fromExcelFormula';
 import { isValidName } from '../formula/formula';
 
@@ -159,7 +159,9 @@ export async function importWorkbook(
     }
     // the workbook's names go in below, once every sheet's places are known
     const own = s.sheet.names && { ...s.sheet, names: s.sheet.names.filter((n) => n.local) };
-    const { result, pending: formulas } = coreOf(grid).importer.sheet(own || s.sheet, s.o, true);
+    const { result, pending: formulas } = coreOf(grid)
+      .feature('import')
+      .sheet(own || s.sheet, s.o, true);
     if (formulas) pending.set(s.name.toLowerCase(), { grid, formulas });
     sheets.push({ name: s.name, grid, result });
   });

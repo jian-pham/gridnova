@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGrid, type Grid, type GridOptions } from '../src';
-import { buildDateTree, keptNodes } from '../src/ui/FilterDateTree';
+import { buildDateTree, keptNodes } from '../src/features/filterMenu/FilterDateTree';
 
 interface Row {
   id: number;

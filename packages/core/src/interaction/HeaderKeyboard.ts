@@ -226,10 +226,11 @@ export class HeaderKeyboard<T> {
 
   private openFilter(col: Column<T>): void {
     const { g } = this;
-    if (!g.filterMenu.enabled(col)) return;
+    const menu = g.maybe('filterMenu');
+    if (!menu?.enabled(col)) return;
     const cell = this.cell();
     const btn = cell?.querySelector<HTMLElement>('.gn-filter-btn') ?? cell ?? undefined;
-    g.filterMenu.open(col, btn);
+    menu.open(col, btn);
   }
 
   private openMenu(col: Column<T>, group: ColumnDef<T> | undefined): void {

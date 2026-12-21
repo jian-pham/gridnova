@@ -14,6 +14,7 @@ import type {
   ServerPivotValue,
   SortItem,
 } from '../types';
+import { PivotDrill } from '../ui/PivotDrill';
 import type { GridCore } from '../core/GridCore';
 import { ColumnModel, type Column } from '../model/ColumnModel';
 import { RowModel } from '../model/RowModel';
@@ -61,6 +62,14 @@ export class PivotService<T> {
   private version = -1;
   private columnsKey = '';
   private refreshQueued = false;
+
+  /** The drill-down dialog, made the first time it opens. */
+  private drill: PivotDrill<T> | undefined;
+
+  /** Closes the drill-down dialog, if open. */
+  closeDrill(): void {
+    this.drill?.close();
+  }
 
   constructor(private readonly g: GridCore<T>) {
     this.model.configure((r) => pivotMarks(r)[PIVOT_ID]!, false);
@@ -144,7 +153,7 @@ export class PivotService<T> {
     if (config) g.need('pivot'); // pivot mode, also over a data source, is the pivot module's
     if (config && g.server.active) config = serverConfig(config, g.opts.dataSource?.pivotSupport);
     this.meta = null;
-    g.pivotDrill.close();
+    this.closeDrill();
     if (!config && !this.config) return;
     g.editing.commitQuietly();
     this.source = null;
@@ -434,7 +443,7 @@ export class PivotService<T> {
     const params = this.drillParams(node, colId);
     if (!params) return false;
     if (typeof opt === 'function') opt(params);
-    else g.pivotDrill.open(params);
+    else (this.drill ??= new PivotDrill(g)).open(params);
     return true;
   }
 

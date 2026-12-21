@@ -220,8 +220,10 @@ export class KeyboardHandler<T> {
       !ctrl &&
       !e.altKey
     ) {
+      const notes = g.maybe('noteEditor');
+      if (!notes) return false;
       e.preventDefault();
-      g.noteEditor.open(node.id, col.colId);
+      notes.open(node.id, col.colId);
       return true;
     }
     const style = ({ b: 'bold', i: 'italic', u: 'underline' } as const)[key.toLowerCase()];
@@ -268,10 +270,12 @@ export class KeyboardHandler<T> {
     const { g } = this;
     switch (action) {
       case 'find':
-      case 'replace':
-        if (!g.finder.enabled) return;
+      case 'replace': {
+        const finder = g.maybe('find');
+        if (!finder?.enabled) return;
         e.preventDefault();
-        return g.finder.open(action === 'replace');
+        return finder.open(action === 'replace');
+      }
       case 'undo':
         e.preventDefault();
         return g.edits.undo();

@@ -20,9 +20,9 @@ export class HeaderHandler<T> {
       const btn = (e.target as Element).closest?.<HTMLElement>('.gn-filter-btn');
       const column = btn && this.leafAt(btn);
       if (column) {
-        const open = g.filterMenu.column === column;
-        if (open) g.filterMenu.close();
-        else g.filterMenu.open(column, btn);
+        const menu = g.maybe('filterMenu');
+        if (menu?.column === column) menu.close();
+        else menu?.open(column, btn);
         return;
       }
       const hit = g.header.groupAt(e.target);
@@ -112,7 +112,8 @@ export class HeaderHandler<T> {
     const startX = e.clientX;
     const movable = col.def.movable !== false && col.isData;
     // a header can also be dropped on the group panel
-    const groupable = col.isData && !col.special && g.groupPanel.enabled;
+    const panel = g.maybe('groupPanel');
+    const groupable = col.isData && !col.special && !!panel?.enabled;
     let overPanel = false;
     const pane = g.columns.paneOf(col);
     let ghost: HTMLElement | null = null;
@@ -130,8 +131,8 @@ export class HeaderHandler<T> {
       }
       ghost.style.left = `${ev.clientX + 12}px`;
       ghost.style.top = `${ev.clientY + 12}px`;
-      overPanel = groupable && g.groupPanel.contains(ev.clientX, ev.clientY);
-      g.groupPanel.highlight(overPanel);
+      overPanel = groupable && !!panel?.contains(ev.clientX, ev.clientY);
+      panel?.highlight(overPanel);
       marker.hidden = overPanel || !movable;
       if (overPanel || !movable) {
         dropIndex = -1;
@@ -169,8 +170,8 @@ export class HeaderHandler<T> {
       (ghost as HTMLElement).remove();
       (marker as HTMLElement | null)?.remove();
       g.root.classList.remove('gn-dragging-col');
-      g.groupPanel.highlight(false);
-      if (overPanel && ev.type !== 'pointercancel') return g.groupPanel.add(col);
+      panel?.highlight(false);
+      if (overPanel && panel && ev.type !== 'pointercancel') return panel.add(col);
       const from = g.columns.displayed.indexOf(col);
       if (dropIndex >= 0 && dropIndex !== from && dropIndex !== from + 1)
         g.cols.move(col.colId, dropIndex);

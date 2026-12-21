@@ -36,11 +36,9 @@ export class Renderer<T> {
 
   redraw(): void {
     const { frame, header, body, footer } = this.g;
-    // the side panel takes its width first: the columns lay out in what is left
-    this.g.side.render();
-    this.g.toolbar.render();
-    this.g.groupPanel.render();
-    this.g.sheetBar.render();
+    // the bars and panels around the body (side panel first) take their room: the columns lay
+    // out in what is left
+    this.g.notify('beforeLayout');
     frame.layout();
     header.render();
     body.clear();
@@ -53,6 +51,7 @@ export class Renderer<T> {
     frame.updateOverlay();
     // columns may have changed width, order or side: aligned grids follow
     this.g.align.afterLayout();
+    this.g.notify('redrawn');
   }
 
   /** Redraws rows and footer but keeps the header (and the focus in a filter input). */
@@ -70,6 +69,7 @@ export class Renderer<T> {
     frame.updateOverlay();
     // columns may have changed width, order or side: aligned grids follow
     this.g.align.afterLayout();
+    this.g.notify('redrawn');
   }
 
   invalidate(): void {
@@ -157,9 +157,8 @@ export class Renderer<T> {
     g.body.paint();
     g.header.paint();
     g.stickyRows.render();
-    g.statusBar.render();
     this.checkViewport();
-    g.live.check();
+    g.notify('painted');
     if (g.server.active) {
       // a data source loads the blocks of the rows in view
       const [r0, r1] = g.frame.visibleRowRange();

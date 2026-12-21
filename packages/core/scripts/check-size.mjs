@@ -22,6 +22,8 @@ const write = process.argv.includes('--write');
 const SOURCES = {
   gridnova: 'src/index.ts',
   'gridnova/lite': 'src/lite.ts',
+  // not published yet: the future gridnova/core (src/display.ts)
+  'gridnova/display': 'src/display.ts',
   'gridnova/modules': 'src/modules/index.ts',
 };
 const sourceOf = (path) =>

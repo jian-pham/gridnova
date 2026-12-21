@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGrid, type Grid, type GridOptions } from '../src';
 import { choose, valueOf } from './helpers/select';
-import { buildFilter, splitFilter } from '../src/ui/FilterMenu';
+import { buildFilter, splitFilter } from '../src/features/filterMenu/FilterMenu';
 
 interface Row {
   id: number;

@@ -134,14 +134,17 @@ export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
   }
 
   const filters: MenuItem[] = [];
-  if (g.filterMenu.enabled(col))
-    filters.push({ id: 'filter', label: t('menuFilter'), action: () => g.filterMenu.open(col) });
-  if (g.opts.filterBuilder && col.isData && g.protection.allows('allowFilter'))
+  const filterMenu = g.maybe('filterMenu');
+  if (filterMenu?.enabled(col))
+    filters.push({ id: 'filter', label: t('menuFilter'), action: () => filterMenu.open(col) });
+  // each item offers a feature module's action only when the grid has the module
+  const builder = g.maybe('filterBuilder');
+  if (builder && g.opts.filterBuilder && col.isData && g.protection.allows('allowFilter'))
     filters.push({
       id: 'filterBuilder',
       label: t('menuFilterBuilder'),
       checked: !!g.state.advancedFilter,
-      action: () => g.filterBuilder.open(),
+      action: () => builder.open(),
     });
   menu.add(filters);
 
@@ -150,15 +153,16 @@ export function headerMenuItems<T>(g: GridCore<T>, col: Column<T>): MenuItem[] {
     menu.add(moveItems(g, col, t));
     // a protected sheet sizes and hides columns only with `allowFormatColumns`
     const format = g.protection.allows('allowFormatColumns');
+    const widthDialog = g.maybe('columnWidth');
     if (format)
       menu.add([
-        ...(col.def.resizable === false
+        ...(col.def.resizable === false || !widthDialog
           ? []
           : [
               {
                 id: 'columnWidth',
                 label: t('menuColumnWidth'),
-                action: () => void g.widthDialog.open(col.colId),
+                action: () => void widthDialog.open(col.colId),
               },
             ]),
         { id: 'autosize', label: t('menuAutosize'), action: () => g.cols.autoSize([col.colId]) },

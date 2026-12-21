@@ -36,7 +36,9 @@ export class DataService<T> {
     rows: T[],
     options: { index?: number; parentId?: string | number; focus?: boolean },
   ): RowNode<T>[] {
-    return this.g.sheetSvc.rowsFromCode(
+    const sheet = this.g.maybe('sheet');
+    if (!sheet) return this.addRowsNow(rows, options);
+    return sheet.rowsFromCode(
       () => this.addRowsNow(rows, options),
       (nodes) => nodes.length > 0,
     );
@@ -90,7 +92,9 @@ export class DataService<T> {
    * away give `#REF!` and those after them move up, in the same undo step.
    */
   deleteRows(target?: RowRef<T>[]): RowNode<T>[] {
-    return this.g.sheetSvc.rowsFromCode(
+    const sheet = this.g.maybe('sheet');
+    if (!sheet) return this.deleteRowsNow(target);
+    return sheet.rowsFromCode(
       () => this.deleteRowsNow(target),
       (nodes) => nodes.length > 0,
     );

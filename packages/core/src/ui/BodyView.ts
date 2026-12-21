@@ -1238,7 +1238,7 @@ export class BodyView<T> {
     // is left unfilled, and the range outline replaces the focus outline, so only one border shows.
     const active = multi ? sel.anchor : f;
     const runs = this.mergeRuns();
-    const finder = this.g.finder;
+    const finder = this.g.maybe('find');
     const cols = this.g.columns.displayed;
     const rowSelectable = this.g.opts.rowSelection !== 'none';
     let focusCell: HTMLElement | undefined;
@@ -1283,7 +1283,7 @@ export class BodyView<T> {
         cl.toggle('gn-cell-focus', isActive && !multi);
         cl.toggle('gn-cell-range', inR && !isActive);
         cl.toggle('gn-cell-range-active', inR && isActive);
-        const match = finder.query && cols[ci] ? finder.matchOf(n, cols[ci].colId) : 0;
+        const match = finder?.query && cols[ci] ? finder.matchOf(n, cols[ci].colId) : 0;
         cl.toggle('gn-cell-match', match === 1);
         cl.toggle('gn-cell-match-current', match === 2);
         setAria(cell, 'aria-selected', multi && inR ? 'true' : null);

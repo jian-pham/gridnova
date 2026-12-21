@@ -132,19 +132,19 @@ function sheetItems<T>(
         {
           id: 'insertColumnLeft',
           label: g.text('menuInsertColumnLeft'),
-          action: () => svc.insertColumn(col.colId, 'left'),
+          action: () => g.feature('sheet').insertColumn(col.colId, 'left'),
         },
         {
           id: 'insertColumnRight',
           label: g.text('menuInsertColumnRight'),
-          action: () => svc.insertColumn(col.colId, 'right'),
+          action: () => g.feature('sheet').insertColumn(col.colId, 'right'),
         },
       );
     if (guard.allows('allowDeleteColumns'))
       items.push({
         id: 'deleteColumn',
         label: g.text('menuDeleteColumn'),
-        action: () => svc.removeColumn(col.colId),
+        action: () => g.feature('sheet').removeColumn(col.colId),
       });
     if (items.length) items.push('separator');
     const colIndex = g.columns.displayed.indexOf(col);
@@ -258,7 +258,6 @@ function menuRows<T>(
  * the first or below the last, as a sheet does. One undo step each.
  */
 function rowItems<T>(g: GridCore<T>, rows: RowNode<T>[]): MenuItem[] {
-  const svc = g.sheetSvc;
   const count = rows.length;
   const first = rows[0];
   const last = rows[count - 1];
@@ -269,19 +268,19 @@ function rowItems<T>(g: GridCore<T>, rows: RowNode<T>[]): MenuItem[] {
       {
         id: 'insertRowAbove',
         label: many ? g.text('menuInsertRowsAbove', { count }) : g.text('menuInsertRowAbove'),
-        action: () => svc.insertRows(first.id, 'above', count),
+        action: () => g.feature('sheet').insertRows(first.id, 'above', count),
       },
       {
         id: 'insertRowBelow',
         label: many ? g.text('menuInsertRowsBelow', { count }) : g.text('menuInsertRowBelow'),
-        action: () => svc.insertRows(last.id, 'below', count),
+        action: () => g.feature('sheet').insertRows(last.id, 'below', count),
       },
     );
   if (g.protection.allows('allowDeleteRows'))
     items.push({
       id: 'deleteRow',
       label: many ? g.text('menuDeleteRows', { count }) : g.text('menuDeleteRow'),
-      action: () => svc.removeRows(rows),
+      action: () => g.feature('sheet').removeRows(rows),
     });
   return items;
 }
@@ -460,7 +459,7 @@ function noteItems<T>(g: GridCore<T>, node: RowNode<T>, col: Column<T>): MenuIte
       id: note ? 'editNote' : 'addNote',
       label: g.text(note ? 'menuEditNote' : 'menuAddNote'),
       hint: 'Shift+F2',
-      action: () => g.noteEditor.open(node.id, col.colId),
+      action: () => g.feature('noteEditor').open(node.id, col.colId),
     },
     {
       id: 'deleteNote',

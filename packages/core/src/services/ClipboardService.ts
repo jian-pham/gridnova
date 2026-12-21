@@ -7,7 +7,7 @@ import { toDate, toDateInputValue, toSerial } from '../utils/value';
 import { cleanRuns, isRichText, plainValue, richValue } from '../utils/richText';
 import { rewriteReferences } from '../formula/formula';
 import { matchesText, type ClipboardHtml, type ClipboardHtmlCell } from '../export/clipboardHtml';
-import { columnNumFmt } from './ExportService';
+import { columnNumFmt } from '../export/numFmt';
 
 /**
  * The typed formulas of a copy, by copied row and column (null: a value), and where each cell
@@ -429,7 +429,8 @@ export class ClipboardService<T> {
       const items: CellUpdate<T>[] = [];
       const formatted: Array<{ rowId: string; colId: string; format: CellFormat | null }> = [];
       // a cut from another sheet of the workbook: where each cut cell goes, in sheet places
-      const moves: Parameters<GridCore<T>['sheetSvc']['pasteCut']>[1] = [];
+      const moves: Array<{ from: { row: number; col: number }; to: { row: number; col: number } }> =
+        [];
       for (let i = 0; i < rowCount; i++) {
         const rowIndex = r.startRow + i;
         const node = g.display.rows[rowIndex];
@@ -483,7 +484,8 @@ export class ClipboardService<T> {
         });
         return true;
       };
-      if (moves.length) g.sheetSvc.pasteCut(source!.model!, moves, write);
+      const sheet = moves.length ? g.maybe('sheet') : undefined;
+      if (sheet) sheet.pasteCut(source!.model!, moves, write);
       else write();
     };
     if (ask.merges && !single && targetCols.length) {

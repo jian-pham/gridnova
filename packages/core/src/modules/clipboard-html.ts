@@ -14,3 +14,4 @@ export const clipboardHtmlModule: GridModule<'clipboardHtml'> = {
 
 export { parseClipboardHtml, toClipboardHtml } from '../export/clipboardHtml';
 export type { ClipboardHtml, ClipboardHtmlCell } from '../export/clipboardHtml';
+export type { RunLook } from '../utils/richText';

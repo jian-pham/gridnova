@@ -1,11 +1,11 @@
 import type { ExportOptions, GridOptions, RowData } from '../types';
 import type { GridCore } from '../core/GridCore';
-import type { ColumnModel, SheetLinks } from '../model/ColumnModel';
+import type { ColumnModel } from '../model/ColumnModel';
 import type { History } from '../model/History';
 import { Grid, type AnyGrid } from './Grid';
 import { exportWorkbook, getWorkbookBytes } from './workbook';
 import { isValidName, rewriteReferences, type FormulaReference } from '../formula/formula';
-import { rewriteModel } from '../services/SheetService';
+import { rewriteModel } from '../formula/rewriteModel';
 import { DEFAULT_LOCALE_TEXT, fillText, type LocaleText } from '../core/locale';
 import { el } from '../ui/elements';
 
@@ -70,7 +70,7 @@ const DATA_EVENTS = [
  * one sheet works out the formulas of the others again. `createWorkbook` makes the grids and a
  * tab strip; `linkSheets` links grids made elsewhere.
  */
-export class SheetLinker implements SheetLinks {
+export class SheetLinker {
   protected list: WorkbookSheetInfo[] = [];
   /** Workbook names: upper-case name → formula without `=`. */
   protected shared = new Map<string, string>();
@@ -79,32 +79,40 @@ export class SheetLinker implements SheetLinks {
   private bumps = 0;
   private refreshing = false;
 
+  /** @internal */
   resolve(name: string): ColumnModel<RowData> | undefined {
     const hit = this.find(name);
     return hit ? coreOf(hit.grid).columns : undefined;
   }
 
+  /** @internal */
   version(): number {
     let v = this.bumps;
     for (const s of this.list) v += coreOf(s.grid).rows.dataVersion;
     return v;
   }
 
+  /** @internal */
   nameOf<R>(model: ColumnModel<R>): string | undefined {
     return this.list.find((s) => coreOf(s.grid).columns === model)?.name;
   }
 
+  /** @internal */
   models(): ColumnModel<RowData>[] {
     return this.list.map((s) => coreOf(s.grid).columns);
   }
 
+  /** @internal */
   rewriteNames(fn: (ref: FormulaReference) => FormulaReference | '#REF!' | null): void {
     for (const [key, formula] of this.shared) this.shared.set(key, rewriteReferences(formula, fn));
     for (const key of Object.keys(this.names))
       this.names[key] = rewriteReferences(this.names[key], fn);
   }
 
-  /** Keeps the workbook names as they are now; the function returned puts them back. */
+  /**
+   * @internal Keeps the workbook names as they are now; the function returned puts them
+   * back.
+   */
   saveNames(): () => void {
     const shared = new Map(this.shared);
     const names = { ...this.names };
@@ -115,11 +123,13 @@ export class SheetLinker implements SheetLinks {
     };
   }
 
+  /** @internal */
   historyOf<R>(model: ColumnModel<R>): History | undefined {
     const hit = this.list.find((s) => coreOf(s.grid).columns === model);
     return hit ? coreOf(hit.grid).history : undefined;
   }
 
+  /** @internal */
   namesOf<R>(model: ColumnModel<R>):
     | {
         get(): Record<string, string> | undefined;

@@ -158,8 +158,9 @@ export class CellEditing<T> {
     if (!node || !col || !g.isEditable(node, col, r)) return false;
     if ((this.session || this.row) && !this.stop()) return false;
     if (!f || f.rowIndex !== r || f.colIndex !== c) g.selection.set({ rowIndex: r, colIndex: c });
-    void g.form.open(node, { focus: col.colId }, initialKey);
-    return g.form.isOpen;
+    const form = g.feature('rowForm');
+    void form.open(node, { focus: col.colId }, initialKey);
+    return form.isOpen;
   }
 
   private onKey(e: KeyboardEvent, session: EditSession<T>): void {

@@ -8,16 +8,11 @@ import type {
   SelectOption,
 } from '../types';
 import { normalizeOptions } from '../model/ColumnModel';
-import { createSelect, PopupList, useNative } from '../ui/Select';
+import { createSelect, PopupList } from '../ui/Select';
 import { toDateInputValue } from '../utils/value';
 import { plainValue } from '../utils/richText';
 import { numberEditor as numberInputEditor } from './numberInput';
-import { dateEditor as calendarDateEditor, dateRangeEditor, dateTimeEditor } from './dateEditors';
-import { multiSelectEditor } from './multiSelect';
-import { treeSelectEditor } from './treeSelect';
-import { fileEditor } from './fileInput';
-import { ratingEditor } from '../ui/renderers/rating';
-import { sliderEditor } from '../ui/renderers/slider';
+import { missingModule } from '../core/modules';
 
 function input<T>(type: string, p: EditorParams<T>, initial: string): CellEditor {
   const el = document.createElement('input');
@@ -290,26 +285,29 @@ const textareaEditor: EditorFactory = (p) => {
 };
 
 /** The grid's calendar, or the browser's date box with `nativeControls`. */
-const dateEditor: EditorFactory = (p) =>
-  useNative(p.api.getOptions())
-    ? nativeDateEditor(p)
-    : calendarDateEditor(p.column.def.dateInput)(p);
+/** The browser's date input: the `date` editor without the editors module (which brings the calendar). */
+export const nativeDate: EditorFactory = (p) => nativeDateEditor(p);
 
-export const builtinEditors: Record<BuiltinEditor, EditorFactory> = {
+/** The editors of the editors module (`gridnova/modules/editors`), by name. */
+export const RICH_EDITORS: readonly BuiltinEditor[] = [
+  'datetime',
+  'daterange',
+  'multiselect',
+  'treeselect',
+  'file',
+  'rating',
+  'slider',
+];
+
+/** The editors every grid has; the editors module adds the calendar and the rich ones. */
+export const builtinEditors: Partial<Record<BuiltinEditor, EditorFactory>> = {
   text: textEditor,
   number: numberEditor,
-  date: dateEditor,
-  datetime: (p) => dateTimeEditor(p.column.def.dateInput)(p),
-  daterange: (p) => dateRangeEditor(p.column.def.dateInput)(p),
+  date: nativeDate,
   select: selectEditor,
-  multiselect: (p) => multiSelectEditor(p.column.def.multiSelect)(p),
-  treeselect: treeSelectEditor(),
   checkbox: checkboxEditor,
   combo: comboEditor,
   textarea: textareaEditor,
-  file: fileEditor(),
-  rating: ratingEditor(),
-  slider: sliderEditor(),
 };
 
 const DEFAULT_EDITOR: Record<string, BuiltinEditor> = {
@@ -330,6 +328,7 @@ export function editorFor<T>(
   const def = p.column.def;
   const name = e ?? (def.formulas ? 'text' : def.lookup ? 'combo' : DEFAULT_EDITOR[p.column.type]);
   const factory = editors.get(name ?? 'text');
+  if (!factory && RICH_EDITORS.includes(name as BuiltinEditor)) throw missingModule('editors');
   if (!factory) throw new Error(`[gridnova] unknown editor "${String(e)}"`);
   return factory(p);
 }

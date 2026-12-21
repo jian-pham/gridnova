@@ -12,7 +12,7 @@ import {
 import { isBlank } from '../utils/value';
 import { PANES } from './Frame';
 import { appendContent, checkbox } from './CellView';
-import { filterKind } from './FilterMenu';
+import { filterKind } from './filterOps';
 import { addIcon } from './icons';
 import { clear, el } from './elements';
 import { createSelect } from './Select';
@@ -295,7 +295,7 @@ export class HeaderView<T> {
         cell.classList.add('gn-align-right');
       }
       if (g.state.filter[col.colId]) cell.classList.add('gn-filtered');
-      if (g.filterMenu.enabled(col)) {
+      if (g.maybe('filterMenu')?.enabled(col)) {
         const btn = el('span', 'gn-header-tool gn-filter-btn', cell);
         btn.setAttribute('role', 'button');
         btn.setAttribute('aria-label', g.text('filterButton'));
@@ -428,7 +428,7 @@ export class HeaderView<T> {
   paint(): void {
     const { g } = this;
     const r = g.paintedRange();
-    const filtering = g.filterMenu.column?.colId;
+    const filtering = g.maybe('filterMenu')?.column?.colId;
     g.frame.header.el.querySelectorAll<HTMLElement>('.gn-sheet-letter').forEach((h) => {
       const ci = Number(h.dataset.c);
       h.classList.toggle('gn-header-active', !!r && ci >= r.startCol && ci <= r.endCol);

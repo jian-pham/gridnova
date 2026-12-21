@@ -339,7 +339,7 @@ describe('pivot drill-down on the server', () => {
     expect(dialog.querySelector('h2')!.textContent).toContain('…');
     await settle();
     expect(dialog.querySelector('h2')!.textContent).toContain('7');
-    const inner = (grid as any).core.pivotDrill.grid as Grid<Sale>;
+    const inner = (grid as any).core.pivot.drill.grid as Grid<Sale>;
     expect(inner.getRowData().length).toBe(7);
   });
 

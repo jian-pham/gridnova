@@ -132,16 +132,15 @@ export class QueryService<T> {
     return !!o.queryAssistant && o.queryBar !== false;
   }
 
-  /** Shows or hides the input in the status bar; called with the status bar's render. */
-  render(): void {
+  /** Shows or hides the input in the status bar (`host`); called with the status bar's render. */
+  render(host: HTMLElement): void {
     const { g } = this;
     const on = this.barEnabled;
     this.bar.hidden = !on;
     if (!on) return;
-    if (this.bar.parentElement !== g.statusBar.el) {
+    if (this.bar.parentElement !== host) {
       // after the row count, before the range values
-      const grow = g.statusBar.el.querySelector('.gn-pager-grow');
-      g.statusBar.el.insertBefore(this.bar, grow);
+      host.insertBefore(this.bar, host.querySelector('.gn-pager-grow'));
     }
     this.input.placeholder = g.text('askPlaceholder');
     this.input.setAttribute('aria-label', g.text('askLabel'));

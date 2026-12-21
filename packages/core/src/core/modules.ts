@@ -1,16 +1,97 @@
-// Feature modules: the heavy parts of the grid (file writers and readers, charts, pivot,
-// formula functions, AI hooks, rich clipboard) that `gridnova/lite` leaves out. Services
-// keep their place in the core and ask for a module's code when they need it, so that only
-// type imports point at the heavy files from here. The `gridnova` entry registers every
-// module; `gridnova/lite` registers none.
+// Feature modules (docs/MODULES.md). Two kinds, which a module can combine:
+// - parts: code a service of the core calls into (file writers and readers, charts, pivot,
+//   formula functions, rich clipboard). The core asks for it with `need(name)`.
+// - a feature: a service of its own (`create`), made only for grids that have the module,
+//   reached with `feature(name)`. Its files live in src/features/<name>/, which the core
+//   never imports: the service's type reaches the core through `FeatureServices`, which
+//   the feature fills in with a `declare module` of this file.
+// The `gridnova` entry registers every module; `gridnova/lite` registers those it has
+// always held (the row form); the display grid (src/display.ts) registers none.
 import type { GridCore } from './GridCore';
-import type { RowData } from '../types';
+import type { EditorFactory, RowData } from '../types';
+import type { NamedRenderer } from '../ui/sparkline';
 import type { FormulaFunction } from '../formula/formula';
 import type { LazyContext } from '../formula/functions';
 
 /** Names of the feature modules. */
 export type GridModuleName =
-  'excel' | 'pdf' | 'word' | 'charts' | 'pivot' | 'formulas' | 'clipboardHtml' | 'ai';
+  | 'excel'
+  | 'pdf'
+  | 'word'
+  | 'charts'
+  | 'pivot'
+  | 'formulas'
+  | 'clipboardHtml'
+  | 'ai'
+  | 'rowForm'
+  | 'import'
+  | 'find'
+  | 'export'
+  | 'sheet'
+  | 'serverRows'
+  | 'lazyTree'
+  | 'responsive'
+  | 'alignedGrids'
+  | 'flash'
+  | 'filterBuilder'
+  | 'columnWidth'
+  | 'noteEditor'
+  | 'sidePanel'
+  | 'toolbar'
+  | 'groupPanel'
+  | 'statusBar'
+  | 'liveViewport'
+  | 'filterMenu'
+  | 'editors'
+  | 'renderers';
+
+/** The version of the module contract this core speaks. A module of another one is refused. */
+export const MODULE_CONTRACT = 1;
+
+/** What the core asks of every feature's service. */
+/**
+ * What the core asks of every feature's service: the grid's lifecycle, as hooks the core runs
+ * for each service that has them. A feature never needs the core to name it.
+ */
+export interface FeatureService {
+  /** The grid is in the page and its handlers listen; the first render comes next. */
+  attach?(): void;
+  /** After the first render, once a saved state is back. */
+  ready?(): void;
+  /** Before a full redraw lays the grid out: bars and panels around the body draw themselves. */
+  beforeLayout?(): void;
+  /** The frame laid itself out: the sizes of the grid's parts are known. */
+  laidOut?(): void;
+  /** After a redraw of the rows (full or not): the columns have their widths. */
+  redrawn?(): void;
+  /** After the rows in view were painted, scrolling included. */
+  painted?(): void;
+  /** `setOptions` is about to apply these options; the grid redraws next. */
+  optionsChanging?(options: Readonly<Record<string, unknown>>): void;
+  /** `setOptions` applied these options and the grid redrew. */
+  optionsChanged?(options: Readonly<Record<string, unknown>>): void;
+  /** Runs when the grid is destroyed. */
+  destroy?(): void;
+}
+
+/** What a module adds to the registries of the grids that have it, by name. */
+export interface ModuleContributions {
+  /** Cell editors (`editor: 'datetime'`). */
+  editors?: Readonly<Record<string, EditorFactory<RowData>>>;
+  /** Renderers by name (`renderer: 'rating'`). */
+  renderers?: Readonly<Record<string, NamedRenderer>>;
+}
+
+/** The lifecycle hooks of a feature's service (`GridCore.notify`). */
+export type FeatureHook = keyof FeatureService;
+
+/**
+ * The service of each feature module, by module name. Empty here: each feature adds itself
+ * with `declare module '../../core/modules' { interface FeatureServices<T> { … } }`, so the
+ * core knows the type without importing the feature's files.
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unused-vars
+export interface FeatureServices<T = RowData> {}
 
 /** The services the AI module adds to a grid. */
 export interface AiServices<T = RowData> {
@@ -20,7 +101,7 @@ export interface AiServices<T = RowData> {
   query: GridCore<T>['query'];
 }
 
-/** What each module brings: the functions the core calls into. @internal */
+/** What each module brings: the functions the core calls into. Not part of the public API. */
 export interface GridModuleParts {
   excel: {
     buildXlsx: typeof import('../export/xlsx').buildXlsx;
@@ -43,7 +124,10 @@ export interface GridModuleParts {
     openPivotChart: typeof import('../ui/RangeChart').openPivotChart;
     rangeChartData: typeof import('../ui/RangeChart').rangeChartData;
   };
-  pivot: { buildPivot: typeof import('../model/pivot').buildPivot };
+  pivot: {
+    buildPivot: typeof import('../model/pivot').buildPivot;
+    create<T>(core: GridCore<T>): import('../services/PivotService').PivotService<T>;
+  };
   formulas: {
     functions: Record<string, FormulaFunction>;
     lazy: Record<string, (ctx: LazyContext) => unknown>;
@@ -54,17 +138,40 @@ export interface GridModuleParts {
     alignRuns: typeof import('../export/clipboardHtml').alignRuns;
   };
   ai: { create<T>(core: GridCore<T>): AiServices<T> };
+  flash: {
+    create<T>(core: GridCore<T>): import('../ui/CellFlash').CellFlash<T>;
+  };
+  alignedGrids: {
+    create<T>(core: GridCore<T>): import('../services/AlignService').AlignService<T>;
+  };
+  responsive: {
+    create<T>(core: GridCore<T>): import('../ui/Adaptive').Adaptive<T>;
+  };
+  lazyTree: {
+    create<T>(core: GridCore<T>): import('../services/TreeLoader').TreeLoader<T>;
+  };
+  serverRows: {
+    create<T>(core: GridCore<T>): import('../services/ServerRows').ServerRows<T>;
+  };
 }
 
 /**
- * A feature module, from `gridnova/modules/<name>` (all of them: `gridnova/modules`): pass it in `modules` (one grid) or to
- * `registerModules` (every grid made afterwards). Only `gridnova/lite` needs them; the
- * `gridnova` entry registers them all.
+ * A feature module, from `gridnova/modules/<name>` (all of them: `gridnova/modules`): pass
+ * it in `modules` (one grid) or to `registerModules` (every grid made afterwards). Only
+ * `gridnova/lite` needs them; the `gridnova` entry registers them all.
  */
 export interface GridModule<N extends GridModuleName = GridModuleName> {
   readonly name: N;
+  /** @internal The module contract it was written for (default 1, see `MODULE_CONTRACT`). */
+  readonly contract?: number;
+  /** @internal Modules it builds on: a grid without them refuses it, naming their imports. */
+  readonly requires?: readonly GridModuleName[];
   /** @internal */
-  readonly parts: GridModuleParts[N];
+  readonly parts?: N extends keyof GridModuleParts ? GridModuleParts[N] : never;
+  /** @internal Makes the module's service for one grid (`GridCore.feature(name)`). */
+  readonly create?: <T>(core: GridCore<T>) => object;
+  /** @internal What it adds to the core's registries, by name. */
+  readonly contributes?: ModuleContributions;
   /** @internal Runs once, the first time the module is registered or passed to a grid. */
   readonly setup?: () => void;
 }
@@ -79,6 +186,27 @@ const IMPORT: Record<GridModuleName, [string, string]> = {
   formulas: ['formulaModule', 'formulas'],
   clipboardHtml: ['clipboardHtmlModule', 'clipboard-html'],
   ai: ['aiModule', 'ai'],
+  rowForm: ['rowFormModule', 'row-form'],
+  import: ['importModule', 'import'],
+  find: ['findModule', 'find'],
+  export: ['exportModule', 'export'],
+  sheet: ['sheetModule', 'sheet'],
+  serverRows: ['serverRowsModule', 'server-rows'],
+  lazyTree: ['lazyTreeModule', 'lazy-tree'],
+  responsive: ['responsiveModule', 'responsive'],
+  alignedGrids: ['alignedGridsModule', 'aligned-grids'],
+  flash: ['flashModule', 'flash'],
+  filterBuilder: ['filterBuilderModule', 'filter-builder'],
+  columnWidth: ['columnWidthModule', 'column-width'],
+  noteEditor: ['noteEditorModule', 'note-editor'],
+  sidePanel: ['sidePanelModule', 'side-panel'],
+  toolbar: ['toolbarModule', 'toolbar'],
+  groupPanel: ['groupPanelModule', 'group-panel'],
+  statusBar: ['statusBarModule', 'status-bar'],
+  liveViewport: ['liveViewportModule', 'live-viewport'],
+  filterMenu: ['filterMenuModule', 'filter-menu'],
+  editors: ['editorsModule', 'editors'],
+  renderers: ['renderersModule', 'renderers'],
 };
 
 /** What each module does, for error messages. */
@@ -91,6 +219,28 @@ const FEATURE: Record<GridModuleName, string> = {
   formulas: 'the built-in formula functions',
   clipboardHtml: 'the rich (HTML) clipboard',
   ai: 'AI columns, smart paste, the query assistant and agent tools',
+  rowForm: "the row form (openRowForm, editType: 'form')",
+  import: 'importing files and rows (importFile, importRows, openImportDialog)',
+  find: 'the find bar (openFind, find, findNext)',
+  export: 'CSV, Excel, PDF and Word export and print (exportCsv, print)',
+  sheet: 'inserting and deleting sheet columns and rows (spreadsheet, insertColumn, insertRow)',
+  serverRows: 'rows loaded from a dataSource (dataSource, refreshServerRows)',
+  lazyTree: 'tree children loaded when a row opens (treeData.getChildren)',
+  responsive: 'columns that hide on narrow screens (responsive)',
+  alignedGrids: 'grids aligned with this one (alignedGrids, setAlignedGrids)',
+  flash: 'flashing changed cells (flashChanges, flashCells)',
+  filterBuilder: 'the filter builder (openFilterBuilder)',
+  columnWidth: "the header menu's column width dialog",
+  noteEditor: 'the cell note editor (openNoteEditor)',
+  sidePanel: 'the side panel (sidePanel, openSidePanel)',
+  toolbar: 'the toolbar (toolbar)',
+  groupPanel: 'the group panel (groupPanel)',
+  statusBar: 'the status bar (statusBar)',
+  liveViewport: 'live values for the rows in view (viewportSource)',
+  filterMenu: 'the filter popup (filterMenu, openFilterMenu)',
+  editors:
+    'the calendar and the rich editors (datetime, daterange, multiselect, treeselect, file, rating, slider)',
+  renderers: 'the renderers by name (rating, progress, image, avatar, tags, file, treeselect)',
 };
 
 /** The error thrown when a feature's module is not registered. It names the import to add. */
@@ -109,6 +259,12 @@ const setUp = new WeakSet<GridModule>();
 /** Runs a module's one-time setup (the formula functions fill the shared library). */
 export function setupModule(module: GridModule): void {
   if (setUp.has(module)) return;
+  const contract = module.contract ?? 1;
+  if (contract !== MODULE_CONTRACT)
+    throw new Error(
+      `gridnova: the ${module.name} module was written for module contract ${contract}; this ` +
+        `grid speaks contract ${MODULE_CONTRACT}. Use versions of the grid and the module that match.`,
+    );
   setUp.add(module);
   module.setup?.();
 }
@@ -125,7 +281,7 @@ export function registerModules(...modules: GridModule[]): void {
 }
 
 /** A registered module's code (no grid at hand); throws an error naming its import without it. */
-export function registeredModule<N extends GridModuleName>(name: N): GridModuleParts[N] {
+export function registeredModule<N extends keyof GridModuleParts>(name: N): GridModuleParts[N] {
   const module = registered.get(name);
   if (!module) throw missingModule(name);
   return module.parts as GridModuleParts[N];
@@ -140,6 +296,15 @@ export function resolveModules(
     setupModule(m);
     out.set(m.name, m);
   }
+  for (const m of out.values())
+    for (const need of m.requires ?? [])
+      if (!out.has(need)) {
+        const [id, path] = IMPORT[need];
+        throw new Error(
+          `gridnova: the ${m.name} module needs the ${need} module (${FEATURE[need]}). Add ` +
+            `\`import { ${id} } from 'gridnova/modules/${path}'\` and pass it with the other.`,
+        );
+      }
   return out;
 }
 

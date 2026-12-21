@@ -4,7 +4,7 @@ import type { GridCore } from '../core/GridCore';
 import { sheetNames, XLSX_MIME } from '../export/xlsx';
 import { registeredModule } from '../core/modules';
 import type { SheetLayout } from '../export/excelFormula';
-import type { WorkbookFormulaLinks } from '../services/ExportService';
+import type { WorkbookFormulaLinks } from '../export/workbookLinks';
 import { downloadBlob } from '../ui/elements';
 
 /** One sheet of `exportWorkbook`: a grid, the sheet's name and the grid's export options. */
@@ -40,7 +40,7 @@ function linksOf(sheets: WorkbookSheet[]): WorkbookFormulaLinks {
     if (i < 0) return null;
     let layout = layouts.get(i);
     if (!layout) {
-      layout = coreOf(sheets[i].grid).exporter.formulaLayout(optionsOf(sheets[i], i));
+      layout = coreOf(sheets[i].grid).feature('export').formulaLayout(optionsOf(sheets[i], i));
       layouts.set(i, layout);
     }
     return { name: names[i], layout };
@@ -55,7 +55,7 @@ function linksOf(sheets: WorkbookSheet[]): WorkbookFormulaLinks {
 export function getWorkbookBytes(sheets: WorkbookSheet[]): Uint8Array {
   const links = linksOf(sheets);
   return writerOf(sheets)(
-    sheets.map((s, i) => coreOf(s.grid).exporter.sheet(optionsOf(s, i), links)),
+    sheets.map((s, i) => coreOf(s.grid).feature('export').sheet(optionsOf(s, i), links)),
   );
 }
 
@@ -64,7 +64,7 @@ export async function getWorkbookBytesAsync(sheets: WorkbookSheet[]): Promise<Ui
   const links = linksOf(sheets);
   return writerOf(sheets)(
     await Promise.all(
-      sheets.map((s, i) => coreOf(s.grid).exporter.sheetAsync(optionsOf(s, i), links)),
+      sheets.map((s, i) => coreOf(s.grid).feature('export').sheetAsync(optionsOf(s, i), links)),
     ),
   );
 }
