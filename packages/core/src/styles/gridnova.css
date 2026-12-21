@@ -1093,6 +1093,19 @@
   z-index: 2;
   padding: 0;
   overflow: visible;
+  /* the cell's own text stays under the editor: hidden, or in a narrow cell it spills out
+     beside it (overflow is visible for the editor's ring) */
+  color: transparent;
+}
+
+.gn-cell-editing > :not(:last-child, .gn-editor) {
+  visibility: hidden;
+}
+
+/* the editor is the cell's last child; the grid's own also carry .gn-editor */
+.gn-cell-editing > :last-child,
+.gn-cell-editing > .gn-editor {
+  color: var(--gn-fg);
 }
 
 /*
@@ -5407,6 +5420,21 @@ gn-grid {
   box-sizing: border-box;
   opacity: 0.45;
   pointer-events: none;
+}
+
+/* in a narrow cell the text gets the room: no calendar mark (Alt+Down still opens it) */
+.gn-cell-editing:has(> .gn-editor-date) {
+  container-type: inline-size;
+}
+
+@container (max-width: 100px) {
+  .gn-editor-date::after {
+    display: none;
+  }
+
+  .gn-editor-date-input {
+    padding: 0 6px;
+  }
 }
 
 .gn-editor-date.gn-date-invalid .gn-editor-date-input {
