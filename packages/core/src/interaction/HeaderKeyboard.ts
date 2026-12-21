@@ -20,8 +20,8 @@ let seq = 0;
 /**
  * The keyboard in the header. ↑ on the first row moves into the column's header; there ← → move
  * along the headers, ↑ ↓ between a column and its groups, ↓ from a column's header goes back to
- * the rows. Enter sorts (Shift+Enter adds to the sort), or opens and closes a collapsible
- * group; Space toggles the select-all checkbox; Alt+↓ opens the filter popup; Shift+F10 or the
+ * the rows. Enter sorts (Shift+Enter adds to the sort; on a group, by its first column), or
+ * opens and closes a collapsible group; Space toggles the select-all checkbox; Alt+↓ opens the filter popup; Shift+F10 or the
  * menu key the header menu; Alt+→ / Alt+← widen and narrow the column, or on a group's cell
  * its columns in proportion (`widenColumn`, `narrowColumn`; Shift for a larger step); Escape
  * goes back to the rows. The root keeps the focus, as for cells: `aria-activedescendant`
@@ -127,9 +127,12 @@ export class HeaderKeyboard<T> {
         return false;
       case 'Enter':
         if (group) {
+          // a collapsible group opens and closes; another sorts by its first column, as a click
           const id = g.columns.groupIdOf(group);
+          const by = g.view.groupSortColumn(group);
           if (id && g.columns.isCollapsible(group))
             g.cols.setGroupOpened(id, !g.columns.isGroupOpen(id));
+          else if (by) g.view.cycleSort(by.colId, e.shiftKey || ctrl);
         } else if (col.special === 'check') this.toggleAll();
         else if (g.view.isSortable(col)) g.view.cycleSort(col.colId, e.shiftKey || ctrl);
         return handled();

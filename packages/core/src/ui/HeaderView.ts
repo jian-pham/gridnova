@@ -218,6 +218,7 @@ export class HeaderView<T> {
         if (grp.headerClass) cell.classList.add(grp.headerClass);
         this.wrapClasses(cell, grp);
         if (this.g.columns.isCollapsible(grp)) this.groupToggle(cell, grp);
+        if (this.g.view.groupSortColumn(grp)) cell.classList.add('gn-sortable');
         this.groupCells.set(cell, grp);
         seg = { group: grp, width: col.width, cell };
       });

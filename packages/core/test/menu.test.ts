@@ -177,6 +177,9 @@ describe('group header menu', () => {
     grid = grouped();
     expect(rightClick(groupHeader()).defaultPrevented).toBe(true);
     expect(ids()).toEqual([
+      'sortAsc',
+      'sortDesc',
+      'clearSort',
       'pinLeft',
       'pinRight',
       'unpin',
@@ -197,6 +200,15 @@ describe('group header menu', () => {
         .filter((c) => !c.hidden)
         .map((c) => c.colId),
     ).toEqual(['name']);
+  });
+
+  it('sorts by the first column of the group, as its header does', () => {
+    grid = grouped();
+    rightClick(groupHeader());
+    item('sortDesc').click();
+    expect(grid.getSortModel()).toEqual([{ colId: 'team', dir: 'desc' }]);
+    rightClick(groupHeader());
+    expect(item('sortDesc').getAttribute('aria-checked')).toBe('true');
   });
 
   it('can be changed, replaced or turned off', () => {

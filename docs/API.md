@@ -338,7 +338,7 @@ grid.on('beforeRowsDelete', (e) => {
 
 Notes:
 
-- Header events: `headerClick` fires for a click, not a drag; sorting follows unless `beforeSort` cancels. `headerGroupClick` and `headerGroupContextMenu` fire on group headers (columns with `children`), with the group definition and its shown leaf columns. Sort, resize, move, pin and hide also report through `sortChanged` and the `column…` events.
+- Header events: `headerClick` fires for a click, not a drag; sorting follows unless `beforeSort` cancels. `headerGroupClick` and `headerGroupContextMenu` fire on group headers (columns with `children`), with the group definition and its shown leaf columns. A click on a group header (or Enter on one that does not collapse) sorts by the first of its shown columns that can sort, Shift or Ctrl adding to the sort; `event.preventDefault()` in `headerGroupClick`, or `sortable: false` on the group, keeps it from sorting. The group header menu has the same Sort ascending, Sort descending and Clear sort items, for that column. Sort, resize, move, pin and hide also report through `sortChanged` and the `column…` events.
 - `cellKeyDown` runs before the grid handles the key: `e.event.preventDefault()` keeps the grid from handling it, so you can take over a shortcut.
 - Listen to `cellValuesChanged` rather than `cellValueChanged` to save or recalculate once per paste or fill, not once per cell.
 - `viewportChanged` fires when the rows in view change, from scrolling, resizing or new data. Use it to load data lazily.
