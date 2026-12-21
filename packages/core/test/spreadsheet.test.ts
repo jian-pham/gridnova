@@ -90,7 +90,14 @@ describe('spreadsheet mode', () => {
   it('keeps letters and numbers to the data order when sorted or moved', () => {
     grid = make();
     grid.setSortModel([{ colId: 'qty', dir: 'desc' }]);
-    const numbers = [...host.querySelectorAll('.gn-cell-rownum')].map((e) => e.textContent);
+    // in row order: rows keep their elements when a sort moves them
+    const numbers = [...host.querySelectorAll<HTMLElement>('.gn-cell-rownum')]
+      .sort(
+        (a, b) =>
+          Number(a.closest<HTMLElement>('.gn-row')!.dataset.r) -
+          Number(b.closest<HTMLElement>('.gn-row')!.dataset.r),
+      )
+      .map((e) => e.textContent);
     expect(numbers).toEqual(['3', '1', '2', '4']);
     grid.moveColumn('price', 1);
     expect(grid.getCellAddress(2, 'price')).toBe('C2');

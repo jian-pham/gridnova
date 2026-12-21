@@ -509,7 +509,7 @@ export class ViewService<T> {
     if (!this.g.events.ask('beforeSort', ask)) return;
     this.g.state.sort = ask.sort.filter((s) => this.g.columns.get(s.colId));
     this.g.state.page = 0;
-    this.g.renderer.refresh();
+    this.g.renderer.resort();
     this.g.events.emit('sortChanged', { sort: this.getSort() });
   }
 

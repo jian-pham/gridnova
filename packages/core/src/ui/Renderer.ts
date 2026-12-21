@@ -34,6 +34,22 @@ export class Renderer<T> {
     this.redraw();
   }
 
+  /**
+   * The sort changed: the rows are worked out again, the rows that stay in view keep their
+   * elements and the header keeps its cells, only their sort marks change. Rebuilt under the
+   * pointer, the header cell would lose its hover look for a moment and blink.
+   */
+  resort(): void {
+    const { g } = this;
+    if (g.destroyed) return;
+    g.editing.commitQuietly();
+    g.body.snapshot();
+    g.view.compute();
+    if (!this.moveRows([])) return this.redraw();
+    g.header.updateSort();
+    g.notify('redrawn');
+  }
+
   redraw(): void {
     const { frame, header, body, footer } = this.g;
     // the bars and panels around the body (side panel first) take their room: the columns lay

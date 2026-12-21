@@ -134,6 +134,18 @@ describe('animateRows', () => {
     ]);
   });
 
+  it('does not slide rows from or to the buffer drawn outside the view', () => {
+    // without layout 30 rows are in view, and 6 more are drawn below as a buffer
+    const g = make({ rowData: rows(40) });
+    g.setSortModel([{ colId: 'name', dir: 'desc' }]);
+    const slid = moves().map((m) => Number(m.split(':')[0]));
+    // r035 (buffer) to row 4 would cross the whole view; r005 to row 34 would leave it
+    expect(slid).not.toContain(4);
+    expect(slid).not.toContain(34);
+    // r010 to row 29: in view on both ends
+    expect(slid).toContain(29);
+  });
+
   it('does not animate rows that come from outside the viewport', () => {
     const g = make({ rowData: rows(200) });
     g.setSortModel([{ colId: 'name', dir: 'desc' }]);

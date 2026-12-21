@@ -97,9 +97,9 @@ describe('row hover', () => {
   it('hides the tint after a navigation key until the mouse moves', () => {
     const { hovered, over } = hoverGrid();
     over(1);
-    host.querySelector('.gn-grid, [role="grid"]')!.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
-    );
+    host
+      .querySelector('.gn-grid, [role="grid"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(hovered()).toEqual([]);
     over(2);
     expect(hovered()).toEqual([]);
@@ -107,6 +107,43 @@ describe('row hover', () => {
     Object.defineProperty(move, 'movementX', { value: 3 });
     host.querySelector('.gn-body')!.dispatchEvent(move);
     expect(hovered()).toEqual(['2']);
+  });
+});
+
+describe('sorting from the header', () => {
+  it('keeps the header cells and the rows, and swaps only the sort marks', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    grid = createGrid<Row>(host, {
+      columns: [{ field: 'a' }, { field: 'b' }],
+      rowData: [
+        { a: 2, b: 1 },
+        { a: 1, b: 2 },
+        { a: 3, b: 3 },
+      ],
+    });
+    const header = (c: string) =>
+      host.querySelector<HTMLElement>(`.gn-header-leaf[data-col-id="${c}"]`)!;
+    const a = header('a');
+    const b = header('b');
+    const rows = [...host.querySelectorAll('.gn-pane-center .gn-row')];
+    grid.setSortModel([{ colId: 'a', dir: 'asc' }]);
+    expect(header('a')).toBe(a);
+    expect(a.querySelector('.gn-sort-asc')).not.toBeNull();
+    expect(a.getAttribute('aria-sort')).toBe('ascending');
+    expect([...host.querySelectorAll('.gn-pane-center .gn-row')].sort()).toEqual(rows.sort());
+    const shown = () =>
+      [...host.querySelectorAll<HTMLElement>('.gn-pane-center .gn-row')]
+        .sort((x, y) => Number(x.dataset.r) - Number(y.dataset.r))
+        .map((r) => r.querySelector('.gn-cell')!.textContent);
+    expect(shown()).toEqual(['1', '2', '3']);
+    grid.setSortModel([{ colId: 'b', dir: 'desc' }]);
+    expect(header('b')).toBe(b);
+    expect(a.querySelector('.gn-sort')).toBeNull();
+    expect(a.hasAttribute('aria-sort')).toBe(false);
+    expect(b.querySelector('.gn-sort-desc')).not.toBeNull();
+    expect(b.querySelector('.gn-sort')!.previousElementSibling?.className).toBe('gn-header-label');
+    expect(shown()).toEqual(['3', '1', '2']);
   });
 });
 
