@@ -75,6 +75,9 @@ export class MouseHandler<T> {
     this.pendingRow = null;
     if (pending && !this.g.selection.isMulti) {
       this.g.select.selectNodes([pending.node], true, pending.toggle);
+    } else if (pending && !pending.toggle) {
+      // a plain press replaces the row selection; dragged into a range, it selects no row
+      this.g.select.followFocus();
     }
     this.g.select.endCheckDrag();
     if (this.fillSource) this.endFill(e);
@@ -193,6 +196,9 @@ export class MouseHandler<T> {
     if (f && f.rowIndex === hit.rowIndex && f.colIndex === hit.colIndex) return;
     g.selection.set({ rowIndex: hit.rowIndex, colIndex: hit.colIndex }, true);
     g.select.afterChange(false);
+    // a plain press replaces the row selection, and a range selects no row: drop it as soon
+    // as the drag leaves the first cell, not on release, so the old row is not shown meanwhile
+    if (this.pendingRow && !this.pendingRow.toggle && g.selection.isMulti) g.select.followFocus();
   }
 
   /**

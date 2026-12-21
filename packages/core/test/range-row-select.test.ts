@@ -60,11 +60,40 @@ describe('row selection by clicking a cell, with range selection', () => {
     expect(host.querySelectorAll('.gn-row-selected')).toHaveLength(0);
   });
 
-  it('keeps the rows selected before when a range is dragged', () => {
+  it('drops the row an earlier click selected when a range is dragged', () => {
     grid = make();
     down(0, 0);
     up();
     drag([1, 0], [3, 1]);
+    expect(selected()).toEqual([]);
+    expect(host.querySelectorAll('.gn-row-selected')).toHaveLength(0);
+  });
+
+  it('drops the earlier row as soon as the drag leaves the first cell', () => {
+    grid = make();
+    down(0, 0);
+    up();
+    const target = cell(3, 1);
+    const original = document.elementFromPoint;
+    document.elementFromPoint = () => target;
+    down(1, 0);
+    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 5, clientY: 5 }));
+    expect(selected()).toEqual([]); // still pressed
+    up();
+    document.elementFromPoint = original;
+  });
+
+  it('keeps the rows selected before when a range is dragged with Ctrl', () => {
+    grid = make();
+    down(0, 0);
+    up();
+    const target = cell(3, 1);
+    const original = document.elementFromPoint;
+    document.elementFromPoint = () => target;
+    down(1, 0, { ctrlKey: true });
+    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 5, clientY: 5 }));
+    up();
+    document.elementFromPoint = original;
     expect(selected()).toEqual([1]);
   });
 
@@ -83,5 +112,56 @@ describe('row selection by clicking a cell, with range selection', () => {
     expect(selected()).toEqual([2]);
     up();
     expect(selected()).toEqual([2]);
+  });
+});
+
+describe('the clicked row follows the keyboard focus', () => {
+  afterEach(() => {
+    grid.destroy();
+    host.remove();
+  });
+
+  const key = (key: string, init: KeyboardEventInit = {}) => {
+    const target = (document.activeElement as HTMLElement | null) ?? host;
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
+  };
+
+  it('moves the selected row with the arrows and Tab', () => {
+    grid = make({ enableRangeSelection: false });
+    down(1, 0);
+    up();
+    key('ArrowDown');
+    expect(selected()).toEqual([3]);
+    key('Tab');
+    key('Tab'); // past the last column: on to the next row
+    expect(grid.getFocusedCell()?.rowIndex).toBe(3);
+    expect(selected()).toEqual([4]);
+  });
+
+  it('moves the selected row when Enter closes an editor', () => {
+    grid = make({ enableRangeSelection: false, editable: true });
+    down(1, 0);
+    up();
+    grid.startEditing(1, 0);
+    const editor = host.querySelector<HTMLElement>('.gn-editor')!;
+    editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(grid.getFocusedCell()?.rowIndex).toBe(2);
+    expect(selected()).toEqual([3]);
+  });
+
+  it('selects no row while Shift+arrows grow a range', () => {
+    grid = make();
+    down(1, 0);
+    up();
+    key('ArrowDown', { shiftKey: true });
+    expect(selected()).toEqual([]);
+  });
+
+  it('leaves the selection to the checkboxes when there is a checkbox column', () => {
+    grid = make({ checkboxColumn: true, rowSelection: 'multiple' });
+    grid.selectRows([1, 2]);
+    grid.setFocusedCell(0, 'name');
+    key('ArrowDown');
+    expect(selected()).toEqual([1, 2]);
   });
 });

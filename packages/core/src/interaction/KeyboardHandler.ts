@@ -71,6 +71,7 @@ export class KeyboardHandler<T> {
         extend && g.opts.enableRangeSelection,
         ctrl ? undefined : sideways,
       );
+      g.select.followFocus();
     };
     // one step up or down passes over a whole merged cell, as in Excel
     const step = (dir: 1 | -1) => {
