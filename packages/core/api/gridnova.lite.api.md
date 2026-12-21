@@ -695,6 +695,16 @@ export interface DataSourceResult<T> {
 }
 
 // @public
+export interface DateControl {
+    destroy?(): void;
+    disabled?: boolean;
+    el: HTMLElement;
+    // (undocumented)
+    focus(): void;
+    value: DateValue;
+}
+
+// @public
 export function dateEditor<T extends RowData = RowData>(options?: DateEditorOptions): EditorFactory<T>;
 
 // @public
@@ -706,14 +716,46 @@ export interface DateEditorOptions {
     valueType?: 'date' | 'string';
 }
 
+// @public (undocumented)
+export type DateFactory = (params: DateParams) => DateControl;
+
 // @public
 export type DateInterval = 'year' | 'quarter' | 'month' | 'week' | 'day' | 'quarterOfYear' | 'monthOfYear' | 'dayOfWeek';
+
+// @public
+export interface DateParams {
+    className?: string;
+    container: HTMLElement;
+    label?: string;
+    locale?: string;
+    // (undocumented)
+    localeText?: Readonly<Record<string, string | undefined>>;
+    // (undocumented)
+    max?: Date | null;
+    min?: Date | null;
+    mode?: 'single' | 'range';
+    onChange(value: DateValue): void;
+    // (undocumented)
+    placeholder?: string;
+    required?: boolean;
+    // (undocumented)
+    rtl?: boolean;
+    text?: {
+        value: string;
+        onInput(text: string): void;
+        format(value: Exclude<DateValue, null>): string;
+    };
+    value: DateValue;
+}
 
 // @public
 export function dateRangeEditor<T extends RowData = RowData>(options?: DateEditorOptions): EditorFactory<T>;
 
 // @public
 export function dateTimeEditor<T extends RowData = RowData>(options?: DateEditorOptions): EditorFactory<T>;
+
+// @public
+export type DateValue = Date | [Date, Date] | null;
 
 // @public
 export const DEFAULT_KEY_BINDINGS: Readonly<Record<KeyAction, readonly KeyCombo[]>>;
@@ -1667,6 +1709,7 @@ export type GridApi<T = RowData> = Grid<T>;
 
 // @public
 export interface GridComponents {
+    date?: DateFactory;
     select?: SelectFactory;
 }
 

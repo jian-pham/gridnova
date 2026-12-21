@@ -8,7 +8,7 @@
 // The `gridnova` entry registers every module; `gridnova/lite` registers those it has
 // always held (the row form); the display grid (src/display.ts) registers none.
 import type { GridCore } from './GridCore';
-import type { EditorFactory, RowData } from '../types';
+import type { DateFactory, EditorFactory, RowData } from '../types';
 import type { NamedRenderer } from '../ui/sparkline';
 import type { FormulaFunction } from '../formula/formula';
 import type { LazyContext } from '../formula/functions';
@@ -80,6 +80,8 @@ export interface ModuleContributions {
   editors?: Readonly<Record<string, EditorFactory<RowData>>>;
   /** Renderers by name (`renderer: 'rating'`). */
   renderers?: Readonly<Record<string, NamedRenderer>>;
+  /** The grid's own controls, used where the app gives none (`components`). */
+  controls?: Readonly<{ date?: DateFactory }>;
 }
 
 /** The lifecycle hooks of a feature's service (`GridCore.notify`). */

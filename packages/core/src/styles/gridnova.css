@@ -5418,6 +5418,96 @@ gn-grid {
   color: var(--gn-invalid);
 }
 
+/* The grid's date box outside cells (ui/DateField.ts): the classes it is given (gn-input,
+   gn-filter-input, gn-fm-value, …) draw the box; the text box inside is bare, the calendar
+   button sits at its end. */
+.gn-date-field {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  padding-inline-end: 2px !important;
+}
+
+.gn-date-field[hidden] {
+  display: none;
+}
+
+.gn-date-field:focus-within {
+  border-color: var(--gn-accent);
+  box-shadow: 0 0 0 3px var(--gn-accent-ring);
+}
+
+.gn-date-field-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.gn-date-field-input::placeholder {
+  color: var(--gn-fg-subtle);
+}
+
+.gn-date-field-btn {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--gn-fg-muted);
+  cursor: pointer;
+}
+
+.gn-date-field-btn:hover {
+  background: var(--gn-bg-alt);
+  color: var(--gn-fg);
+}
+
+/* the same calendar mark as the date editor's */
+.gn-date-field-btn::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 1.5px solid currentColor;
+  border-top-width: 4px;
+  border-radius: 3px;
+  box-sizing: border-box;
+}
+
+.gn-date-field-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.gn-date-field.gn-date-invalid .gn-date-field-input {
+  color: var(--gn-invalid);
+}
+
+/* two browser date boxes for a range (nativeControls) */
+.gn-date-range-native {
+  display: flex;
+  gap: 4px;
+}
+
+.gn-date-range-native > input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* ------------------------------------------------------------------ tags and multi select */
 
 /* Chips of a multi-value cell (`tagsRenderer`) and of the multi select editor. Each chip takes

@@ -48,6 +48,61 @@ export interface SelectControl {
 
 export type SelectFactory = (params: SelectParams) => SelectControl;
 
+/** A day, a range of days (`mode: 'range'`, from first), or none. */
+export type DateValue = Date | [Date, Date] | null;
+
+/** What the grid asks of a date box it builds (the filter row and menu, the builder, the row form). */
+export interface DateParams {
+  /** The day (or range) shown at first. */
+  value: DateValue;
+  /** `range`: a span of days, picked as two ends. Default `single`. */
+  mode?: 'single' | 'range';
+  /** Classes the grid styles the control by (e.g. `gn-input`, `gn-filter-input`). */
+  className?: string;
+  /** Its accessible name, when it has no visible label. */
+  label?: string;
+  placeholder?: string;
+  /** Days before `min` or after `max` cannot be picked. */
+  min?: Date | null;
+  max?: Date | null;
+  /** A value is required: no way to clear it from the picker. */
+  required?: boolean;
+  /** The grid's `locale`, `rtl` and `localeText`, for the names and texts the control shows. */
+  locale?: string;
+  rtl?: boolean;
+  localeText?: Readonly<Record<string, string | undefined>>;
+  /** Call when the user picks a day or types a valid one; null when the box is emptied. */
+  onChange(value: DateValue): void;
+  /** Where pop-ups go: the grid root, so the theme applies and nothing clips them. */
+  container: HTMLElement;
+  /**
+   * The filter row: the box keeps whatever is typed (`>2024-01-01`, `a..b | c`), as text the
+   * grid reads, and a pick writes `format(value)` into it. `onInput` gets the text after each
+   * change, typed or picked. A control that cannot hold text may leave this out and call
+   * `onChange` instead: the grid then filters by the picked day or range.
+   */
+  text?: {
+    value: string;
+    onInput(text: string): void;
+    format(value: Exclude<DateValue, null>): string;
+  };
+}
+
+/** A date box the grid places and reads. */
+export interface DateControl {
+  /** The element placed in the grid. */
+  el: HTMLElement;
+  /** The day or range it holds; setting it does not call `onChange`. */
+  value: DateValue;
+  /** Read-only (the row form's fields the user may not change). Optional for your own. */
+  disabled?: boolean;
+  focus(): void;
+  /** Called when the grid drops the control. */
+  destroy?(): void;
+}
+
+export type DateFactory = (params: DateParams) => DateControl;
+
 /**
  * Controls the grid builds that an app can replace with its own (its design system's), for
  * every place the grid uses them: cell editors, the filter row, the filter menu and builder,
@@ -56,4 +111,10 @@ export type SelectFactory = (params: SelectParams) => SelectControl;
 export interface GridComponents {
   /** Drop-downs. Default: the grid's own list, themed; see `nativeControls`. */
   select?: SelectFactory;
+  /**
+   * Date boxes of the filter row, the filter menu and builder, and the row form (cell editors
+   * keep `editor`). Default: a text box with the grid's calendar (the editors module), else
+   * the browser's date box; see `nativeControls`.
+   */
+  date?: DateFactory;
 }

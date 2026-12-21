@@ -356,7 +356,7 @@ export const nativeSelect: SelectFactory = (p: SelectParams): SelectControl => {
 };
 
 /** The options that pick the drop-down. */
-interface ControlOptions {
+export interface ControlOptions {
   components?: GridComponents;
   nativeControls?: boolean | 'touch';
   localeText?: { blank?: string };
