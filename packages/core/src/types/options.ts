@@ -273,6 +273,14 @@ export interface GridOptions<T = RowData> {
    */
   fitColumns?: boolean;
   /**
+   * What autosize (the header menu's Autosize items, `autoSizeColumns`) does with the width it
+   * measured. `true` (default): it becomes the column's own width, as if set in its
+   * definition, so `fitColumns` still grows the columns to fill the grid and `flex` columns
+   * keep filling what is left. `false`: each column is held at exactly its content width, as
+   * if resized by hand, and the grid may leave room on the right.
+   */
+  autoSizeFill?: boolean;
+  /**
    * Height of a row, when rows differ. Return nothing for the default `rowHeight`.
    * Called again when the data changes.
    */

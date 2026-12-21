@@ -14,6 +14,7 @@ export const DEFAULT_OPTIONS = {
   enableRangeSelection: true,
   enableClipboard: true,
   fitColumns: true,
+  autoSizeFill: true,
 };
 
 /** Options with every default filled in. */
