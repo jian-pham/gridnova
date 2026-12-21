@@ -457,7 +457,8 @@ export class GridCore<T = RowData> {
    * (`nativeControls`, or no editors module), else the grid's with its calendar.
    */
   dateControl(p: Omit<DateParams, 'container'> & { container?: HTMLElement }): DateControl {
-    return createDate(this.opts, this.controls.date, { container: this.root, ...p });
+    // `container: undefined` (a caller passing its own optional one on) still means the root
+    return createDate(this.opts, this.controls.date, { ...p, container: p.container ?? this.root });
   }
 
   /** A number box for the grid's own panels: the app's (`components.number`), the browser's, or the grid's. */

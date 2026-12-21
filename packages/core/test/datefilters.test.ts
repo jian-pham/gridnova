@@ -108,6 +108,22 @@ describe('date conditions of the filter menu and builder', () => {
     expect(ids()).toEqual([2, 3]);
   });
 
+  it('opens the calendar from the condition box and keeps the popup open on a pick', () => {
+    make({ filterRow: false });
+    host.querySelector<HTMLElement>('.gn-header-leaf[data-col-id="day"] .gn-filter-btn')!.click();
+    const popup = host.querySelector<HTMLElement>('.gn-filter-menu')!;
+    choose(popup.querySelector<HTMLElement>('.gn-fm-op')!, 'equals');
+    const field = popup.querySelector<HTMLElement>('.gn-fm-value.gn-date-field')!;
+    field.querySelector('input')!.value = '01/01/2024';
+    field.querySelector<HTMLButtonElement>('.gn-date-field-btn')!.click();
+    expect(calendar()).not.toBeNull();
+    day('2024-01-12').click();
+    expect(host.querySelector('.gn-filter-menu')).not.toBeNull();
+    popup.querySelector<HTMLElement>('.gn-fm-apply')!.click();
+    expect(grid.getFilterModel().day).toEqual({ op: 'equals', value: '2024-01-12' });
+    expect(ids()).toEqual([2]);
+  });
+
   it('builder: swaps the value box with the column kind', () => {
     make({
       filterRow: false,
