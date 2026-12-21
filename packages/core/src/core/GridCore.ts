@@ -2,6 +2,8 @@ import type {
   DateControl,
   DateFactory,
   DateParams,
+  NumberControl,
+  NumberParams,
   EditorFactory,
   CellParams,
   AdvancedFilter,
@@ -18,6 +20,7 @@ import type {
 } from '../types';
 import type { Grid } from '../api/Grid';
 import { createDate } from '../ui/dateControl';
+import { createNumber } from '../ui/numberControl';
 import { Column, ColumnModel } from '../model/ColumnModel';
 import { RowModel, type PipelineResult } from '../model/RowModel';
 import { History } from '../model/History';
@@ -449,6 +452,11 @@ export class GridCore<T = RowData> {
    */
   dateControl(p: Omit<DateParams, 'container'> & { container?: HTMLElement }): DateControl {
     return createDate(this.opts, this.controls.date, { container: this.root, ...p });
+  }
+
+  /** A number box for the grid's own panels: the app's (`components.number`), the browser's, or the grid's. */
+  numberControl(p: NumberParams): NumberControl {
+    return createNumber(this.opts, p);
   }
 
   text(key: keyof LocaleText, vars?: Record<string, string | number>): string {

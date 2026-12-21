@@ -13,7 +13,6 @@ import { normalizeOptions } from '../../model/ColumnModel';
 import { cloneRow, toDate, toDateInputValue } from '../../utils/value';
 import { el, placeFixed } from '../../ui/elements';
 import { createSelect } from '../../ui/Select';
-import { attachNumberInput, formatNumberForEdit } from '../../editing/numberInput';
 import { editorField, usesColumnEditor } from './editor';
 import { listedIds, planSections, sectionElement, spanOf } from './layout';
 import { RowFormChecks, sameValue } from './checks';
@@ -429,19 +428,28 @@ export class RowForm<T> implements FeatureService {
         break;
       }
       case 'number': {
-        const n = el('input', 'gn-input gn-input-number');
-        n.type = 'text';
-        const locale = g.opts.locale;
-        n.value = formatNumberForEdit(value, locale);
-        // takes only a number, typed the locale's way
-        const num = attachNumberInput(n, {
-          locale,
-          decimals: col.def.numberFormat?.maximumFractionDigits,
-          ...col.def.numberInput,
+        // takes only a number, typed the locale's way (the grid's), or the app's own box
+        const o = col.def.numberInput;
+        const num = g.numberControl({
+          value: typeof value === 'number' ? value : null,
+          className: 'gn-input gn-input-number',
+          label: col.header,
+          placeholder: opts.placeholder,
+          locale: o?.locale,
+          min: o?.min,
+          max: o?.max,
+          step: o?.step,
+          decimals: o?.decimals ?? col.def.numberFormat?.maximumFractionDigits,
+          // the form follows values that others depend on (see `open`)
+          onChange: () => num.el.dispatchEvent(new Event('change', { bubbles: true })),
         });
-        if (initialKey !== undefined && /^[\d.,-]$/.test(initialKey)) n.value = initialKey;
-        input = n;
-        read = () => num.read();
+        // a key typed on the cell (`editType: 'form'`) starts the number, as in the cell
+        if (initialKey !== undefined && /^[\d.,-]$/.test(initialKey) && num.el instanceof HTMLInputElement)
+          num.el.value = initialKey;
+        control = num;
+        input = num.el;
+        read = () => num.value;
+        dispose = () => num.destroy?.();
         break;
       }
       default: {
@@ -460,6 +468,7 @@ export class RowForm<T> implements FeatureService {
     if (control) {
       control.disabled = readOnly;
       input.dataset.name = col.colId;
+      if (input instanceof HTMLInputElement) input.name = col.colId;
     } else {
       (input as HTMLInputElement).name = col.colId;
       (input as HTMLInputElement).disabled = readOnly;
@@ -476,12 +485,18 @@ export class RowForm<T> implements FeatureService {
     };
     const ctl = control;
     const focus = () => {
-      if (ctl) return ctl.focus();
-      field.focus();
+      if (ctl) ctl.focus();
+      else field.focus();
       // after a typed key the caret goes after it
-      if (initialKey !== undefined && field instanceof HTMLInputElement && field.type === 'text') {
-        const end = field.value.length;
-        field.setSelectionRange(end, end);
+      const box = document.activeElement;
+      if (
+        initialKey !== undefined &&
+        box instanceof HTMLInputElement &&
+        box.type === 'text' &&
+        field.contains(box)
+      ) {
+        const end = box.value.length;
+        box.setSelectionRange(end, end);
       }
     };
     return { col, read, input, error, focus, mark, refresh, check, dispose };

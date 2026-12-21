@@ -1772,8 +1772,9 @@
   color: var(--gn-fg-muted);
 }
 
-.gn-input-number {
-  text-align: right;
+.gn-input-number,
+.gn-number-box {
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 

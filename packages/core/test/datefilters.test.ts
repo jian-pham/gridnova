@@ -120,7 +120,7 @@ describe('date conditions of the filter menu and builder', () => {
     const dialog = host.querySelector<HTMLElement>('.gn-filter-builder')!;
     dialog.querySelector<HTMLElement>('.gn-fb-add-condition')!.click();
     const line = () => dialog.querySelector<HTMLElement>('.gn-fb-cond')!;
-    expect(line().querySelector('input.gn-fb-value')!.getAttribute('type')).toBe('number');
+    expect(line().querySelector('.gn-fb-value.gn-number-box')).not.toBeNull();
     choose(line().querySelector<HTMLElement>('.gn-fb-col')!, 'day');
     expect(line().querySelector('.gn-fb-value.gn-date-field')).not.toBeNull();
     expect(line().querySelector('input.gn-fb-value')).toBeNull();

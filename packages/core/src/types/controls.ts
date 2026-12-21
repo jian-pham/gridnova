@@ -105,6 +105,43 @@ export interface DateControl {
 
 export type DateFactory = (params: DateParams) => DateControl;
 
+/** What the grid asks of a number box it builds (filters, the row form, the pager, dialogs). */
+export interface NumberParams {
+  /** The number shown at first; null for an empty box. */
+  value: number | null;
+  /** Classes the grid styles the control by (e.g. `gn-input`, `gn-fm-value`). */
+  className?: string;
+  /** Its accessible name, when it has no visible label. */
+  label?: string;
+  placeholder?: string;
+  /** The smallest and largest value; a minus sign can be typed only when `min` is below 0. */
+  min?: number;
+  max?: number;
+  /** What one step up or down adds (Alt+Up / Alt+Down in the grid's box). Default 1. */
+  step?: number;
+  /** The most digits after the decimal separator; 0 for whole numbers. Default: any. */
+  decimals?: number;
+  /** The grid's `locale`: its decimal and group separators are typed. */
+  locale?: string;
+  /** Call when the box holds a new number (null: emptied). */
+  onChange(value: number | null): void;
+}
+
+/** A number box the grid places and reads. Enter and Escape typed in it reach the grid. */
+export interface NumberControl {
+  /** The element placed in the grid. */
+  el: HTMLElement;
+  /** The number it holds (null: empty, or not yet a number); setting it does not call `onChange`. */
+  value: number | null;
+  /** Read-only. Optional for your own. */
+  disabled?: boolean;
+  focus(): void;
+  /** Called when the grid drops the control. */
+  destroy?(): void;
+}
+
+export type NumberFactory = (params: NumberParams) => NumberControl;
+
 /**
  * Controls the grid builds that an app can replace with its own (its design system's), for
  * every place the grid uses them: cell editors, the filter row, the filter menu and builder,
@@ -119,4 +156,10 @@ export interface GridComponents {
    * the browser's date box; see `nativeControls`.
    */
   date?: DateFactory;
+  /**
+   * Number boxes of the filter popup and builder, the row form, the pager, the column width
+   * dialog and the chart's axis range (cell editors keep `editor`). Default: a text box that
+   * takes only a number, typed the locale's way; see `nativeControls`.
+   */
+  number?: NumberFactory;
 }

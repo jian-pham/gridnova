@@ -18,7 +18,7 @@ export interface ValueBox {
 
 /**
  * A value box for a filter kind: the grid's date control for dates (see `GridCore.dateControl`),
- * else a text box (`type=number` for numbers).
+ * its number control for numbers, else a text box.
  */
 export function valueBox<T>(
   g: GridCore<T>,
@@ -48,8 +48,33 @@ export function valueBox<T>(
       destroy: () => date.destroy?.(),
     };
   }
+  if (kind === 'number') {
+    const num = g.numberControl({ value: null, className, label, onChange: () => {} });
+    return {
+      el: num.el,
+      // suggestions (`list`) need the text box itself
+      input: num.el instanceof HTMLInputElement ? num.el : undefined,
+      get value() {
+        // conditions store numbers as neutral text (`12.5`), not in the locale
+        const n = num.value;
+        return n === null ? '' : String(n);
+      },
+      set value(text: string) {
+        const n = text.trim() === '' ? NaN : Number(text);
+        num.value = Number.isFinite(n) ? n : null;
+      },
+      get hidden() {
+        return num.el.hidden;
+      },
+      set hidden(on: boolean) {
+        num.el.hidden = on;
+      },
+      focus: () => num.focus(),
+      destroy: () => num.destroy?.(),
+    };
+  }
   const input = el('input', className);
-  input.type = kind === 'number' ? 'number' : 'text';
+  input.type = 'text';
   input.setAttribute('aria-label', label);
   return {
     el: input,

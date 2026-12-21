@@ -1711,6 +1711,7 @@ export type GridApi<T = RowData> = Grid<T>;
 // @public
 export interface GridComponents {
     date?: DateFactory;
+    number?: NumberFactory;
     select?: SelectFactory;
 }
 
@@ -2514,7 +2515,20 @@ export interface MultiSelectEditorOptions {
 }
 
 // @public
+export interface NumberControl {
+    destroy?(): void;
+    disabled?: boolean;
+    el: HTMLElement;
+    // (undocumented)
+    focus(): void;
+    value: number | null;
+}
+
+// @public
 export function numberEditor<T extends RowData = RowData>(options?: NumberInputOptions): EditorFactory<T>;
+
+// @public (undocumented)
+export type NumberFactory = (params: NumberParams) => NumberControl;
 
 // @public
 export interface NumberInputHandle {
@@ -2529,6 +2543,22 @@ export interface NumberInputOptions {
     max?: number;
     min?: number;
     step?: number;
+}
+
+// @public
+export interface NumberParams {
+    className?: string;
+    decimals?: number;
+    label?: string;
+    locale?: string;
+    // (undocumented)
+    max?: number;
+    min?: number;
+    onChange(value: number | null): void;
+    // (undocumented)
+    placeholder?: string;
+    step?: number;
+    value: number | null;
 }
 
 // @public

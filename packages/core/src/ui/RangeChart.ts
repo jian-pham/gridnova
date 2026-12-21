@@ -672,14 +672,12 @@ function openPanel<T>(
       text('xTitle', 'chartXTitle');
       text('yTitle', 'chartYTitle');
       const num = (key: 'yMin' | 'yMax', label: keyof LocaleText) => {
-        const input = el('input', `gn-chart-side-${key}`) as HTMLInputElement;
-        input.type = 'number';
-        input.value = format[key] === undefined ? '' : String(format[key]);
-        input.addEventListener('input', () => {
-          const n = input.value === '' ? undefined : Number(input.value);
-          update({ [key]: n === undefined || Number.isNaN(n) ? undefined : n });
+        const input = g.numberControl({
+          value: format[key] ?? null,
+          className: `gn-chart-side-${key}`,
+          onChange: (n) => update({ [key]: n ?? undefined }),
         });
-        field(axes, g.text(label), input);
+        field(axes, g.text(label), input.el);
       };
       num('yMin', 'chartYMin');
       num('yMax', 'chartYMax');
