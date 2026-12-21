@@ -280,16 +280,8 @@ export class HeaderView<T> {
       if (custom === undefined || custom === null) label.textContent = col.header;
       else appendContent(g, label, custom, cell);
       if (col.def.required) el('span', 'gn-required', cell).textContent = '*';
-      const sortIdx = g.state.sort.findIndex((s) => s.colId === col.colId);
-      if (sortIdx >= 0) {
-        const s = g.state.sort[sortIdx];
-        const ind = el('span', `gn-sort gn-sort-${s.dir}`, cell);
-        const own = s.dir === 'desc' && g.opts.icons?.sortDesc;
-        addIcon(g, ind, own ? 'sortDesc' : 'sort');
-        if (g.state.sort.length > 1)
-          el('sup', 'gn-sort-order', ind).textContent = String(sortIdx + 1);
-        cell.setAttribute('aria-sort', s.dir === 'asc' ? 'ascending' : 'descending');
-      }
+      const mark = this.sortMark(cell, col);
+      if (mark) cell.appendChild(mark);
       if (g.view.isSortable(col)) cell.classList.add('gn-sortable');
       if (col.def.align === 'right' || (col.type === 'number' && !col.def.align)) {
         cell.classList.add('gn-align-right');
@@ -309,6 +301,59 @@ export class HeaderView<T> {
       el('span', 'gn-resize', cell);
     for (const hook of g.registry.headerHooks) hook(cell, col);
     return cell;
+  }
+
+  /** A column's sort mark (and its aria-sort on the cell), or null when it is not sorted. */
+  private sortMark(cell: HTMLElement, col: Column<T>): HTMLElement | null {
+    const { g } = this;
+    const sortIdx = g.state.sort.findIndex((s) => s.colId === col.colId);
+    if (sortIdx < 0) {
+      cell.removeAttribute('aria-sort');
+      return null;
+    }
+    const s = g.state.sort[sortIdx];
+    const ind = el('span', `gn-sort gn-sort-${s.dir}`);
+    const own = s.dir === 'desc' && g.opts.icons?.sortDesc;
+    addIcon(g, ind, own ? 'sortDesc' : 'sort');
+    if (g.state.sort.length > 1) el('sup', 'gn-sort-order', ind).textContent = String(sortIdx + 1);
+    cell.setAttribute('aria-sort', s.dir === 'asc' ? 'ascending' : 'descending');
+    return ind;
+  }
+
+  /**
+   * After a sort: swaps the sort marks in the header cells that are there, instead of building
+   * the header again. A new cell under the pointer starts without :hover, so its hover colour,
+   * filter button and resize line would fade in again: the header would blink on every click.
+   * A header that custom code draws (headerRenderer, header hooks) or that sizes itself to its
+   * text (autoHeight) may change with the sort: it is built again.
+   */
+  updateSort(): void {
+    const { g } = this;
+    const cols = g.columns.displayed;
+    if (
+      this.anyAutoHeight() ||
+      g.registry.headerHooks.length ||
+      cols.some((c) => c.def.headerRenderer)
+    ) {
+      this.render();
+      return;
+    }
+    g.frame.header.el.querySelectorAll<HTMLElement>('.gn-header-leaf').forEach((cell) => {
+      const col = g.columns.get(cell.dataset.colId ?? '');
+      if (!col) return;
+      const old = cell.querySelector(':scope > .gn-sort');
+      const mark = this.sortMark(cell, col);
+      if (old && mark) old.replaceWith(mark);
+      else if (old) old.remove();
+      else if (mark) {
+        // where draw puts it: after the label and the required star
+        const before =
+          cell.querySelector(':scope > .gn-required') ??
+          cell.querySelector(':scope > .gn-header-label');
+        if (before) before.after(mark);
+        else cell.appendChild(mark);
+      }
+    });
   }
 
   private filterCell(col: Column<T>, colIndex: number, levels: number[]): HTMLElement {

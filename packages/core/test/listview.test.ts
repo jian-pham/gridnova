@@ -59,7 +59,12 @@ function make(options: Partial<GridOptions<Row>> = {}): Grid<Row> {
   return grid;
 }
 
-const cards = () => [...host.querySelectorAll('.gn-cell-list .card')].map((c) => c.textContent);
+// in row order: rows keep their elements when a sort moves them, so the DOM order may differ
+const cards = () =>
+  [...host.querySelectorAll<HTMLElement>('.gn-cell-list .card')]
+    .sort((a, b) => rowOf(a) - rowOf(b))
+    .map((c) => c.textContent);
+const rowOf = (e: Element) => Number(e.closest<HTMLElement>('.gn-row')!.dataset.r);
 const root = () => host.querySelector<HTMLElement>('.gn-root')!;
 const centerRows = () => [
   ...host.querySelectorAll<HTMLElement>('.gn-body .gn-pane-center .gn-row'),

@@ -638,16 +638,23 @@ export class BodyView<T> {
   /**
    * Slides the rows that were in view before the change from their old place to the new one
    * (built again, or kept and moved by `moveRows`). Rows that come from outside the viewport
-   * (or are new) just appear.
+   * (or are new) just appear, and so do rows that leave it: a row drawn in the buffer above or
+   * below the view would cross the whole view on its way, leaving its new place blank until
+   * it arrives, and a sort would blink.
    */
   private slide(created: Array<[number, RowView<T>]>): void {
     const before = this.before!;
     this.before = null;
-    const { heights } = this.g;
+    const { heights, frame } = this.g;
+    const top = frame.scroller.scrollTop;
+    const bottom = top + frame.bodyViewportHeight;
+    const inView = (y: number, h: number) => y + h > top && y < bottom;
     for (const [idx, view] of created) {
       const from = before.get(view.node.id);
       const to = heights.top(idx);
       if (from === undefined || from === to) continue;
+      const h = heights.cellHeight(idx);
+      if (!inView(from, h) || !inView(to, h)) continue;
       for (const p of PANES) {
         const row = view.rows[p];
         if (typeof row?.animate !== 'function') continue;
