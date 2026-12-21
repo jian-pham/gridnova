@@ -1,8 +1,7 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { DataSourceParams, DataSourceResult } from '../types';
+import type { DataSourceParams, DataSourceResult, RowData } from '../types';
 import { Fields, getPath, type ResolvedField } from './fields';
 import { requestFilter } from './filterTree';
-import { AdapterError, Http, httpText, readBody } from './http';
+import { AdapterError, Http, httpText, isRecord, readBody } from './http';
 import { rowErrors, runOps, saveHandler, saveTexts } from './save';
 import type {
   AdapterOptions,
@@ -77,7 +76,7 @@ export interface RestSourceOptions<T> extends AdapterOptions<T> {
    * `value` / `results` and `total` / `totalCount` / `count` / `rowCount` (else the
    * `X-Total-Count` header) and `totals`.
    */
-  parse?: (body: any, response: Response, params: DataSourceParams) => DataSourceResult<T>;
+  parse?(body: unknown, response: Response, params: DataSourceParams): DataSourceResult<T>;
   /** Save requests per kind of change; `false` refuses that kind. */
   saveRequests?: {
     insert?: RestCall<T> | false;
@@ -159,21 +158,22 @@ function withParams(url: string, query: Record<string, string>): string {
 }
 
 /** The default reading of an answer. */
-function parseDefault<T>(body: any, res: Response): DataSourceResult<T> {
-  let rows: any[] | undefined;
+function parseDefault<T>(body: unknown, res: Response): DataSourceResult<T> {
+  let rows: unknown[] | undefined;
   let count: unknown;
   let totals: Record<string, unknown> | undefined;
   if (Array.isArray(body)) rows = body;
-  else if (body && typeof body === 'object') {
+  else if (isRecord(body)) {
     const k = ROW_KEYS.find((key) => Array.isArray(body[key]));
-    rows = k ? body[k] : undefined;
+    rows = k ? (body[k] as unknown[]) : undefined;
     count = COUNT_KEYS.map((key) => body[key]).find((v) => v != null);
-    if (body.totals && typeof body.totals === 'object') totals = body.totals;
+    if (isRecord(body.totals)) totals = body.totals;
   }
   if (!rows)
     throw new AdapterError('[gridnova] restSource: no rows in the answer', res.status, body);
   count ??= res.headers.get('X-Total-Count');
-  const result: DataSourceResult<T> = { rows };
+  // the server's rows, taken as the grid's (renamed fields are moved by the caller)
+  const result: DataSourceResult<T> = { rows: rows as T[] };
   const n = typeof count === 'string' && count.trim() !== '' ? Number(count) : count;
   if (typeof n === 'number' && Number.isFinite(n)) result.rowCount = n;
   if (totals) result.totals = totals;
@@ -186,7 +186,7 @@ function parseDefault<T>(body: any, res: Response): DataSourceResult<T> {
  * `aggregates`; `params`, `query`, `request` and `parse` map it to the API. `save` sends
  * POST, PATCH and DELETE per row.
  */
-export function restSource<T = any>(options: RestSourceOptions<T>): AdapterSource<T> {
+export function restSource<T = RowData>(options: RestSourceOptions<T>): AdapterSource<T> {
   const fields = new Fields(options);
   const http = new Http(options);
   const url = options.url.replace(/\/+$/, '');
@@ -231,11 +231,15 @@ export function restSource<T = any>(options: RestSourceOptions<T>): AdapterSourc
     const target = options.valuesUrl
       ? options.valuesUrl(f.name, colId)
       : withParams(url, { distinct: f.name });
-    const body: any = await http.json(target, {
+    const body = await http.json(target, {
       headers: { Accept: 'application/json' },
       signal: opts.signal,
     });
-    const list: any[] = Array.isArray(body) ? body : Array.isArray(body?.values) ? body.values : [];
+    const list: unknown[] = Array.isArray(body)
+      ? body
+      : isRecord(body) && Array.isArray(body.values)
+        ? body.values
+        : [];
     return list.map((v) => (v && typeof v === 'object' ? getPath(v, f.name) : v));
   }
 
@@ -277,7 +281,7 @@ export function restSource<T = any>(options: RestSourceOptions<T>): AdapterSourc
       } catch {
         return { ok: false, errors: [{ message: texts.network() }] };
       }
-      const answer: any = await readBody(res);
+      const answer = await readBody(res);
       if (res.ok) {
         const values =
           answer && typeof answer === 'object' && !Array.isArray(answer)

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 // Feature modules: the heavy parts of the grid (file writers and readers, charts, pivot,
 // formula functions, AI hooks, rich clipboard) that `gridnova/lite` leaves out. Services
 // keep their place in the core and ask for a module's code when they need it, so that only
@@ -47,7 +46,7 @@ export interface GridModuleParts {
   pivot: { buildPivot: typeof import('../model/pivot').buildPivot };
   formulas: {
     functions: Record<string, FormulaFunction>;
-    lazy: Record<string, (ctx: LazyContext) => any>;
+    lazy: Record<string, (ctx: LazyContext) => unknown>;
   };
   clipboardHtml: {
     toClipboardHtml: typeof import('../export/clipboardHtml').toClipboardHtml;
@@ -151,7 +150,8 @@ export function resolveModules(
 export function absentService<S>(name: GridModuleName, safe: Record<string, unknown> = {}): S {
   return new Proxy(safe, {
     get(target, key) {
-      if (typeof key === 'symbol' || key in target) return (target as any)[key];
+      if (typeof key === 'symbol' || key in target)
+        return (target as Record<PropertyKey, unknown>)[key];
       return () => {
         throw missingModule(name);
       };

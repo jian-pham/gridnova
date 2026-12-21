@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   CellFormat,
   CellStyle,
@@ -62,8 +61,8 @@ import { cellLink, linkable } from '../export/links';
  * The other sheets of a workbook export, for formulas that read them (`Sheet2!B3`): a linked
  * sheet's name in the file and where its cells went, or null when it is not in the file.
  */
-export type WorkbookFormulaLinks = (
-  model: ColumnModel<any>,
+export type WorkbookFormulaLinks = <R>(
+  model: ColumnModel<R>,
 ) => { name: string; layout: SheetLayout } | null;
 
 /** The defined names of an exported sheet: one by its name, and all the file can hold. */
@@ -162,8 +161,8 @@ export class ExportService<T> {
     return out;
   }
 
-  private format(c: Column<T>, v: any, node?: RowNode<T>): string {
-    const params = node ? this.g.cellParams(node, c, -1) : ({ value: v } as any);
+  private format(c: Column<T>, v: unknown, node?: RowNode<T>): string {
+    const params = node ? this.g.cellParams(node, c, -1) : { value: v };
     return c.format(v, params, this.g.opts.locale);
   }
 
@@ -666,7 +665,7 @@ export class ExportService<T> {
     const formatted = o.formatted ?? false;
     const tree = g.dataTreeColumn;
 
-    const value = (c: Column<T>, v: any, node?: RowNode<T>): XlsxCell => {
+    const value = (c: Column<T>, v: unknown, node?: RowNode<T>): XlsxCell => {
       if (v === null || v === undefined) return null;
       if (formatted) return this.format(c, v, node);
       if (c.labelled) return c.labelOf(v, node && !node.group ? node.data : undefined);
@@ -867,7 +866,7 @@ export class ExportService<T> {
       row: number;
       leaves: RowNode<T>[] | null;
       depth: number;
-      totals: Record<string, any>;
+      totals: Record<string, unknown>;
     }> = [];
     list.forEach((n, i) => {
       if (n.group)
@@ -1496,12 +1495,12 @@ function withExt(name: string, ext: string): string {
  * The Excel number format of a column's cells: its `numberFormat` for numbers, ISO for dates.
  * Also used for the copied HTML (`mso-number-format`).
  */
-export function columnNumFmt(c: Column<any>): string | undefined {
+export function columnNumFmt<R>(c: Column<R>): string | undefined {
   return c.type === 'number' ? excelNumFmt(c) : c.type === 'date' ? 'yyyy-mm-dd' : undefined;
 }
 
 /** Excel number format matching the column's `numberFormat`. */
-function excelNumFmt(col: Column<any>): string | undefined {
+function excelNumFmt<R>(col: Column<R>): string | undefined {
   const f = col.def.numberFormat;
   if (!f) return undefined;
   const min = f.minimumFractionDigits ?? 0;
@@ -1605,7 +1604,7 @@ const OP_SIGN: Record<string, string> = {
  * text, case ignored. Null when Excel cannot test it the same way (`in`, `and` / `or`,
  * values that are not of the column's type).
  */
-function conditionTest(c: Column<any>, cond: FilterCondition, cell: string): ExcelTest | null {
+function conditionTest<R>(c: Column<R>, cond: FilterCondition, cell: string): ExcelTest | null {
   if (cond.op === 'blank') return { expr: `LEN(${cell})=0`, rule: { type: 'containsBlanks' } };
   if (cond.op === 'notBlank')
     return { expr: `LEN(${cell})>0`, rule: { type: 'notContainsBlanks' } };
@@ -1688,9 +1687,9 @@ function conditionTest(c: Column<any>, cond: FilterCondition, cell: string): Exc
  * wins, so it goes first), or null when one of them cannot be written. `formula` turns a
  * rule's row formula into Excel's for the first data row, or null.
  */
-function excelRules(
-  c: Column<any>,
-  rules: ConditionalFormat<any>[],
+function excelRules<R>(
+  c: Column<R>,
+  rules: ConditionalFormat<R>[],
   cell: string,
   formula: (src: string) => string | null,
 ): XlsxConditionalRule[] | null {

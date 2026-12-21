@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   AggregateFn,
   CellParams,
@@ -28,7 +27,10 @@ export class Registry<T = RowData> {
     Object.entries(builtinEditors) as Array<[string, EditorFactory<T>]>,
   );
   readonly renderers = new Map<string, CellRendererFn<T>>();
-  readonly aggregates: Record<string, AggregateFn<any>> = { ...builtinAggregates };
+  readonly aggregates: Record<string, AggregateFn<T>> = {
+    // the built-in ones read only the values, so they fit rows of any type
+    ...(builtinAggregates as Record<string, AggregateFn<T>>),
+  };
   /** Column presets: `{ preset: 'money' }` merges these properties into the column. */
   readonly presets = new Map<string, Partial<ColumnDef<T>>>();
   readonly cellHooks: CellHook<T>[] = [];

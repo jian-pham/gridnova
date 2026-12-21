@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { ColumnDef } from '../types';
+import type { CellParams, ColumnDef } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { FilterCondition } from '../types';
@@ -401,12 +400,12 @@ export class HeaderView<T> {
   }
 
   /** Values offered by a select filter. */
-  private choices(col: Column<T>): Array<{ value: any; label: string }> {
+  private choices(col: Column<T>): Array<{ value: unknown; label: string }> {
     if (col.type === 'select' && !col.dynamicOptions)
       return col.options.map((o) => ({ value: o.value, label: o.label }));
     if (col.dynamicOptions) {
       // row-dependent options or a lookup: the values in the rows, named by their own row
-      const named = new Map<any, string>();
+      const named = new Map<unknown, string>();
       for (const n of this.g.rows.allNodes()) {
         const v = col.getValue(n.data);
         if (!isBlank(v) && !named.has(v)) named.set(v, col.labelOf(v, n.data));
@@ -421,7 +420,7 @@ export class HeaderView<T> {
     }
     return distinct(this.g.rows.allNodes().map((n) => col.getValue(n.data))).map((v) => ({
       value: v,
-      label: col.format(v, { value: v } as any, this.g.opts.locale),
+      label: col.format(v, { value: v } as CellParams<T>, this.g.opts.locale),
     }));
   }
 
@@ -469,9 +468,12 @@ function sum(list: number[], from: number, to: number): number {
   return s;
 }
 
-function distinct(values: any[]): any[] {
+/** What `distinct` sorts its values as. */
+type Ordered = string | number | boolean | Date;
+
+function distinct(values: unknown[]): unknown[] {
   const seen = new Set<string>();
-  const out: any[] = [];
+  const out: unknown[] = [];
   for (const v of values) {
     if (isBlank(v)) continue;
     const k = v instanceof Date ? `d${v.getTime()}` : `${typeof v}:${String(v)}`;
@@ -479,5 +481,7 @@ function distinct(values: any[]): any[] {
     seen.add(k);
     out.push(v);
   }
-  return out.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, 500);
+  // cell values order as `<` orders them: numbers, text, dates
+  const ordered = out as Ordered[];
+  return ordered.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, 500);
 }

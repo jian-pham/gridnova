@@ -21,7 +21,7 @@ interface Row {
 let host: HTMLElement;
 let grid: Grid<Row>;
 
-function make(o: FileEditorOptions = {}, doc: unknown = { name: 'old.pdf', size: 3 }) {
+function make(o: FileEditorOptions<Row> = {}, doc: unknown = { name: 'old.pdf', size: 3 }) {
   host = document.createElement('div');
   document.body.appendChild(host);
   grid = createGrid<Row>(host, {

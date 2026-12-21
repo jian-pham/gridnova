@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CellEditor, CellParams, EditorFactory, EditorParams } from '../types';
+import type { CellEditor, CellParams, EditorFactory, EditorParams, RowData } from '../types';
 import { textOf } from '../ui/texts';
 import { placeFixed } from '../ui/elements';
 import { isSame } from '../utils/value';
@@ -17,7 +16,7 @@ export interface TreeOption {
 }
 
 /** Options of `treeSelectEditor`, `treeSelectRenderer` and `treeFormatter`. */
-export interface TreeSelectOptions<T = any> {
+export interface TreeSelectOptions<T = RowData> {
   /** The nodes, or the row's nodes. */
   tree: TreeOption[] | ((row: T) => TreeOption[]);
   /** Check boxes; the value is an array. */
@@ -72,13 +71,13 @@ const treeOf = <T>(o: TreeSelectOptions<T>, row: T): TreeOption[] =>
   (typeof o.tree === 'function' ? o.tree(row) : o.tree) ?? [];
 
 /** The column's `treeSelect` options under the ones given (the given win). */
-function resolve(p: CellParams<any>, own?: Partial<TreeSelectOptions>): TreeSelectOptions {
-  const fromDef = (p.column.def as { treeSelect?: Partial<TreeSelectOptions> }).treeSelect;
-  return { tree: [], ...fromDef, ...own } as TreeSelectOptions;
+function resolve<T>(p: CellParams<T>, own?: Partial<TreeSelectOptions<T>>): TreeSelectOptions<T> {
+  const fromDef = (p.column.def as { treeSelect?: Partial<TreeSelectOptions<T>> }).treeSelect;
+  return { tree: [], ...fromDef, ...own } as TreeSelectOptions<T>;
 }
 
 /** A cell renderer showing a tree value's label or path (as text, never parsed). */
-export function treeSelectRenderer<T = any>(
+export function treeSelectRenderer<T extends RowData = RowData>(
   options?: Partial<TreeSelectOptions<T>>,
 ): (params: CellParams<T>) => string {
   return (params) => {
@@ -88,7 +87,7 @@ export function treeSelectRenderer<T = any>(
 }
 
 /** A column `formatter` with the same text, for export, the clipboard and the filters. */
-export function treeFormatter<T = any>(
+export function treeFormatter<T = RowData>(
   options?: Partial<TreeSelectOptions<T>>,
 ): (value: unknown, params: CellParams<T>) => string {
   return (value, params) => {
@@ -207,7 +206,7 @@ function labelNode(label: string, q: string): HTMLElement {
  * whether all, some or none of its children are checked), Space toggles, Enter saves.
  * The options given win over the column's `treeSelect` options.
  */
-export function treeSelectEditor<T = any>(
+export function treeSelectEditor<T extends RowData = RowData>(
   options?: Partial<TreeSelectOptions<T>>,
 ): EditorFactory<T> {
   return (p: EditorParams<T>): CellEditor => {
@@ -427,13 +426,13 @@ export function treeSelectEditor<T = any>(
       if (q) {
         // open every branch on the way to a match
         const visit = (nodes: TreeOption[]): boolean => {
-          let any = false;
+          let found = false;
           for (const n of nodes) {
             const below = !!n.children?.length && visit(n.children);
             if (below) expanded.add(n);
-            any = any || below || matches(n);
+            found = found || below || matches(n);
           }
-          return any;
+          return found;
         };
         visit(tree);
       }

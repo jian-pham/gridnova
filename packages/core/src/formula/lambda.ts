@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Functions that bind names or read cells by a reference worked out at run time: `LET`,
  * `LAMBDA` and the functions that call one (`MAP`, `REDUCE`, `SCAN`, `BYROW`, `BYCOL`,
@@ -36,19 +35,18 @@ function paramName(n: Node | undefined): string {
 /** The lambda in the last argument, which must take `arity` parameters. */
 function lambdaArg(c: LazyContext, arity: number): Lambda {
   const fn = c.arg(c.count - 1);
-  if (!(fn instanceof Lambda) || fn.params.length !== arity) fail('#VALUE!');
-  return fn;
+  return fn instanceof Lambda && fn.params.length === arity ? fn : fail('#VALUE!');
 }
 
 /** A value a lambda gave for one cell of a result: an array there is `#CALC!`, as in Excel. */
-function single(v: any): any {
+function single(v: unknown): unknown {
   if (!Array.isArray(v)) return v;
   const m = matrix(v);
   return m.length === 1 && m[0].length === 1 ? m[0][0] : new FormulaError('#CALC!');
 }
 
 /** Calls a lambda for one cell; its error stays in that cell. */
-function cell(c: LazyContext, fn: Lambda, args: any[]): any {
+function cell(c: LazyContext, fn: Lambda, args: unknown[]): unknown {
   try {
     return single(c.invoke(fn, args));
   } catch (e) {
@@ -58,10 +56,10 @@ function cell(c: LazyContext, fn: Lambda, args: any[]): any {
 }
 
 /** Arrays of the same size, single values repeated; cells past a smaller array are `#N/A`. */
-function sameSize(arrays: any[]): {
+function sameSize(arrays: unknown[]): {
   rows: number;
   cols: number;
-  at(i: number, r: number, c: number): any;
+  at(i: number, r: number, c: number): unknown;
 } {
   const ms = arrays.map((a) => matrix(a));
   const rows = Math.max(...ms.map((m) => m.length));
@@ -79,7 +77,7 @@ function sameSize(arrays: any[]): {
 }
 
 /** `REDUCE` / `SCAN`'s start value (`[initial_value]`, blank when left out) and array. */
-function folding(c: LazyContext): { start: any; values: any[] } {
+function folding(c: LazyContext): { start: unknown; values: unknown[] } {
   if (c.count !== 3) fail('#VALUE!');
   const start = c.arg(0) ?? 0;
   return { start, values: matrix(c.arg(1)).flat() };
@@ -178,10 +176,10 @@ export const REFERENCE_FUNCTIONS: Record<string, (c: LazyContext) => FormulaRefe
 
 // ------------------------------------------------------------ the functions
 
-export const LAMBDA_FUNCTIONS: Record<string, (c: LazyContext) => any> = {
+export const LAMBDA_FUNCTIONS: Record<string, (c: LazyContext) => unknown> = {
   LET: (c) => {
     if (c.count < 3 || c.count % 2 === 0) fail('#VALUE!');
-    const names = new Map<string, any>();
+    const names = new Map<string, unknown>();
     return c.withNames(names, () => {
       for (let i = 0; i + 1 < c.count; i += 2) {
         const name = paramName(c.node(i));
@@ -257,7 +255,7 @@ export const LAMBDA_FUNCTIONS: Record<string, (c: LazyContext) => any> = {
     const fn = lambdaArg(c, 2);
     const out: Matrix = [];
     for (let r = 1; r <= rows; r++) {
-      const line: any[] = [];
+      const line: unknown[] = [];
       for (let col = 1; col <= cols; col++) line.push(cell(c, fn, [r, col]));
       out.push(line);
     }

@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CellEditor, EditorFactory, EditorParams } from '../types';
+import type { CellEditor, EditorFactory, EditorParams, RowData } from '../types';
 import { toNumber } from '../utils/value';
 
 /** Options of a number-only input (`attachNumberInput`, `numberEditor`). */
@@ -346,7 +345,9 @@ export function formatNumberForEdit(n: unknown, locale?: string): string {
  * right-aligned, whose value is a number or null. Options not given come from the column
  * (`numberFormat.maximumFractionDigits` gives `decimals`) and the grid (`locale`).
  */
-export function numberEditor<T = any>(options: NumberInputOptions = {}): EditorFactory<T> {
+export function numberEditor<T extends RowData = RowData>(
+  options: NumberInputOptions = {},
+): EditorFactory<T> {
   return (p: EditorParams<T>): CellEditor => {
     const def = p.column.def;
     const o: NumberInputOptions = {

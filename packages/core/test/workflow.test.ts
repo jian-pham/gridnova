@@ -21,7 +21,7 @@ function make(extra: Partial<GridOptions<Row>> = {}) {
         field: 'qty',
         header: 'Qty',
         type: 'number',
-        validator: (v) => (v < 0 ? 'Must be ≥ 0' : true),
+        validator: (v: number) => (v < 0 ? 'Must be ≥ 0' : true),
       },
     ],
     rowData: [
@@ -200,7 +200,7 @@ describe('extension points', () => {
   it('resolves named renderers, aggregates and presets', () => {
     grid
       .registerRenderer('upper', (p) => String(p.value).toUpperCase())
-      .registerAggregate('double', (values) =>
+      .registerAggregate('double', (values: number[]) =>
         values.reduce((s: number, v: number) => s + v * 2, 0),
       )
       .registerPreset('qty', { type: 'number', aggregate: 'double' });

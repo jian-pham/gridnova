@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { FilterCondition, FilterOperator, RowNode, SelectControl, SelectItem } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
@@ -19,7 +18,7 @@ import { createSelect } from './Select';
 /** One distinct value of the column, as listed in the popup. */
 interface ValueEntry {
   key: string;
-  value: any;
+  value: unknown;
   label: string;
   count: number;
 }
@@ -70,7 +69,7 @@ export const DATE_OPS: OpOption[] = [
 ];
 
 /** How a column is filtered: its `filter` kind, else one from its type. */
-export function filterKind(col: Column<any>): 'text' | 'number' | 'date' | 'select' {
+export function filterKind<T>(col: Column<T>): 'text' | 'number' | 'date' | 'select' {
   const own = col.def.filter;
   if (own && own !== 'multi') return own;
   return col.type === 'select' || col.type === 'boolean' ? 'select' : col.type;
@@ -375,7 +374,7 @@ export class FilterMenu<T> {
   private valuesSection(
     box: HTMLElement,
     col: Column<T>,
-    values: any[] | null,
+    values: unknown[] | null,
     own: FilterCondition | null,
   ): {
     entries: ValueEntry[];
@@ -617,7 +616,7 @@ export class FilterMenu<T> {
 export function splitFilter(cond: FilterCondition | null): {
   conds: FilterCondition[];
   joiner: 'and' | 'or';
-  values: any[] | null;
+  values: unknown[] | null;
 } {
   if (!cond) return { conds: [], joiner: 'and', values: null };
   if (cond.op === 'in') return { conds: [], joiner: 'and', values: cond.values ?? [] };
@@ -647,7 +646,7 @@ export function buildFilter(
   rows: Array<{ op: FilterOperator | ''; a: string; b: string }>,
   ops: Array<{ op: FilterOperator; needs: 0 | 1 | 2 }>,
   joiner: 'and' | 'or',
-  entries: Array<{ key: string; value: any }>,
+  entries: Array<{ key: string; value: unknown }>,
   checked: Set<string>,
 ): FilterCondition | null {
   const conds: FilterCondition[] = [];

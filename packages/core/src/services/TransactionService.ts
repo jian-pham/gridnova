@@ -1,7 +1,7 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   RemoteCellChange,
   RemoteChangeResult,
+  RowData,
   RowNode,
   RowTransaction,
   TransactionOptions,
@@ -18,8 +18,8 @@ import { isSame } from '../utils/value';
 interface Written<T> {
   node: RowNode<T>;
   colId: string;
-  oldValue: any;
-  newValue: any;
+  oldValue: unknown;
+  newValue: unknown;
 }
 
 interface Draft<T> {
@@ -30,8 +30,8 @@ interface Draft<T> {
 interface Conflict<T> {
   node: RowNode<T>;
   colId: string;
-  localValue: any;
-  serverValue: any;
+  localValue: unknown;
+  serverValue: unknown;
 }
 
 /**
@@ -254,13 +254,13 @@ export class TransactionService<T> {
     const out = new Map<RowNode<T>, T>();
     for (const n of nodes) {
       if (out.size >= MOVE_LIMIT) return undefined;
-      const d = n.data as any;
+      const d: unknown = n.data;
       if (!d || typeof d !== 'object') return undefined;
       // keep the prototype: a getter or method may compute a sorted value
-      out.set(
-        n,
-        Array.isArray(d) ? d.slice() : Object.assign(Object.create(Object.getPrototypeOf(d)), d),
-      );
+      const copy: unknown = Array.isArray(d)
+        ? d.slice()
+        : Object.assign(Object.create(Object.getPrototypeOf(d) as object | null) as object, d);
+      out.set(n, copy as T);
     }
     return out;
   }
@@ -348,11 +348,11 @@ export class TransactionService<T> {
     const pf = tree.parentIdField;
     const out: RowNode<T>[] = [];
     for (const row of rows) {
-      const parentKey = (row as any)[pf];
+      const parentKey = (row as RowData)[pf];
       const parent =
         parentKey === undefined || parentKey === null
           ? undefined
-          : g.rows.allNodes().find((n) => (n.data as any)[idField] === parentKey);
+          : g.rows.allNodes().find((n) => (n.data as RowData)[idField] === parentKey);
       out.push(...g.rows.add([row], parent ? undefined : index, parent?.id, 'normal'));
     }
     return out;
@@ -371,8 +371,8 @@ export class TransactionService<T> {
     written: Written<T>[],
     conflicts: Conflict<T>[],
   ): void {
-    const data = node.data as any;
-    const original = node.original as any;
+    const data = node.data as RowData;
+    const original = node.original as RowData | undefined;
     const byField = this.columnsByField();
     // a row the user added has no saved state: every field in it is the user's
     const allLocal = node.state === 'added';
@@ -390,7 +390,8 @@ export class TransactionService<T> {
         for (const col of cols) this.clearConflict(node, col);
         continue;
       }
-      const baseline = allLocal ? undefined : original[key];
+      // touched without being added: the row has its saved state
+      const baseline = allLocal ? undefined : original?.[key];
       if (isSame(local, server)) {
         for (const col of cols) this.clearConflict(node, col);
       } else if (allLocal || !isSame(baseline, server)) {

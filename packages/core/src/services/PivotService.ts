@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   AdvancedFilter,
   ColumnDef,
@@ -7,6 +6,7 @@ import type {
   PivotConfig,
   PivotDrillDownParams,
   PivotResult,
+  PivotRow,
   PivotSupport,
   RowNode,
   ServerPivot,
@@ -17,7 +17,7 @@ import type {
 import type { GridCore } from '../core/GridCore';
 import { ColumnModel, type Column } from '../model/ColumnModel';
 import { RowModel } from '../model/RowModel';
-import { PIVOT_ID, PIVOT_META, type PivotMeta, type PivotText } from '../model/pivot';
+import { PIVOT_ID, pivotMarks, pivotMetaOf, type PivotMeta, type PivotText } from '../model/pivot';
 import { DEFAULT_LOCALE_TEXT, type LocaleText } from '../core/locale';
 import { isDateIntervalName } from '../model/dateInterval';
 import { toDate, toDateInputValue } from '../utils/value';
@@ -54,7 +54,7 @@ const DATA_EVENTS = [
 export class PivotService<T> {
   config: PivotConfig<T> | null = null;
   /** Rows of the pivot, shown instead of the grid's rows. */
-  readonly model = new RowModel<any>();
+  readonly model = new RowModel<PivotRow>();
   private saved: Saved<T> | null = null;
   private source: ColumnModel<T> | null = null;
   /** `g.rows.dataVersion` the pivot was built from. */
@@ -63,7 +63,7 @@ export class PivotService<T> {
   private refreshQueued = false;
 
   constructor(private readonly g: GridCore<T>) {
-    this.model.configure((r: any) => r[PIVOT_ID], false);
+    this.model.configure((r) => pivotMarks(r)[PIVOT_ID]!, false);
     const changed = () => this.queueRefresh();
     for (const name of DATA_EVENTS) g.events.on(name, changed);
   }
@@ -203,12 +203,13 @@ export class PivotService<T> {
     const config = this.config;
     if (!config || g.server.active || this.version === g.rows.dataVersion) return;
     const result = this.compute(config);
-    this.meta = (result as any)[PIVOT_META];
+    this.meta = pivotMetaOf<T>(result) ?? null;
     // new values in a `columns` field bring new columns; keep the old ones otherwise
     const key = JSON.stringify(leafIds(result.columns));
     if (key !== this.columnsKey) {
       this.columnsKey = key;
-      g.opts.columns = result.columns as ColumnDef<any>[];
+      // pivot mode shows pivot rows under the generated columns
+      g.opts.columns = result.columns as ColumnDef<T>[];
       g.opts.groupBy = result.groupBy;
       g.opts.footer = config.grandTotals !== false;
       g.cols.setup();
@@ -275,21 +276,23 @@ export class PivotService<T> {
    * (`'orderDate:month'`) as dates: they come as text over JSON, and the grid formats, sorts
    * and exports dates. The text is kept, so the keys go back as they came (`wireKey`).
    */
-  reviveRow(row: any): any {
+  reviveRow(row: T): T {
     const config = this.config;
     if (!config || !row || typeof row !== 'object') return row;
-    let out = row;
+    // in pivot mode the data source sends pivot rows
+    const given = row as PivotRow;
+    let out = given;
     for (const name of config.rows) {
-      const v = row[name];
+      const v = given[name];
       if (typeof v !== 'string' || !isDateIntervalName(name)) continue;
       const d = toDate(v);
       if (!d) continue;
       this.wire.set(d, v);
       // the data source's object stays as it is: it may be one it keeps
-      if (out === row) out = { ...row };
+      if (out === given) out = { ...given };
       out[name] = d;
     }
-    return out;
+    return out as T;
   }
 
   /** A key as the data source sent it: the text of a date `reviveRow` made. */
@@ -298,8 +301,9 @@ export class PivotService<T> {
   }
 
   /** A leaf row of a server pivot: its id comes from its row field values, not getRowId. */
-  serverNode(data: any, level: number): RowNode<T> {
-    const id = `__pivot:${JSON.stringify(this.config!.rows.map((r) => data[r]))}`;
+  serverNode(data: T, level: number): RowNode<T> {
+    const keys = this.config!.rows.map((r) => (data as PivotRow)[r]);
+    const id = `__pivot:${JSON.stringify(keys)}`;
     return { id, data, state: 'normal', level, expanded: false, selected: false };
   }
 
@@ -319,8 +323,8 @@ export class PivotService<T> {
       source.formulas,
     );
     // which value and column keys each generated column is: for a drill-down request
-    this.meta = (result as any)[PIVOT_META];
-    g.opts.columns = result.columns as ColumnDef<any>[];
+    this.meta = pivotMetaOf<T>(result) ?? null;
+    g.opts.columns = result.columns as ColumnDef<T>[];
     g.opts.groupBy = result.groupBy;
     g.opts.footer = config.grandTotals !== false;
     g.cols.setup();
@@ -333,23 +337,29 @@ export class PivotService<T> {
    * rows that pass the filters) or, with `node` null, of the footer total. Null for a cell
    * that is not a value (a row field) and with a data source.
    */
-  drillParams(node: RowNode<any> | null, colId: string): PivotDrillDownParams<T> | null {
+  drillParams(shown: RowNode<T> | null, colId: string): PivotDrillDownParams<T> | null {
     const { g } = this;
     const meta = this.meta;
-    if (g.server.active) return this.serverDrillParams(node, colId);
+    if (g.server.active) return this.serverDrillParams(shown, colId);
+    // the grid shows pivot rows in pivot mode: its nodes and leaves hold them
+    const node = shown as RowNode<PivotRow> | null;
     const info = meta?.cell(colId);
     if (!meta || !info) return null;
     if (node && (node.loading || (node.pinned && node.total !== 'grand'))) return null;
     const grand = !node || node.total === 'grand';
     const pivotRows = grand
-      ? g.pipeline.leaves.map((n) => n.data)
+      ? (g.pipeline.leaves as RowNode<PivotRow>[]).map((n) => n.data)
       : node.group
         ? node.group.leaves.map((n) => n.data)
         : [node.data];
     const rowKeys: unknown[] = [];
     if (!grand) {
       if (node.group) {
-        for (let n: RowNode<any> | undefined = node.total ? node.parent : node; n; n = n.parent)
+        for (
+          let n: RowNode<PivotRow> | undefined = node.total ? node.parent : node;
+          n;
+          n = n.parent
+        )
           if (n.group) rowKeys.unshift(n.group.key);
       } else for (const f of meta.rowFields) rowKeys.push(node.data[f]);
     }
@@ -373,7 +383,7 @@ export class PivotService<T> {
    * grid's own for them with the cell's keys. Null unless it says it answers drill-downs.
    */
   private serverDrillParams(
-    node: RowNode<any> | null,
+    node: RowNode<T> | null,
     colId: string,
   ): PivotDrillDownParams<T> | null {
     const { g } = this;
@@ -387,7 +397,7 @@ export class PivotService<T> {
     const rowKeys: unknown[] = [];
     if (!grand) {
       if (node.group) {
-        for (let n: RowNode<any> | undefined = node.total ? node.parent : node; n; n = n.parent)
+        for (let n: RowNode<T> | undefined = node.total ? node.parent : node; n; n = n.parent)
           if (n.group) rowKeys.unshift(n.group.key);
       } else for (const f of meta.rowFields) rowKeys.push(g.columns.find(f)?.getValue(node.data));
     }
@@ -417,7 +427,7 @@ export class PivotService<T> {
   }
 
   /** Opens the drill-down of a cell (`pivotDrillDown`). False when the cell has none. */
-  drillDown(node: RowNode<any> | null, colId: string, force = false): boolean {
+  drillDown(node: RowNode<T> | null, colId: string, force = false): boolean {
     const { g } = this;
     const opt = g.opts.pivotDrillDown;
     if (!opt && !force) return false;
@@ -465,6 +475,6 @@ function wireShowAs(showAs: NonNullable<ServerPivotValue['showAs']>): ServerPivo
   return { ...showAs, item: toDateInputValue(item) };
 }
 
-function leafIds(defs: ColumnDef<any>[]): string[] {
+function leafIds<R>(defs: ColumnDef<R>[]): string[] {
   return defs.flatMap((d) => (d.children ? leafIds(d.children) : [d.colId ?? d.field ?? '']));
 }

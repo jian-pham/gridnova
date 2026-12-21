@@ -71,7 +71,7 @@ describe('rechecking cells that depend on others', () => {
         header: 'Qty',
         type: 'number',
         dependsOn: ['max'],
-        validator: (v, row) => (v > row.max ? 'Over the max' : true),
+        validator: (v: number, row) => (v > row.max ? 'Over the max' : true),
       },
     ]);
     grid.setValue(1, 'max', 3);
@@ -85,7 +85,7 @@ describe('rechecking cells that depend on others', () => {
         field: 'qty',
         header: 'Qty',
         type: 'number',
-        validator: (v, row) => (v > row.max ? 'Over the max' : true),
+        validator: (v: number, row) => (v > row.max ? 'Over the max' : true),
       },
     ]);
     grid.setValue(1, 'max', 3);

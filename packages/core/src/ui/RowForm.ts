@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   OptionList,
   RowFormLayout,
@@ -31,7 +30,7 @@ export interface RowFormOptions<T> {
 
 interface Field<T> {
   col: Column<T>;
-  read: () => any;
+  read: () => unknown;
   input: HTMLElement;
   error: HTMLElement;
   /** Puts the keyboard in the field. */
@@ -346,7 +345,7 @@ export class RowForm<T> {
     const value = col.getValue(draft);
     let input: HTMLElement;
     let control: SelectControl | undefined;
-    let read: () => any;
+    let read: () => unknown;
     let refresh: (() => void) | undefined;
     let check: (() => string) | undefined;
     let dispose: (() => void) | undefined;
@@ -486,10 +485,10 @@ export class RowForm<T> {
     wrap: HTMLElement,
     col: Column<T>,
     draft: T,
-    value: any,
+    value: unknown,
   ): {
     input: HTMLInputElement;
-    read: () => any;
+    read: () => unknown;
     check: () => string;
     dispose: () => void;
   } {
@@ -512,7 +511,7 @@ export class RowForm<T> {
     const startLabel = value == null || value === '' ? '' : col.labelOf(value, draft);
     input.value = startLabel;
     /** The value picked; the starting one until the text changes. */
-    let picked: { value: any; label: string } | null =
+    let picked: { value: unknown; label: string } | null =
       value == null || value === '' ? null : { value, label: startLabel };
     let opts: SelectOption[] = [];
     let active = -1;

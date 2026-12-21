@@ -169,7 +169,7 @@ describe("Excel export with conditionalFormats: 'rules'", () => {
     const grid = make(
       ruledQty([
         { condition: { op: 'gt', value: 1000 }, style: { color: '#dc2626' } },
-        { when: (p) => p.value < 0, style: { color: '#00f' } },
+        { when: (p) => (p.value as number) < 0, style: { color: '#00f' } },
       ]),
     );
     const xml = sheetOf(

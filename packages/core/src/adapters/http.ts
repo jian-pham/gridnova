@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { AdapterOptions } from './types';
 
 /** A request an adapter made that failed: the HTTP status (0 when none came) and the body read. */
@@ -14,8 +13,8 @@ export class AdapterError extends Error {
 }
 
 /** Fetch with the adapter's headers, and its retries for reads. */
-export class Http {
-  constructor(private readonly options: AdapterOptions<any>) {}
+export class Http<T> {
+  constructor(private readonly options: AdapterOptions<T>) {}
 
   private get fetchFn(): typeof fetch {
     const f = this.options.fetch ?? (globalThis.fetch as typeof fetch | undefined);
@@ -57,7 +56,10 @@ export class Http {
   }
 
   /** Sends a read and gives its JSON; a status that is not OK throws an `AdapterError`. */
-  async json(url: string, init: RequestInit & { headers?: Record<string, string> }): Promise<any> {
+  async json(
+    url: string,
+    init: RequestInit & { headers?: Record<string, string> },
+  ): Promise<unknown> {
     const res = await this.send(url, init, true);
     const body = await readBody(res);
     if (!res.ok) throw new AdapterError(errorMessage(body) ?? httpText(res), res.status, body);
@@ -102,17 +104,24 @@ export function httpText(res: { status: number; statusText?: string }): string {
  * details (`detail`, `title`), `message`, `error` as text, GraphQL `errors[0].message`, or
  * plain text.
  */
-export function errorMessage(body: any): string | undefined {
+export function errorMessage(body: unknown): string | undefined {
   if (body == null) return undefined;
   if (typeof body === 'string') return body.trim().slice(0, 500) || undefined;
-  if (typeof body !== 'object') return undefined;
-  if (typeof body.error === 'string') return body.error;
-  if (typeof body.error?.message === 'string') return body.error.message;
-  if (typeof body.error?.message?.value === 'string') return body.error.message.value; // OData v2/v3
+  if (!isRecord(body)) return undefined;
+  const error = body.error;
+  if (typeof error === 'string') return error;
+  const message = isRecord(error) ? error.message : undefined;
+  if (typeof message === 'string') return message;
+  if (isRecord(message) && typeof message.value === 'string') return message.value; // OData v2/v3
   if (typeof body.message === 'string') return body.message;
   if (typeof body.detail === 'string') return body.detail;
-  if (Array.isArray(body.errors) && typeof body.errors[0]?.message === 'string')
-    return body.errors[0].message;
+  const first: unknown = Array.isArray(body.errors) ? body.errors[0] : undefined;
+  if (isRecord(first) && typeof first.message === 'string') return first.message;
   if (typeof body.title === 'string') return body.title;
   return undefined;
+}
+
+/** Whether a value from a server is an object whose fields can be read. */
+export function isRecord(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object';
 }

@@ -1,9 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { ExportOptions, GridOptions } from '../types';
+import type { ExportOptions, GridOptions, RowData } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { ColumnModel, SheetLinks } from '../model/ColumnModel';
 import type { History } from '../model/History';
-import { Grid } from './Grid';
+import { Grid, type AnyGrid } from './Grid';
 import { exportWorkbook, getWorkbookBytes } from './workbook';
 import { isValidName, rewriteReferences, type FormulaReference } from '../formula/formula';
 import { rewriteModel } from '../services/SheetService';
@@ -14,7 +13,7 @@ import { el } from '../ui/elements';
 export interface WorkbookSheetSpec {
   /** Default `Sheet1`, `Sheet2`, … Names are unique, without case. */
   name?: string;
-  options: GridOptions<any>;
+  options: GridOptions;
 }
 
 export interface WorkbookOptions {
@@ -29,7 +28,7 @@ export interface WorkbookOptions {
    * The options of a sheet the user adds with the + tab; return null to hide the + tab.
    * Default: no + tab.
    */
-  newSheet?: (name: string) => GridOptions<any> | null;
+  newSheet?: (name: string) => GridOptions | null;
   /** Texts of the tab strip (`workbookTabs`, `workbookAddSheet`, `workbookSheetName`). */
   localeText?: Partial<LocaleText>;
 }
@@ -37,7 +36,7 @@ export interface WorkbookOptions {
 /** A sheet of a workbook. */
 export interface WorkbookSheetInfo {
   name: string;
-  grid: Grid<any>;
+  grid: AnyGrid;
 }
 
 /** Workbook events: the active sheet changed, a sheet was added, removed or renamed. */
@@ -49,8 +48,7 @@ export interface WorkbookEvents {
 }
 
 /** The grid's core, for linking its formulas (the class keeps it private to apps). */
-const coreOf = (grid: Grid<any>): GridCore<any> =>
-  (grid as unknown as { core: GridCore<any> }).core;
+const coreOf = (grid: AnyGrid): GridCore<RowData> => (grid as Grid<RowData>)['core'];
 
 /** Data changes after which the other sheets work their formulas out again. */
 const DATA_EVENTS = [
@@ -77,11 +75,11 @@ export class SheetLinker implements SheetLinks {
   /** Workbook names: upper-case name → formula without `=`. */
   protected shared = new Map<string, string>();
   private names: Record<string, string> = {};
-  private offs = new Map<Grid<any>, () => void>();
+  private offs = new Map<AnyGrid, () => void>();
   private bumps = 0;
   private refreshing = false;
 
-  resolve(name: string): ColumnModel<any> | undefined {
+  resolve(name: string): ColumnModel<RowData> | undefined {
     const hit = this.find(name);
     return hit ? coreOf(hit.grid).columns : undefined;
   }
@@ -92,11 +90,11 @@ export class SheetLinker implements SheetLinks {
     return v;
   }
 
-  nameOf(model: ColumnModel<any>): string | undefined {
+  nameOf<R>(model: ColumnModel<R>): string | undefined {
     return this.list.find((s) => coreOf(s.grid).columns === model)?.name;
   }
 
-  models(): ColumnModel<any>[] {
+  models(): ColumnModel<RowData>[] {
     return this.list.map((s) => coreOf(s.grid).columns);
   }
 
@@ -117,12 +115,12 @@ export class SheetLinker implements SheetLinks {
     };
   }
 
-  historyOf(model: ColumnModel<any>): History | undefined {
+  historyOf<R>(model: ColumnModel<R>): History | undefined {
     const hit = this.list.find((s) => coreOf(s.grid).columns === model);
     return hit ? coreOf(hit.grid).history : undefined;
   }
 
-  namesOf(model: ColumnModel<any>):
+  namesOf<R>(model: ColumnModel<R>):
     | {
         get(): Record<string, string> | undefined;
         set(names: Record<string, string> | undefined): void;
@@ -154,12 +152,12 @@ export class SheetLinker implements SheetLinks {
   }
 
   /** A sheet's grid by name (any case). */
-  getSheet(name: string): Grid<any> | undefined {
+  getSheet(name: string): AnyGrid | undefined {
     return this.find(name)?.grid;
   }
 
   /** Links a grid as a sheet. Throws when the name is taken. */
-  link(name: string, grid: Grid<any>): void {
+  link(name: string, grid: AnyGrid): void {
     if (this.find(name)) throw new Error(`gridnova: there is already a sheet "${name}"`);
     if (!name.trim()) throw new Error('gridnova: a sheet needs a name');
     this.list.push({ name, grid });
@@ -167,15 +165,15 @@ export class SheetLinker implements SheetLinks {
     core.columns.links = this;
     core.columns.formulas.sharedNames = () => this.shared;
     const handler = () => this.changed(grid);
-    for (const e of DATA_EVENTS) grid.on(e as any, handler);
+    for (const e of DATA_EVENTS) grid.on(e, handler);
     this.offs.set(grid, () => {
-      for (const e of DATA_EVENTS) grid.off(e as any, handler);
+      for (const e of DATA_EVENTS) grid.off(e, handler);
     });
     this.changed(grid);
   }
 
   /** Unlinks a sheet; its references from other sheets give `#REF!`. Returns its grid. */
-  unlink(name: string): Grid<any> | undefined {
+  unlink(name: string): AnyGrid | undefined {
     const hit = this.find(name);
     if (!hit) return undefined;
     this.list = this.list.filter((s) => s !== hit);
@@ -258,7 +256,7 @@ export class SheetLinker implements SheetLinks {
   }
 
   /** Data of a sheet changed: the other sheets' formulas may read it. */
-  private changed(source: Grid<any> | null): void {
+  private changed(source: AnyGrid | null): void {
     this.bumps++;
     if (this.refreshing) return;
     this.refreshing = true;
@@ -277,7 +275,7 @@ export class SheetLinker implements SheetLinks {
 }
 
 /** Links grids made elsewhere as the sheets of a workbook, by name. */
-export function linkSheets(sheets: Record<string, Grid<any>>): SheetLinker {
+export function linkSheets(sheets: Record<string, AnyGrid>): SheetLinker {
   const links = new SheetLinker();
   for (const [name, grid] of Object.entries(sheets)) links.link(name, grid);
   return links;
@@ -302,7 +300,7 @@ export class Workbook extends SheetLinker {
   readonly el: HTMLElement;
   private readonly body: HTMLElement;
   private readonly tabs: HTMLElement;
-  private hosts = new Map<Grid<any>, HTMLElement>();
+  private hosts = new Map<AnyGrid, HTMLElement>();
   private active = '';
   private listeners: { [K in keyof WorkbookEvents]?: Array<(p: WorkbookEvents[K]) => void> } = {};
   private readonly texts: LocaleText;
@@ -337,7 +335,7 @@ export class Workbook extends SheetLinker {
   }
 
   /** The grid of the sheet shown. */
-  get activeGrid(): Grid<any> | undefined {
+  get activeGrid(): AnyGrid | undefined {
     return this.getSheet(this.active);
   }
 
@@ -357,13 +355,13 @@ export class Workbook extends SheetLinker {
   }
 
   /** Adds a sheet with a grid of these options, and returns the grid. */
-  addSheet(name: string | undefined, options: GridOptions<any>, activate = true): Grid<any> {
+  addSheet(name: string | undefined, options: GridOptions, activate = true): Grid {
     let sheetName = name?.trim() || '';
     for (let n = this.list.length + 1; !sheetName || this.find(sheetName); n++)
       sheetName = fillText(this.texts.workbookSheetName, { n });
     const host = el('div', 'gn-workbook-sheet', this.body);
     host.hidden = true;
-    const grid = new Grid<any>(host, options);
+    const grid = new Grid(host, options);
     this.hosts.set(grid, host);
     this.link(sheetName, grid);
     this.emit('sheetAdded', { name: sheetName });

@@ -152,7 +152,7 @@ describe('RowModel pipeline', () => {
         groupBy: ['team'],
         groupFilter: (g, level) => {
           seen.push(level);
-          return g.aggregates.age > 50 && g.leafCount === 2;
+          return (g.aggregates.age as number) > 50 && g.leafCount === 2;
         },
       }),
     );

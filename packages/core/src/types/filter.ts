@@ -1,5 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
 export type FilterOperator =
   | 'contains'
   | 'notContains'
@@ -27,9 +25,9 @@ export type FilterOperator =
 
 export interface FilterCondition {
   op: FilterOperator;
-  value?: any;
-  value2?: any;
-  values?: any[];
+  value?: unknown;
+  value2?: unknown;
+  values?: unknown[];
   /** Nested conditions for `and` / `or`. */
   conditions?: FilterCondition[];
   /**

@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
@@ -10,12 +9,12 @@ const KEPT_ANSWERS = 8;
 const DEFAULT_TIMEOUT = 15000;
 
 interface Answer {
-  value: any;
+  value: unknown;
   message: string | null;
 }
 
 interface Check {
-  value: any;
+  value: unknown;
   controller: AbortController;
   done: Promise<void>;
 }
@@ -90,7 +89,7 @@ export class AsyncValidation<T> {
    * Keeps an answer got elsewhere (the row form checks before it writes), so the check that
    * follows the write uses it instead of asking again.
    */
-  remember(node: RowNode<T>, col: Column<T>, value: any, message: string | null): void {
+  remember(node: RowNode<T>, col: Column<T>, value: unknown, message: string | null): void {
     let answers = this.answers.get(node);
     if (!answers) this.answers.set(node, (answers = new Map()));
     const kept = (answers.get(col.colId) ?? []).filter((x) => !isSame(x.value, value));
@@ -130,7 +129,7 @@ export class AsyncValidation<T> {
     this.running.clear();
   }
 
-  private start(node: RowNode<T>, col: Column<T>, value: any): void {
+  private start(node: RowNode<T>, col: Column<T>, value: unknown): void {
     const { g } = this;
     this.running.get(node)?.get(col.colId)?.controller.abort();
     const controller = new AbortController();
@@ -203,7 +202,7 @@ export class AsyncValidation<T> {
   }
 
   /** The value checks see: what a typed formula gives, as for the other checks. */
-  private valueOf(node: RowNode<T>, col: Column<T>): any {
+  private valueOf(node: RowNode<T>, col: Column<T>): unknown {
     const value = col.getValue(node.data);
     return col.isFormulaText(value) ? col.evaluate(value.slice(1), node.data) : value;
   }

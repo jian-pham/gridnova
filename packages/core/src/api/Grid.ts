@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { resolveHeaderMenu } from '../ui/headerMenu';
 import { cssEscape } from '../utils/value';
 import type { FindMatch, FindOptions } from '../ui/FindBar';
@@ -220,7 +219,7 @@ export class Grid<T = RowData> {
 
   /**
    * Adds a function that formulas can call, by name in any case: after
-   * `registerFunction('tax', (v) => v * 0.1)` a column may use `formula: 'TAX(total)'`.
+   * `registerFunction('tax', (v: number) => v * 0.1)` a column may use `formula: 'TAX(total)'`.
    * Arguments arrive as values; throw to show `#VALUE!`.
    */
   registerFunction(name: string, fn: FormulaFunction): this {
@@ -254,7 +253,7 @@ export class Grid<T = RowData> {
   addHook(kind: 'cell' | 'header', fn: CellHook<T> | HeaderHook<T>): () => void {
     const list = (
       kind === 'cell' ? this.core.registry.cellHooks : this.core.registry.headerHooks
-    ) as any[];
+    ) as Array<CellHook<T> | HeaderHook<T>>;
     list.push(fn);
     this.redrawIfStarted();
     return () => {
@@ -358,7 +357,7 @@ export class Grid<T = RowData> {
    * Returns a function that removes the target.
    */
   addRowDropTarget(
-    target: Grid<any> | HTMLElement,
+    target: AnyGrid | HTMLElement,
     options: RowDropTargetOptions<T> = {},
   ): () => void {
     const other = target instanceof Grid ? target.core : undefined;
@@ -394,12 +393,12 @@ export class Grid<T = RowData> {
     this.core.data.restoreRows(target);
   }
 
-  getValue(rowId: string | number, colId: string): any {
+  getValue(rowId: string | number, colId: string): unknown {
     return this.core.data.getValue(rowId, colId);
   }
 
   /** Sets a value as an edit (tracked, undoable). */
-  setValue(rowId: string | number, colId: string, value: any): void {
+  setValue(rowId: string | number, colId: string, value: unknown): void {
     this.core.data.setValue(rowId, colId, value);
   }
 
@@ -1582,7 +1581,7 @@ export class Grid<T = RowData> {
     if ('protection' in options) core.protection.read(options.protection);
     if ('viewportSource' in options) core.live.reset();
     core.renderer.refresh();
-    if ('alignedGrids' in options) core.align.set(options.alignedGrids ?? []);
+    if ('alignedGrids' in options) core.align.set((options.alignedGrids ?? []) as Grid<RowData>[]);
   }
 
   /**
@@ -1591,12 +1590,12 @@ export class Grid<T = RowData> {
    * follow each other for the columns they share by `colId`. This grid first takes the layout
    * and scroll position of the first grid listed.
    */
-  setAlignedGrids(grids: Array<GridApi<any>>): void {
-    this.core.align.set(grids);
+  setAlignedGrids(grids: AnyGrid[]): void {
+    this.core.align.set(grids as Grid<RowData>[]);
   }
 
   /** The grids this one is aligned with (`alignedGrids`, `setAlignedGrids`). */
-  getAlignedGrids(): Array<GridApi<any>> {
+  getAlignedGrids(): AnyGrid[] {
     return this.core.align.grids;
   }
 
@@ -1718,3 +1717,26 @@ export class Grid<T = RowData> {
 }
 
 export type GridApi<T = RowData> = Grid<T>;
+
+/**
+ * A grid of any row type, where grids meet (aligned grids, drop targets, workbook sheets).
+ * `Grid<T>` is invariant in `T`, as its options hold callbacks on rows, so no single
+ * `Grid<X>` takes every grid: this is a grid without the members whose types depend on `T`
+ * that way.
+ */
+export type AnyGrid = Omit<
+  Grid<RowData>,
+  | 'use'
+  | 'registerEditor'
+  | 'registerRenderer'
+  | 'registerAggregate'
+  | 'registerFunction'
+  | 'registerPreset'
+  | 'addHook'
+  | 'setColumns'
+  | 'getColumns'
+  | 'insertColumn'
+  | 'getPivot'
+  | 'setOptions'
+  | 'getOptions'
+>;

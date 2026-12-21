@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { RowData } from './common';
 
 /** Row edit status, compatible with the classic I/U/D model used by enterprise sheets. */
@@ -42,7 +41,7 @@ export interface RowNode<T = RowData> {
    * Tree data with `aggregateParents`: totals of the rows below this one, keyed by column id.
    * Shown (and sorted, exported) instead of the row's own values in those columns.
    */
-  aggregates?: Record<string, any>;
+  aggregates?: Record<string, unknown>;
   /**
    * Cells where a transaction brought a server value that differs from the user's unsaved
    * one, keyed by column id. Cleared when the cell is written again, on commit and revert.
@@ -53,9 +52,9 @@ export interface RowNode<T = RowData> {
 /** A cell the user and the server both changed, to different values. */
 export interface CellConflict {
   /** The user's value, still in the cell. */
-  local: any;
+  local: unknown;
   /** The server's value, now the cell's baseline. */
-  server: any;
+  server: unknown;
 }
 
 /**
@@ -113,11 +112,11 @@ export interface TransactionResult<T = RowData> {
 export interface GroupInfo<T = RowData> {
   field: string;
   colId: string;
-  key: any;
+  key: unknown;
   label: string;
   leafCount: number;
   leaves: RowNode<T>[];
-  aggregates: Record<string, any>;
+  aggregates: Record<string, unknown>;
 }
 
 export interface ChangeSet<T = RowData> {

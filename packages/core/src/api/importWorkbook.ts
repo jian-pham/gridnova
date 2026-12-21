@@ -1,6 +1,5 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { ImportOptions, ImportResult, WorkbookImportOptions } from '../types';
-import type { Grid } from './Grid';
+import type { ImportOptions, ImportResult, RowData, WorkbookImportOptions } from '../types';
+import type { AnyGrid, Grid } from './Grid';
 import type { GridCore } from '../core/GridCore';
 import { SheetLinker } from './workbookView';
 import {
@@ -46,14 +45,14 @@ export interface WorkbookImportSheet {
  */
 export type WorkbookImportTarget =
   | SheetLinker
-  | Record<string, Grid<any>>
-  | Array<Grid<any> | null | undefined>
-  | ((sheet: WorkbookImportSheet) => Grid<any> | null | undefined);
+  | Record<string, AnyGrid>
+  | Array<AnyGrid | null | undefined>
+  | ((sheet: WorkbookImportSheet) => AnyGrid | null | undefined);
 
 /** What `importWorkbook` did. */
 export interface WorkbookImportResult {
   /** Each sheet of the file in order; `grid` and `result` are null for a sheet left out. */
-  sheets: Array<{ name: string; grid: Grid<any> | null; result: ImportResult | null }>;
+  sheets: Array<{ name: string; grid: AnyGrid | null; result: ImportResult | null }>;
   /**
    * The link between the grids, when `importWorkbook` made it (grids that were not sheets of
    * a workbook yet are linked by their names in the file). `dispose()` unlinks them.
@@ -61,8 +60,7 @@ export interface WorkbookImportResult {
   links: SheetLinker | null;
 }
 
-const coreOf = (grid: Grid<any>): GridCore<any> =>
-  (grid as unknown as { core: GridCore<any> }).core;
+const coreOf = (grid: AnyGrid): GridCore<RowData> => (grid as Grid<RowData>)['core'];
 
 const bytesOf = async (data: Uint8Array | ArrayBuffer | Blob): Promise<Uint8Array> =>
   data instanceof Uint8Array
@@ -112,7 +110,7 @@ export async function importWorkbook(
     }),
   );
 
-  const gridOf = (s: (typeof read)[number]): Grid<any> | null => {
+  const gridOf = (s: (typeof read)[number]): AnyGrid | null => {
     if (target instanceof SheetLinker) return target.getSheet(s.name) ?? null;
     if (Array.isArray(target)) return target[s.index] ?? null;
     if (typeof target === 'function') {
@@ -141,7 +139,7 @@ export async function importWorkbook(
   let links: SheetLinker | null = null;
   const loose = grids
     .map((grid, i) => ({ grid, name: read[i].name }))
-    .filter((x): x is { grid: Grid<any>; name: string } => !!x.grid && !linkerOf(x.grid));
+    .filter((x): x is { grid: AnyGrid; name: string } => !!x.grid && !linkerOf(x.grid));
   if (loose.length) {
     const known = grids.map((g) => (g ? linkerOf(g) : undefined)).find((l) => !!l);
     const into = known instanceof SheetLinker ? known : (links = new SheetLinker());
@@ -152,7 +150,7 @@ export async function importWorkbook(
   }
 
   const sheets: WorkbookImportResult['sheets'] = [];
-  const pending = new Map<string, { grid: Grid<any>; formulas: PendingFormulas }>();
+  const pending = new Map<string, { grid: AnyGrid; formulas: PendingFormulas }>();
   read.forEach((s, i) => {
     const grid = grids[i];
     if (!grid) {
@@ -215,7 +213,7 @@ export async function importWorkbook(
 }
 
 /** The workbook a grid is a sheet of, if any. */
-function linkerOf(grid: Grid<any>) {
+function linkerOf(grid: AnyGrid) {
   return coreOf(grid).columns.links;
 }
 

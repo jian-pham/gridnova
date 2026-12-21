@@ -25,7 +25,7 @@ npm install gridnova gridnova-svelte
   const columns: SvelteColumnDef<Order>[] = [
     { field: 'code', header: 'Order', pinned: 'left' },
     { field: 'qty', header: 'Qty', type: 'number', aggregate: 'sum' },
-    { field: 'status', renderer: (p) => cell(StatusBadge, { value: p.value }) },
+    { field: 'status', renderer: (p) => cell(StatusBadge, { value: p.value as string }) },
   ];
 </script>
 

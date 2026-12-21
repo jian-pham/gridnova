@@ -139,7 +139,7 @@ describe('column rules', () => {
         type: 'number',
         rules: [
           { type: 'max', value: 100, message: '{column}: {value} at most' },
-          { type: 'custom', fn: (v) => v % 2 === 0, message: '{column} must be even' },
+          { type: 'custom', fn: (v: number) => v % 2 === 0, message: '{column} must be even' },
         ],
       },
     ]);

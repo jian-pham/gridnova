@@ -1,9 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * The built-in formula functions, written for gridnova and checked against the results a
  * spreadsheet gives. Names are upper case; formulas call them in any case.
  *
- * Arguments arrive worked out, ranges as rows of values (`any[][]`), dates as `Date`.
+ * Arguments arrive worked out, ranges as rows of values (`unknown[][]`), dates as `Date`.
  * A function fails by throwing a `FormulaError` (`fail('#N/A')`).
  */
 import { toDate, toNumber } from '../utils/value';
@@ -38,7 +37,7 @@ import type { FormulaReference, Node } from './formula';
 import { ARRAY_SHAPE_FUNCTIONS } from './arrays';
 import { LAMBDA_FUNCTIONS, type Lambda } from './lambda';
 
-type Fn = (...args: any[]) => any;
+type Fn = (...args: unknown[]) => unknown;
 
 // ------------------------------------------------------------ helpers
 
@@ -53,7 +52,7 @@ function variance(n: number[], sample: boolean): number {
 }
 
 /** Numbers of two ranges taken in pairs; pairs with a non-number on either side are skipped. */
-function pairs(a: any, b: any): [number[], number[]] {
+function pairs(a: unknown, b: unknown): [number[], number[]] {
   const xs = cells(a);
   const ys = cells(b);
   if (xs.length !== ys.length) fail('#N/A');
@@ -121,7 +120,7 @@ function combin(n: number, k: number): number {
  * A test from a criteria argument, as in COUNTIF: `5`, `">5"`, `"<>x"`, `"a*"` (with `*` and
  * `?` wildcards, `~` escaping them), `""` for blanks.
  */
-export function criterion(c: any): (v: any) => boolean {
+export function criterion(c: unknown): (v: unknown) => boolean {
   check(c);
   if (Array.isArray(c)) c = first(c);
   if (typeof c === 'number' || typeof c === 'boolean' || c instanceof Date) {
@@ -133,7 +132,7 @@ export function criterion(c: any): (v: any) => boolean {
   const rest = m[2];
   const n = rest.trim() === '' ? null : toNumber(rest);
   const asDate = n === null ? toDate(rest) : null;
-  const value = (v: any): number | null =>
+  const value = (v: unknown): number | null =>
     typeof v === 'number'
       ? v
       : v instanceof Date
@@ -142,7 +141,7 @@ export function criterion(c: any): (v: any) => boolean {
           ? toNumber(v)
           : null;
   if (op === '=' || op === '<>') {
-    let eq: (v: any) => boolean;
+    let eq: (v: unknown) => boolean;
     if (rest === '') eq = (v) => isBlank(v);
     else if (n !== null) eq = (v) => value(v) === n;
     else if (asDate && /\d/.test(rest))
@@ -181,7 +180,7 @@ function wildcard(p: string): RegExp {
 }
 
 /** Cells of the ranges in the `…IFS` order: (range, criteria) pairs, all of one size. */
-function matching(pairsArgs: any[], size: number): boolean[] {
+function matching(pairsArgs: unknown[], size: number): boolean[] {
   if (pairsArgs.length % 2) fail('#VALUE!');
   const keep = new Array<boolean>(size).fill(true);
   for (let i = 0; i < pairsArgs.length; i += 2) {
@@ -195,7 +194,7 @@ function matching(pairsArgs: any[], size: number): boolean[] {
   return keep;
 }
 
-function picked(values: any, keep: boolean[]): number[] {
+function picked(values: unknown, keep: boolean[]): number[] {
   const out: number[] = [];
   cells(values).forEach((v, i) => {
     if (!keep[i]) return;
@@ -207,13 +206,14 @@ function picked(values: any, keep: boolean[]): number[] {
 }
 
 /** Index of a value in a list. `mode`: 0 exact (wildcards in text), 1 next larger, -1 next smaller. */
-function findIndex(list: any[], value: any, mode: 0 | 1 | -1 | 2, reverse = false): number {
+function findIndex(list: unknown[], value: unknown, mode: 0 | 1 | -1 | 2, reverse = false): number {
   check(value);
   const order = list.map((_, i) => i);
   if (reverse) order.reverse();
   const re =
     mode === 2 || (mode === 0 && typeof value === 'string' && /[*?~]/.test(value))
-      ? wildcard(value)
+      ? // a value that is not text gives no pattern, so matches no cell
+        wildcard(typeof value === 'string' ? value : '')
       : null;
   let best = -1;
   for (const i of order) {
@@ -231,13 +231,13 @@ function findIndex(list: any[], value: any, mode: 0 | 1 | -1 | 2, reverse = fals
   return best;
 }
 
-const sameType = (a: any, b: any) => (typeof a === 'string') === (typeof b === 'string');
+const sameType = (a: unknown, b: unknown) => (typeof a === 'string') === (typeof b === 'string');
 
 /**
  * Sorted lookup (VLOOKUP / MATCH type 1 and -1): the last value not past `value`, read in
  * order as a spreadsheet does over a sorted list.
  */
-function sortedIndex(list: any[], value: any, descending = false): number {
+function sortedIndex(list: unknown[], value: unknown, descending = false): number {
   check(value);
   let best = -1;
   for (let i = 0; i < list.length; i++) {
@@ -293,7 +293,7 @@ function addMonths(d: Date, months: number): Date {
   return new Date(y, m, Math.min(d.getDate(), last));
 }
 
-function holidaySet(h: any): Set<number> {
+function holidaySet(h: unknown): Set<number> {
   const out = new Set<number>();
   if (h == null) return out;
   for (const v of cells(h)) if (!isBlank(v)) out.add(dayOf(date(v)).getTime());
@@ -326,7 +326,7 @@ function days360(start: Date, end: Date, european: boolean): number {
 }
 
 /** Time of day as a fraction (0.5 is noon) of a Date, a number or a time text. */
-function timeFraction(v: any): number {
+function timeFraction(v: unknown): number {
   check(v);
   if (v instanceof Date)
     return (v.getHours() * 3600 + v.getMinutes() * 60 + v.getSeconds()) / 86400;
@@ -340,7 +340,7 @@ function timeFraction(v: any): number {
 }
 
 /** Hours, minutes and seconds of a time fraction, rounded to the second. */
-function clock(v: any): [number, number, number] {
+function clock(v: unknown): [number, number, number] {
   const secs = Math.round(timeFraction(v) * 86400) % 86400;
   return [Math.floor(secs / 3600), Math.floor(secs / 60) % 60, secs % 60];
 }
@@ -415,13 +415,13 @@ function ipmt(rate: number, per: number, n: number, pv: number, fvv: number, typ
 }
 
 /** Text of a number as the spreadsheet shows it in joined text (no float noise). */
-function plain(v: any): string {
+function plain(v: unknown): string {
   if (typeof v === 'number') return String(Number(v.toPrecision(15)));
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
   return text(v);
 }
 
-function lookupResult(ret: Matrix, i: number, vertical: boolean): any {
+function lookupResult(ret: Matrix, i: number, vertical: boolean): unknown {
   if (vertical) {
     if (i >= ret.length) fail('#REF!');
     return ret[i].length === 1 ? ret[i][0] : [ret[i]];
@@ -643,6 +643,32 @@ const MATH: Record<string, Fn> = {
   },
 };
 
+function correl(a: unknown, b: unknown): number {
+  const [x, y] = pairs(a, b);
+  const mx = mean(x);
+  const my = mean(y);
+  const sxy = sum(x.map((v, i) => (v - mx) * (y[i] - my)));
+  const sxx = sum(x.map((v) => (v - mx) ** 2));
+  const syy = sum(y.map((v) => (v - my) ** 2));
+  if (!sxx || !syy) fail('#DIV/0!');
+  return sxy / Math.sqrt(sxx * syy);
+}
+
+/** SLOPE(known_y, known_x). */
+function slope(ys: unknown, xs: unknown): number {
+  const [y, x] = pairs(ys, xs);
+  const mx = mean(x);
+  const my = mean(y);
+  const sxx = sum(x.map((v) => (v - mx) ** 2));
+  if (!sxx) fail('#DIV/0!');
+  return sum(x.map((v, i) => (v - mx) * (y[i] - my))) / sxx;
+}
+
+function intercept(ys: unknown, xs: unknown): number {
+  const [y, x] = pairs(ys, xs);
+  return mean(y) - slope(ys, xs) * mean(x);
+}
+
 const STATS: Record<string, Fn> = {
   AVERAGE: (...a) => mean(numbers(a)),
   AVERAGEA: (...a) => mean(numbersA(a)),
@@ -809,16 +835,7 @@ const STATS: Record<string, Fn> = {
     if (!n.length || n.some((x) => x <= 0)) fail('#NUM!');
     return n.length / sum(n.map((x) => 1 / x));
   },
-  CORREL: (a, b) => {
-    const [x, y] = pairs(a, b);
-    const mx = mean(x);
-    const my = mean(y);
-    const sxy = sum(x.map((v, i) => (v - mx) * (y[i] - my)));
-    const sxx = sum(x.map((v) => (v - mx) ** 2));
-    const syy = sum(y.map((v) => (v - my) ** 2));
-    if (!sxx || !syy) fail('#DIV/0!');
-    return sxy / Math.sqrt(sxx * syy);
-  },
+  CORREL: correl,
   'COVARIANCE.P': (a, b) => {
     const [x, y] = pairs(a, b);
     const mx = mean(x);
@@ -832,21 +849,10 @@ const STATS: Record<string, Fn> = {
     const my = mean(y);
     return sum(x.map((v, i) => (v - mx) * (y[i] - my))) / (x.length - 1);
   },
-  /** SLOPE(known_y, known_x). */
-  SLOPE: (ys, xs) => {
-    const [y, x] = pairs(ys, xs);
-    const mx = mean(x);
-    const my = mean(y);
-    const sxx = sum(x.map((v) => (v - mx) ** 2));
-    if (!sxx) fail('#DIV/0!');
-    return sum(x.map((v, i) => (v - mx) * (y[i] - my))) / sxx;
-  },
-  INTERCEPT: (ys, xs) => {
-    const [y, x] = pairs(ys, xs);
-    return mean(y) - STATS.SLOPE(ys, xs) * mean(x);
-  },
-  RSQ: (ys, xs) => STATS.CORREL(ys, xs) ** 2,
-  'FORECAST.LINEAR': (x, ys, xs) => STATS.INTERCEPT(ys, xs) + STATS.SLOPE(ys, xs) * num(x),
+  SLOPE: slope,
+  INTERCEPT: intercept,
+  RSQ: (ys, xs) => correl(ys, xs) ** 2,
+  'FORECAST.LINEAR': (x, ys, xs) => intercept(ys, xs) + slope(ys, xs) * num(x),
   STANDARDIZE: (x, m, sd) => {
     const s = num(sd);
     if (s <= 0) fail('#NUM!');
@@ -1361,28 +1367,28 @@ for (const [alias, name] of Object.entries(ALIASES)) FUNCTIONS[alias] = FUNCTION
 export interface LazyContext {
   count: number;
   /** Works out argument `i` (null past the end). Throws its error. */
-  arg(i: number): any;
+  arg(i: number): unknown;
   /** The tree of argument `i`, for ROW / COLUMN. */
   node(i: number): Node | undefined;
   here(): { row: number; col: number } | null;
   /** Works out argument `i`, an error kept as a `FormulaError` value (for `LET`). */
-  value(i: number): any;
+  value(i: number): unknown;
   /** Runs `fn` with `names` (upper case) bound for the arguments it works out (`LET`). */
-  withNames<R>(names: Map<string, any>, fn: () => R): R;
+  withNames<R>(names: Map<string, unknown>, fn: () => R): R;
   /** A `LAMBDA` over `body`, keeping the names bound where it is made. */
   closure(params: string[], body: Node): Lambda;
   /** Calls a lambda with worked-out arguments; `#VALUE!` for another value or count. */
-  invoke(fn: unknown, args: any[]): any;
+  invoke(fn: unknown, args: unknown[]): unknown;
   /** The cells argument `i` stands for (an address, a range, a name, `OFFSET`…), or null. */
   reference(i: number): FormulaReference | null;
   /** A reference written as text (`"B3"`, `"Sheet2!A1:C4"`, a name), or null (`INDIRECT`). */
   parseReference(text: string): FormulaReference | null;
   /** The value of a cell, or the rows of values of a range. */
-  read(ref: FormulaReference): any;
+  read(ref: FormulaReference): unknown;
 }
 
 /** Works out an argument, turning a failure into its error code. */
-function attempt(ctx: LazyContext, i: number): { error: FormulaErrorCode | null; value: any } {
+function attempt(ctx: LazyContext, i: number): { error: FormulaErrorCode | null; value: unknown } {
   try {
     const v = ctx.arg(i);
     const f = first(v);
@@ -1396,7 +1402,7 @@ function attempt(ctx: LazyContext, i: number): { error: FormulaErrorCode | null;
 }
 
 /** Truth of every value of a range (blanks and text skipped), of a value directly. */
-function truths(v: any): boolean[] {
+function truths(v: unknown): boolean[] {
   if (!Array.isArray(v)) return [truthy(v)];
   return v
     .flat(Infinity)
@@ -1415,15 +1421,15 @@ const ERROR_TYPES: FormulaErrorCode[] = [
 ];
 
 /** An array of more than one cell holding an error: IFERROR / IFNA then work cell by cell. */
-const isArrayWithErrors = (v: any): boolean =>
+const isArrayWithErrors = (v: unknown): v is Matrix =>
   Array.isArray(v) &&
   Array.isArray(v[0]) &&
   (v.length > 1 || v[0].length > 1) &&
-  v.some((r: any[]) => r.some((x) => x instanceof FormulaError));
+  v.some((r: unknown[]) => r.some((x) => x instanceof FormulaError));
 
 /** The errors of an array that `which` picks, each replaced by the fallback (as Excel does). */
 function replaceErrors(m: Matrix, which: (e: FormulaErrorCode) => boolean, c: LazyContext): Matrix {
-  let fallback: any;
+  let fallback: unknown;
   let got = false;
   return m.map((r) =>
     r.map((x) => {
@@ -1440,7 +1446,7 @@ function replaceErrors(m: Matrix, which: (e: FormulaErrorCode) => boolean, c: La
 /** The cells the argument of ROW / COLUMN stands for otherwise (a name, INDIRECT, OFFSET). */
 const reference = (c: LazyContext): FormulaReference => c.reference(0) ?? fail('#VALUE!');
 
-export const LAZY_FUNCTIONS: Record<string, (ctx: LazyContext) => any> = {
+export const LAZY_FUNCTIONS: Record<string, (ctx: LazyContext) => unknown> = {
   IF: (c) => (truthy(c.arg(0)) ? c.arg(1) : c.count > 2 ? c.arg(2) : false),
   IFS: (c) => {
     for (let i = 0; i + 1 < c.count; i += 2) if (truthy(c.arg(i))) return c.arg(i + 1);

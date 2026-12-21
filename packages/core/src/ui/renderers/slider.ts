@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CellParams, EditorFactory } from '../../types';
+import type { CellParams, EditorFactory, RowData } from '../../types';
 import { toNumber } from '../../utils/value';
 
 /** Options of the slider editor (also read from the column's `slider`). */
@@ -46,7 +45,10 @@ export function snapValue(value: number, min: number, max: number, step: number)
   return fixed;
 }
 
-function sliderOptions(p: CellParams<any>, own: SliderOptions): Required<SliderOptions> {
+function sliderOptions<T extends RowData>(
+  p: CellParams<T>,
+  own: SliderOptions,
+): Required<SliderOptions> {
   const o = { ...own, ...((p.column.def as { slider?: SliderOptions }).slider ?? {}) };
   const min = o.min ?? 0;
   const max = Math.max(min, o.max ?? 100);
@@ -54,7 +56,7 @@ function sliderOptions(p: CellParams<any>, own: SliderOptions): Required<SliderO
 }
 
 /** The column's text of a number, for the label and screen readers. */
-const formatOf = (p: CellParams<any>, v: number) =>
+const formatOf = <T extends RowData>(p: CellParams<T>, v: number) =>
   p.column.format(v, { ...p, value: v }, p.api?.getOptions().locale);
 
 /**
@@ -66,7 +68,9 @@ const formatOf = (p: CellParams<any>, v: number) =>
  * pseudo-element per browser for the track and thumb, mirrors right to left unevenly, and
  * cannot take the theme's colors everywhere. The thumb is a `role="slider"`.
  */
-export function sliderEditor<T = any>(options: SliderOptions = {}): EditorFactory<T> {
+export function sliderEditor<T extends RowData = RowData>(
+  options: SliderOptions = {},
+): EditorFactory<T> {
   return (p) => {
     const o = sliderOptions(p, options);
     const rtl = !!p.api?.getOptions().rtl;
@@ -176,7 +180,7 @@ export function sliderEditor<T = any>(options: SliderOptions = {}): EditorFactor
  * number on it: `renderer: progressRenderer()`. A `role="progressbar"`. Exports, prints and
  * copies the plain number.
  */
-export function progressRenderer<T = any>(
+export function progressRenderer<T extends RowData = RowData>(
   options: ProgressOptions = {},
 ): (p: CellParams<T>) => HTMLElement | null {
   return (p) => {

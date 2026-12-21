@@ -361,7 +361,7 @@ export class GridCore<T = RowData> {
     this.renderer.refresh();
     this.stateSvc.applyAfterRender(initial);
     this.stateSvc.attach();
-    if (this.opts.alignedGrids?.length) this.align.set(this.opts.alignedGrids);
+    if (this.opts.alignedGrids?.length) this.align.set(this.opts.alignedGrids as Grid<RowData>[]);
     queueMicrotask(() => !this.destroyed && this.events.emit('ready', {}));
   }
 

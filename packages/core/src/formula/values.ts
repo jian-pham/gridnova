@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { fromSerial, isBlank, toDate, toNumber, toSerial } from '../utils/value';
 
 /** A formula that cannot give a value. Shows as its code (`#DIV/0!`, …). */
@@ -42,7 +41,7 @@ export const fail = (code: FormulaErrorCode = '#VALUE!'): never => {
 };
 
 /** Throws the error a value stands for (an error kept inside a range, or its code). */
-export function check(v: any): any {
+export function check<T>(v: T): T {
   if (v instanceof FormulaError) throw v;
   return v;
 }
@@ -73,7 +72,7 @@ export const usesSerialDates = (): boolean => serialDates;
 export const dateNumber = (d: Date): number => (serialDates ? toSerial(d) : d.getTime());
 
 /** A number for arithmetic: blanks are 0, text must read as a number. */
-export function num(v: any): number {
+export function num(v: unknown): number {
   if (v instanceof FormulaError) throw v;
   if (isBlank(v)) return 0;
   if (typeof v === 'boolean') return v ? 1 : 0;
@@ -92,9 +91,9 @@ export function num(v: any): number {
 }
 
 /** A whole number argument (count, index): truncated toward zero. */
-export const int = (v: any): number => Math.trunc(num(v));
+export const int = (v: unknown): number => Math.trunc(num(v));
 
-export function text(v: any): string {
+export function text(v: unknown): string {
   if (v instanceof FormulaError) throw v;
   if (isBlank(v)) return '';
   if (v instanceof Date) return v.toISOString().slice(0, 10);
@@ -102,18 +101,18 @@ export function text(v: any): string {
   return String(v);
 }
 
-export function truthy(v: any): boolean {
+export function truthy(v: unknown): boolean {
   if (v instanceof FormulaError) throw v;
   if (Array.isArray(v)) return truthy(first(v));
   if (typeof v === 'string') return v !== '' && v.toUpperCase() !== 'FALSE';
   return !!v;
 }
 
-const isNumberLike = (v: any) =>
+const isNumberLike = (v: unknown) =>
   typeof v === 'number' || typeof v === 'boolean' || v instanceof Date;
 
 /** Compares as a spreadsheet does: numbers by value, text without case. */
-export function compare(a: any, b: any): number {
+export function compare(a: unknown, b: unknown): number {
   check(a);
   check(b);
   if (Array.isArray(a)) a = first(a);
@@ -127,14 +126,14 @@ export function compare(a: any, b: any): number {
 }
 
 /** The top-left value of a range (or the value itself). */
-export function first(v: any): any {
+export function first(v: unknown): unknown {
   while (Array.isArray(v)) v = v[0];
   return v ?? null;
 }
 
 /** A range as rows of values: a list becomes one column, a value a 1×1 range. */
-export type Matrix = any[][];
-export function matrix(v: any): Matrix {
+export type Matrix = unknown[][];
+export function matrix(v: unknown): Matrix {
   if (Array.isArray(v)) {
     if (v.length && Array.isArray(v[0])) return v as Matrix;
     return v.map((x) => [x]);
@@ -143,12 +142,12 @@ export function matrix(v: any): Matrix {
 }
 
 /** Every value of a range (row by row), or the value alone. */
-export function cells(v: any): any[] {
+export function cells(v: unknown): unknown[] {
   return Array.isArray(v) ? v.flat(Infinity) : [v];
 }
 
 /** A list of values (one row or one column of a range). */
-export function vector(v: any): any[] {
+export function vector(v: unknown): unknown[] {
   const m = matrix(v);
   if (m.length === 1) return m[0];
   if (m[0]?.length === 1) return m.map((r) => r[0]);
@@ -159,7 +158,7 @@ export function vector(v: any): any[] {
  * Numbers of the arguments, as SUM reads them: a value given directly must read as a
  * number (blanks skipped); in a range, text and true / false are skipped, errors thrown.
  */
-export function numbers(args: any[]): number[] {
+export function numbers(args: unknown[]): number[] {
   const out: number[] = [];
   for (const a of args) {
     if (Array.isArray(a)) {
@@ -178,7 +177,7 @@ export function numbers(args: any[]): number[] {
 }
 
 /** Numbers as the `…A` functions read them: text counts as 0 and TRUE as 1. */
-export function numbersA(args: any[]): number[] {
+export function numbersA(args: unknown[]): number[] {
   const out: number[] = [];
   for (const a of args) {
     for (const v of cells(a)) {
@@ -193,7 +192,7 @@ export function numbersA(args: any[]): number[] {
   return out;
 }
 
-export function date(v: any): Date {
+export function date(v: unknown): Date {
   check(v);
   if (Array.isArray(v)) v = first(v);
   // with `dateSerials` a plain number is a day count, as in Excel (45292 is 2024-01-01)

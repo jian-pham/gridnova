@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   AdvancedFilter,
   AskResult,
@@ -46,7 +45,7 @@ const SHOW_AS = new Set([
 ]);
 
 /** A pivot value's `showAs` as a model may send it: a name, `{ differenceFrom }` or `{ rank }`. */
-function validShowAs(s: unknown, fields: string[]): boolean {
+function validShowAs(s: unknown, fields: readonly unknown[]): boolean {
   if (typeof s === 'string') return SHOW_AS.has(s);
   if (!s || typeof s !== 'object') return false;
   const o = s as Record<string, unknown>;
@@ -63,6 +62,11 @@ function validShowAs(s: unknown, fields: string[]): boolean {
     );
   return false;
 }
+/** Whether a part of a model's answer is an object whose keys can be read. */
+function isObject(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object';
+}
+
 const PARTS = ['sort', 'filter', 'advancedFilter', 'quickFilter', 'groupBy', 'pivot', 'message'];
 
 /** Thrown inside validation; collected as one message each. */
@@ -259,30 +263,29 @@ export class QueryService<T> {
     return this.column(name, what).colId;
   }
 
-  private condition(c: any, what: string): void {
+  private condition(c: unknown, what: string): void {
     const { g } = this;
-    if (!c || typeof c !== 'object') throw new QueryError(g.text('askBadPart', { part: what }));
-    if (!OPERATORS.has(c.op))
+    if (!isObject(c)) throw new QueryError(g.text('askBadPart', { part: what }));
+    if (!(OPERATORS as ReadonlySet<unknown>).has(c.op))
       throw new QueryError(g.text('askBadOperator', { operator: String(c.op) }));
     if (c.op === 'and' || c.op === 'or') {
       if (!Array.isArray(c.conditions)) throw new QueryError(g.text('askBadPart', { part: what }));
-      c.conditions.forEach((x: any) => this.condition(x, what));
+      (c.conditions as unknown[]).forEach((x) => this.condition(x, what));
     } else if (c.op === 'in' && !Array.isArray(c.values) && !Array.isArray(c.value)) {
       throw new QueryError(g.text('askBadPart', { part: what }));
     }
   }
 
-  private advanced(f: any): void {
+  private advanced(f: unknown): void {
     const { g } = this;
-    if (!f || typeof f !== 'object' || !Array.isArray(f.conditions))
+    if (!isObject(f) || !Array.isArray(f.conditions))
       throw new QueryError(g.text('askBadPart', { part: 'advancedFilter' }));
     if (f.op !== 'and' && f.op !== 'or')
       throw new QueryError(g.text('askBadOperator', { operator: String(f.op) }));
-    for (const c of f.conditions) {
-      if (c && typeof c === 'object' && !('colId' in c) && Array.isArray(c.conditions))
-        this.advanced(c);
+    for (const c of f.conditions as unknown[]) {
+      if (isObject(c) && !('colId' in c) && Array.isArray(c.conditions)) this.advanced(c);
       else {
-        const col = this.column(c?.colId, 'advancedFilter');
+        const col = this.column(isObject(c) ? c.colId : undefined, 'advancedFilter');
         if (col.def.filter === false)
           throw new QueryError(g.text('askNotAllowed', { column: col.header }));
         this.condition(c, 'advancedFilter');
@@ -307,13 +310,15 @@ export class QueryService<T> {
     for (const k of Object.keys(query))
       if (!PARTS.includes(k)) errors.push(g.text('askBadPart', { part: k }));
 
-    const q = query as any;
+    // a model's answer: each part is checked before it is read
+    const q = query as Record<string, unknown>;
     if (q.sort != null)
       check(() => {
         if (!Array.isArray(q.sort)) throw new QueryError(g.text('askBadPart', { part: 'sort' }));
-        for (const s of q.sort) {
-          const col = this.column(s?.colId, 'sort');
-          if (s.dir !== 'asc' && s.dir !== 'desc')
+        for (const s of q.sort as unknown[]) {
+          // a sort item that is not an object has no column: column() throws for it
+          const col = this.column(isObject(s) ? s.colId : undefined, 'sort');
+          if (!isObject(s) || (s.dir !== 'asc' && s.dir !== 'desc'))
             throw new QueryError(g.text('askBadPart', { part: 'sort' }));
           if (col.def.sortable === false)
             throw new QueryError(g.text('askNotAllowed', { column: col.header }));
@@ -321,7 +326,7 @@ export class QueryService<T> {
       });
     if (q.filter != null)
       check(() => {
-        if (typeof q.filter !== 'object' || Array.isArray(q.filter))
+        if (!isObject(q.filter) || Array.isArray(q.filter))
           throw new QueryError(g.text('askBadPart', { part: 'filter' }));
         for (const [id, cond] of Object.entries(q.filter)) {
           const col = this.column(id, 'filter');
@@ -337,21 +342,23 @@ export class QueryService<T> {
       check(() => {
         if (!Array.isArray(q.groupBy))
           throw new QueryError(g.text('askBadPart', { part: 'groupBy' }));
-        for (const id of q.groupBy) this.groupField(id, 'groupBy');
+        for (const id of q.groupBy as unknown[]) this.groupField(id, 'groupBy');
       });
     if (q.pivot != null)
       check(() => {
         const p = q.pivot;
-        if (typeof p !== 'object' || !Array.isArray(p.rows) || !Array.isArray(p.values))
+        if (!isObject(p) || !Array.isArray(p.rows) || !Array.isArray(p.values))
           throw new QueryError(g.text('askBadPart', { part: 'pivot' }));
-        for (const id of [...p.rows, ...(p.columns ?? [])]) this.groupField(id, 'pivot');
-        for (const v of p.values) {
+        // spread as given: `columns` that cannot be spread throws, as before
+        const fields: unknown[] = [...(p.rows as unknown[]), ...((p.columns ?? []) as unknown[])];
+        for (const id of fields) this.groupField(id, 'pivot');
+        for (const v of p.values as unknown[]) {
           if (typeof v === 'string') this.column(v, 'pivot');
-          else if (v && typeof v === 'object') {
+          else if (isObject(v)) {
             this.column(v.field, 'pivot');
             if (v.aggregate !== undefined && typeof v.aggregate !== 'string')
               throw new QueryError(g.text('askBadPart', { part: 'pivot' }));
-            if (v.showAs !== undefined && !validShowAs(v.showAs, [...p.rows, ...(p.columns ?? [])]))
+            if (v.showAs !== undefined && !validShowAs(v.showAs, fields))
               throw new QueryError(g.text('askBadPart', { part: 'pivot' }));
           } else throw new QueryError(g.text('askBadPart', { part: 'pivot' }));
         }
@@ -376,7 +383,7 @@ export class QueryService<T> {
       }
       if (!col.labelled || col.dynamicOptions) return;
       const opts = col.options;
-      const toValue = (v: any) => {
+      const toValue = (v: unknown) => {
         if (opts.some((o) => o.value === v)) return v;
         const hit = opts.find(
           (o) => typeof v === 'string' && o.label.toLowerCase() === v.toLowerCase(),
@@ -498,7 +505,7 @@ export function describeColumn<T>(c: Column<T>): QueryColumn {
   return out;
 }
 
-function pivotOf(p: PivotConfig<any>): NonNullable<GridQuery['pivot']> {
+function pivotOf<R>(p: PivotConfig<R>): NonNullable<GridQuery['pivot']> {
   const out: NonNullable<GridQuery['pivot']> = {
     rows: [...p.rows],
     values: p.values.map((v) =>

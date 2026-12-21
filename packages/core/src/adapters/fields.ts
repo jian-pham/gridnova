@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { ColumnDef, FilterPart } from '../types';
+import type { ColumnDef, FilterPart, RowData } from '../types';
 import type { AdapterOptions, FieldInfo, FieldType } from './types';
 
 /** A column as an adapter uses it: its id, where the row keeps it, and its server side. */
@@ -45,11 +44,14 @@ function typeOfColumn(type: string | undefined): FieldType | undefined {
   }
 }
 
-/** The fields of an adapter's options, by column id, built once. */
-export class Fields {
+/**
+ * The fields of an adapter's options, by column id, built once. The row type is read only by
+ * the constructor: fields made from any options are the same type.
+ */
+export class Fields<T = RowData> {
   private readonly byId = new Map<string, ResolvedField>();
 
-  constructor(options: Pick<AdapterOptions<any>, 'columns' | 'fields'>) {
+  constructor(options: Pick<AdapterOptions<T>, 'columns' | 'fields'>) {
     for (const c of leaves(options.columns)) {
       const colId = c.colId ?? c.field;
       if (!colId) continue;
@@ -113,36 +115,37 @@ export class Fields {
   }
 
   /** A row from the server, with renamed fields moved to where the grid reads them. */
-  fromServer<T>(row: any): T {
+  fromServer<R>(row: unknown): R {
     const renamed = this.all().filter((f) => f.renamed);
-    if (!renamed.length || !row || typeof row !== 'object') return row;
-    const out = { ...row };
+    if (!renamed.length || !row || typeof row !== 'object') return row as R;
+    const out: Record<string, unknown> = { ...row };
     for (const f of renamed) {
       const value = getPath(row, f.name);
       if (value === undefined) continue;
       if (!f.name.includes('.') && !f.name.includes('/')) delete out[f.name];
       setPath(out, f.path, value);
     }
-    return out;
+    return out as R;
   }
 }
 
 /** Reads `a.b.c` (or `a/b/c`) from an object. */
-export function getPath(obj: any, path: string): any {
+export function getPath(obj: unknown, path: string): unknown {
   if (obj == null) return undefined;
-  if (path in Object(obj)) return obj[path];
-  let cur = obj;
+  if (path in Object(obj)) return (obj as Record<string, unknown>)[path];
+  let cur: unknown = obj;
   for (const part of path.split(/[./]/)) {
     if (cur == null) return undefined;
-    cur = cur[part];
+    // a step may be a primitive too: its properties read as JavaScript reads them
+    cur = (cur as Record<string, unknown>)[part];
   }
   return cur;
 }
 
 /** Writes `a.b.c` (or `a/b/c`) into an object, making the objects on the way. */
-export function setPath(obj: any, path: string, value: unknown): void {
+export function setPath(obj: object, path: string, value: unknown): void {
   const parts = path.split(/[./]/);
-  let cur = obj;
+  let cur = obj as Record<string, unknown>;
   for (let i = 0; i < parts.length - 1; i++) {
     const next = cur[parts[i]];
     cur = cur[parts[i]] = next && typeof next === 'object' ? { ...next } : {};

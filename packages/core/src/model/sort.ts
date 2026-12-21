@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { ColumnType, RowNode } from '../types';
 import type { Column } from './ColumnModel';
 import { isBlank, textCollator, toDate, toNumber } from '../utils/value';
@@ -13,7 +12,7 @@ export interface Sorter<T> {
 /** Sort keys for one column: numbers (direction applied, Infinity = blank) or the raw values for a custom comparator. */
 type Keys<T> =
   | { dir: number; keys: Float64Array }
-  | { dir: number; values: any[]; compare: NonNullable<Column<T>['def']['comparator']> };
+  | { dir: number; values: unknown[]; compare: NonNullable<Column<T>['def']['comparator']> };
 
 /**
  * Sorts nodes by one or more columns. Stable; blanks stay last in both directions.
@@ -48,7 +47,7 @@ export function sortOrder<T>(
   const n = list.length;
   const modes: SortMode[] = [];
   const columns: Keys<T>[] = sorters.map(({ col, dir }) => {
-    const values = new Array(n);
+    const values = new Array<unknown>(n);
     const read = col.read;
     const id = col.colId;
     for (let i = 0; i < n; i++) {
@@ -99,7 +98,7 @@ export function sortOrder<T>(
 }
 
 /** The value a sort reads from a row: tree parents show their totals. */
-function sortValue<T>(col: Column<T>, node: RowNode<T>, data: T): any {
+function sortValue<T>(col: Column<T>, node: RowNode<T>, data: T): unknown {
   const agg = node.aggregates;
   return agg && col.colId in agg ? agg[col.colId] : col.read(data);
 }
@@ -148,8 +147,9 @@ export function compareNodes<T>(
       if (r) return r * dir;
       continue;
     }
-    let ka: number = mode === 'numbers' ? (isBlank(va) ? NaN : va) : typedKey(va, col.type);
-    let kb: number = mode === 'numbers' ? (isBlank(vb) ? NaN : vb) : typedKey(vb, col.type);
+    // in `numbers` mode the column holds numbers and blanks only
+    let ka = mode === 'numbers' ? (isBlank(va) ? NaN : (va as number)) : typedKey(va, col.type);
+    let kb = mode === 'numbers' ? (isBlank(vb) ? NaN : (vb as number)) : typedKey(vb, col.type);
     ka = ka !== ka ? Infinity : ka * dir;
     kb = kb !== kb ? Infinity : kb * dir;
     // Infinity - Infinity is NaN: two blanks tie
@@ -252,7 +252,7 @@ function countingSort(order: Uint32Array, ranks: Uint32Array, count: number): Ui
 }
 
 /** The key of one value of a number, date or boolean column. NaN marks a blank. */
-function typedKey(v: any, type: ColumnType | undefined, parsed?: Map<string, number>): number {
+function typedKey(v: unknown, type: ColumnType | undefined, parsed?: Map<string, number>): number {
   if (isBlank(v)) return NaN;
   if (type === 'number') return toNumber(v) ?? 0;
   if (type === 'boolean') return v ? 1 : 0;
@@ -267,7 +267,7 @@ function typedKey(v: any, type: ColumnType | undefined, parsed?: Map<string, num
 
 /** Turns values into numeric keys with the same order as `compareValues`. NaN marks a blank. */
 function toKeys(
-  values: any[],
+  values: unknown[],
   type: ColumnType | undefined,
 ): { keys: Float64Array; mode: SortMode } {
   const n = values.length;
@@ -280,7 +280,8 @@ function toKeys(
 
   // text and select: numbers compare as numbers; anything else is ranked by the collator
   if (values.every(numberLike)) {
-    for (let i = 0; i < n; i++) keys[i] = isBlank(values[i]) ? NaN : values[i];
+    for (let i = 0; i < n; i++) keys[i] = isBlank(values[i]) ? NaN : (values[i] as number);
+
     return { keys, mode: 'numbers' };
   }
   // one Map lookup per row: each distinct text gets an id on first sight, ids get ranks after

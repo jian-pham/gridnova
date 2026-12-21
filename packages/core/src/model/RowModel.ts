@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   AdvancedFilter,
   AggregateContext,
@@ -58,7 +57,7 @@ interface GroupEntry<T> {
   depth: number;
   /** The bucket key (`String` of the value, `\u0000` for a blank) and the first row's value. */
   k: string;
-  key: any;
+  key: unknown;
   nodes: RowNode<T>[];
   idx: number[];
   /** Rows not deleted: the group's `leafCount`. */
@@ -263,7 +262,7 @@ export interface PipelineInput<T> {
   /** Label of a total row: of a group (its label), or of every row (null). */
   totalLabel?: (groupLabel: string | null) => string;
   /** Named aggregates (built-in and registered). */
-  aggregates?: Record<string, AggregateFn<any>>;
+  aggregates?: Record<string, AggregateFn<unknown>>;
   /**
    * Most numbers the totals kept for pushes may hold (`totalsCacheSize`); above it a push
    * adds the totals up from the rows. Default `TOTALS_CACHE_SIZE`.
@@ -283,10 +282,13 @@ export interface PipelineResult<T> {
   /** Data rows that passed the filter, deleted rows excluded. */
   leaves: RowNode<T>[];
   /** Footer aggregates keyed by column id. */
-  totals: Record<string, any>;
+  totals: Record<string, unknown>;
 }
 
 let autoId = 0;
+
+/** A row read and written by key: tree fields, the parent id, values compared one by one. */
+const fields = (row: unknown) => row as Record<string, unknown>;
 
 /**
  * Owns the row data: node ids, tree structure and edit state (added / changed / deleted).
@@ -352,7 +354,7 @@ export class RowModel<T = RowData> {
     key: string;
     cols: Column<T>[];
     aggregates: unknown;
-    totals: Record<string, any>;
+    totals: Record<string, unknown>;
   } | null = null;
 
   /** Changes whenever rows or values change; lets views cache work per data state. */
@@ -445,11 +447,11 @@ export class RowModel<T = RowData> {
       const idField = tree.idField ?? 'id';
       const pf = tree.parentIdField;
       const nodes = rows.map((r) => this.makeNode(r, 0, undefined, state));
-      const byKey = new Map<any, RowNode<T>>();
-      nodes.forEach((n) => byKey.set((n.data as any)[idField], n));
+      const byKey = new Map<unknown, RowNode<T>>();
+      nodes.forEach((n) => byKey.set(fields(n.data)[idField], n));
       const roots: RowNode<T>[] = [];
       for (const n of nodes) {
-        const parent = byKey.get((n.data as any)[pf]);
+        const parent = byKey.get(fields(n.data)[pf]);
         if (parent && parent !== n) {
           n.parent = parent;
           (parent.children ??= []).push(n);
@@ -470,7 +472,7 @@ export class RowModel<T = RowData> {
     const walk = (list: T[], level: number, parent?: RowNode<T>): RowNode<T>[] =>
       list.map((r) => {
         const n = this.makeNode(r, level, parent, state);
-        const kids = (r as any)[cf];
+        const kids = fields(r)[cf];
         if (Array.isArray(kids) && kids.length) n.children = walk(kids, level + 1, n);
         return n;
       });
@@ -560,8 +562,7 @@ export class RowModel<T = RowData> {
     }
     if (this.tree?.parentIdField && parent) {
       const idField = this.tree.idField ?? 'id';
-      for (const n of nodes)
-        (n.data as any)[this.tree.parentIdField] = (parent.data as any)[idField];
+      for (const n of nodes) fields(n.data)[this.tree.parentIdField] = fields(parent.data)[idField];
     }
     return nodes;
   }
@@ -569,7 +570,7 @@ export class RowModel<T = RowData> {
   /** Keeps a nested `children` array in step with the node tree. */
   private syncTreeData(parent: RowNode<T>): void {
     if (!this.tree || this.tree.parentIdField) return;
-    (parent.data as any)[this.childrenField] = (parent.children ?? []).map((c) => c.data);
+    fields(parent.data)[this.childrenField] = (parent.children ?? []).map((c) => c.data);
   }
 
   /** Inserts nodes back at given positions (used by undo). */
@@ -710,19 +711,19 @@ export class RowModel<T = RowData> {
     if (pf && parentChanged) {
       // flat tree data keeps the parent in a field: that is a change to save
       const idField = this.tree?.idField ?? 'id';
-      const value = parent ? (parent.data as any)[idField] : null;
-      if ((node.data as any)[pf] !== value) {
+      const value = parent ? fields(parent.data)[idField] : null;
+      if (fields(node.data)[pf] !== value) {
         if (node.state === 'normal') {
           node.original = cloneRow(node.data);
           node.state = 'changed';
         }
-        (node.data as any)[pf] = value;
+        fields(node.data)[pf] = value;
       }
     }
   }
 
   /** Sets a value and updates the row state. Returns the previous value. */
-  setValue(node: RowNode<T>, col: Column<T>, value: any): any {
+  setValue(node: RowNode<T>, col: Column<T>, value: unknown): unknown {
     this.version++;
     // a typed formula compares as its text: writing its result over it is a change
     const old = col.getStored(node.data);
@@ -761,7 +762,7 @@ export class RowModel<T = RowData> {
     const code = { added: 'I', changed: 'U', deleted: 'D' } as const;
     return this.allNodes()
       .filter((n) => n.state !== 'normal')
-      .map((n) => ({ ...(n.data as any), _status: code[n.state as 'added'] }));
+      .map((n) => ({ ...fields(n.data), _status: code[n.state as 'added'] }) as SaveRow<T>);
   }
 
   hasChanges(): boolean {
@@ -790,8 +791,8 @@ export class RowModel<T = RowData> {
     for (const n of this.allNodes()) {
       if (n.state === 'deleted') n.state = n.stateBeforeDelete ?? 'normal';
       if (n.original) {
-        const data = n.data as any;
-        for (const k of Object.keys(data)) if (!(k in (n.original as any))) delete data[k];
+        const data = fields(n.data);
+        for (const k of Object.keys(data)) if (!(k in fields(n.original))) delete data[k];
         Object.assign(data, cloneRow(n.original));
       }
       n.state = 'normal';
@@ -862,7 +863,7 @@ export class RowModel<T = RowData> {
     let leaves: RowNode<T>[] = [];
     // set by the flat path, which knows them without reading every row again
     let rowNumbers: number[] | null = null;
-    let totals: Record<string, any> | null = null;
+    let totals: Record<string, unknown> | null = null;
     // totals do not depend on order; reading rows in data order is much faster than sorted order
     let totalSource: RowNode<T>[] | null = null;
 
@@ -897,7 +898,7 @@ export class RowModel<T = RowData> {
           const list: RowNode<T>[] = [];
           for (const k of kids) for (const x of below(k)) list.push(x);
           if (aggCols.length) {
-            const out: Record<string, any> = {};
+            const out: Record<string, unknown> = {};
             computeAggregates(aggCols, list, input.aggregates, out);
             n.aggregates = out;
           } else n.aggregates = undefined;
@@ -1534,8 +1535,8 @@ export class RowModel<T = RowData> {
         e.key = col.read(nodesNow[0].data);
         resort.add(parents.get(e)!);
       }
-      const label = isBlank(e.key) ? '(blank)' : col.format(e.key, { value: e.key } as any);
-      const aggregatesOut: Record<string, any> = {};
+      const label = isBlank(e.key) ? '(blank)' : col.format(e.key, { value: e.key });
+      const aggregatesOut: Record<string, unknown> = {};
       e.totals?.write(aggregatesOut, e.live);
       e.row.group = {
         field: col.field ?? col.colId,
@@ -1623,7 +1624,7 @@ export class RowModel<T = RowData> {
     input: PipelineInput<T>,
     keys: { from: string; to: string; count: number },
     cacheSize: number,
-  ): Record<string, any> | null {
+  ): Record<string, unknown> | null {
     if (!aggCols.length) return null;
     const size = this.roots.length;
     if (keptNumbers(aggCols, size) > cacheSize) {
@@ -1663,7 +1664,7 @@ export class RowModel<T = RowData> {
       size,
       totals,
     };
-    const out: Record<string, any> = {};
+    const out: Record<string, unknown> = {};
     totals.write(out, keys.count);
     this.lastTotals = {
       key: keys.to,
@@ -1691,7 +1692,7 @@ export class RowModel<T = RowData> {
     const aggCols = input.columns.all.filter((c) => c.def.aggregate);
     const visit = (list: RowNode<T>[], depth: number): RowNode<T>[] => {
       const col = groupCols[depth];
-      const buckets = new Map<unknown, { key: any; nodes: RowNode<T>[] }>();
+      const buckets = new Map<unknown, { key: unknown; nodes: RowNode<T>[] }>();
       const read = col.read;
       for (const n of list) {
         const key = read(n.data);
@@ -1704,7 +1705,7 @@ export class RowModel<T = RowData> {
       for (const b of buckets.values()) {
         const nodes = depth + 1 < groupCols.length ? visit(b.nodes, depth + 1) : b.nodes;
         if (!nodes.length) continue;
-        const aggregates: Record<string, any> = {};
+        const aggregates: Record<string, unknown> = {};
         const leafCount = aggCols.length
           ? computeAggregates(aggCols, nodes, input.aggregates, aggregates, () =>
               groupContext(groupCols, depth, nodes),
@@ -1721,7 +1722,7 @@ export class RowModel<T = RowData> {
                 field: col.field ?? col.colId,
                 colId: col.colId,
                 key: b.key,
-                label: isBlank(b.key) ? '(blank)' : col.format(b.key, { value: b.key } as any),
+                label: isBlank(b.key) ? '(blank)' : col.format(b.key, { value: b.key }),
                 leafCount,
                 leaves: nodes,
                 aggregates,
@@ -1758,7 +1759,7 @@ export class RowModel<T = RowData> {
       const col = groupCols[depth];
       const buckets = new Map<
         string,
-        { key: any; k: string; nodes: RowNode<T>[]; idx: number[] }
+        { key: unknown; k: string; nodes: RowNode<T>[]; idx: number[] }
       >();
       const read = col.read;
       for (let i = 0; i < list.length; i++) {
@@ -1792,13 +1793,13 @@ export class RowModel<T = RowData> {
         }
         g.parent = parent;
         g.level = depth;
-        const aggregatesOut: Record<string, any> = {};
+        const aggregatesOut: Record<string, unknown> = {};
         const liveCount = aggCols.length
           ? computeAggregates(aggCols, b.nodes, input.aggregates, aggregatesOut, () =>
               groupContext(groupCols, depth, b.nodes),
             )
           : b.nodes.reduce((k, n) => k + (n.state === 'deleted' ? 0 : 1), 0);
-        const label = isBlank(b.key) ? '(blank)' : col.format(b.key, { value: b.key } as any);
+        const label = isBlank(b.key) ? '(blank)' : col.format(b.key, { value: b.key });
         g.group = {
           field: col.field ?? col.colId,
           colId: col.colId,
@@ -1927,7 +1928,7 @@ export class RowModel<T = RowData> {
 export function grandTotalNode<T>(
   reuse: RowNode<T> | undefined,
   leaves: RowNode<T>[],
-  totals: Record<string, any>,
+  totals: Record<string, unknown>,
   totalLabel?: (groupLabel: string | null) => string,
 ): RowNode<T> {
   const node: RowNode<T> = reuse ?? {
@@ -1951,12 +1952,12 @@ export function grandTotalNode<T>(
   return node;
 }
 
-export function rowsEqual(a: any, b: any): boolean {
+export function rowsEqual(a: unknown, b: unknown): boolean {
   if (valuesEqual(a, b)) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
   if (a instanceof Date || b instanceof Date) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-  for (const k of keys) if (!rowsEqual(a[k], b[k])) return false;
+  for (const k of keys) if (!rowsEqual(fields(a)[k], fields(b)[k])) return false;
   return true;
 }

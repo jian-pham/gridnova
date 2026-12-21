@@ -1,12 +1,11 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { CellFormat, GridQuery, RowNode } from '../types';
 import type { RowPlace } from './RowModel';
 
 export interface CellChange {
-  node: RowNode<any>;
+  node: RowNode<unknown>;
   colId: string;
-  oldValue: any;
-  newValue: any;
+  oldValue: unknown;
+  newValue: unknown;
 }
 
 /** A note before and after (null: none). */
@@ -27,8 +26,8 @@ export interface FormatChange {
 
 export type HistoryEntry =
   | { kind: 'cells'; changes: CellChange[] }
-  | { kind: 'add'; entries: Array<{ node: RowNode<any>; index: number }> }
-  | { kind: 'move'; from: RowPlace<any>[]; to: RowPlace<any>[] }
+  | { kind: 'add'; entries: Array<{ node: RowNode<unknown>; index: number }> }
+  | { kind: 'move'; from: RowPlace<unknown>[]; to: RowPlace<unknown>[] }
   | { kind: 'notes'; changes: NoteChange[] }
   | { kind: 'formats'; changes: FormatChange[] }
   /** A view applied by `grid.ask`: sort, filters, grouping and pivot before and after. */
@@ -48,8 +47,8 @@ export type HistoryEntry =
   | { kind: 'batch'; entries: HistoryEntry[] }
   | {
       kind: 'delete';
-      marked: RowNode<any>[];
-      removed: Array<{ node: RowNode<any>; index: number }>;
+      marked: RowNode<unknown>[];
+      removed: Array<{ node: RowNode<unknown>; index: number }>;
     };
 
 /**
@@ -126,7 +125,7 @@ export class History {
   }
 
   /** Drops what refers to rows that are gone (taken out by a transaction). */
-  forget(gone: Set<RowNode<any>>): void {
+  forget(gone: Set<RowNode<unknown>>): void {
     // notes and formats are kept by row id, not by node
     const goneIds = new Set([...gone].map((n) => n.id));
     const keep = (e: HistoryEntry): HistoryEntry | null => {

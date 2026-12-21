@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { CellParams } from '../types';
 import type { GridCore } from '../core/GridCore';
 import { PANES } from './Frame';
 import { clear, el } from './elements';
@@ -34,7 +34,7 @@ export class FooterView<T> {
           const v = g.display.totals[col.colId];
           cell.textContent = col.format(
             v,
-            { value: v, column: col, api: g.api } as any,
+            { value: v, column: col, api: g.api } as CellParams<T>,
             g.opts.locale,
           );
           cell.classList.add(`gn-align-${col.def.align ?? 'right'}`);

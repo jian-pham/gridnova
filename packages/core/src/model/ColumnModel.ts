@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { CellParams, ColumnDef, ColumnType, PinSide, RowData, SelectOption } from '../types';
 import { fromSerial, getPath, isBlank, setPath, toDate, toNumber, toSerial } from '../utils/value';
 import { isRichText, plainValue, richTextString } from '../utils/richText';
@@ -23,8 +22,6 @@ import {
 
 /** How `editor: 'datetime'` cells show without a `dateFormat`. */
 const DATETIME_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'short', timeStyle: 'short' };
-/** The text of `editor: 'treeselect'` cells (it reads the tree from the column). */
-let treeText: ((value: unknown, params: CellParams<any>) => string) | undefined;
 
 export type SpecialColumn = 'rownum' | 'status' | 'check' | 'actions' | 'expand' | 'list';
 
@@ -40,13 +37,13 @@ export interface SheetSource<T> {
  */
 export interface SheetLinks {
   /** The column model of a sheet by name (any case), or undefined. */
-  resolve(name: string): ColumnModel<any> | undefined;
+  resolve(name: string): ColumnModel<RowData> | undefined;
   /** A number that changes whenever the data of any linked sheet changes. */
   version(): number;
   /** The name of a linked sheet's model, for rewriting references to it. */
-  nameOf?(model: ColumnModel<any>): string | undefined;
+  nameOf?<R>(model: ColumnModel<R>): string | undefined;
   /** Every linked sheet's model. */
-  models?(): ColumnModel<any>[];
+  models?(): ColumnModel<RowData>[];
   /** The workbook's shared names as defined (name in its own case → formula). */
   getNames?(): Record<string, string>;
   /** Rewrites the references of the workbook's shared names. */
@@ -56,12 +53,12 @@ export interface SheetLinks {
   /** Makes every sheet work its formulas out again (after their cells changed in place). */
   recalculate?(): void;
   /** The undo history of a linked sheet's grid, for rewriting the formulas it keeps. */
-  historyOf?(model: ColumnModel<any>): History | undefined;
+  historyOf?<R>(model: ColumnModel<R>): History | undefined;
   /**
    * A linked sheet's grid's own names (its `names` option): `get` reads them, `set` puts
    * new ones in and into its formulas (undefined: none).
    */
-  namesOf?(model: ColumnModel<any>):
+  namesOf?<R>(model: ColumnModel<R>):
     | {
         get(): Record<string, string> | undefined;
         set(names: Record<string, string> | undefined): void;
@@ -133,12 +130,12 @@ export class Column<T = RowData> {
   }
 
   /** The value a row shows: a parent's total (tree `aggregateParents`) or `getValue`. */
-  valueOf(node: { data: T; aggregates?: Record<string, any> }): any {
+  valueOf(node: { data: T; aggregates?: Record<string, unknown> }): unknown {
     const agg = node.aggregates;
     return agg && this.colId in agg ? agg[this.colId] : this.getValue(node.data);
   }
 
-  getValue(row: T): any {
+  getValue(row: T): unknown {
     if (this.def.formula !== undefined)
       return this.fromFormula(this.evaluate(this.def.formula, row));
     const raw = this.getRaw(row);
@@ -155,7 +152,7 @@ export class Column<T = RowData> {
    * A formula result as the column shows it. With `dateSerials` a number in a date column is
    * a serial date (45292 is 2024-01-01) and a date in a number column its serial number.
    */
-  private fromFormula(v: any): any {
+  private fromFormula(v: unknown): unknown {
     if (!this.model?.formulas.serialDates) return v;
     if (this.type === 'date' && typeof v === 'number' && Number.isFinite(v)) return fromSerial(v);
     if (this.type === 'number' && v instanceof Date) return toSerial(v);
@@ -204,15 +201,15 @@ export class Column<T = RowData> {
     return this.formatCache;
   }
 
-  private reader?: { def: ColumnDef<T>; fn: (row: T) => any };
+  private reader?: { def: ColumnDef<T>; fn: (row: T) => unknown };
   /**
    * `getValue` as a function, for loops over many rows: a plain field reads the property
    * directly, without the checks `getValue` makes for formulas and paths on every call.
    */
-  get read(): (row: T) => any {
+  get read(): (row: T) => unknown {
     const def = this.def;
     if (this.reader?.def === def) return this.reader.fn;
-    let fn: (row: T) => any;
+    let fn: (row: T) => unknown;
     const field = def.field;
     if (
       def.formula === undefined &&
@@ -224,7 +221,7 @@ export class Column<T = RowData> {
       const model = this.model;
       fn = (row) => {
         if (row == null) return undefined;
-        const v = (row as any)[field];
+        const v = (row as Record<string, unknown>)[field];
         // an empty cell may hold a spilled value (only once some formula spilled)
         return model?.mayHaveSpills && isBlank(v) ? this.getValue(row) : v;
       };
@@ -235,7 +232,7 @@ export class Column<T = RowData> {
   }
 
   /** The stored value, before any typed formula is worked out. */
-  getRaw(row: T): any {
+  getRaw(row: T): unknown {
     if (this.def.valueGetter) return this.def.valueGetter(row);
     return this.def.field ? getPath(row, this.def.field) : undefined;
   }
@@ -244,7 +241,7 @@ export class Column<T = RowData> {
    * What the cell holds, for undo and copying: the typed formula (`=B1*2`) when it holds one,
    * else `getValue`. Undo writes this back, so a formula comes back as a formula.
    */
-  getStored(row: T): any {
+  getStored(row: T): unknown {
     const raw = this.getRaw(row);
     return this.isFormulaText(raw) ? raw : this.getValue(row);
   }
@@ -260,15 +257,16 @@ export class Column<T = RowData> {
   }
 
   /** Works out a formula (without the leading `=`) against one row. */
-  evaluate(formula: string, row: T): any {
+  evaluate(formula: string, row: T): unknown {
     const model = this.model;
     if (!model) return '#NAME?';
     return model.evaluate(this, formula, row);
   }
 
-  setValue(row: T, value: any): void {
+  setValue(row: T, value: unknown): void {
     if (this.def.valueSetter) this.def.valueSetter(row, value);
-    else if (this.def.field) setPath(row, this.def.field, value);
+    // `T` has no bound here, but rows are always objects
+    else if (this.def.field) setPath(row as object, this.def.field, value);
   }
 
   private optionsCache?: { source: ColumnDef<T>['options']; list: SelectOption[] };
@@ -278,7 +276,7 @@ export class Column<T = RowData> {
    * Labels of values met in row-dependent options and lookup answers, for places without a
    * row (filter lists, the filter row) and for values the row's list no longer holds.
    */
-  private seenLabels = new Map<any, string>();
+  private seenLabels = new Map<unknown, string>();
 
   /**
    * The column's options. With `options` as a function or with `lookup`, the options seen so
@@ -329,7 +327,7 @@ export class Column<T = RowData> {
    * The text of a value: its label among the row's options, else `lookup.label`, else a label
    * seen before, else the value as text.
    */
-  labelOf(value: any, row?: T): string {
+  labelOf(value: unknown, row?: T): string {
     if (this.def.options) {
       const hit = this.optionsFor(row).find((o) => o.value === value);
       if (hit) return hit.label;
@@ -363,19 +361,28 @@ export class Column<T = RowData> {
     return [...this.seenLabels].map(([value, label]) => ({ value, label }));
   }
 
-  /** Text shown in a cell or exported as formatted text. */
-  format(value: any, params: CellParams<T>, locale?: string): string {
-    if (this.def.formatter) return this.def.formatter(value, params);
+  /** The text of `editor: 'treeselect'` cells (it reads the tree from the column). */
+  private treeText?: (value: unknown, params: CellParams<T>) => string;
+
+  /**
+   * Text shown in a cell or exported as formatted text. Where there is no cell, such as a
+   * group key or a pivot header, `params` holds what there is (`{ value }`).
+   */
+  format(value: unknown, params?: Partial<CellParams<T>>, locale?: string): string {
+    // formatters and the tree's text take what there is, as before: they read `row` and the
+    // rest only when the value comes from a cell
+    const cell = params as CellParams<T>;
+    if (this.def.formatter) return this.def.formatter(value, cell);
     // the editors whose values are not text: their names, the label in the tree
     if (this.def.editor === 'treeselect' && params)
-      return (treeText ??= treeFormatter())(value, params);
+      return (this.treeText ??= treeFormatter<T>())(value, cell);
     if (this.def.editor === 'file') return fileText(value);
     // a group row is not a row of the data: row-dependent options cannot take it
     return defaultFormat(this, value, locale, params?.node?.group ? undefined : params?.row);
   }
 
   /** Text typed or pasted into the column, turned into a value; `row` for its own options. */
-  parse(text: string, row?: T): any {
+  parse(text: string, row?: T): unknown {
     if (this.isFormulaText(text.trim())) return text.trim();
     if (this.def.parser) return this.def.parser(text);
     if (this.labelled) {
@@ -411,12 +418,7 @@ const numberFormats = new Map<string, Intl.NumberFormat>();
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 
 /** Text of a value as the column shows it; `row` picks row-dependent option labels. */
-export function defaultFormat(
-  col: Column<any>,
-  value: any,
-  locale?: string,
-  row?: unknown,
-): string {
+export function defaultFormat<T>(col: Column<T>, value: unknown, locale?: string, row?: T): string {
   if (value === null || value === undefined) return '';
   // rich text shows its runs in the cell; as text it is the runs' texts
   if (isRichText(value)) value = richTextString(value);
@@ -425,7 +427,7 @@ export function defaultFormat(
     return from || to ? `${from} – ${to ?? ''}`.trim() : '';
   }
   if (Array.isArray(value)) return value.map((v) => defaultFormat(col, v, locale, row)).join(', ');
-  if (col.labelled) return col.labelOf(value, row as any);
+  if (col.labelled) return col.labelOf(value, row);
   switch (col.type) {
     case 'number': {
       const n = typeof value === 'number' && value === value ? value : toNumber(value);
@@ -517,7 +519,7 @@ export class ColumnModel<T = RowData> {
   sheetColumns: Column<T>[] = [];
   private sheetCache: { version: number; rows: T[]; index: Map<T, number> } | null = null;
   /** Results of formulas while the data is unchanged, once formulas read cells by address. */
-  private results = new Map<Column<T>, WeakMap<object, { f: string; v: any }>>();
+  private results = new Map<Column<T>, WeakMap<object, { f: string; v: unknown }>>();
   private resultsVersion = -1;
   /** The workbook this sheet belongs to, for `Sheet2!A1` references. Set by the workbook. */
   links?: SheetLinks;
@@ -525,7 +527,7 @@ export class ColumnModel<T = RowData> {
    * Cells that show part of a formula's range result (spilling), by column and row, kept
    * while the data is unchanged. `spilling` says whether any exists.
    */
-  private spills = new Map<Column<T>, Map<unknown, { value: any; anchor: string }>>();
+  private spills = new Map<Column<T>, Map<unknown, { value: unknown; anchor: string }>>();
   spilling = false;
   /** The size of each spilled result, by the `colId:rowIndex` of its formula. */
   private spillSizes = new Map<string, { rows: number; cols: number }>();
@@ -559,7 +561,7 @@ export class ColumnModel<T = RowData> {
   }
 
   /** The value a formula spilled into an empty cell, or undefined. */
-  spilledValue(col: Column<T>, row: T): any {
+  spilledValue(col: Column<T>, row: T): unknown {
     if (this.formulas.usesCells && this.sheet) this.sync();
     return this.spills.get(col)?.get(row)?.value;
   }
@@ -584,14 +586,14 @@ export class ColumnModel<T = RowData> {
    * as Excel's dynamic arrays do. Returns the value the formula's own cell shows: the first
    * one, or `#SPILL!` when a cell in the way holds a value, lies past the data or is claimed.
    */
-  private spill(col: Column<T>, row: T, values: any[][]): any {
+  private spill(col: Column<T>, row: T, values: unknown[][]): unknown {
     const { rows, index } = this.sheetRows();
     const r0 = index.get(row);
     const c0 = this.sheetColumns.indexOf(col);
     if (r0 === undefined || c0 < 0) return values[0][0];
     const anchor = `${col.colId}:${r0}`;
     this.spillSizes.delete(anchor);
-    const targets: Array<[Column<T>, T, any]> = [];
+    const targets: Array<[Column<T>, T, unknown]> = [];
     for (let dr = 0; dr < values.length; dr++) {
       for (let dc = 0; dc < values[dr].length; dc++) {
         if (!dr && !dc) continue;
@@ -673,7 +675,7 @@ export class ColumnModel<T = RowData> {
   }
 
   /** Works out `formula` for `col` on `row`. Errors come back as their code (`#DIV/0!`). */
-  evaluate(col: Column<T>, formula: string, row: T): any {
+  evaluate(col: Column<T>, formula: string, row: T): unknown {
     let rows = this.evaluating.get(col);
     if (rows?.has(row)) throw new FormulaError('#CYCLE!');
     // once formulas read cells, a value may be read many times: keep it while data is unchanged
@@ -744,7 +746,7 @@ export class ColumnModel<T = RowData> {
   }
 
   /** The value of a sheet cell, an error code thrown. */
-  private cellValue(col: Column<T> | undefined, row: T | undefined): any {
+  private cellValue(col: Column<T> | undefined, row: T | undefined): unknown {
     if (!col) throw new FormulaError('#REF!');
     if (row === undefined) return null; // past the last row: an empty cell
     // formulas read a rich text cell as its text
@@ -754,13 +756,13 @@ export class ColumnModel<T = RowData> {
   private scopeCol: Column<T> | null = null;
   private scopeRow: T | null = null;
   private readonly scope: FormulaScope = {
-    get: (name: string, bracket: boolean): any => {
+    get: (name: string, bracket: boolean): unknown => {
       const col = this.scopeCol;
       const row = this.scopeRow as T;
       const other = bracket
         ? (this.names.get(name) ?? this.names.get(`h:${name.toLowerCase()}`))
         : this.names.get(name);
-      let v: any;
+      let v: unknown;
       if (other === col) throw new FormulaError('#CYCLE!');
       if (other) v = plainValue(other.getValue(row));
       else if (bracket) throw new FormulaError('#NAME?');
@@ -773,9 +775,9 @@ export class ColumnModel<T = RowData> {
       !this.sheet || this.names.has(name) || getPath(this.scopeRow, name) !== undefined,
     defines: (name: string): boolean =>
       this.names.has(name) || getPath(this.scopeRow, name) !== undefined,
-    cell: (c: number, r: number, sheet?: string): any =>
+    cell: (c: number, r: number, sheet?: string): unknown =>
       sheet === undefined ? this.sheetCell(c, r) : this.linked(sheet).sheetCell(c, r),
-    range: (from: CellAddress, to: CellAddress, sheet?: string): any[][] =>
+    range: (from: CellAddress, to: CellAddress, sheet?: string): unknown[][] =>
       sheet === undefined ? this.sheetRange(from, to) : this.linked(sheet).sheetRange(from, to),
     here: () => {
       const col = this.scopeCol;
@@ -796,21 +798,21 @@ export class ColumnModel<T = RowData> {
   }
 
   /** Another sheet of the workbook by name; `#REF!` when there is none. */
-  private linked(name: string): ColumnModel<any> {
+  private linked(name: string): ColumnModel<RowData> {
     const other = this.links?.resolve(name);
     if (!other || !other.sheet) throw new FormulaError('#REF!');
     return other;
   }
 
   /** The value of the sheet cell at a 0-based column and row, an error code thrown. */
-  sheetCell(c: number, r: number): any {
+  sheetCell(c: number, r: number): unknown {
     const v = this.cellValue(this.sheetColumns[c], this.sheetRows().rows[r]);
     if (isErrorCode(v)) throw new FormulaError(v);
     return v;
   }
 
   /** Values of a range of this sheet, rows of cells; `row: -1` means whole columns. */
-  sheetRange(from: CellAddress, to: CellAddress): any[][] {
+  sheetRange(from: CellAddress, to: CellAddress): unknown[][] {
     {
       const { rows } = this.sheetRows();
       const c0 = Math.min(from.col, to.col);
@@ -820,12 +822,13 @@ export class ColumnModel<T = RowData> {
       const r0 = whole ? 0 : Math.min(from.row, to.row);
       // a range past the data stops at the last row: the cells below are empty
       const r1 = Math.min(rows.length - 1, whole ? rows.length - 1 : Math.max(from.row, to.row));
-      const out: any[][] = [];
+      const out: unknown[][] = [];
       for (let r = r0; r <= r1; r++) {
-        const line: any[] = [];
+        const line: unknown[] = [];
         for (let c = c0; c <= c1; c++) {
           const col = this.sheetColumns[c];
-          let v: any = null;
+          let v: unknown = null;
+
           if (col) {
             v = plainValue(col.getValue(rows[r]));
             // an error stays in the range: the function using it decides (IFERROR, COUNTIF…)

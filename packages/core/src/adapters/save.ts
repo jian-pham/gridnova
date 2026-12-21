@@ -1,20 +1,19 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { DEFAULT_LOCALE_TEXT, fillText } from '../core/locale';
 import type { SaveHandler, SaveResponse, SaveRow } from '../types';
 import { dayText, getPath, setPath, typeOfValue, type Fields } from './fields';
-import { errorMessage } from './http';
+import { errorMessage, isRecord } from './http';
 import type { AdapterOptions, SaveOperation, SaveOutcome } from './types';
 
 const KIND = { I: 'insert', U: 'update', D: 'delete' } as const;
 
 /** The key field ids of the options. */
-export function keyFields(options: AdapterOptions<any>): string[] {
+export function keyFields<T>(options: AdapterOptions<T>): string[] {
   const k = options.key ?? 'id';
   return Array.isArray(k) ? k : [k];
 }
 
 /** Texts of the save errors an adapter writes itself. */
-export function saveTexts(options: AdapterOptions<any>) {
+export function saveTexts<T>(options: AdapterOptions<T>) {
   const t = options.localeText ?? {};
   return {
     failed: (status: number | string) =>
@@ -78,7 +77,7 @@ export function keyType(fields: Fields, name: string, value: unknown) {
  * one error on the row, with the server's message or `fallback`.
  */
 export function rowErrors(
-  body: any,
+  body: unknown,
   fields: Fields,
   fallback: string,
 ): Array<{ colId?: string; message: string }> {
@@ -98,11 +97,15 @@ export function rowErrors(
     const colId = colOf(target);
     out.push(colId ? { colId, message } : { message });
   };
-  if (body && typeof body === 'object') {
+  /** A field of a part of the body that may be anything. */
+  const at = (x: unknown, key: string): unknown => (isRecord(x) ? x[key] : undefined);
+  if (isRecord(body)) {
     const e = body.error;
-    if (e && typeof e === 'object') {
-      for (const d of Array.isArray(e.details) ? e.details : []) push(d?.target, d?.message);
-      if (!out.length) push(e.target, typeof e.message === 'string' ? e.message : e.message?.value);
+    if (isRecord(e)) {
+      for (const d of Array.isArray(e.details) ? (e.details as unknown[]) : [])
+        push(at(d, 'target'), at(d, 'message'));
+      if (!out.length)
+        push(e.target, typeof e.message === 'string' ? e.message : at(e.message, 'value'));
     }
     const errors = body.errors;
     if (!out.length && errors && typeof errors === 'object' && !Array.isArray(errors)) {
@@ -110,14 +113,15 @@ export function rowErrors(
         for (const m of Array.isArray(list) ? list : [list]) push(target, m);
     }
     if (!out.length && Array.isArray(errors)) {
-      for (const x of errors) {
+      for (const x of errors as unknown[]) {
+        const path = at(x, 'path');
         const target =
-          x?.extensions?.field ??
-          x?.field ??
-          x?.property ??
-          x?.target ??
-          (typeof x?.path === 'string' ? x.path : undefined);
-        push(target, x?.message);
+          at(at(x, 'extensions'), 'field') ??
+          at(x, 'field') ??
+          at(x, 'property') ??
+          at(x, 'target') ??
+          (typeof path === 'string' ? path : undefined);
+        push(target, at(x, 'message'));
       }
     }
   }

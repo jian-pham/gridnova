@@ -218,7 +218,8 @@ describe('cell and row styles', () => {
         {
           field: 'qty',
           type: 'number',
-          cellStyle: (p) => (p.value > 2 ? { color: 'red', '--accent': 'blue' } : undefined),
+          cellStyle: (p) =>
+            (p.value as number) > 2 ? { color: 'red', '--accent': 'blue' } : undefined,
         },
         { field: 'name', renderer: (p) => ({ html: `<b>${p.value}</b>` }) },
         { field: 'region', cellStyle: { fontWeight: '600' } },
@@ -245,8 +246,8 @@ describe('mounted content', () => {
           renderer: (p) => ({
             mount: (el) => {
               el.textContent = `[${p.value}]`;
-              live.add(p.value);
-              return () => live.delete(p.value);
+              live.add(p.value as string);
+              return () => live.delete(p.value as string);
             },
           }),
         },

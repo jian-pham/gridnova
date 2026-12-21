@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CellEditor, CellParams, EditorFactory, EditorParams } from '../types';
+import type { CellEditor, CellParams, EditorFactory, EditorParams, RowData } from '../types';
 import { textOf } from '../ui/texts';
 
 /** A file as a cell holds it. */
@@ -14,7 +13,7 @@ export interface FileValue {
 }
 
 /** What `upload` gets besides the file. */
-export interface FileUploadContext<T = any> {
+export interface FileUploadContext<T = RowData> {
   row: T;
   /** Aborted when the user cancels (the cancel button, Escape) or the editor closes. */
   signal: AbortSignal;
@@ -23,7 +22,7 @@ export interface FileUploadContext<T = any> {
 }
 
 /** Options of `fileEditor` (also read from the column's `upload` options). */
-export interface FileEditorOptions<T = any> {
+export interface FileEditorOptions<T = RowData> {
   /** Sends a picked file; the value becomes what it resolves (a string is taken as the URL). */
   upload?: (file: File, ctx: FileUploadContext<T>) => Promise<FileValue | string>;
   /** As the `accept` of `<input type=file>`: ".pdf,image/*". */
@@ -108,9 +107,12 @@ export function fileAccepted(file: { name: string; type?: string }, accept?: str
 }
 
 /** The column's `upload` options under the ones given (the given win). */
-function resolve(p: CellParams<any>, own?: FileEditorOptions): FileEditorOptions {
-  const fromDef = (p.column.def as { upload?: FileEditorOptions | FileEditorOptions['upload'] })
-    .upload;
+function resolve<T>(p: CellParams<T>, own?: FileEditorOptions<T>): FileEditorOptions<T> {
+  const fromDef = (
+    p.column.def as {
+      upload?: FileEditorOptions<T> | FileEditorOptions<T>['upload'];
+    }
+  ).upload;
   const base = typeof fromDef === 'function' ? { upload: fromDef } : fromDef;
   return { ...base, ...own };
 }
@@ -124,7 +126,9 @@ class Aborted extends Error {}
  * `File`. A file too big, of a type `accept` refuses, or whose upload fails shows a message and
  * leaves the value as it was. Escape cancels and aborts the uploads.
  */
-export function fileEditor<T = any>(options?: FileEditorOptions<T>): EditorFactory<T> {
+export function fileEditor<T extends RowData = RowData>(
+  options?: FileEditorOptions<T>,
+): EditorFactory<T> {
   return (p: EditorParams<T>): CellEditor => {
     const o = resolve(p, options);
     const t = (key: string, fallback: string, vars?: Record<string, string | number>) =>
@@ -346,7 +350,7 @@ export function fileEditor<T = any>(options?: FileEditorOptions<T>): EditorFacto
 }
 
 /** A cell renderer: each file's name after a small icon, a link (new tab) when it has a URL. */
-export function fileRenderer<T = any>(
+export function fileRenderer<T extends RowData = RowData>(
   options: FileRendererOptions = {},
 ): (params: CellParams<T>) => Node | string {
   return (params) => {

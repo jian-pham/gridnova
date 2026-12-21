@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   CellRange,
   CellValueChange,
@@ -21,7 +20,7 @@ import { AsyncValidation } from './AsyncValidation';
 export interface CellUpdate<T> {
   node: RowNode<T>;
   col: Column<T>;
-  value: any;
+  value: unknown;
 }
 
 /** Writing values: validation, change tracking, undo / redo. */
@@ -37,7 +36,7 @@ export class EditService<T> {
    * Checks one value against the column's `required`, `rules` and `validator`, in that
    * order. Returns the first failure's message.
    */
-  validateValue(row: T, col: Column<T>, value: any): string | null {
+  validateValue(row: T, col: Column<T>, value: unknown): string | null {
     // rules apply to what a typed formula gives
     if (col.isFormulaText(value)) value = col.evaluate(value.slice(1), row);
     const blank = isBlank(value);
@@ -335,7 +334,7 @@ export class EditService<T> {
    * Marks or unmarks a cell after its value or its row changed, and starts its
    * `asyncValidator` when the other checks pass (`fresh`: ask again for the same value).
    */
-  private markError(node: RowNode<T>, col: Column<T>, value: any, fresh = false): void {
+  private markError(node: RowNode<T>, col: Column<T>, value: unknown, fresh = false): void {
     const err = this.validateValue(node.data, col, value);
     if (err) (node.errors ??= {})[col.colId] = err;
     else if (node.errors) delete node.errors[col.colId];
@@ -557,10 +556,10 @@ export class EditService<T> {
     }
     if (entry.kind === 'add') {
       if (undo) g.rows.remove(entry.entries.map((x) => x.node as RowNode<T>));
-      else g.rows.restore(entry.entries as any);
+      else g.rows.restore(entry.entries as Array<{ node: RowNode<T>; index: number }>);
     } else if (undo) {
       g.rows.unmarkDeleted(entry.marked as RowNode<T>[]);
-      g.rows.restore(entry.removed as any);
+      g.rows.restore(entry.removed as Array<{ node: RowNode<T>; index: number }>);
     } else {
       const again = g.rows.markDeleted([
         ...entry.marked,

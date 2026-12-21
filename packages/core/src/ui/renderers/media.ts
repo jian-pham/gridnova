@@ -1,9 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CellParams } from '../../types';
+import type { CellParams, RowData } from '../../types';
 import { textOf } from '../texts';
 
 /** Options of the image renderer (also read from the column's `image`). */
-export interface ImageOptions<T = any> {
+export interface ImageOptions<T = RowData> {
   /** Width in pixels. Default: as wide as the height allows (the image's own shape). */
   width?: number;
   /** Height in pixels. Default: the row height less a small margin. */
@@ -19,7 +18,7 @@ export interface ImageOptions<T = any> {
 }
 
 /** Options of the avatar renderer (also read from the column's `avatar`). */
-export interface AvatarOptions<T = any> {
+export interface AvatarOptions<T = RowData> {
   /** The picture's address. Default: the cell value's `src`/`avatar` when it is an object. */
   src?: (p: CellParams<T>) => string | undefined;
   /** The person's name, for the initials, the color and the label. Default: the cell value. */
@@ -35,7 +34,7 @@ export interface AvatarOptions<T = any> {
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** An empty box with a picture mark, for an image that does not load. */
-function fallbackBox(p: CellParams<any>, label: string): HTMLElement {
+function fallbackBox<T extends RowData>(p: CellParams<T>, label: string): HTMLElement {
   const box = document.createElement('span');
   box.className = 'gn-image-fallback';
   box.setAttribute('role', 'img');
@@ -67,7 +66,7 @@ export function srcOf(value: unknown): string {
  * lazily, fits the row, and shows the fallback (or an empty box) when it does not load.
  * Exports, prints and copies the address.
  */
-export function imageRenderer<T = any>(
+export function imageRenderer<T extends RowData = RowData>(
   options: ImageOptions<T> = {},
 ): (p: CellParams<T>) => HTMLElement | null {
   return (p) => {
@@ -159,7 +158,7 @@ function defaultSrc(value: unknown): string | undefined {
  * not load), with the name after it: `renderer: avatarRenderer({ src: (p) => p.row.photo })`.
  * Exports, prints and copies the cell value.
  */
-export function avatarRenderer<T = any>(
+export function avatarRenderer<T extends RowData = RowData>(
   options: AvatarOptions<T> = {},
 ): (p: CellParams<T>) => HTMLElement | null {
   return (p) => {

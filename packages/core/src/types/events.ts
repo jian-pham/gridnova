@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { GridApi } from '../api/Grid';
 import type { CellPosition, CellRange, PinSide, RowData } from './common';
 import type { CellParams, ColumnDef } from './column';
@@ -18,9 +17,9 @@ import type { CellFormat, CellMetaSource, RichTextRun } from './cells';
 export interface CellValueChange<T = RowData> {
   node: RowNode<T>;
   colId: string;
-  oldValue: any;
+  oldValue: unknown;
   /** In `beforeCellValueChange`, set it to write another value. */
-  newValue: any;
+  newValue: unknown;
 }
 
 /**
@@ -76,7 +75,7 @@ export interface GridEventPayloads<T = RowData> {
     node: RowNode<T>;
     colId: string;
     message: string;
-    value: any;
+    value: unknown;
     rejected: boolean;
   };
 
@@ -121,7 +120,7 @@ export interface GridEventPayloads<T = RowData> {
   /** Rows a transaction took out (`applyTransaction({ remove })`), whatever their state. */
   rowsRemoved: { nodes: RowNode<T>[] };
   /** A transaction brought a server value for a cell the user changed to another value. */
-  cellConflict: { node: RowNode<T>; colId: string; localValue: any; serverValue: any };
+  cellConflict: { node: RowNode<T>; colId: string; localValue: unknown; serverValue: unknown };
   /** After `applyTransaction`. */
   transactionApplied: { added: RowNode<T>[]; updated: RowNode<T>[]; removed: RowNode<T>[] };
   /** Cancelable. Before rows are moved by dragging or `grid.moveRows`. */

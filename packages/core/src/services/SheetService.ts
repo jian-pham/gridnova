@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CellRange, ColumnDef, FreezePanes, MergeArea, RowNode } from '../types';
+import type { CellRange, ColumnDef, FreezePanes, MergeArea, RowData, RowNode } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { Column, ColumnModel } from '../model/ColumnModel';
 import type { CellChange, History } from '../model/History';
@@ -386,14 +385,19 @@ export class SheetService<T> {
    * tracking. With `undoable` an undo entry of this grid puts the other sheets' cells back.
    */
   private rewriteLinked(
-    fn: (model: ColumnModel<any>) => Rewrite,
+    fn: (model: ColumnModel<RowData>) => Rewrite,
     names: Rewrite,
     undoable: boolean,
   ): void {
     const { g } = this;
     const links = g.columns.links;
     if (!links) return;
-    const written: Array<{ col: Column<any>; row: any; before: unknown; after: unknown }> = [];
+    const written: Array<{
+      col: Column<RowData>;
+      row: RowData;
+      before: unknown;
+      after: unknown;
+    }> = [];
     for (const other of links.models?.() ?? []) {
       if (other === g.columns) continue;
       rewriteModel(other, fn(other), (row, col, value) => {
@@ -455,14 +459,18 @@ export class SheetService<T> {
       name !== undefined && ref.sheet !== undefined && ref.sheet.toLowerCase() === name
         ? own(ref)
         : null;
-    const histories: Array<[History, ColumnModel<any>]> = [[g.history, model]];
+    // each history with the model of its sheet, the owner of texts that name none
+    const histories: Array<[History, unknown]> = [[g.history, model]];
     for (const other of model.links?.models?.() ?? []) {
       const h = other === model ? undefined : model.links?.historyOf?.(other);
       if (h) histories.push([h, other]);
     }
     for (const [history, home] of histories)
       history.rewriteFormulas((text, where) => {
-        const owner = (where.owner === undefined ? home : where.owner) as ColumnModel<any> | null;
+        // owners are the column models of linked sheets, of any row type (null: the names)
+        const owner = (
+          where.owner === undefined ? home : where.owner
+        ) as ColumnModel<RowData> | null;
         const fn = owner === model ? own : here;
         if (where.colId === undefined) return rewriteText(text, fn);
         const col = owner?.get(where.colId);
@@ -485,7 +493,7 @@ export class SheetService<T> {
    * written without marking, as for an inserted column. `paste` returns whether it wrote.
    */
   pasteCut(
-    source: ColumnModel<any>,
+    source: ColumnModel<RowData>,
     moves: Array<{ from: { row: number; col: number }; to: { row: number; col: number } }>,
     paste: () => boolean,
   ): boolean {
@@ -501,7 +509,7 @@ export class SheetService<T> {
     const fromName = from.toLowerCase();
     /** The rewrite for references written in `owner`'s sheet (null: the workbook's names). */
     const follow =
-      (owner: ColumnModel<any> | null): Rewrite =>
+      (owner: object | null): Rewrite =>
       (ref) => {
         const toSource =
           ref.sheet === undefined ? owner === source : ref.sheet.toLowerCase() === fromName;
@@ -561,7 +569,7 @@ export class SheetService<T> {
    * links (`namesOf`); an entry of this grid's undo step puts them back, as the other sheets'
    * cells are.
    */
-  private rewriteSourceNames(source: ColumnModel<any>, fn: Rewrite): void {
+  private rewriteSourceNames(source: ColumnModel<RowData>, fn: Rewrite): void {
     const { g } = this;
     const names = g.columns.links?.namesOf?.(source);
     const before = names?.get();
@@ -1197,10 +1205,10 @@ function pruneGroups<T>(defs: ColumnDef<T>[]): ColumnDef<T>[] {
  * Rewrites the cell references of a sheet's typed formulas, in its row data. `write` puts a
  * rewritten formula in (default: straight into the row).
  */
-export function rewriteModel(
-  model: ColumnModel<any>,
+export function rewriteModel<R>(
+  model: ColumnModel<R>,
   fn: (ref: FormulaReference) => FormulaReference | '#REF!' | null,
-  write: (row: any, col: Column<any>, value: string) => void = (row, col, value) =>
+  write: (row: R, col: Column<R>, value: string) => void = (row, col, value) =>
     col.setValue(row, value),
 ): void {
   const cols = model.sheetColumns.filter((c) => c.def.formulas);

@@ -41,7 +41,7 @@ let host: HTMLElement;
 let grid: Grid<Row>;
 
 function make(
-  ts: Partial<TreeSelectOptions> = {},
+  ts: Partial<TreeSelectOptions<Row>> = {},
   place: unknown = 'hcm',
   extra: Partial<GridOptions<Row>> = {},
 ) {

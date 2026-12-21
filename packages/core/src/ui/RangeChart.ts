@@ -1,4 +1,4 @@
-import type { CellRange, PivotConfig, PivotResult, RowNode } from '../types';
+import type { CellRange, PivotConfig, PivotResult, RowData, RowNode } from '../types';
 import type { ColumnDef } from '../types';
 import type { LocaleText } from '../core/locale';
 import type { GridCore } from '../core/GridCore';
@@ -956,7 +956,7 @@ export function openRangeChart<T>(
     const rows = kept?.rows ?? rangeRows(g, range!);
     const { label, values } = kept ?? rangeColumns(g, range!, rows);
     const data = chartDataOf(g, rows, label, values);
-    return {
+    const src: ChartSource<T> = {
       grid: g,
       type: panel.type,
       title: panel.getTitle(),
@@ -970,14 +970,15 @@ export function openRangeChart<T>(
       size: panel.getSize(),
       slotColor: panel.slotColor,
     };
+    // the export takes it as rows of its own grid's type, once it checked `grid` is its grid
+    return src as ChartSource;
   });
   panel.draw();
   return handle;
 }
 
 /** A range chart as an Excel chart needs it (see `chartSources`). */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the grid of any row type
-export interface ChartSource<T = any> {
+export interface ChartSource<T = RowData> {
   grid: GridCore<T>;
   type: RangeChartType;
   title: string;

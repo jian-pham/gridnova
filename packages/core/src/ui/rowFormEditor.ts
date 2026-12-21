@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { CellEditor, OptionList, RowNode } from '../types';
 import type { GridApi } from '../api/Grid';
 import type { Column } from '../model/ColumnModel';
@@ -45,7 +44,7 @@ function nameControls(root: HTMLElement, name: string): void {
 export interface EditorField {
   /** What gets the keyboard, and the `aria-invalid` mark. */
   input: HTMLElement;
-  read: () => any;
+  read: () => unknown;
   focus: () => void;
   refresh?: () => void;
   dispose: () => void;
@@ -75,7 +74,7 @@ export function editorField<T>(
     node ?? ({ id: '', data: draft, level: 0, state: 'added' } as unknown as RowNode<T>);
   const rowIndex = node ? g.display.rows.indexOf(node) : -1;
   let editor: CellEditor;
-  const build = (value: any, key?: string) => {
+  const build = (value: unknown, key?: string) => {
     editor = editorFor(
       {
         value,

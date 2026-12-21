@@ -1,7 +1,7 @@
 import type { GridCore } from '../core/GridCore';
 import type { Column } from '../model/ColumnModel';
 import type { CellUpdate } from './EditService';
-import type { SmartPasteOptions, SmartPasteResult } from '../types';
+import type { RowData, SmartPasteOptions, SmartPasteResult } from '../types';
 import { setPath } from '../utils/value';
 import { describeColumn } from './QueryService';
 
@@ -93,7 +93,7 @@ export class SmartPasteService<T> {
           }
           const value = this.value(col, v, row);
           if (value === undefined && v !== undefined) result.skipped.push(`${i + 1}.${key}`);
-          else setPath(row, col.field!, value);
+          else setPath(row as RowData, col.field!, value);
         }
         return row;
       });

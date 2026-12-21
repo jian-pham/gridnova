@@ -1,11 +1,31 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { GridCore } from '../core/GridCore';
 import type { Grid } from '../api/Grid';
 import type { Column } from '../model/ColumnModel';
+import type { RowData } from '../types';
+
+/** What this service reads of a peer's columns: none of it depends on the row type. */
+type LaidOut = Pick<Column<unknown>, 'colId' | 'width' | 'hidden' | 'pinned' | 'special'>;
+
+/** The side of an aligned service that its peers call. */
+interface AlignLink {
+  readonly peers: Set<AlignPeer>;
+  mark(): void;
+  copyFrom(src: AlignPeer): void;
+}
+
+/** A peer grid's engine, as seen from here: peers may hold rows of other types. */
+interface AlignPeer {
+  readonly destroyed: boolean;
+  readonly frame: { readonly scroller: HTMLElement };
+  readonly columns: { readonly all: readonly LaidOut[] };
+  readonly align: AlignLink;
+  readonly api: object;
+}
 
 /** The engine behind a grid's public API object. */
-function coreOf(grid: Grid<any>): GridCore<any> | undefined {
-  return (grid as unknown as { core?: GridCore<any> }).core;
+function coreOf(grid: Grid<RowData>): AlignPeer | undefined {
+  // `core` is private to the API object: element access reaches it with its type
+  return grid['core'];
 }
 
 /**
@@ -14,8 +34,8 @@ function coreOf(grid: Grid<any>): GridCore<any> | undefined {
  * a fit to a new width) its peers copy it for the columns they share by `colId`; horizontal
  * scrolling is copied too. A peer passes a change on to its own peers, so chains work.
  */
-export class AlignService<T> {
-  private readonly peers = new Set<GridCore<any>>();
+export class AlignService<T> implements AlignLink {
+  readonly peers = new Set<AlignPeer>();
   /** The layout last sent, so a redraw that changed nothing sends nothing. */
   private last = '';
   /** True while this grid copies another one's layout: it must not send it back. */
@@ -30,17 +50,18 @@ export class AlignService<T> {
   }
 
   /** The grids this one is aligned with. */
-  get grids(): Array<Grid<any>> {
-    return [...this.peers].map((p) => p.api);
+  get grids(): Array<Grid<RowData>> {
+    // each peer's API object, whatever its row type (the public type is `GridApi<any>`)
+    return [...this.peers].map((p) => p.api as Grid<RowData>);
   }
 
   /**
    * Replaces the grids this one is aligned with. Joining takes the layout and scroll position
    * of the first grid listed, so a totals grid made after the main grid follows the main grid.
    */
-  set(grids: ReadonlyArray<Grid<any>>): void {
+  set(grids: ReadonlyArray<Grid<RowData>>): void {
     for (const p of [...this.peers]) this.unlink(p);
-    let first: GridCore<any> | undefined;
+    let first: AlignPeer | undefined;
     for (const grid of grids) {
       const p = coreOf(grid);
       if (!p || p === this.g || p.destroyed) continue;
@@ -62,7 +83,7 @@ export class AlignService<T> {
     for (const p of [...this.peers]) this.unlink(p);
   }
 
-  private unlink(p: GridCore<any>): void {
+  private unlink(p: AlignPeer): void {
     this.peers.delete(p);
     p.align.peers.delete(this.g);
     p.align.mark();
@@ -70,7 +91,7 @@ export class AlignService<T> {
   }
 
   /** `gn-aligned` on the root reserves the vertical scrollbar's room, so widths line up. */
-  private mark(): void {
+  mark(): void {
     if (!this.g.destroyed) this.g.root.classList.toggle('gn-aligned', this.peers.size > 0);
   }
 
@@ -83,7 +104,7 @@ export class AlignService<T> {
     this.send();
   }
 
-  private send(except?: GridCore<any>): void {
+  private send(except?: AlignPeer): void {
     for (const p of this.peers) if (p !== except && !p.destroyed) p.align.copyFrom(this.g);
   }
 
@@ -103,7 +124,7 @@ export class AlignService<T> {
   }
 
   /** Takes the widths, order, visibility and pinning of the columns shared with `src`. */
-  private copyFrom(src: GridCore<any>): void {
+  copyFrom(src: AlignPeer): void {
     const { g } = this;
     if (this.applying || g.destroyed || !g.started) return;
     const mine = new Map<string, Column<T>>();

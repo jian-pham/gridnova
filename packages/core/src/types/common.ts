@@ -1,6 +1,9 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
-/** Any row object. */
+/**
+ * Any row object. The one `any` of the public types: with `unknown`, an `interface Order`
+ * would not satisfy `T extends RowData` (interfaces have no index signature), so apps would
+ * have to turn their interfaces into type aliases.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type RowData = Record<string, any>;
 
 export type ColumnType = 'text' | 'number' | 'date' | 'boolean' | 'select';
@@ -8,7 +11,7 @@ export type ColumnType = 'text' | 'number' | 'date' | 'boolean' | 'select';
 export type PinSide = 'left' | 'right';
 
 export interface SelectOption {
-  value: any;
+  value: unknown;
   label: string;
 }
 

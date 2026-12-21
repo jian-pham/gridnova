@@ -1,8 +1,7 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { DataSourceParams, DataSourceResult } from '../types';
+import type { DataSourceParams, DataSourceResult, RowData } from '../types';
 import { dayText, Fields, getPath, toDate, toNumber, type ResolvedField } from './fields';
 import { requestFilter } from './filterTree';
-import { AdapterError, Http, httpText, readBody } from './http';
+import { AdapterError, Http, httpText, isRecord, readBody } from './http';
 import { keyType, rowErrors, runOps, saveHandler, saveTexts } from './save';
 import type {
   AdapterOptions,
@@ -270,10 +269,15 @@ function withQuery(url: string, query: string): string {
   return `${url}${url.includes('?') ? '&' : '?'}${query}`;
 }
 
+/** The `value` list of an OData answer, or none. */
+function listOf(body: unknown): unknown[] {
+  return isRecord(body) && Array.isArray(body.value) ? (body.value as unknown[]) : [];
+}
+
 /** Annotations (`@odata.context`, …) left out of a row; the ETag kept. */
-function cleanRow(row: any): any {
+function cleanRow(row: unknown): unknown {
   if (!row || typeof row !== 'object') return row;
-  const out: any = {};
+  const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(row)) {
     if (k.startsWith('@') && k !== '@odata.etag') continue;
     if (k.indexOf('@') > 0) continue; // property annotations: name@odata.type
@@ -304,8 +308,12 @@ interface PlannedRequest {
   body?: unknown;
 }
 
-function plan(op: SaveOperation<unknown>, fields: Fields, options: ODataSourceOptions<any>) {
-  const etag = (op.row as any)['@odata.etag'];
+function plan(
+  op: SaveOperation<unknown>,
+  fields: Fields,
+  options: Pick<ODataSourceOptions<unknown>, 'updateMethod'>,
+) {
+  const etag = (op.row as RowData)['@odata.etag'];
   const headers: Record<string, string> = {};
   if (etag && op.kind !== 'insert') headers['If-Match'] = String(etag);
   if (op.kind === 'insert')
@@ -447,7 +455,7 @@ export function parseMultipart(text: string, boundary: string): BatchResponse[] 
  * createGrid(el, { columns, dataSource: orders, onSave: orders.save, getRowId: (r) => r.Id });
  * ```
  */
-export function odataSource<T = any>(options: ODataSourceOptions<T>): AdapterSource<T> {
+export function odataSource<T = RowData>(options: ODataSourceOptions<T>): AdapterSource<T> {
   const fields = new Fields(options);
   const http = new Http(options);
   const url = baseUrl(options.url);
@@ -462,21 +470,21 @@ export function odataSource<T = any>(options: ODataSourceOptions<T>): AdapterSou
       http.json(withQuery(url, query), { headers: accept, signal }),
       totalsWanted ? readTotals(params, signal) : undefined,
     ]);
-    const list: any[] = Array.isArray(body?.value) ? body.value : [];
-    const rows = list.map((r) => {
-      let row = cleanRow(r);
+    const rows = listOf(body).map((r) => {
+      const row = cleanRow(r);
       if (groupField) {
+        // a grouped answer's rows are objects (`in` throws for anything else, as it did)
+        const grouped = row as Record<string, unknown>;
         for (const [a, colId] of aliases)
-          if (a !== colId && a in row) {
-            row[colId] = row[a];
-            delete row[a];
+          if (a !== colId && a in grouped) {
+            grouped[colId] = grouped[a];
+            delete grouped[a];
           }
       }
-      row = fields.fromServer(row);
-      return row as T;
+      return fields.fromServer<T>(row);
     });
     const result: DataSourceResult<T> = { rows };
-    const count = body?.['@odata.count'];
+    const count = isRecord(body) ? body['@odata.count'] : undefined;
     if (typeof count === 'number') result.rowCount = count;
     else if (typeof count === 'string' && count.trim() !== '' && Number.isFinite(Number(count)))
       result.rowCount = Number(count);
@@ -497,8 +505,8 @@ export function odataSource<T = any>(options: ODataSourceOptions<T>): AdapterSou
       headers: accept,
       signal,
     });
-    const row = Array.isArray(body?.value) ? body.value[0] : undefined;
-    if (!row) return undefined;
+    const row = listOf(body)[0];
+    if (!isRecord(row)) return undefined;
     const totals: Record<string, unknown> = {};
     for (const f of aggs) totals[f.colId] = row[alias(f.colId)];
     return totals;
@@ -513,8 +521,7 @@ export function odataSource<T = any>(options: ODataSourceOptions<T>): AdapterSou
       ...Object.entries(options.query ?? {}),
     ]);
     const body = await http.json(withQuery(url, query), { headers: accept, signal: opts.signal });
-    const list: any[] = Array.isArray(body?.value) ? body.value : [];
-    return list.map((r) => getPath(r, f.name));
+    return listOf(body).map((r) => getPath(r, f.name));
   }
 
   async function sendEach(ops: SaveOperation<T>[]) {
@@ -601,14 +608,16 @@ export function odataSource<T = any>(options: ODataSourceOptions<T>): AdapterSou
       const boundary = boundaryOf(res.headers.get('Content-Type'));
       responses = boundary ? parseMultipart(await res.text(), boundary) : [];
     } else {
-      const body: any = await readBody(res);
+      const body = await readBody(res);
       if (!res.ok) {
         // the batch as a whole was refused
         for (const [op] of planned)
           out.set(op, outcome(res.status, body, fields, options, res.statusText));
         return out;
       }
-      responses = Array.isArray(body?.responses) ? body.responses : [];
+      // a JSON batch answer: `{ responses: [{ id, status, headers, body }] }`
+      responses =
+        isRecord(body) && Array.isArray(body.responses) ? (body.responses as BatchResponse[]) : [];
     }
     const byId = new Map(responses.filter((r) => r.id != null).map((r) => [String(r.id), r]));
     const failedAll =

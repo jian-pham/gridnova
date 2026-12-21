@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CellParams, EditorFactory, GridEvents } from '../../types';
+import type { CellParams, EditorFactory, GridEvents, RowData } from '../../types';
 import type { GridApi } from '../../api/Grid';
 import type { GridCore } from '../../core/GridCore';
 import { textOf } from '../texts';
@@ -41,8 +40,8 @@ export function setCellValue<T>(p: CellParams<T>, value: unknown): void {
   else p.api.setValue(p.node.id, p.column.colId, value);
 }
 
-function optionsOf(
-  p: CellParams<any>,
+function optionsOf<T extends RowData>(
+  p: CellParams<T>,
   own: RatingOptions,
 ): Required<Omit<RatingOptions, 'color'>> & {
   color?: string;
@@ -64,9 +63,9 @@ export function clampRating(value: unknown, max: number, allowHalf = false): num
   return Math.max(0, Math.min(max, Math.round(n * step) / step));
 }
 
-const isRtl = (p: CellParams<any>) => !!p.api?.getOptions().rtl;
+const isRtl = <T extends RowData>(p: CellParams<T>) => !!p.api?.getOptions().rtl;
 
-function ratingText(p: CellParams<any>, value: number, max: number): string {
+function ratingText<T extends RowData>(p: CellParams<T>, value: number, max: number): string {
   return textOf(p.api, 'ratingValue', '{value} of {max} stars', { value, max });
 }
 
@@ -134,22 +133,20 @@ function hoverPreview(
   });
 }
 
-/** Columns each rating renderer drew, per grid: its keyboard listener acts on those only. */
-type KeyListener = (payload: GridEvents<any>['cellKeyDown']) => void;
-
 /**
  * Stars in the cell: `renderer: ratingRenderer({ max: 5 })`. In an editable cell a click on a
  * star sets the value (a click on the current value clears it to null), the pointer previews,
  * and the digits 0…max typed on the focused cell set it. Exports, prints and copies the plain
  * number.
  */
-export function ratingRenderer<T = any>(
+export function ratingRenderer<T extends RowData = RowData>(
   options: RatingOptions = {},
 ): (p: CellParams<T>) => HTMLElement {
   const owned = new WeakSet<object>();
   const listening = new WeakSet<object>();
 
-  const onKey: KeyListener = (payload) => {
+  // acts on the columns this renderer drew only, in each grid it drew in
+  const onKey = (payload: GridEvents<T>['cellKeyDown']) => {
     const e = payload.event;
     if (!owned.has(payload.column) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!/^\d$/.test(e.key) || payload.node.group) return;
@@ -194,7 +191,9 @@ export function ratingRenderer<T = any>(
  * a star picks it. Enter saves, Escape cancels (the grid's keys). The stars are a
  * `role="slider"`.
  */
-export function ratingEditor<T = any>(options: RatingOptions = {}): EditorFactory<T> {
+export function ratingEditor<T extends RowData = RowData>(
+  options: RatingOptions = {},
+): EditorFactory<T> {
   return (p) => {
     const o = optionsOf(p, options);
     const step = o.allowHalf ? 0.5 : 1;

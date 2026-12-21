@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { RowDropPosition, RowNode } from '../types';
 import type { GridCore } from '../core/GridCore';
 import type { CellUpdate } from './EditService';
@@ -249,8 +248,7 @@ export class DataService<T> {
     return target
       .map((t) => {
         if (typeof t === 'string' || typeof t === 'number') return this.g.rows.get(String(t));
-        if (t && typeof t === 'object' && 'data' in (t as any) && 'state' in (t as any))
-          return t as RowNode<T>;
+        if (t && typeof t === 'object' && 'data' in t && 'state' in t) return t as RowNode<T>;
         return all.find((n) => n.data === t);
       })
       .filter((n): n is RowNode<T> => !!n && !n.group);
@@ -271,13 +269,13 @@ export class DataService<T> {
     return out;
   }
 
-  getValue(rowId: string | number, colId: string): any {
+  getValue(rowId: string | number, colId: string): unknown {
     const node = this.g.rows.get(String(rowId));
     const col = this.g.dataColumn(colId);
     return node && col ? col.getValue(node.data) : undefined;
   }
 
-  setValue(rowId: string | number, colId: string, value: any): void {
+  setValue(rowId: string | number, colId: string, value: unknown): void {
     const node = this.g.rows.get(String(rowId));
     const col = this.g.dataColumn(colId);
     if (node && col) this.g.edits.apply([{ node, col, value }], 'api');

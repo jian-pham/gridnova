@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { CellEditor, RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
@@ -261,14 +260,15 @@ export class CellEditing<T> {
     }
     if ((this.session || open) && !this.stop()) return false;
     if (!node) return false;
-    const row: RowEditSession<T> = { node, rowIndex, cells: [], closing: false } as any;
+    const cells: EditSession<T>[] = [];
     g.columns.displayed.forEach((col, ci) => {
       if (!g.isEditable(node, col, rowIndex)) return;
       if (!g.events.ask('beforeEdit', g.cellParams(node, col, rowIndex))) return;
-      row.cells.push({ node, col, rowIndex, colIndex: ci, closing: false } as EditSession<T>);
+      cells.push({ node, col, rowIndex, colIndex: ci, closing: false } as EditSession<T>);
     });
-    if (!row.cells.length) return false;
-    const target = row.cells.find((s) => s.colIndex === colIndex) ?? row.cells[0];
+    if (!cells.length) return false;
+    const target = cells.find((s) => s.colIndex === colIndex) ?? cells[0];
+    const row: RowEditSession<T> = { node, rowIndex, cells, active: target, closing: false };
     for (const s of row.cells) {
       s.editor = editorFor(
         {
@@ -293,7 +293,6 @@ export class CellEditing<T> {
       });
       el.addEventListener('mousedown', (e) => e.stopPropagation());
     }
-    row.active = target;
     this.row = row;
     g.tooltip.hide();
     const f = g.selection.focus;

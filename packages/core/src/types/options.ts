@@ -11,7 +11,7 @@ import type { GridModule } from '../core/modules';
 import type { LocaleText } from '../core/locale';
 import type { KeyBindings } from './keys';
 import type { GridComponents } from './controls';
-import type { GridApi } from '../api/Grid';
+import type { AnyGrid, GridApi } from '../api/Grid';
 import type { QueryAssistant } from './query';
 import type { SmartPasteHandler } from './ai';
 import type { ImageLoader } from '../export/images';
@@ -491,8 +491,7 @@ export interface GridOptions<T = RowData> {
    * `colId`. On creation this grid takes the layout of the first grid listed. For a totals
    * grid under a main grid, or a second header. See `setAlignedGrids`.
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  alignedGrids?: Array<GridApi<any>>;
+  alignedGrids?: AnyGrid[];
   /**
    * Cells light up for a moment when their value changes (edits, paste, `setValue`…):
    * green when a number went up, red when it went down. A column's `flash` overrides it.

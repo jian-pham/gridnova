@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { CellParams, ConditionalFormat } from '../types';
 import type { GridCore } from '../core/GridCore';
 import { Column } from '../model/ColumnModel';
@@ -8,7 +7,7 @@ import { toNumber } from '../utils/value';
 import { columnRange } from './sparkline';
 
 /** Stands in for "no column" when a rule's formula is worked out (no column can be itself). */
-const PROBE = new Column<any>({}, '__conditional', []);
+const PROBE = new Column<unknown>({}, '__conditional', []);
 
 function applies<T>(
   g: GridCore<T>,
@@ -86,7 +85,7 @@ function scaleColor<T>(
 }
 
 /** True when a column's look depends on all its values (data bars, color scales). */
-export function usesColumnRange(col: Column<any> | undefined): boolean {
+export function usesColumnRange<T>(col: Column<T> | undefined): boolean {
   if (!col) return false;
   const d = col.def;
   if (d.renderer === 'bar' && (d.dataBar?.min === undefined || d.dataBar?.max === undefined))

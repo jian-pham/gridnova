@@ -1,11 +1,10 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { toDate } from '../utils/value';
 import { el } from './elements';
 
 /** One distinct value of the column, as the filter popup lists it. */
 export interface DateTreeEntry {
   key: string;
-  value: any;
+  value: unknown;
   label: string;
   count: number;
 }

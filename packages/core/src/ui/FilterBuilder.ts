@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   AdvancedFilter,
   AdvancedFilterCondition,
@@ -92,7 +91,11 @@ export class FilterBuilder<T> {
     title.textContent = t('filterBuilderTitle');
     const body = el('div', 'gn-fb-body', form);
 
-    const current = g.view.getAdvancedFilter() ?? { op: 'and', conditions: [{ colId: '' } as any] };
+    // with no filter yet, one empty condition to fill in
+    const current: AdvancedFilter = g.view.getAdvancedFilter() ?? {
+      op: 'and',
+      conditions: [{ colId: '' } as AdvancedFilterCondition],
+    };
     const root = this.group(body, current, null);
 
     const actions = el('div', 'gn-form-actions', form);

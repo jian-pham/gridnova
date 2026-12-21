@@ -5,6 +5,7 @@ import type {
   AiFillProgress,
   AiFillResult,
   AiServerFillRequest,
+  RowData,
   RowNode,
 } from '../types';
 import { el } from '../ui/elements';
@@ -247,7 +248,7 @@ export class AiColumnService<T> {
         }
         return;
       }
-      setPath(node.data, col.field!, v);
+      setPath(node.data as RowData, col.field!, v);
       filled.push(node.id);
     });
     this.redraw();
@@ -366,7 +367,7 @@ export class AiColumnService<T> {
       this.askedOf(colId).add(id);
       filled.push(id);
       const node = this.nodes().find((n) => n.id === id);
-      if (node && v !== undefined) setPath(node.data, col.field!, v);
+      if (node && v !== undefined) setPath(node.data as RowData, col.field!, v);
     }
     this.stale.delete(colId);
     this.redraw();

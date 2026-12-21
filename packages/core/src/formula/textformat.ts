@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { toDate, toSerial } from '../utils/value';
 /**
  * The format codes of the TEXT function: a practical subset of the spreadsheet ones.
@@ -202,7 +201,7 @@ export function roundHalfUp(n: number, digits: number): number {
 }
 
 /** The TEXT function: a value with a format code. */
-export function formatText(value: any, code: string): string {
+export function formatText(value: unknown, code: string): string {
   if (code === '@') return value == null ? '' : String(value);
   if (value instanceof Date) {
     return isDateFormat(code) ? formatDate(value, code) : formatNumber(value.getTime(), code);

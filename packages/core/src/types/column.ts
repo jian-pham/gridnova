@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Column } from '../model/ColumnModel';
 import type { GridApi } from '../api/Grid';
 import type { ColumnType, PinSide, RowData, SelectOption } from './common';
@@ -26,11 +25,10 @@ export interface AggregateContext {
   groupColIds: string[];
   groupKeys: unknown[];
 }
-export type AggregateFn<T = RowData> = (
-  values: any[],
-  rows: T[],
-  context?: AggregateContext,
-) => any;
+export type AggregateFn<T = RowData> = {
+  // Method syntax so that `(values: number[]) => ...` fits, as for the column callbacks.
+  fn(values: unknown[], rows: T[], context?: AggregateContext): unknown;
+}['fn'];
 
 /**
  * What happens to a value that fails its checks. `blocking`: it is not written (the editor
@@ -62,7 +60,7 @@ export type ValidationRule<T = RowData> =
   /** Compares with another column of the same row, by column id. Skipped when that one is blank. */
   | { type: 'compare'; column: string; op: CompareOperator; message?: string }
   /** Your own check: return true when the value is valid. */
-  | { type: 'custom'; fn: (value: any, row: T) => boolean; message: string }
+  | { type: 'custom'; fn(value: unknown, row: T): boolean; message: string }
   /**
    * The value is one of the row's `options` (with an `options` function, the list for this
    * row). Values are compared as they are (`1` is not `'1'`).
@@ -87,12 +85,12 @@ export interface ColumnLookup<T = RowData> {
    * rows). `row` is undefined where there is no row, as in the filter list. Return nothing to
    * fall back to a label seen before, else the value itself.
    */
-  label?(value: any, row: T | undefined): string | null | undefined;
+  label?(value: unknown, row: T | undefined): string | null | undefined;
 }
 
 /** What renderers, formatters and callbacks receive about a cell. */
 export interface CellParams<T = RowData> {
-  value: any;
+  value: unknown;
   row: T;
   node: RowNode<T>;
   column: Column<T>;
@@ -255,8 +253,8 @@ export interface ColumnDef<T = RowData> {
   filterTree?: boolean;
   editable?: boolean | ((params: CellParams<T>) => boolean);
   required?: boolean;
-  valueGetter?: (row: T) => any;
-  valueSetter?: (row: T, value: any) => void;
+  valueGetter?: (row: T) => unknown;
+  valueSetter?(row: T, value: unknown): void;
   /**
    * Computes the column from other fields of the row, such as `'qty * price'` or
    * `'ROUND(total * 1.1, 2)'`. Names are fields, column ids or `[Header text]`; other
@@ -271,9 +269,9 @@ export interface ColumnDef<T = RowData> {
   /** Lights the cell up when its value changes. Default: the grid's `flashChanges`. */
   flash?: boolean;
   /** Turns a value into display text. */
-  formatter?: (value: any, params: CellParams<T>) => string;
+  formatter?(value: unknown, params: CellParams<T>): string;
   /** Turns pasted or typed text into a value. */
-  parser?: (text: string) => any;
+  parser?: (text: string) => unknown;
   /** Custom cell content: a function returning text or a DOM node, or the name of a registered renderer. */
   renderer?: string | ((params: CellParams<T>) => CellRendererResult);
   /** Options of `renderer: 'sparkline'`, a small chart of the numbers in the cell (an array). */
@@ -430,7 +428,7 @@ export interface ColumnDef<T = RowData> {
   /** Overrides the grid's `validationMode` for this column. */
   validationMode?: ValidationMode;
   /** Return `true`/`undefined` when valid, or an error message. */
-  validator?: (value: any, row: T) => true | string | undefined | void;
+  validator?(value: unknown, row: T): true | string | undefined | void;
   /**
    * A check that needs an answer from elsewhere, such as the server saying a code is taken.
    * Runs when the value passes every other check and is not blank; the editor closes at once
@@ -438,12 +436,12 @@ export interface ColumnDef<T = RowData> {
    * your request on `signal`: it fires when the value changed again. A rejected promise
    * marks the cell, so a failed check never lets a row through.
    */
-  asyncValidator?: (
-    value: any,
+  asyncValidator?(
+    value: unknown,
     row: T,
     context: { signal: AbortSignal },
-  ) => Promise<true | string | undefined | void>;
-  comparator?: (a: any, b: any, rowA: T, rowB: T) => number;
+  ): Promise<true | string | undefined | void>;
+  comparator?(a: unknown, b: unknown, rowA: T, rowB: T): number;
   /** A built-in aggregate, the name of a registered one, or a function. */
   aggregate?: AggregateName | (string & {}) | AggregateFn<T>;
   /** Show the tree / group toggle in this column. Defaults to the first data column. */

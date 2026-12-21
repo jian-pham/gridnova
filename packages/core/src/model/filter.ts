@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   AdvancedFilter,
   AdvancedFilterCondition,
@@ -26,12 +25,12 @@ function inSet(cond: FilterCondition): Set<string> {
 }
 
 /** True when the column filters with several combined filters (`filter: 'multi'`). */
-export function isMultiFilter(col: Column<any>): boolean {
+export function isMultiFilter<T>(col: Column<T>): boolean {
   return col.def.filter === 'multi';
 }
 
 /** The parts of a column's combined filter, in order (see `ColumnDef.filterParts`). */
-export function filterPartsOf(col: Column<any>): FilterPart[] {
+export function filterPartsOf<T>(col: Column<T>): FilterPart[] {
   const own = col.def.filterParts?.filter((p) =>
     (['text', 'number', 'date', 'values'] as string[]).includes(p),
   );
@@ -42,7 +41,7 @@ export function filterPartsOf(col: Column<any>): FilterPart[] {
 }
 
 /** The parts of a column filter as a multi filter sees them: one entry per part. */
-export function multiParts(col: Column<any>, cond: FilterCondition | null | undefined) {
+export function multiParts<T>(col: Column<T>, cond: FilterCondition | null | undefined) {
   const parts = filterPartsOf(col);
   const out: Array<FilterCondition | null> = parts.map(() => null);
   if (!cond) return out;
@@ -61,8 +60,8 @@ export function multiParts(col: Column<any>, cond: FilterCondition | null | unde
 }
 
 /** A multi filter with part `index` replaced; null when no part is left. */
-export function withPart(
-  col: Column<any>,
+export function withPart<T>(
+  col: Column<T>,
   cond: FilterCondition | null | undefined,
   index: number,
   part: FilterCondition | null,
@@ -73,9 +72,9 @@ export function withPart(
 }
 
 /** Tests one value against a condition. Text matching ignores case. */
-export function matches(
-  col: Column<any>,
-  value: any,
+export function matches<T>(
+  col: Column<T>,
+  value: unknown,
   cond: FilterCondition,
   /** Shown text of the value, or a function giving it: only text tests read it. */
   text: string | (() => string),
@@ -106,7 +105,7 @@ export function matches(
   if (type === 'number' || type === 'date') {
     if (isBlank(value)) return cond.op === 'notEquals';
     const a = type === 'number' ? toNumber(value) : toDate(value)?.getTime();
-    const conv = (v: any) => (type === 'number' ? toNumber(v) : toDate(v)?.getTime());
+    const conv = (v: unknown) => (type === 'number' ? toNumber(v) : toDate(v)?.getTime());
     const b = conv(cond.value);
     if (a == null || b == null) return false;
     switch (cond.op) {
@@ -167,9 +166,9 @@ function sameDay(a: number, b: number): boolean {
  * Terms combine with `&` (and) and `|` (or), `&` binding first: `>10 & <50`, `<0 | >100`.
  * In text columns the joiners need a space on each side, so `R&D` is still searched as typed.
  */
-export function parseFilterText(
+export function parseFilterText<T>(
   text: string,
-  col: Column<any>,
+  col: Column<T>,
   /** Reads the text for this kind instead of the column's type. */
   as?: 'text' | 'number' | 'date',
 ): FilterCondition | null {
@@ -183,10 +182,10 @@ export function parseFilterText(
   };
   return join(
     'or',
-    text.split(or).map((any) =>
+    text.split(or).map((alt) =>
       join(
         'and',
-        any.split(and).map((t) => parseTerm(t, numeric)),
+        alt.split(and).map((t) => parseTerm(t, numeric)),
       ),
     ),
   );

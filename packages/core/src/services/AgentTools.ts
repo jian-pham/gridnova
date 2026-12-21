@@ -7,6 +7,7 @@ import type {
   AgentToolResult,
   GridQuery,
   JsonSchema,
+  RowData,
   RowNode,
 } from '../types';
 import { setPath, toNumber } from '../utils/value';
@@ -376,7 +377,7 @@ export class AgentTools<T> {
       for (const [k, v] of Object.entries(r ?? {})) {
         const col = this.column(k);
         if (!col.field) throw new Error(`Column ${col.colId} cannot be written`);
-        setPath(row, col.field, typeof v === 'string' ? col.parse(v, row) : v);
+        setPath(row as RowData, col.field, typeof v === 'string' ? col.parse(v, row) : v);
       }
       return row;
     });

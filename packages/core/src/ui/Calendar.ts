@@ -1,6 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { GridApi } from '../api/Grid';
-import { textOf } from './texts';
+import { textOf, type TextSource } from './texts';
 import { placeFixed } from './elements';
 
 let calendarSeq = 0;
@@ -37,10 +35,17 @@ export function sameDay(a: Date | null | undefined, b: Date | null | undefined):
  * The first day of the week in `locale` as `Date.getDay()` counts (0: Sunday): from
  * `Intl.Locale` week info where the engine has it, else Monday, Sunday for the US.
  */
+/** `Intl.Locale` week info, as far as it is read here. */
+interface WeekInfo {
+  firstDay?: unknown;
+}
+
 export function firstDayOfWeek(locale?: string): number {
   try {
     const loc = new Intl.Locale(locale ?? new Intl.DateTimeFormat().resolvedOptions().locale);
-    const info = (loc as any).getWeekInfo?.() ?? (loc as any).weekInfo;
+    // week info is newer than the lib typings: `getWeekInfo()`, earlier a `weekInfo` getter
+    const week = loc as Intl.Locale & { getWeekInfo?(): WeekInfo; weekInfo?: WeekInfo };
+    const info = week.getWeekInfo?.() ?? week.weekInfo;
     if (info && typeof info.firstDay === 'number') return info.firstDay % 7;
     return loc.region === 'US' || (!loc.region && loc.language === 'en') ? 0 : 1;
   } catch {
@@ -69,7 +74,7 @@ export interface CalendarOptions {
   /** Where the popup goes while it shows: the grid root (theme, no clipping) or the page. */
   container: HTMLElement;
   /** For the texts (`localeText`) and, when not given here, `locale` and `rtl`. */
-  api?: GridApi<any>;
+  api?: TextSource;
   locale?: string;
   rtl?: boolean;
   /** `range`: the first pick starts a range, the second ends it. Default `single`. */

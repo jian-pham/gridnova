@@ -1,5 +1,9 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { GridApi } from '../api/Grid';
+import type { GridOptions } from '../types';
+
+/** What the texts of the controls read of a grid, whatever its row type. */
+export interface TextSource {
+  getOptions(): Readonly<Pick<GridOptions, 'localeText' | 'locale' | 'rtl'>>;
+}
 
 /**
  * A text of the new controls: the app's `localeText[key]` when it gives one, else the English
@@ -7,7 +11,7 @@ import type { GridApi } from '../api/Grid';
  * (the same as `DEFAULT_LOCALE_TEXT[key]`). `{name}` in it takes `vars.name`.
  */
 export function textOf(
-  api: GridApi<any> | undefined,
+  api: TextSource | undefined,
   key: string,
   fallback: string,
   vars?: Record<string, string | number>,

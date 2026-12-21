@@ -75,7 +75,7 @@ describe('<GridNova> for Svelte', () => {
 
   it('mounts Svelte components in cells with the parent contexts, and unmounts them', () => {
     const props = render({
-      columns: [{ field: 'name', renderer: (p) => cell(Badge, { value: p.value }) }],
+      columns: [{ field: 'name', renderer: (p) => cell(Badge, { value: String(p.value) }) }],
       rowData: rows(),
       getRowId: (r) => r.id,
       detailRenderer: ({ data }) => cell(Badge, { value: `lines of ${data.name}` }),

@@ -1,9 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Excel 365's array shaping and text splitting functions: `TAKE`, `DROP`, `CHOOSEROWS`,
  * `CHOOSECOLS`, `VSTACK`, `HSTACK`, `TOCOL`, `TOROW`, `WRAPROWS`, `WRAPCOLS`, `TEXTSPLIT`,
  * `TEXTBEFORE` and `TEXTAFTER`, with Excel's arguments and error values. Arrays arrive as rows
- * of values (`any[][]`); a value given alone is a 1×1 array. A result with no cells is
+ * of values (`unknown[][]`); a value given alone is a 1×1 array. A result with no cells is
  * `#CALC!`, as in Excel.
  */
 import {
@@ -19,10 +18,10 @@ import {
   type Matrix,
 } from './values';
 
-type Fn = (...args: any[]) => any;
+type Fn = (...args: unknown[]) => unknown;
 
 /** An argument Excel lets you leave out (`TAKE(A1:C9,,2)`): empty, or not given. */
-const omitted = (v: any): boolean => v === undefined || v === null;
+const omitted = (v: unknown): boolean => v === undefined || v === null;
 
 const width = (m: Matrix): number => m[0]?.length ?? 0;
 
@@ -47,7 +46,7 @@ const columnsOf = (m: Matrix, pick: (cols: number[]) => number[]): Matrix => {
 };
 
 /** 1-based positions (negative from the end), each a value or an array of them. */
-function positions(args: any[], size: number): number[] {
+function positions(args: unknown[], size: number): number[] {
   if (!args.length) fail('#VALUE!');
   const out: number[] = [];
   for (const a of args) {
@@ -61,11 +60,11 @@ function positions(args: any[], size: number): number[] {
 }
 
 /** `TOCOL` / `TOROW`'s `ignore`: 0 keep all, 1 skip blanks, 2 skip errors, 3 skip both. */
-function flatten(array: any, ignore: any, byColumn: any): any[] {
+function flatten(array: unknown, ignore: unknown, byColumn: unknown): unknown[] {
   const m = matrix(array);
   const how = omitted(ignore) ? 0 : int(ignore);
   if (how < 0 || how > 3) fail('#VALUE!');
-  const values: any[] = [];
+  const values: unknown[] = [];
   if (truthy(byColumn ?? false)) {
     for (let c = 0; c < width(m); c++) for (const r of m) values.push(r[c]);
   } else for (const r of m) values.push(...r);
@@ -76,13 +75,13 @@ function flatten(array: any, ignore: any, byColumn: any): any[] {
 }
 
 /** The values of a list that `WRAPROWS` / `WRAPCOLS` take: one row or one column. */
-function line(v: any): any[] {
+function line(v: unknown): unknown[] {
   const m = matrix(v);
   if (m.length > 1 && width(m) > 1) fail('#VALUE!');
   return m.length === 1 ? m[0] : m.map((r) => r[0]);
 }
 
-function wrap(values: any[], count: any, pad: any): Matrix {
+function wrap(values: unknown[], count: unknown, pad: unknown): Matrix {
   const n = int(count);
   if (n < 1) fail('#NUM!');
   const filler = pad === undefined ? new FormulaError('#N/A') : pad;
@@ -96,7 +95,7 @@ function wrap(values: any[], count: any, pad: any): Matrix {
 }
 
 /** The arrays `VSTACK` / `HSTACK` join, padded with `#N/A` to the widest / tallest. */
-function stack(args: any[], across: boolean): Matrix {
+function stack(args: unknown[], across: boolean): Matrix {
   if (!args.length) fail('#VALUE!');
   const parts = args.map((a) => matrix(a));
   const na = () => new FormulaError('#N/A');
@@ -111,7 +110,7 @@ function stack(args: any[], across: boolean): Matrix {
 }
 
 /** Delimiters of a text function: one text or an array of them. */
-function delimiters(v: any): string[] {
+function delimiters(v: unknown): string[] {
   return cells(v).map((d) => text(check(d)));
 }
 
@@ -145,10 +144,10 @@ function occurrences(s: string, delims: string[], ignoreCase: boolean): Array<[n
  */
 function cutPoint(
   s: string,
-  delim: any,
-  nth: any,
-  mode: any,
-  matchEnd: any,
+  delim: unknown,
+  nth: unknown,
+  mode: unknown,
+  matchEnd: unknown,
 ): [number, number] | null {
   const delims = delimiters(delim);
   const n = omitted(nth) ? 1 : int(nth);
@@ -165,7 +164,7 @@ function cutPoint(
   return found[found.length + n] ?? null;
 }
 
-const notFound = (ifNotFound: any) => (ifNotFound === undefined ? fail('#N/A') : ifNotFound);
+const notFound = (ifNotFound: unknown) => (ifNotFound === undefined ? fail('#N/A') : ifNotFound);
 
 export const ARRAY_SHAPE_FUNCTIONS: Record<string, Fn> = {
   TAKE: (array, rows, cols) => {
@@ -202,7 +201,7 @@ export const ARRAY_SHAPE_FUNCTIONS: Record<string, Fn> = {
     const s = text(value);
     const ignoreCase = !omitted(mode) && int(mode) === 1;
     const skip = !omitted(ignoreEmpty) && truthy(ignoreEmpty);
-    const split = (t: string, delim: any): string[] => {
+    const split = (t: string, delim: unknown): string[] => {
       if (omitted(delim)) return [t];
       const ds = delimiters(delim);
       if (!ds.length || ds.every((d) => d === '')) fail('#VALUE!');

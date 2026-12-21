@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { FormulaFunction } from './formula';
 import type { LazyContext } from './functions';
 
@@ -10,12 +9,12 @@ import type { LazyContext } from './functions';
 export const FUNCTIONS: Record<string, FormulaFunction> = {};
 
 /** Built-in functions that choose which arguments to work out (IF, IFERROR, ROW, …). */
-export const LAZY_FUNCTIONS: Record<string, (ctx: LazyContext) => any> = {};
+export const LAZY_FUNCTIONS: Record<string, (ctx: LazyContext) => unknown> = {};
 
 /** Fills the library (the formula module's setup). */
 export function installFunctions(
   functions: Record<string, FormulaFunction>,
-  lazy: Record<string, (ctx: LazyContext) => any>,
+  lazy: Record<string, (ctx: LazyContext) => unknown>,
 ): void {
   Object.assign(FUNCTIONS, functions);
   Object.assign(LAZY_FUNCTIONS, lazy);

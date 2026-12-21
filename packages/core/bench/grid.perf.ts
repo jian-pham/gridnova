@@ -1,8 +1,7 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { afterAll, describe, it } from 'vitest';
-import { createGrid, type ColumnDef } from '../src';
+import { createGrid, type ColumnDef, type RowData } from '../src';
 
-type Row = Record<string, any>;
+type Row = RowData;
 const N = Number(process.env.ROWS ?? 100_000);
 const names = ['An', 'Bình', 'Chi', 'Dũng', 'Giang', 'Hà', 'Khoa', 'Linh', 'Minh', 'Nam'];
 const regions = ['North', 'South', 'East', 'West'];

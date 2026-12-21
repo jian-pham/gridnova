@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { ColumnType, CompareOperator, ValidationRule } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
@@ -13,7 +12,12 @@ type Kind = 'number' | 'date' | 'text';
  * Runs a column's `rules` on a value that is not blank. Returns the first failing rule's
  * message, or null when every rule passes.
  */
-export function checkRules<T>(g: GridCore<T>, col: Column<T>, row: T, value: any): string | null {
+export function checkRules<T>(
+  g: GridCore<T>,
+  col: Column<T>,
+  row: T,
+  value: unknown,
+): string | null {
   for (const rule of col.def.rules ?? []) {
     // rules read rich text as its text; a custom rule gets the value as it is
     const failed = failure(g, col, row, rule.type === 'custom' ? value : plainValue(value), rule);
@@ -26,7 +30,7 @@ function failure<T>(
   g: GridCore<T>,
   col: Column<T>,
   row: T,
-  value: any,
+  value: unknown,
   rule: ValidationRule<T>,
 ): string | null {
   const vars: Record<string, string | number> = { column: col.header, value: '' };
@@ -66,7 +70,9 @@ function failure<T>(
     }
     case 'compare': {
       const other = g.dataColumn(rule.column);
-      let otherValue = other ? other.getValue(row) : (row as any)?.[rule.column];
+      let otherValue = other
+        ? other.getValue(row)
+        : (row as Record<string, unknown> | null)?.[rule.column];
       if (other?.isFormulaText(otherValue)) otherValue = other.evaluate(otherValue.slice(1), row);
       if (isBlank(otherValue)) return null;
       vars.op = rule.op;
@@ -87,14 +93,14 @@ function failure<T>(
 }
 
 /** The column's type decides; an untyped column follows the type of what it is compared with. */
-function kindOf(type: ColumnType, other: any): Kind {
+function kindOf(type: ColumnType, other: unknown): Kind {
   if (type === 'number' || type === 'date') return type;
   if (typeof other === 'number') return 'number';
   if (other instanceof Date) return 'date';
   return 'text';
 }
 
-function read(v: any, kind: Kind): number | string | null {
+function read(v: unknown, kind: Kind): number | string | null {
   if (kind === 'number') return toNumber(v);
   if (kind === 'date') return toDate(v)?.getTime() ?? null;
   return String(v);

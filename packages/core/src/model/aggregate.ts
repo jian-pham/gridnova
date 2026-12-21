@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { AggregateContext, AggregateFn, AggregateName, RowData, RowNode } from '../types';
 import type { Column } from './ColumnModel';
 import { toNumber } from '../utils/value';
@@ -15,7 +14,7 @@ export const aggregates: Record<AggregateName, AggregateFn> = {
   count: (values) => values.length,
 };
 
-function extreme(values: any[], better: (a: number, b: number) => boolean): number | null {
+function extreme(values: unknown[], better: (a: number, b: number) => boolean): number | null {
   let out: number | null = null;
   for (const v of values) {
     const n = toNumber(v);
@@ -36,15 +35,15 @@ export const avgCounts = new WeakMap<object, Record<string, { n: number }>>();
 export function computeAggregates<T>(
   cols: Column<T>[],
   nodes: RowNode<T>[],
-  registry: Record<string, AggregateFn<any>> = aggregates,
-  out: Record<string, any> = {},
+  registry: Record<string, AggregateFn<unknown>> = aggregates,
+  out: Record<string, unknown> = {},
   context?: () => AggregateContext,
 ): number {
   let live: T[] | null = null;
   let counts: Record<string, { n: number }> | null = null;
   // built-in aggregates of every column in one pass over the rows: at a million rows each
   // pass costs more in memory reads than in arithmetic
-  const fast: Array<{ col: Column<T>; agg: AggregateName; read: (row: T) => any }> = [];
+  const fast: Array<{ col: Column<T>; agg: AggregateName; read: (row: T) => unknown }> = [];
   for (const c of cols) {
     const agg = c.def.aggregate!;
     const builtin =
@@ -105,11 +104,11 @@ export function computeAggregates<T>(
 /** Runs a built-in, registered (by name) or inline aggregate. */
 export function runAggregate<T = RowData>(
   agg: AggregateName | string | AggregateFn<T>,
-  values: any[],
+  values: unknown[],
   rows: T[],
-  registry: Record<string, AggregateFn<any>> = aggregates,
+  registry: Record<string, AggregateFn<unknown>> = aggregates,
   context?: AggregateContext,
-): any {
+): unknown {
   const fn = typeof agg === 'function' ? agg : (registry[agg] as AggregateFn<T> | undefined);
   if (!fn) return undefined;
   return context ? fn(values, rows, context) : fn(values, rows);
@@ -127,12 +126,12 @@ const clean = (v: number) => Number(v.toPrecision(15));
  */
 export function adjustAggregate(
   agg: unknown,
-  registry: Record<string, AggregateFn<any>>,
-  current: any,
-  before: any,
-  after: any,
+  registry: Record<string, AggregateFn<unknown>>,
+  current: unknown,
+  before: unknown,
+  after: unknown,
   count?: { n: number },
-): { ok: boolean; value?: any } {
+): { ok: boolean; value?: unknown } {
   if (typeof agg !== 'string' || !(agg in aggregates)) return { ok: false };
   if (registry[agg] !== aggregates[agg as AggregateName]) return { ok: false };
   const b = toNumber(before);
@@ -151,7 +150,10 @@ export function adjustAggregate(
     case 'min':
     case 'max': {
       const better = (x: number, y: number) => (agg === 'min' ? x < y : x > y);
-      if (a !== null && (current === null || current === undefined || better(a, current))) {
+      if (
+        a !== null &&
+        (current === null || current === undefined || better(a, current as number))
+      ) {
         return { ok: true, value: a };
       }
       // the old extreme went away (or got worse): only a full pass can find the new one
@@ -185,9 +187,9 @@ export function keptNumbers<T>(aggCols: Column<T>[], rows: number): number {
 /** Above this, a sum of whole numbers may round on the way: it is worked out again instead. */
 const EXACT = 2 ** 53;
 
-interface ColumnState {
+interface ColumnState<T> {
   agg: 'sum' | 'avg' | 'min' | 'max';
-  read: (row: any) => any;
+  read: (row: T) => unknown;
   /** Each top-level row's number, NaN when it is not counted (filtered out, deleted, blank). */
   values: Float64Array;
   sum: number;
@@ -218,8 +220,8 @@ interface ColumnState {
 export class ColumnTotals<T> {
   private constructor(
     /** The aggregate columns' ids in order, and their state (none for `count`). */
-    private readonly ids: Array<{ id: string; state: ColumnState | null }>,
-    private readonly cols: ColumnState[],
+    private readonly ids: Array<{ id: string; state: ColumnState<T> | null }>,
+    private readonly cols: ColumnState<T>[],
   ) {}
 
   /**
@@ -228,21 +230,21 @@ export class ColumnTotals<T> {
    */
   static build<T>(
     aggCols: Column<T>[],
-    registry: Record<string, AggregateFn<any>> = aggregates,
+    registry: Record<string, AggregateFn<unknown>> = aggregates,
     size: number,
     rows: (visit: (node: RowNode<T>, index: number) => void) => void,
   ): ColumnTotals<T> | null {
-    const ids: Array<{ id: string; state: ColumnState | null }> = [];
-    const cols: ColumnState[] = [];
+    const ids: Array<{ id: string; state: ColumnState<T> | null }> = [];
+    const cols: ColumnState<T>[] = [];
     for (const c of aggCols) {
       const agg = c.def.aggregate;
       if (typeof agg !== 'string' || !(agg in aggregates)) return null;
       if (registry[agg] !== aggregates[agg as AggregateName]) return null;
-      let state: ColumnState | null = null;
+      let state: ColumnState<T> | null = null;
       if (agg !== 'count')
         cols.push(
           (state = {
-            agg: agg as ColumnState['agg'],
+            agg: agg as ColumnState<T>['agg'],
             read: c.read,
             values: new Float64Array(size).fill(NaN),
             sum: 0,
@@ -265,7 +267,7 @@ export class ColumnTotals<T> {
   }
 
   /** Works one column out again from its array, in order, as `computeAggregates` does. */
-  private static rescan(s: ColumnState): void {
+  private static rescan<T>(s: ColumnState<T>): void {
     const v = s.values;
     let sum = 0;
     let n = 0;
@@ -364,7 +366,7 @@ export class ColumnTotals<T> {
   }
 
   /** Writes the totals into `out`, as `computeAggregates` does for `count` counted rows. */
-  write(out: Record<string, any>, count: number): void {
+  write(out: Record<string, unknown>, count: number): void {
     let counts: Record<string, { n: number }> | null = null;
     // the counts first, as the full pass writes them
     for (const { id, state } of this.ids) if (!state) out[id] = count;

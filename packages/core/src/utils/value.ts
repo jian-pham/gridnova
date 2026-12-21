@@ -1,28 +1,30 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { ColumnType } from '../types';
 import { plainValue } from './richText';
 
-export function getPath(obj: any, path: string): any {
+/** An object read by key: what `getPath` / `setPath` see of a row. */
+type Bag = Record<string, unknown>;
+
+export function getPath(obj: unknown, path: string): unknown {
   if (obj == null) return undefined;
-  if (!path.includes('.')) return obj[path];
-  let cur = obj;
+  if (!path.includes('.')) return (obj as Bag)[path];
+  let cur: unknown = obj;
   for (const key of path.split('.')) {
     if (cur == null) return undefined;
-    cur = cur[key];
+    cur = (cur as Bag)[key];
   }
   return cur;
 }
 
-export function setPath(obj: any, path: string, value: any): void {
+export function setPath(obj: object, path: string, value: unknown): void {
   if (!path.includes('.')) {
-    obj[path] = value;
+    (obj as Bag)[path] = value;
     return;
   }
   const keys = path.split('.');
-  let cur = obj;
+  let cur = obj as Bag;
   for (let i = 0; i < keys.length - 1; i++) {
     if (cur[keys[i]] == null || typeof cur[keys[i]] !== 'object') cur[keys[i]] = {};
-    cur = cur[keys[i]];
+    cur = cur[keys[i]] as Bag;
   }
   cur[keys[keys.length - 1]] = value;
 }
@@ -30,26 +32,26 @@ export function setPath(obj: any, path: string, value: any): void {
 /** Copy deep enough that nested `field` paths keep their old values after an edit. */
 export function cloneRow<T>(row: T): T {
   if (row == null || typeof row !== 'object') return row;
-  const out: any = Array.isArray(row) ? [] : {};
-  for (const [k, v] of Object.entries(row as object)) {
+  const out = (Array.isArray(row) ? [] : {}) as Bag;
+  for (const [k, v] of Object.entries(row)) {
     out[k] =
       v && typeof v === 'object' && !(v instanceof Date) && !Array.isArray(v) ? cloneRow(v) : v;
   }
-  return out;
+  return out as T;
 }
 
-export function isBlank(v: any): boolean {
+export function isBlank(v: unknown): boolean {
   return v === null || v === undefined || v === '' || (typeof v === 'number' && Number.isNaN(v));
 }
 
-export function valuesEqual(a: any, b: any): boolean {
+export function valuesEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
   if (isBlank(a) && isBlank(b)) return true;
   return false;
 }
 
-export function toDate(v: any): Date | null {
+export function toDate(v: unknown): Date | null {
   if (v == null || v === '') return null;
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v;
   if (typeof v === 'number') return new Date(v);
@@ -90,7 +92,7 @@ export function fromSerial(n: number): Date {
   );
 }
 
-export function toNumber(v: any): number | null {
+export function toNumber(v: unknown): number | null {
   if (v == null || v === '') return null;
   if (typeof v === 'number') return Number.isNaN(v) ? null : v;
   const s = String(v).trim().replace(/[\s,]/g, '');
@@ -102,7 +104,7 @@ export function toNumber(v: any): number | null {
 /** Shared collator: creating one per comparison (what `localeCompare` with options does) is very slow. */
 export const textCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-export function compareValues(a: any, b: any, type: ColumnType | undefined): number {
+export function compareValues(a: unknown, b: unknown, type: ColumnType | undefined): number {
   // rich text compares by its text
   a = plainValue(a);
   b = plainValue(b);
@@ -117,7 +119,7 @@ export function compareValues(a: any, b: any, type: ColumnType | undefined): num
   return textCollator.compare(String(a), String(b));
 }
 
-export function toDateInputValue(v: any): string {
+export function toDateInputValue(v: unknown): string {
   const d = toDate(v);
   if (!d) return '';
   const p = (n: number) => String(n).padStart(2, '0');
@@ -125,7 +127,7 @@ export function toDateInputValue(v: any): string {
 }
 
 /** Equal for editing purposes: same value, same date, or both blank. */
-export function isSame(a: any, b: any): boolean {
+export function isSame(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
   return isBlank(a) && isBlank(b);

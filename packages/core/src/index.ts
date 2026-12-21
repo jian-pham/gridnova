@@ -8,7 +8,7 @@ registerModules(...allModules);
 
 export { createGrid } from './api/createGrid';
 export { Grid } from './api/Grid';
-export type { GridApi, GridElements } from './api/Grid';
+export type { AnyGrid, GridApi, GridElements } from './api/Grid';
 
 // extension points
 export type { GridPlugin } from './core/plugin';

@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { ColumnDef, GridOptions, PivotDrillDownParams } from '../types';
+import type { CellParams, ColumnDef, GridOptions, PivotDrillDownParams } from '../types';
 import type { Grid } from '../api/Grid';
 import type { GridCore } from '../core/GridCore';
 import { el } from './elements';
@@ -44,7 +43,7 @@ export class PivotDrill<T> {
         key == null || key === ''
           ? g.text('blank')
           : col
-            ? col.format(key, { value: key } as any, g.opts.locale)
+            ? col.format(key, { value: key } as CellParams<T>, g.opts.locale)
             : String(key),
       );
     });

@@ -1,5 +1,10 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CellParams, CellRendererResult, DataBarOptions, SparklineOptions } from '../types';
+import type {
+  CellParams,
+  CellRendererResult,
+  DataBarOptions,
+  RowData,
+  SparklineOptions,
+} from '../types';
 import { ratingRenderer } from './renderers/rating';
 import { progressRenderer } from './renderers/slider';
 import { avatarRenderer, imageRenderer } from './renderers/media';
@@ -179,10 +184,7 @@ function formatNumber<T>(col: Column<T>, v: number, locale?: string): string {
 }
 
 /** Lowest and highest value of a column across the rows that pass the filters, per data state. */
-const ranges = new WeakMap<
-  Column<any>,
-  { key: unknown; version: number; min: number; max: number }
->();
+const ranges = new WeakMap<object, { key: unknown; version: number; min: number; max: number }>();
 
 export function columnRange<T>(g: GridCore<T>, col: Column<T>): { min: number; max: number } {
   const key = g.display.leaves;
@@ -257,7 +259,8 @@ export const BUILTIN_RENDERERS: Record<
  * One shared renderer of a kind, for its name: these read their options from the column
  * (`rating`, `progress`, `image`…) on each call.
  */
-function byName(make: () => (p: CellParams<any>) => CellRendererResult) {
-  let made: ((p: CellParams<any>) => CellRendererResult) | undefined;
-  return <T>(_g: GridCore<T>, p: CellParams<T>) => (made ??= make())(p);
+function byName(make: () => (p: CellParams<RowData>) => CellRendererResult) {
+  let made: ((p: CellParams<RowData>) => CellRendererResult) | undefined;
+  // the renderer reads only the cell and its column, whatever the row type
+  return <T>(_g: GridCore<T>, p: CellParams<T>) => (made ??= make())(p as CellParams<RowData>);
 }

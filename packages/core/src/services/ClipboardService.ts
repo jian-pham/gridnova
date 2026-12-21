@@ -1,4 +1,4 @@
-import type { CellFormat, RichTextRun, RowNode } from '../types';
+import type { CellFormat, RichTextRun, RowData, RowNode } from '../types';
 import type { Column, ColumnModel } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import { toEventChanges, type CellUpdate } from './EditService';
@@ -11,8 +11,8 @@ import { columnNumFmt } from './ExportService';
 
 /**
  * The typed formulas of a copy, by copied row and column (null: a value), and where each cell
- * lay on its sheet. A cut keeps each cell's row and column too (`cell`), so a paste into
- * another sheet can point the references to it at the cell it goes to.
+ * lay on its sheet. A cut keeps where each cell lies on its sheet too (`place`, asked at paste
+ * time), so a paste into another sheet can point the references to it at the cell it goes to.
  */
 interface CopiedFormulas {
   text: string;
@@ -21,8 +21,7 @@ interface CopiedFormulas {
     Array<{
       formula: string | null;
       at: { row: number; col: number } | null;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a cell of any row type
-      cell?: { row: unknown; col: Column<any> };
+      place?: () => { row: number; col: number } | null;
     }>
   >;
 }
@@ -32,8 +31,7 @@ interface CopiedFormulas {
  * so a copy in another grid replaces it: a paste of the same text into a grid linked to the
  * source as a sheet of the same workbook writes the formulas, any other grid takes the text.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- a copy from a grid of any row type
-let lastCopy: { from: ClipboardService<any>; copied: CopiedFormulas | null } | null = null;
+let lastCopy: { from: ClipboardService<RowData>; copied: CopiedFormulas | null } | null = null;
 
 /**
  * Copy and paste as tab-separated text (the format Excel and Google Sheets use), with an HTML
@@ -54,7 +52,9 @@ export class ClipboardService<T> {
     return lastCopy?.from === this ? lastCopy.copied : null;
   }
   private set copied(value: CopiedFormulas | null) {
-    lastCopy = { from: this, copied: value };
+    // the copying grid's row type does not matter to a paste: it reads only the grid's
+    // identity and its column model's sheet links and names
+    lastCopy = { from: this as ClipboardService<RowData>, copied: value };
   }
 
   constructor(readonly g: GridCore<T>) {}
@@ -90,8 +90,12 @@ export class ClipboardService<T> {
         const raw = node && !node.group && !g.isCovered(i, c) ? col.getRaw(node.data) : null;
         const formula = col.isFormulaText(raw) ? raw : null;
         if (formula) any = true;
-        const cell = cut && node && !node.group ? { row: node.data, col } : undefined;
-        line.push({ formula, at: formula ? g.columns.sheetPlace(col, node.data) : null, cell });
+        let place: (() => { row: number; col: number } | null) | undefined;
+        if (cut && node && !node.group) {
+          const row = node.data;
+          place = () => g.columns.sheetPlace(col, row);
+        }
+        line.push({ formula, at: formula ? g.columns.sheetPlace(col, node.data) : null, place });
       }
       cells.push(line);
     }
@@ -462,8 +466,8 @@ export class ClipboardService<T> {
               format: unlocked ? { ...format, ...unlocked } : format,
             });
           }
-          if (own?.cut && source!.model && from?.cell && (!single || (i === 0 && j === 0))) {
-            const was = source!.model.sheetPlace(from.cell.col, from.cell.row);
+          if (own?.cut && source!.model && from?.place && (!single || (i === 0 && j === 0))) {
+            const was = from.place();
             const now = g.columns.sheetPlace(col, node.data);
             if (was && now) moves.push({ from: was, to: now });
           }
@@ -552,8 +556,7 @@ export class ClipboardService<T> {
     copied: CopiedFormulas;
     cut: (formula: string) => string;
     /** The source sheet, when it is another sheet of this grid's workbook. */
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a sheet of any row type
-    model?: ColumnModel<any>;
+    model?: ColumnModel<RowData>;
   } | null {
     const copy = lastCopy;
     if (!copy?.copied || sameText(text) !== copy.copied.text) return null;

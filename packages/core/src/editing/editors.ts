@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   BuiltinEditor,
   CellEditor,
@@ -20,7 +19,7 @@ import { fileEditor } from './fileInput';
 import { ratingEditor } from '../ui/renderers/rating';
 import { sliderEditor } from '../ui/renderers/slider';
 
-function input(type: string, p: EditorParams<any>, initial: string): CellEditor {
+function input<T>(type: string, p: EditorParams<T>, initial: string): CellEditor {
   const el = document.createElement('input');
   el.type = type;
   el.className = 'gn-editor gn-editor-input';
@@ -321,9 +320,9 @@ const DEFAULT_EDITOR: Record<string, BuiltinEditor> = {
 };
 
 /** Picks the editor: the column's own (factory or registered name), else one for its type. */
-export function editorFor(
-  p: EditorParams<any>,
-  editors: Map<string, EditorFactory<any>>,
+export function editorFor<T>(
+  p: EditorParams<T>,
+  editors: Map<string, EditorFactory<T>>,
 ): CellEditor {
   const e = p.column.def.editor;
   if (typeof e === 'function') return e(p);

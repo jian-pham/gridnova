@@ -1,7 +1,6 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { DataSourceParams, DataSourceResult } from '../types';
+import type { DataSourceParams, DataSourceResult, RowData } from '../types';
 import { Fields, getPath } from './fields';
-import { AdapterError, Http, errorMessage, httpText, readBody } from './http';
+import { AdapterError, Http, errorMessage, httpText, isRecord, readBody } from './http';
 import { restParts, type RestRequestParts } from './rest';
 import { rowErrors, runOps, saveHandler, saveTexts } from './save';
 import type { AdapterOptions, AdapterSource, SaveOperation, SaveOutcome } from './types';
@@ -34,7 +33,7 @@ export interface GraphQLSourceOptions<T> extends AdapterOptions<T> {
   /** Where the footer totals are in `data`. */
   totalsPath?: string;
   /** Reads `data` yourself instead. */
-  parse?: (data: any, params: DataSourceParams) => DataSourceResult<T>;
+  parse?(data: unknown, params: DataSourceParams): DataSourceResult<T>;
   /** The query that lists a column's distinct values: it gets `field`; the answer is its first field, a list. */
   valuesQuery?: string;
   /**
@@ -54,47 +53,61 @@ export interface GraphQLSourceOptions<T> extends AdapterOptions<T> {
 }
 
 /** The value at `a.b.c` of `data`. */
-function at(data: any, path: string): any {
-  return path.split('.').reduce((cur, k) => (cur == null ? undefined : cur[k]), data);
+function at(data: unknown, path: string): unknown {
+  return path
+    .split('.')
+    .reduce<unknown>(
+      (cur, k) => (cur == null ? undefined : (cur as Record<string, unknown>)[k]),
+      data,
+    );
 }
 
-function firstField(data: any): any {
-  if (!data || typeof data !== 'object') return undefined;
+function firstField(data: unknown): unknown {
+  if (!isRecord(data)) return undefined;
   const k = Object.keys(data)[0];
   return k === undefined ? undefined : data[k];
 }
 
-function parseDefault<T>(data: any, options: GraphQLSourceOptions<T>): DataSourceResult<T> {
-  let container: any;
-  let rows: any;
+function parseDefault<T>(data: unknown, options: GraphQLSourceOptions<T>): DataSourceResult<T> {
+  let container: unknown;
+  let rows: unknown;
   if (options.rowsPath) rows = at(data, options.rowsPath);
   else {
     container = firstField(data);
     if (Array.isArray(container)) rows = container;
-    else if (container && typeof container === 'object') {
+    else if (isRecord(container)) {
       rows = container.nodes ?? container.items ?? container.rows;
-      if (!rows && Array.isArray(container.edges)) rows = container.edges.map((e: any) => e?.node);
+      if (!rows && Array.isArray(container.edges))
+        rows = (container.edges as unknown[]).map((e) => (isRecord(e) ? e.node : undefined));
     }
   }
   if (!Array.isArray(rows))
     throw new AdapterError('[gridnova] graphqlSource: no rows in the answer', 200, data);
-  const result: DataSourceResult<T> = { rows };
+  // the server's rows, taken as the grid's (renamed fields are moved by the caller)
+  const result: DataSourceResult<T> = { rows: rows as T[] };
+  const box = isRecord(container) && !Array.isArray(container) ? container : undefined;
   const count = options.countPath
     ? at(data, options.countPath)
-    : container && !Array.isArray(container)
-      ? (container.totalCount ?? container.total ?? container.count)
+    : box
+      ? (box.totalCount ?? box.total ?? box.count)
       : undefined;
   if (typeof count === 'number') result.rowCount = count;
-  const totals = options.totalsPath ? at(data, options.totalsPath) : container?.totals;
-  if (totals && typeof totals === 'object') result.totals = totals;
+  const totals = options.totalsPath ? at(data, options.totalsPath) : box?.totals;
+  if (isRecord(totals)) result.totals = totals;
   return result;
+}
+
+/** Whether a GraphQL answer has `errors` (a non-empty list, or anything with a length). */
+function hasErrors(body: unknown): boolean {
+  const errors = isRecord(body) ? body.errors : undefined;
+  return !!(errors as { length?: unknown } | null | undefined)?.length;
 }
 
 /**
  * A `dataSource` over a GraphQL endpoint: the app gives the query and where the rows are; the
  * grid's request goes as variables. `save` sends one mutation per changed row.
  */
-export function graphqlSource<T = any>(options: GraphQLSourceOptions<T>): AdapterSource<T> {
+export function graphqlSource<T = RowData>(options: GraphQLSourceOptions<T>): AdapterSource<T> {
   const fields = new Fields(options);
   const http = new Http(options);
 
@@ -105,7 +118,7 @@ export function graphqlSource<T = any>(options: GraphQLSourceOptions<T>): Adapte
     signal: AbortSignal | undefined,
     read: boolean,
     operationName?: string,
-  ): Promise<{ res: Response; body: any }> {
+  ): Promise<{ res: Response; body: unknown }> {
     const res = await http.send(
       options.url,
       {
@@ -126,9 +139,9 @@ export function graphqlSource<T = any>(options: GraphQLSourceOptions<T>): Adapte
     name?: string,
   ) {
     const { res, body } = await post(query, variables, signal, true, name);
-    if (!res.ok || body?.errors?.length)
+    if (!res.ok || hasErrors(body))
       throw new AdapterError(errorMessage(body) ?? httpText(res), res.status, body);
-    return body?.data;
+    return isRecord(body) ? body.data : undefined;
   }
 
   async function getRows(params: DataSourceParams): Promise<DataSourceResult<T>> {
@@ -157,7 +170,7 @@ export function graphqlSource<T = any>(options: GraphQLSourceOptions<T>): Adapte
     const data = await read(options.valuesQuery, { field: f.name }, opts.signal);
     const list = firstField(data);
     return Array.isArray(list)
-      ? list.map((v) => (v && typeof v === 'object' ? (v.value ?? getPath(v, f.name)) : v))
+      ? list.map((v: unknown) => (isRecord(v) ? (v.value ?? getPath(v, f.name)) : v))
       : [];
   }
 
@@ -176,16 +189,16 @@ export function graphqlSource<T = any>(options: GraphQLSourceOptions<T>): Adapte
       const mutation = options.mutations?.[op.kind];
       if (!mutation)
         throw new Error(`[gridnova] graphqlSource needs \`mutations.${op.kind}\` to save`);
-      let answer: { res: Response; body: any };
+      let answer: { res: Response; body: unknown };
       try {
         answer = await post(mutation, variablesOf(op), undefined, false);
       } catch {
         return { ok: false, errors: [{ message: texts.network() }] };
       }
       const { res, body } = answer;
-      if (!res.ok || body?.errors?.length)
+      if (!res.ok || hasErrors(body))
         return { ok: false, errors: rowErrors(body, fields, texts.failed(httpText(res))) };
-      const saved = firstField(body?.data);
+      const saved = firstField(isRecord(body) ? body.data : undefined);
       const values =
         saved && typeof saved === 'object' && !Array.isArray(saved)
           ? fields.fromServer<T>(saved)

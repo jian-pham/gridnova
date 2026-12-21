@@ -18,7 +18,11 @@ function make(options: Partial<GridOptions<Row>> = {}): Grid<Row> {
     columns: [
       { field: 'name', tooltip: true, headerTooltip: 'Customer name' },
       { field: 'note', tooltip: 'overflow' },
-      { field: 'qty', type: 'number', tooltip: (p) => (p.value > 1 ? `${p.value} units` : null) },
+      {
+        field: 'qty',
+        type: 'number',
+        tooltip: (p) => ((p.value as number) > 1 ? `${p.value} units` : null),
+      },
     ],
     rowData: [
       { id: 1, name: 'Ann', note: 'short', qty: 1 },

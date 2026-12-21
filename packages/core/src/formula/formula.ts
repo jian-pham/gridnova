@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   addDays,
   check,
@@ -44,11 +43,16 @@ export type { FormulaErrorCode } from './values';
  * dynamic arrays; a result with more than one cell spills into the cells below and to the right.
  */
 
-export type FormulaFunction = (...args: any[]) => any;
+/**
+ * A function formulas can call (`registerFunction`). It gets cell values, ranges as rows of
+ * values. Its parameters may name the types it expects (`(v: number) => v * 2`): written as a
+ * method, the type accepts them, as the engine cannot check what a formula passes.
+ */
+export type FormulaFunction = { fn(...args: unknown[]): unknown }['fn'];
 
 export type Node =
   /** A value; rows of values for an array constant `{1,2;3,4}`, undefined for a left-out argument. */
-  | { t: 'lit'; v: any }
+  | { t: 'lit'; v: unknown }
   | { t: 'ref'; name: string; bracket: boolean }
   | { t: 'cell'; name: string; at: CellAddress; sheet?: string }
   | { t: 'range'; from: CellAddress; to: CellAddress; sheet?: string }
@@ -317,10 +321,10 @@ export function parseFormula(src: string): Node {
   };
   /** `{1,2;3,4}`: rows split by `;`, values by `,`; numbers, text, TRUE / FALSE only. */
   const arrayConstant = (): Node => {
-    const rows: any[][] = [[]];
+    const rows: unknown[][] = [[]];
     for (;;) {
       const tok = tokens[p++];
-      let v: any;
+      let v: unknown;
       if (tok.k === 'op' && (tok.v === '-' || tok.v === '+') && peek().k === 'num') {
         v = Number(tokens[p++].v) * (tok.v === '-' ? -1 : 1);
       } else if (tok.k === 'num') v = Number(tok.v);
@@ -479,7 +483,7 @@ export const BUILTIN_FUNCTIONS: Record<string, FormulaFunction> = FUNCTIONS;
 
 export interface FormulaScope {
   /** Value of a name in the formula (a field, or another column). */
-  get(name: string, bracket: boolean): any;
+  get(name: string, bracket: boolean): unknown;
   /**
    * Whether a name that looks like a cell address (`ab1`) is a column or field instead: then
    * it is read as one. Without it such names are always fields.
@@ -494,9 +498,9 @@ export interface FormulaScope {
    * Value of the cell at a 0-based sheet column and row; `sheet` names another sheet of the
    * workbook. Without it addresses give `#REF!`.
    */
-  cell?(col: number, row: number, sheet?: string): any;
+  cell?(col: number, row: number, sheet?: string): unknown;
   /** Values of a range, rows of cells; `row: -1` means the whole column. */
-  range?(from: CellAddress, to: CellAddress, sheet?: string): any[][];
+  range?(from: CellAddress, to: CellAddress, sheet?: string): unknown[][];
   /** The sheet cell the formula belongs to, 0-based, for `ROW()` / `COLUMN()`. */
   here?(): { row: number; col: number } | null;
 }
@@ -512,7 +516,7 @@ export function isValidName(name: string): boolean {
   return !parseAddress(name, false);
 }
 
-const isMatrix = (v: any): v is any[][] => Array.isArray(v) && Array.isArray(v[0]);
+const isMatrix = (v: unknown): v is unknown[][] => Array.isArray(v) && Array.isArray(v[0]);
 
 /** Parses (with a cache) and evaluates formulas. One per grid, for its functions. */
 export class FormulaEngine {
@@ -576,7 +580,7 @@ export class FormulaEngine {
    * result of more than one cell comes back as rows of values (errors as their codes), for
    * spilling; otherwise such a result gives its first value.
    */
-  evaluate(src: string, scope: FormulaScope, keepArray = false): any {
+  evaluate(src: string, scope: FormulaScope, keepArray = false): unknown {
     // another cell worked out while a LET runs does not see its names
     const outer = this.bound;
     this.bound = null;
@@ -597,10 +601,10 @@ export class FormulaEngine {
     });
   }
 
-  private run(n: Node, scope: FormulaScope): any {
+  private run(n: Node, scope: FormulaScope): unknown {
     switch (n.t) {
       case 'lit':
-        return Array.isArray(n.v) ? n.v.map((r: any[]) => [...r]) : n.v;
+        return Array.isArray(n.v) ? n.v.map((r: unknown[]) => [...r]) : n.v;
       case 'err':
         throw new FormulaError(n.code);
       case 'ref':
@@ -651,7 +655,7 @@ export class FormulaEngine {
   }
 
   /** Works out a tree, an error kept as a `FormulaError` value (an argument of a LAMBDA). */
-  private value(n: Node, scope: FormulaScope): any {
+  private value(n: Node, scope: FormulaScope): unknown {
     try {
       return this.run(n, scope);
     } catch (e) {
@@ -661,10 +665,10 @@ export class FormulaEngine {
   }
 
   /** Calls a LAMBDA: its body with its parameters bound, inside the names it was made in. */
-  private invoke(fn: unknown, args: any[], scope: FormulaScope): any {
+  private invoke(fn: unknown, args: unknown[], scope: FormulaScope): unknown {
     if (!(fn instanceof Lambda) || fn.params.length !== args.length)
       throw new FormulaError('#VALUE!');
-    const names = new Map<string, any>();
+    const names = new Map<string, unknown>();
     fn.params.forEach((p, i) => names.set(p, args[i]));
     const outer = this.bound;
     this.bound = { names, parent: fn.scope as Bound | null };
@@ -717,7 +721,7 @@ export class FormulaEngine {
   }
 
   /** The value of the cells of a reference. */
-  private read(ref: FormulaReference, scope: FormulaScope): any {
+  private read(ref: FormulaReference, scope: FormulaScope): unknown {
     if (!ref.to) {
       if (!scope.cell) throw new FormulaError('#REF!');
       return ref.sheet === undefined
@@ -766,7 +770,7 @@ export class FormulaEngine {
   }
 
   /** Works out a named range or constant where it is used. */
-  private runName(key: string, formula: string, scope: FormulaScope): any {
+  private runName(key: string, formula: string, scope: FormulaScope): unknown {
     if (this.activeNames.has(key)) throw new FormulaError('#CYCLE!');
     this.activeNames.add(key);
     try {
@@ -776,7 +780,7 @@ export class FormulaEngine {
     }
   }
 
-  private binary(op: string, a: any, b: any): any {
+  private binary(op: string, a: unknown, b: unknown): unknown {
     switch (op) {
       case '+':
       case '-': {
@@ -821,7 +825,7 @@ export class FormulaEngine {
     throw new FormulaError('#ERROR!');
   }
 
-  private call(n: Extract<Node, { t: 'call' }>, scope: FormulaScope): any {
+  private call(n: Extract<Node, { t: 'call' }>, scope: FormulaScope): unknown {
     // a LAMBDA bound by LET, called by its name
     if (this.bound) {
       const v = lookup(this.bound, n.name);
@@ -878,14 +882,14 @@ function addFraction(d: Date, days: number): Date {
 
 /** Names bound by a `LET` or a `LAMBDA` call, inside the ones around it. */
 interface Bound {
-  names: Map<string, any>;
+  names: Map<string, unknown>;
   parent: Bound | null;
 }
 
 const UNBOUND = Symbol('unbound');
 
 /** The value bound to an upper-case name, innermost first, or `UNBOUND`. */
-function lookup(b: Bound | null, name: string): any {
+function lookup(b: Bound | null, name: string): unknown {
   for (; b; b = b.parent) if (b.names.has(name)) return b.names.get(name);
   return UNBOUND;
 }
@@ -894,7 +898,7 @@ function lookup(b: Bound | null, name: string): any {
  * A result as a cell shows it: errors as their code, a number too large as `#NUM!`, a
  * LAMBDA that was not called as `#CALC!` (as in Excel).
  */
-function settle(v: any): any {
+function settle(v: unknown): unknown {
   if (v instanceof FormulaError) return v.code;
   if (v instanceof Lambda) return '#CALC!';
   if (typeof v === 'number' && !Number.isFinite(v)) return '#NUM!';
@@ -902,7 +906,7 @@ function settle(v: any): any {
 }
 
 /** `f` on a value, or on each value of a range (an error stays in its cell). */
-function lift1(a: any, f: (x: any) => any): any {
+function lift1(a: unknown, f: (x: unknown) => unknown): unknown {
   if (!isMatrix(a)) return f(a);
   return a.map((row) => row.map((x) => attempt(() => f(x))));
 }
@@ -911,22 +915,22 @@ function lift1(a: any, f: (x: any) => any): any {
  * `f` on two values, or cell by cell on ranges, as Excel's arrays do: a single value, row or
  * column is repeated to the other's size; cells past the smaller range give `#N/A`.
  */
-function lift2(a: any, b: any, f: (x: any, y: any) => any): any {
+function lift2(a: unknown, b: unknown, f: (x: unknown, y: unknown) => unknown): unknown {
   const ma = isMatrix(a);
   const mb = isMatrix(b);
   if (!ma && !mb) return f(a, b);
-  const A: any[][] = ma ? a : [[a]];
-  const B: any[][] = mb ? b : [[b]];
+  const A: unknown[][] = ma ? a : [[a]];
+  const B: unknown[][] = mb ? b : [[b]];
   const rows = Math.max(A.length, B.length);
   const cols = Math.max(A[0].length, B[0].length);
-  const at = (m: any[][], r: number, c: number): any => {
+  const at = (m: unknown[][], r: number, c: number): unknown => {
     const rr = m.length === 1 ? 0 : r;
     const cc = m[0].length === 1 ? 0 : c;
     return rr < m.length && cc < m[0].length ? m[rr][cc] : NOT_AVAILABLE;
   };
-  const out: any[][] = [];
+  const out: unknown[][] = [];
   for (let r = 0; r < rows; r++) {
-    const line: any[] = [];
+    const line: unknown[] = [];
     for (let c = 0; c < cols; c++) {
       const x = at(A, r, c);
       const y = at(B, r, c);
@@ -944,7 +948,7 @@ function lift2(a: any, b: any, f: (x: any, y: any) => any): any {
 const NOT_AVAILABLE = Symbol('n/a');
 
 /** The value `f` gives, or the error it throws as a value (for one cell of a range). */
-function attempt(f: () => any): any {
+function attempt(f: () => unknown): unknown {
   try {
     return f();
   } catch (e) {

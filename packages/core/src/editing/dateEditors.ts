@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { CellEditor, EditorFactory, EditorParams } from '../types';
+import type { CellEditor, EditorFactory, EditorParams, RowData } from '../types';
 import { Calendar, dayPeriods, startOfDay, uses12Hours } from '../ui/Calendar';
 import { toDate, toDateInputValue } from '../utils/value';
 
@@ -116,7 +115,7 @@ function splitRange(text: string): string[] {
 /** The type the data holds dates in: kept on the way back. */
 type Kind = 'date' | 'string' | 'number';
 
-function kindOf(v: any, fallback: Kind): Kind {
+function kindOf(v: unknown, fallback: Kind): Kind {
   if (v instanceof Date) return 'date';
   if (typeof v === 'number') return 'number';
   if (typeof v === 'string' && v) return 'string';
@@ -126,7 +125,7 @@ function kindOf(v: any, fallback: Kind): Kind {
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** `d` in the data's type: a Date, a timestamp, or ISO text (`YYYY-MM-DD`, `T` and time with `time`). */
-function toKind(d: Date, kind: Kind, time: boolean, seconds = false): any {
+function toKind(d: Date, kind: Kind, time: boolean, seconds = false): Date | number | string {
   if (kind === 'date') return d;
   if (kind === 'number') return d.getTime();
   const day = toDateInputValue(d);
@@ -155,7 +154,7 @@ export interface DateEditorOptions {
 
 type Mode = 'date' | 'datetime' | 'range';
 
-function buildEditor(p: EditorParams<any>, mode: Mode, opts: DateEditorOptions): CellEditor {
+function buildEditor<T>(p: EditorParams<T>, mode: Mode, opts: DateEditorOptions): CellEditor {
   const grid = p.api.getOptions();
   const locale = opts.locale ?? grid.locale;
   const hour12 = opts.hour12 ?? uses12Hours(locale);
@@ -375,7 +374,9 @@ function buildEditor(p: EditorParams<any>, mode: Mode, opts: DateEditorOptions):
  * the calendar, then cancels. The data keeps its type: a Date stays a Date, `YYYY-MM-DD`
  * text stays text.
  */
-export function dateEditor<T = any>(options: DateEditorOptions = {}): EditorFactory<T> {
+export function dateEditor<T extends RowData = RowData>(
+  options: DateEditorOptions = {},
+): EditorFactory<T> {
   return (p) => buildEditor(p, 'date', options);
 }
 
@@ -384,7 +385,9 @@ export function dateEditor<T = any>(options: DateEditorOptions = {}): EditorFact
  * it, or with `hour12`). A picked day stays open for the time; Enter saves. The value is a
  * Date or ISO text `YYYY-MM-DDTHH:mm`, as the data has it.
  */
-export function dateTimeEditor<T = any>(options: DateEditorOptions = {}): EditorFactory<T> {
+export function dateTimeEditor<T extends RowData = RowData>(
+  options: DateEditorOptions = {},
+): EditorFactory<T> {
   return (p) => buildEditor(p, 'datetime', options);
 }
 
@@ -393,6 +396,8 @@ export function dateTimeEditor<T = any>(options: DateEditorOptions = {}): Editor
  * shown as "from – to". The first pick starts the range, the second ends it and saves; the
  * calendar previews the range under the pointer or the keyboard.
  */
-export function dateRangeEditor<T = any>(options: DateEditorOptions = {}): EditorFactory<T> {
+export function dateRangeEditor<T extends RowData = RowData>(
+  options: DateEditorOptions = {},
+): EditorFactory<T> {
   return (p) => buildEditor(p, 'range', options);
 }

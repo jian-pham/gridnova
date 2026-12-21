@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { RowNode } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
@@ -8,7 +7,7 @@ import { isBlank, isSame } from '../utils/value';
 const DEFAULT_TIMEOUT = 15000;
 
 /** `isSame`, and lists (a multi-select's value) with the same items. */
-export function sameValue(a: any, b: any): boolean {
+export function sameValue(a: unknown, b: unknown): boolean {
   if (isSame(a, b)) return true;
   return (
     Array.isArray(a) &&
@@ -20,7 +19,7 @@ export function sameValue(a: any, b: any): boolean {
 
 /** One answer: the value asked about and its message (null: valid). */
 export interface FormAnswer {
-  value: any;
+  value: unknown;
   message: string | null;
 }
 
@@ -68,7 +67,7 @@ export class RowFormChecks<T> {
     const { signal } = controller;
     const row = { ...draft } as T;
     const limit = g.opts.asyncValidationTimeout ?? DEFAULT_TIMEOUT;
-    const ask = async (col: Column<T>): Promise<[Column<T>, any, string | null]> => {
+    const ask = async (col: Column<T>): Promise<[Column<T>, unknown, string | null]> => {
       const value = col.getValue(draft);
       let asked: Promise<unknown>;
       try {

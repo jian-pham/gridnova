@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { RowData } from './common';
 import type { CellParams } from './column';
 
@@ -14,7 +13,7 @@ export interface EditorParams<T = RowData> extends CellParams<T> {
 /** A cell editor: an element placed over the cell, and how to read its value. */
 export interface CellEditor {
   el: HTMLElement;
-  getValue(): any;
+  getValue(): unknown;
   focus(): void;
   destroy?(): void;
 }

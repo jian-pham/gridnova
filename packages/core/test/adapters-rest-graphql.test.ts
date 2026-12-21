@@ -142,7 +142,10 @@ describe('restSource reads', () => {
         url: `/api/v2/orders?from=${parts.offset}`,
         init: { headers: { 'X-Q': '1' } },
       }),
-      parse: (body) => ({ rows: body.hits.list, rowCount: body.hits.n }),
+      parse: (body: { hits: { list: Order[]; n: number } }) => ({
+        rows: body.hits.list,
+        rowCount: body.hits.n,
+      }),
     });
     expect(await source.getRows(request())).toEqual({ rows: [{ id: 3 }], rowCount: 9 });
     expect(calls[0].url).toBe('/api/v2/orders?from=0');

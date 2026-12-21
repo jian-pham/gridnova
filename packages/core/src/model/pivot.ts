@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type {
   AggregateContext,
   AggregateFn,
@@ -34,6 +33,24 @@ export const PIVOT_ID = Symbol('gridnova.pivotId');
 export const PIVOT_KEYS = Symbol('gridnova.pivotKeys');
 /** What a pivot result knows beyond its data: for drill-down. Not enumerable. */
 export const PIVOT_META = Symbol('gridnova.pivotMeta');
+
+/** What a pivot row holds under the symbol keys (not enumerable). */
+export interface PivotRowMarks<T = RowData> {
+  [PIVOT_CELLS]?: Map<string, T[]>;
+  [PIVOT_SOURCE]?: T[];
+  [PIVOT_ID]?: string;
+  [PIVOT_KEYS]?: unknown[];
+}
+
+/** The symbol-keyed data of a pivot row: its id, keys and source rows. */
+export function pivotMarks<T = RowData>(row: PivotRow): PivotRowMarks<T> {
+  return row as PivotRowMarks<T>;
+}
+
+/** The drill-down data of a pivot result (`PIVOT_META`); undefined for other objects. */
+export function pivotMetaOf<T = RowData>(result: object): PivotMeta<T> | undefined {
+  return (result as { [PIVOT_META]?: PivotMeta<T> })[PIVOT_META];
+}
 
 export interface PivotText {
   /** "Sum of Amount" */
@@ -134,7 +151,7 @@ const keyOf = (v: unknown) => (isBlank(v) ? '' : v instanceof Date ? v.toISOStri
 const pathOf = (values: unknown[]) => values.map((v) => encodeURIComponent(keyOf(v))).join('/');
 
 /** A number a calculated value can use: blank and text that is not a number give null. */
-const numeric = (v: unknown): number | null => (typeof v === 'number' ? v : toNumber(v as any));
+const numeric = (v: unknown): number | null => (typeof v === 'number' ? v : toNumber(v));
 
 /** `part / whole`, blank when either is blank or the whole is 0. */
 const share = (part: unknown, whole: unknown): number | null => {
@@ -214,7 +231,7 @@ export function buildPivot<T = RowData>(
   source: T[],
   config: PivotConfig<T>,
   resolve: (name: string) => Column<T> | undefined,
-  registry: Record<string, AggregateFn<any>>,
+  registry: Record<string, AggregateFn<unknown>>,
   text: PivotText = DEFAULT_TEXT,
   locale?: string,
   /** Server pivot: the column keys from the server. Only the columns are built then. */
@@ -251,7 +268,7 @@ export function buildPivot<T = RowData>(
   const shownValues = values.filter((v) => !v.hidden);
   const rows = config.filter ? source.filter(config.filter) : source;
   const label = (col: Column<T>, v: unknown) =>
-    isBlank(v) ? text.blank : col.format(v, { value: v } as any, locale);
+    isBlank(v) ? text.blank : col.format(v, { value: v }, locale);
 
   // ------------------------------------------------ buckets
   interface Bucket {
@@ -491,7 +508,7 @@ export function buildPivot<T = RowData>(
     }
   };
 
-  const keysOf = (r: PivotRow): unknown[] => (r as any)[PIVOT_KEYS] ?? [];
+  const keysOf = (r: PivotRow): unknown[] => pivotMarks(r)[PIVOT_KEYS] ?? [];
   const rowFieldIds = rowCols.map((c) => c.colId);
   /**
    * How many row fields a total covers: the grid says which group it is; without that it is
@@ -522,8 +539,8 @@ export function buildPivot<T = RowData>(
     const all: T[] = [];
     for (const r of list) {
       const part = whole
-        ? ((r as any)[PIVOT_SOURCE] as T[] | undefined)
-        : ((r as any)[PIVOT_CELLS]?.get(colId) as T[] | undefined);
+        ? pivotMarks<T>(r)[PIVOT_SOURCE]
+        : pivotMarks<T>(r)[PIVOT_CELLS]?.get(colId);
       if (part) for (const x of part) all.push(x);
     }
     return all;
@@ -550,7 +567,7 @@ export function buildPivot<T = RowData>(
         (percent ? PERCENT : ranked ? WHOLE : plain ? src?.numberFormat : undefined),
       formatter:
         plain && src?.type === 'number' && !spec.def.numberFormat
-          ? (src.formatter as any)
+          ? (src.formatter as ColumnDef<PivotRow>['formatter'])
           : undefined,
       valueGetter: (r) => r[colId],
       // subtotals and totals combine the source rows again: exact for avg, min, shares, …
@@ -566,7 +583,7 @@ export function buildPivot<T = RowData>(
             // the same pivot rows (rows of a new pivot are new objects, so they never match)
             const first = list[0] as object | undefined;
             const key = first
-              ? `${level}|${list.map((r) => (r as any)[PIVOT_ID]).join('\u0001')}`
+              ? `${level}|${list.map((r) => pivotMarks(r)[PIVOT_ID]).join('\u0001')}`
               : '';
             const seen = first ? memoRows.get(first) : undefined;
             if (seen?.has(key)) return seen.get(key);
@@ -608,7 +625,7 @@ export function buildPivot<T = RowData>(
         : undefined,
     numberFormat: c.def.numberFormat,
     dateFormat: c.def.dateFormat,
-    formatter: c.def.formatter as any,
+    formatter: c.def.formatter as ColumnDef<PivotRow>['formatter'],
     // a server may key the values by the names given in the config
     valueGetter: (r) => (r[c.colId] !== undefined ? r[c.colId] : r[config.rows[i]]),
   }));
@@ -883,7 +900,7 @@ export interface ServerPivotOptions {
 export function serverPivot<T = RowData>(
   rows: T[],
   params: DataSourceParams,
-  registry: Record<string, AggregateFn<any>> = aggregates,
+  registry: Record<string, AggregateFn<unknown>> = aggregates,
   options: ServerPivotOptions = {},
 ): DataSourceResult<PivotRow> {
   const p = params.pivot;
@@ -894,7 +911,7 @@ export function serverPivot<T = RowData>(
     const config: PivotConfig<T> = {
       rows: p.rows,
       columns: p.columns,
-      values: p.values.map((v) => wireValue(v)) as Array<PivotValue<T>>,
+      values: p.values.map((v) => wireValue<T>(v)),
       rowTotals: p.rowTotals,
     };
     // the whole pivot, as in memory: shares, running totals, ranks and differences read
@@ -949,24 +966,24 @@ export function serverPivot<T = RowData>(
 }
 
 /** A value as the server builds it: a fixed date item of a `differenceFrom` as its day. */
-function wireValue(v: ServerPivotValue): PivotValue<any> {
+function wireValue<T>(v: ServerPivotValue): PivotValue<T> {
   const s = v.showAs;
   if (s && typeof s === 'object' && 'differenceFrom' in s) {
     const item = s.item;
     if (item !== undefined && item !== 'previous' && item !== 'next')
-      return { ...v, showAs: { ...s, item: wireKey(s.differenceFrom, item) } } as PivotValue<any>;
+      return { ...v, showAs: { ...s, item: wireKey(s.differenceFrom, item) } } as PivotValue<T>;
   }
-  return v as PivotValue<any>;
+  return v as PivotValue<T>;
 }
 
 /** The rows of the level `params.groupKeys` asks for, sorted by `params.sort`. */
 function levelRows(result: PivotResult, params: DataSourceParams): PivotRow[] {
   const p = params.pivot!;
   const level = params.groupKeys.length;
-  const rowIds = (result as any)[PIVOT_META].rowFields as string[];
+  const rowIds = pivotMetaOf(result)!.rowFields;
   const groupKeys = params.groupKeys.map((g, i) => keyOf(wireKey(p.rows[i], g)));
   const under = result.rows.filter((r) => {
-    const k = (r as any)[PIVOT_KEYS] as unknown[];
+    const k = pivotMarks(r)[PIVOT_KEYS]!;
     return groupKeys.every((g, i) => keyOf(k[i]) === g);
   });
 
@@ -975,7 +992,8 @@ function levelRows(result: PivotResult, params: DataSourceParams): PivotRow[] {
     // a group level: one row per group, with the subtotals the grid's grouping would give
     const groups = new Map<string, { keys: unknown[]; list: PivotRow[] }>();
     for (const r of under) {
-      const keys = ((r as any)[PIVOT_KEYS] as unknown[]).slice(0, level + 1);
+      const keys = pivotMarks(r)[PIVOT_KEYS]!.slice(0, level + 1);
+
       const id = pathOf(keys);
       let g = groups.get(id);
       if (!g) groups.set(id, (g = { keys, list: [] }));

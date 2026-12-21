@@ -1,6 +1,5 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { ExportOptions } from '../types';
-import type { Grid } from './Grid';
+import type { ExportOptions, RowData } from '../types';
+import type { AnyGrid, Grid } from './Grid';
 import type { GridCore } from '../core/GridCore';
 import { sheetNames, XLSX_MIME } from '../export/xlsx';
 import { registeredModule } from '../core/modules';
@@ -10,7 +9,7 @@ import { downloadBlob } from '../ui/elements';
 
 /** One sheet of `exportWorkbook`: a grid, the sheet's name and the grid's export options. */
 export interface WorkbookSheet {
-  grid: Grid<any>;
+  grid: AnyGrid;
   /** Default `Sheet1`, `Sheet2`, ... Names are made unique and cut to Excel's 31 characters. */
   sheetName?: string;
   /** What to export from this grid, as for `exportExcel` (`fileName` is ignored). */
@@ -23,8 +22,7 @@ const optionsOf = (s: WorkbookSheet, i: number): ExportOptions => ({
 });
 
 /** The grid's core, for its exporter (the class keeps it private to apps). */
-const coreOf = (grid: Grid<any>): GridCore<any> =>
-  (grid as unknown as { core: GridCore<any> }).core;
+const coreOf = (grid: AnyGrid): GridCore<RowData> => (grid as Grid<RowData>)['core'];
 
 /** The Excel module's workbook writer, of the first sheet's grid; throws without the module. */
 const writerOf = (sheets: WorkbookSheet[]) =>

@@ -1,8 +1,6 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import type { CellParams, CellRendererResult, RowData, SelectOption } from '../../types';
 import type { Column } from '../../model/ColumnModel';
-import type { GridApi } from '../../api/Grid';
-import { textOf } from '../texts';
+import { textOf, type TextSource } from '../texts';
 
 /** Options of `tagsRenderer`. */
 export interface TagsRendererOptions {
@@ -26,7 +24,7 @@ const blank = (v: unknown) => v === null || v === undefined || v === '';
  * The values of a multi-value cell: an array as is, a comma-separated text split (each part
  * named by an option's label or value, else kept as text), any other value as a list of one.
  */
-export function tagValues<T = RowData>(value: unknown, column: Column<T>, row?: T): any[] {
+export function tagValues<T = RowData>(value: unknown, column: Column<T>, row?: T): unknown[] {
   if (blank(value)) return [];
   if (Array.isArray(value)) return value.filter((v) => !blank(v));
   if (typeof value !== 'string') return [value];
@@ -68,7 +66,7 @@ export function createTag<T = RowData>(
 }
 
 /** The "+N" chip of values past `max`. */
-export function moreTag(api: GridApi<any> | undefined, count: number): HTMLElement {
+export function moreTag(api: TextSource | undefined, count: number): HTMLElement {
   const more = document.createElement('span');
   more.className = 'gn-tag gn-tag-more';
   more.textContent = textOf(api, 'tagsMore', '+{count}', { count });
