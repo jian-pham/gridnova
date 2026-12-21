@@ -394,6 +394,8 @@ export const ptBR: LocaleText = {
   calendarToday: 'Hoje',
   calendarClear: 'Limpar',
   calendarOk: 'OK',
+  calendarCancel: 'Cancelar',
+  calendarNow: 'Agora',
   calendarHours: 'Horas',
   calendarMinutes: 'Minutos',
   multiSelectPlaceholder: 'Escolher…',

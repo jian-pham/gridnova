@@ -392,6 +392,8 @@ export const id: LocaleText = {
   calendarToday: 'Hari ini',
   calendarClear: 'Hapus',
   calendarOk: 'OK',
+  calendarCancel: 'Batal',
+  calendarNow: 'Sekarang',
   calendarHours: 'Jam',
   calendarMinutes: 'Menit',
   multiSelectPlaceholder: 'Pilih…',

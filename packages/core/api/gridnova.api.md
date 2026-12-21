@@ -225,8 +225,10 @@ export interface CalendarOptions {
     mode?: 'single' | 'range';
     noClear?: boolean;
     onActiveChange?: (date: Date) => void;
+    onCancel?: () => void;
     onClose?: () => void;
     onEnter?: () => void;
+    onOk?: () => void;
     onRangeSelect?: (from: Date | null, to: Date | null, done: boolean) => void;
     onSelect?: (date: Date | null) => void;
     onTimeChange?: (hours: number, minutes: number) => void;
@@ -1230,6 +1232,9 @@ export const DEFAULT_LOCALE_TEXT: {
     calendarChooseMonth: string;
     calendarToday: string;
     calendarClear: string;
+    calendarOk: string;
+    calendarCancel: string;
+    calendarNow: string;
     calendarHours: string;
     calendarMinutes: string;
     multiSelectPlaceholder: string;

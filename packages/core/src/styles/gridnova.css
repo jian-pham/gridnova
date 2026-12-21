@@ -5373,6 +5373,7 @@ gn-grid {
 .gn-cal-foot {
   display: flex;
   justify-content: space-between;
+  gap: 4px;
   margin-top: 8px;
   padding-top: 6px;
   border-top: 1px solid var(--gn-border);
@@ -5385,7 +5386,16 @@ gn-grid {
   font-weight: 600;
 }
 
-/* the date-time's OK, between Today and Clear */
+/* Cancel and OK at the end, apart from Now and Clear */
+.gn-cal-foot .gn-cal-clear:not(:last-child) {
+  margin-inline-end: auto;
+}
+
+.gn-cal-foot .gn-cal-today:not(:has(+ .gn-cal-clear)):not(:last-child) {
+  margin-inline-end: auto;
+}
+
+/* the date-time's OK */
 .gn-cal-foot .gn-cal-ok {
   padding-inline: 16px;
   background: var(--gn-accent);

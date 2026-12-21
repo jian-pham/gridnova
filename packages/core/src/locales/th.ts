@@ -391,6 +391,8 @@ export const th: LocaleText = {
   calendarToday: 'วันนี้',
   calendarClear: 'ล้าง',
   calendarOk: 'ตกลง',
+  calendarCancel: 'ยกเลิก',
+  calendarNow: 'ตอนนี้',
   calendarHours: 'ชั่วโมง',
   calendarMinutes: 'นาที',
   multiSelectPlaceholder: 'เลือก…',

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGrid, type Grid, type GridOptions } from '../src';
 import {
   dateEditor,
@@ -224,16 +224,36 @@ describe('dateTimeEditor', () => {
     expect(grid.getValue(1, 'at')).toBe('2024-01-18T16:30');
   });
 
-  it('OK, between Today and Clear, saves the day and a time still being typed', () => {
+  it('Now and Clear, then Cancel and OK; OK saves the day and a time still being typed', () => {
     make();
     grid.startEditing(0, 1);
     const foot = [...cal()!.querySelectorAll('.gn-cal-foot button')].map((b) => b.className);
-    expect(foot).toEqual(['gn-cal-today', 'gn-cal-ok', 'gn-cal-clear']);
+    expect(foot).toEqual(['gn-cal-today gn-cal-now', 'gn-cal-clear', 'gn-cal-cancel', 'gn-cal-ok']);
     day('2024-01-20').click();
     cal()!.querySelector<HTMLInputElement>('.gn-cal-minutes')!.value = '05';
     cal()!.querySelector<HTMLButtonElement>('.gn-cal-ok')!.click();
     expect(grid.isEditing).toBe(false);
     expect(grid.getValue(1, 'at')).toBe('2024-01-20T09:05');
+  });
+
+  it('Cancel keeps the old value', () => {
+    make();
+    grid.startEditing(0, 1);
+    day('2024-01-20').click();
+    cal()!.querySelector<HTMLButtonElement>('.gn-cal-cancel')!.click();
+    expect(grid.isEditing).toBe(false);
+    expect(grid.getValue(1, 'at')).toBe('2024-01-15T09:30');
+  });
+
+  it('Now saves today at the current time', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2024, 4, 9, 14, 7));
+    make();
+    grid.startEditing(0, 1);
+    cal()!.querySelector<HTMLButtonElement>('.gn-cal-now')!.click();
+    expect(grid.isEditing).toBe(false);
+    expect(grid.getValue(1, 'at')).toBe('2024-05-09T14:07');
+    vi.useRealTimers();
   });
 
   it('has no OK on a date or a range, which a pick saves', () => {
@@ -279,6 +299,23 @@ describe('dateRangeEditor', () => {
     day('2024-02-10').click();
     expect(grid.isEditing).toBe(false);
     expect(grid.getValue(2, 'span')).toEqual(['2024-02-10', '2024-02-20']);
+  });
+
+  it('Today picks today as a click does: it starts the range, or ends it', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2024, 1, 15, 10, 0));
+    make();
+    grid.startEditing(1, 2);
+    day('2024-02-10').click();
+    cal()!.querySelector<HTMLButtonElement>('.gn-cal-foot .gn-cal-today')!.click();
+    expect(grid.isEditing).toBe(false);
+    expect(grid.getValue(2, 'span')).toEqual(['2024-02-10', '2024-02-15']);
+
+    grid.startEditing(1, 2);
+    cal()!.querySelector<HTMLButtonElement>('.gn-cal-foot .gn-cal-today')!.click();
+    expect(grid.isEditing).toBe(true);
+    expect(box().value).toBe('02/15/2024 –');
+    vi.useRealTimers();
   });
 
   it('keyboard: Enter picks each end; typed ranges; Clear empties it', () => {

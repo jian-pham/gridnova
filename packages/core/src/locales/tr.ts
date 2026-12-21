@@ -392,6 +392,8 @@ export const tr: LocaleText = {
   calendarToday: 'Bugün',
   calendarClear: 'Temizle',
   calendarOk: 'Tamam',
+  calendarCancel: 'İptal',
+  calendarNow: 'Şimdi',
   calendarHours: 'Saat',
   calendarMinutes: 'Dakika',
   multiSelectPlaceholder: 'Seçin…',

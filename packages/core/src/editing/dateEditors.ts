@@ -251,12 +251,19 @@ function buildEditor<T>(p: EditorParams<T>, mode: Mode, opts: DateEditorOptions)
       box.focus();
       p.commit();
     },
-    // date-time: a picked day stays open for the time; OK (or Enter) saves
+    // date-time: a picked day stays open for the time; OK (or Enter) saves, Cancel drops it
     onOk: time
       ? () => {
           cal.hide();
           box.focus();
           p.commit();
+        }
+      : undefined,
+    onCancel: time
+      ? () => {
+          cal.hide();
+          box.focus();
+          p.cancel();
         }
       : undefined,
     onClose: () => {

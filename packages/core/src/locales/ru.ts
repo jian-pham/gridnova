@@ -393,6 +393,8 @@ export const ru: LocaleText = {
   calendarToday: 'Сегодня',
   calendarClear: 'Очистить',
   calendarOk: 'ОК',
+  calendarCancel: 'Отмена',
+  calendarNow: 'Сейчас',
   calendarHours: 'Часы',
   calendarMinutes: 'Минуты',
   multiSelectPlaceholder: 'Выберите…',
