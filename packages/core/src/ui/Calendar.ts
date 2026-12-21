@@ -98,6 +98,13 @@ export interface CalendarOptions {
   onTimeChange?: (hours: number, minutes: number) => void;
   /** Enter in the time row. */
   onEnter?: () => void;
+  /**
+   * Shows an OK button at the end (a date-time, which a pick does not close). With a time row
+   * the Today button reads Now: today at the current time, then OK.
+   */
+  onOk?: () => void;
+  /** Shows a Cancel button before OK. */
+  onCancel?: () => void;
   /** The popup closed (Escape, a press outside, a scroll). */
   onClose?: () => void;
 }
@@ -186,13 +193,23 @@ export class Calendar {
 
     const foot = document.createElement('div');
     foot.className = 'gn-cal-foot';
+    // Today (Now with a time) and Clear at the start; Cancel and OK at the end, as the
+    // grid's other popups lay them out
     foot.appendChild(
-      this.button('gn-cal-today', this.t('calendarToday', 'Today'), () => this.today()),
+      o.time
+        ? this.button('gn-cal-today gn-cal-now', this.t('calendarNow', 'Now'), () => this.now())
+        : this.button('gn-cal-today', this.t('calendarToday', 'Today'), () => this.today()),
     );
     if (!o.noClear)
       foot.appendChild(
         this.button('gn-cal-clear', this.t('calendarClear', 'Clear'), () => this.clear()),
       );
+    if (o.onCancel)
+      foot.appendChild(
+        this.button('gn-cal-cancel', this.t('calendarCancel', 'Cancel'), o.onCancel),
+      );
+    if (o.onOk)
+      foot.appendChild(this.button('gn-cal-ok', this.t('calendarOk', 'OK'), () => this.ok()));
     el.appendChild(foot);
 
     // the owner keeps the focus; only the time boxes take it
@@ -469,15 +486,31 @@ export class Calendar {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate(), this.hours, this.minutes);
   }
 
+  /**
+   * Today picks today as a click on its day does: the value, or an end of a range (the first
+   * press starts the range, the next ends it). A day out of `min` / `max` is only shown.
+   */
   private today(): void {
     const now = startOfDay(new Date());
-    if (this.o.mode === 'range' || this.isDisabled(now)) {
-      this.setView('days');
-      this.setActive(now, true);
-      return;
-    }
     this.setView('days');
-    this.pick(now);
+    if (this.isDisabled(now)) this.setActive(now, true);
+    else this.pick(now);
+  }
+
+  /** Now (a date-time): today at the current time, then saved as OK does. */
+  private now(): void {
+    const at = new Date();
+    if (this.isDisabled(startOfDay(at))) return this.today();
+    this.setTime(at.getHours(), at.getMinutes());
+    this.setView('days');
+    this.pick(at);
+    this.o.onOk?.();
+  }
+
+  /** OK: a time still being typed in the time row counts. */
+  private ok(): void {
+    if (this.hoursBox) this.readTime();
+    this.o.onOk?.();
   }
 
   private clear(): void {
