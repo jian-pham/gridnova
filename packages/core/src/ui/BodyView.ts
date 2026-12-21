@@ -176,8 +176,17 @@ export class BodyView<T> {
     user: number;
     runs: Map<number, MergeRuns>;
   } | null = null;
-  /** Row under the mouse. Each pane has its own row element, so CSS :hover alone can't span them. */
+  /**
+   * Row drawn as hovered. Each pane has its own row element, so CSS :hover alone can't span
+   * them. It is the row under the mouse, except while a cell range is selected (the tint would
+   * read as a second selection) and after a key moved the focus (the tint would read as the
+   * focused row, left behind where the mouse rests); see syncHover.
+   */
   private hoverIndex = -1;
+  /** Row under the mouse (-1: none). */
+  private mouseRow = -1;
+  /** Set by a navigation key, cleared when the mouse really moves. */
+  private hoverPaused = false;
 
   constructor(private readonly g: GridCore<T>) {}
 
@@ -1106,8 +1115,21 @@ export class BodyView<T> {
     return view;
   }
 
-  /** Marks the row under the mouse in every pane (-1: none). */
+  /** Records the row under the mouse (-1: none) and marks it in every pane. */
   setHover(index: number): void {
+    this.mouseRow = index;
+    this.syncHover();
+  }
+
+  /** Hides the hover tint after a navigation key, until the mouse moves again. */
+  pauseHover(paused: boolean): void {
+    if (paused === this.hoverPaused) return;
+    this.hoverPaused = paused;
+    this.syncHover();
+  }
+
+  private syncHover(): void {
+    const index = this.hoverPaused || this.g.selection.isMulti ? -1 : this.mouseRow;
     if (index === this.hoverIndex) return;
     this.toggleHover(this.hoverIndex, false);
     this.hoverIndex = index;
@@ -1300,6 +1322,7 @@ export class BodyView<T> {
     }
     this.setActiveCell(focusCell);
     this.paintRange();
+    this.syncHover();
   }
 
   private readonly focusId = `gn-focus-${++focusSeq}`;

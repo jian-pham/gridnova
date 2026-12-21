@@ -178,6 +178,7 @@ export class CellEditing<T> {
       const next = e.shiftKey ? (span?.[0] ?? rowIndex) - 1 : (span?.[1] ?? rowIndex) + 1;
       if (next >= 0 && next < this.g.display.rows.length) {
         this.g.select.setFocus({ rowIndex: next, colIndex }, false);
+        this.g.select.followFocus();
       }
     } else if (e.key === 'Tab') {
       e.preventDefault();

@@ -97,6 +97,27 @@ export class SelectionService<T> {
     }
     if (rowIndex < 0 || rowIndex >= g.display.rows.length) return;
     this.setFocus({ rowIndex, colIndex }, false, back ? -1 : 1);
+    this.followFocus();
+  }
+
+  /**
+   * Without a checkbox column a click on a cell selects its row; a key that moves the focus
+   * (arrows, Tab, Enter out of an editor) does the same, so the selected row is the one with
+   * the focused cell and is not left behind on the row last clicked. A range of cells selects
+   * no row: the tint would read as part of the range.
+   */
+  followFocus(): void {
+    const { g } = this;
+    if (g.opts.rowSelection === 'none' || g.opts.checkboxColumn) return;
+    const f = g.selection.focus;
+    const node = f && !g.selection.isMulti ? g.display.rows[f.rowIndex] : undefined;
+    if (node?.group || node?.loading) return;
+    const selected = this.selectedNodes();
+    if (!node) {
+      if (selected.length) this.deselectAll();
+    } else if (selected.length !== 1 || selected[0] !== node) {
+      this.selectNodes([node], true, false);
+    }
   }
 
   /** Selects whole rows from `fromRow` to `toRow` (row-number column clicks). */

@@ -60,6 +60,54 @@ describe('row hover', () => {
     host.querySelector('.gn-body')!.dispatchEvent(new MouseEvent('mouseleave'));
     expect(hovered()).toEqual([]);
   });
+
+  const hoverGrid = () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    grid = createGrid<Row>(host, {
+      columns: [{ field: 'a' }, { field: 'b' }],
+      rowData: [
+        { a: 1, b: 2 },
+        { a: 3, b: 4 },
+        { a: 5, b: 6 },
+      ],
+      enableRangeSelection: true,
+    });
+    const hovered = () =>
+      [...host.querySelectorAll<HTMLElement>('.gn-row-hover')].map((r) => r.dataset.r);
+    const over = (r: number) =>
+      host
+        .querySelector(`.gn-row[data-r="${r}"] .gn-cell`)!
+        .dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    return { hovered, over };
+  };
+
+  it('hides the tint while a cell range is selected', () => {
+    const { hovered, over } = hoverGrid();
+    over(1);
+    expect(hovered()).toEqual(['1']);
+    grid.setSelectedRange({ startRow: 0, endRow: 2, startCol: 0, endCol: 1 });
+    expect(hovered()).toEqual([]);
+    over(2);
+    expect(hovered()).toEqual([]);
+    grid.setSelectedRange(null);
+    expect(hovered()).toEqual(['2']);
+  });
+
+  it('hides the tint after a navigation key until the mouse moves', () => {
+    const { hovered, over } = hoverGrid();
+    over(1);
+    host.querySelector('.gn-grid, [role="grid"]')!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    expect(hovered()).toEqual([]);
+    over(2);
+    expect(hovered()).toEqual([]);
+    const move = new MouseEvent('mousemove', { bubbles: true });
+    Object.defineProperty(move, 'movementX', { value: 3 });
+    host.querySelector('.gn-body')!.dispatchEvent(move);
+    expect(hovered()).toEqual(['2']);
+  });
 });
 
 describe('row-number header', () => {
