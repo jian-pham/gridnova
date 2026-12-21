@@ -28,22 +28,19 @@ export class Menu<T> {
     this.place(menu, x, y);
     this.focusItem(menu, 0);
 
-    // close on any outside press, scroll, resize or window blur
+    // Scrolling does not close it: the content scrolls under the menu, which stays where it
+    // was opened (it is fixed to the viewport). An outside press, resize or window blur does.
     const outside = (e: Event) => {
       if (!this.levels.some((m) => m.contains(e.target as Node))) this.close();
     };
     const close = () => this.close();
     document.addEventListener('mousedown', outside, true);
-    document.addEventListener('wheel', close, { passive: true });
     window.addEventListener('resize', close);
     window.addEventListener('blur', close);
-    this.g.frame.scroller.addEventListener('scroll', close, { passive: true });
     this.offs.push(
       () => document.removeEventListener('mousedown', outside, true),
-      () => document.removeEventListener('wheel', close),
       () => window.removeEventListener('resize', close),
       () => window.removeEventListener('blur', close),
-      () => this.g.frame.scroller.removeEventListener('scroll', close),
     );
   }
 
