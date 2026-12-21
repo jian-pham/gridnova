@@ -142,6 +142,40 @@ export interface NumberControl {
 
 export type NumberFactory = (params: NumberParams) => NumberControl;
 
+/** What the grid asks of a check box it builds (lists of values and columns, options, the row form). */
+export interface CheckboxParams {
+  checked: boolean;
+  /** Neither on nor off: some of what it stands for is ticked (Select all). */
+  indeterminate?: boolean;
+  /** Classes the grid styles and finds the control by (e.g. `gn-fm-check`). */
+  className?: string;
+  /** Its accessible name, when no `<label>` around it names it. */
+  label?: string;
+  /**
+   * Only drawn: something around it is the control and says whether it is ticked (the
+   * filter popup's date tree). Keep it out of the tab order and away from assistive tech.
+   */
+  decorative?: boolean;
+  /** Call when the user ticks or unticks it. */
+  onChange(checked: boolean): void;
+}
+
+/** A check box the grid places and reads. */
+export interface CheckboxControl {
+  /** The element placed in the grid (often inside a `<label>` with the text). */
+  el: HTMLElement;
+  /** Setting it (or `indeterminate`) does not call `onChange`. */
+  checked: boolean;
+  indeterminate: boolean;
+  /** Read-only. Optional for your own. */
+  disabled?: boolean;
+  focus(): void;
+  /** Called when the grid drops the control. */
+  destroy?(): void;
+}
+
+export type CheckboxFactory = (params: CheckboxParams) => CheckboxControl;
+
 /**
  * Controls the grid builds that an app can replace with its own (its design system's), for
  * every place the grid uses them: cell editors, the filter row, the filter menu and builder,
@@ -162,4 +196,11 @@ export interface GridComponents {
    * takes only a number, typed the locale's way; see `nativeControls`.
    */
   number?: NumberFactory;
+  /**
+   * Check boxes of the filter popup (values, Select all, the date tree), the side panel, the
+   * find bar, the chart panel and the row form (the check box editor keeps `editor`; the
+   * selection boxes in cells are drawn with `icons`). Default: the browser's check box in the
+   * grid's style; `nativeControls` leaves the browser's own look.
+   */
+  checkbox?: CheckboxFactory;
 }

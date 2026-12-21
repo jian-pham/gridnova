@@ -360,11 +360,16 @@ export class RowForm<T> implements FeatureService {
         break;
       }
       case 'boolean': {
-        const box = el('input', 'gn-field-check');
-        box.type = 'checkbox';
-        box.checked = !!value;
-        input = box;
+        const box = g.checkboxControl({
+          checked: !!value,
+          className: 'gn-field-check',
+          // the form follows values that others depend on (see `open`)
+          onChange: () => box.el.dispatchEvent(new Event('change', { bubbles: true })),
+        });
+        control = box;
+        input = box.el;
         read = () => box.checked;
+        dispose = () => box.destroy?.();
         break;
       }
       case 'select': {
@@ -444,7 +449,11 @@ export class RowForm<T> implements FeatureService {
           onChange: () => num.el.dispatchEvent(new Event('change', { bubbles: true })),
         });
         // a key typed on the cell (`editType: 'form'`) starts the number, as in the cell
-        if (initialKey !== undefined && /^[\d.,-]$/.test(initialKey) && num.el instanceof HTMLInputElement)
+        if (
+          initialKey !== undefined &&
+          /^[\d.,-]$/.test(initialKey) &&
+          num.el instanceof HTMLInputElement
+        )
           num.el.value = initialKey;
         control = num;
         input = num.el;

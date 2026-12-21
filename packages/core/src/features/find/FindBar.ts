@@ -1,4 +1,4 @@
-import type { FindMatch, FindOptions, RowNode } from '../../types';
+import type { CheckboxControl, FindMatch, FindOptions, RowNode } from '../../types';
 import type { Column } from '../../model/ColumnModel';
 import type { GridCore } from '../../core/GridCore';
 import type { CellUpdate } from '../../services/EditService';
@@ -29,8 +29,8 @@ export class FindBar<T> implements FeatureService {
   private replaceInput!: HTMLInputElement;
   private replaceRow!: HTMLElement;
   private count!: HTMLElement;
-  private caseBox!: HTMLInputElement;
-  private wholeBox!: HTMLInputElement;
+  private caseBox!: CheckboxControl;
+  private wholeBox!: CheckboxControl;
 
   query = '';
   options: FindOptions = {};
@@ -159,13 +159,16 @@ export class FindBar<T> implements FeatureService {
     const opts = el('div', 'gn-find-row gn-find-options', bar);
     const check = (label: string) => {
       const wrap = el('label', 'gn-find-check', opts);
-      const box = el('input', 'gn-find-check-box', wrap) as HTMLInputElement;
-      box.type = 'checkbox';
-      el('span', 'gn-find-check-label', wrap).textContent = label;
-      box.addEventListener('change', () => {
-        this.options = { matchCase: this.caseBox.checked, wholeCell: this.wholeBox.checked };
-        this.search(this.input.value, this.options, true);
+      const box = this.g.checkboxControl({
+        checked: false,
+        className: 'gn-find-check-box',
+        onChange: () => {
+          this.options = { matchCase: this.caseBox.checked, wholeCell: this.wholeBox.checked };
+          this.search(this.input.value, this.options, true);
+        },
       });
+      wrap.appendChild(box.el);
+      el('span', 'gn-find-check-label', wrap).textContent = label;
       return box;
     };
     this.caseBox = check(t('findMatchCase'));

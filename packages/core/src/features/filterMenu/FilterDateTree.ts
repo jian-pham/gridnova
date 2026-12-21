@@ -1,5 +1,7 @@
 import { toDate } from '../../utils/value';
 import { el } from '../../ui/elements';
+import { checkboxInput } from '../../ui/checkboxControl';
+import type { CheckboxControl, CheckboxParams } from '../../types';
 
 /** One distinct value of the column, as the filter popup lists it. */
 export interface DateTreeEntry {
@@ -133,6 +135,8 @@ export interface DateTreeHost {
   checked: Set<string>;
   /** Called after a tick changes `checked`. */
   changed: () => void;
+  /** Makes the drawn check boxes (`components.checkbox`); the browser's when not given. */
+  checkbox?: (params: CheckboxParams) => CheckboxControl;
 }
 
 /**
@@ -154,6 +158,8 @@ export class DateTreeList {
   private query = '';
   /** Rows of each value key. */
   private counts = new Map<string, number>();
+  /** The drawn check box of each item shown. */
+  private boxes = new Map<HTMLElement, CheckboxControl>();
 
   constructor(
     private readonly list: HTMLElement,
@@ -241,6 +247,8 @@ export class DateTreeList {
     const rows = this.visible();
     const focused = this.list.contains(document.activeElement);
     this.list.replaceChildren();
+    for (const box of this.boxes.values()) box.destroy?.();
+    this.boxes.clear();
     if (!rows.some((n) => n.id === this.active)) this.active = rows[0]?.id ?? null;
     for (const n of rows.slice(0, this.limit)) {
       const siblings = (n.parent ? n.parent.children : this.roots).filter((c) => this.isKept(c));
@@ -260,10 +268,14 @@ export class DateTreeList {
         twisty.classList.add(open ? 'gn-open' : 'gn-closed');
       }
       // drawn only: the item is the control and carries aria-checked
-      const box = el('input', 'gn-fm-check', item);
-      box.type = 'checkbox';
-      box.tabIndex = -1;
-      box.setAttribute('aria-hidden', 'true');
+      const box = (this.host.checkbox ?? checkboxInput)({
+        checked: false,
+        className: 'gn-fm-check',
+        decorative: true,
+        onChange: () => {},
+      });
+      item.appendChild(box.el);
+      this.boxes.set(item, box);
       el('span', 'gn-fm-label', item).textContent = n.label;
       // while searching, the rows of the values shown
       const count = this.kept
@@ -281,7 +293,8 @@ export class DateTreeList {
     const on = keys.filter((k) => this.host.checked.has(k)).length;
     const state = on === 0 ? 'false' : on === keys.length ? 'true' : 'mixed';
     item.setAttribute('aria-checked', state);
-    const box = item.querySelector<HTMLInputElement>('.gn-fm-check')!;
+    const box = this.boxes.get(item);
+    if (!box) return;
     box.checked = state === 'true';
     box.indeterminate = state === 'mixed';
   }

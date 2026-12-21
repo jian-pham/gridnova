@@ -401,6 +401,32 @@ export interface ChartFormat {
 }
 
 // @public
+export interface CheckboxControl {
+    checked: boolean;
+    destroy?(): void;
+    disabled?: boolean;
+    el: HTMLElement;
+    // (undocumented)
+    focus(): void;
+    // (undocumented)
+    indeterminate: boolean;
+}
+
+// @public (undocumented)
+export type CheckboxFactory = (params: CheckboxParams) => CheckboxControl;
+
+// @public
+export interface CheckboxParams {
+    // (undocumented)
+    checked: boolean;
+    className?: string;
+    decorative?: boolean;
+    indeterminate?: boolean;
+    label?: string;
+    onChange(checked: boolean): void;
+}
+
+// @public
 export class Column<T = RowData> {
     constructor(def: ColumnDef<T>, colId: string, groups: ColumnDef<T>[], special?: SpecialColumn);
     autoHidden: boolean;
@@ -1710,6 +1736,7 @@ export type GridApi<T = RowData> = Grid<T>;
 
 // @public
 export interface GridComponents {
+    checkbox?: CheckboxFactory;
     date?: DateFactory;
     number?: NumberFactory;
     select?: SelectFactory;

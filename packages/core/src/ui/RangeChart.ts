@@ -604,15 +604,16 @@ function openPanel<T>(
     data.series.forEach((s, i) => {
       const row = el('div', 'gn-chart-side-series', series);
       const check = el('label', 'gn-chart-side-check', row);
-      const box = el('input', '', check) as HTMLInputElement;
-      box.type = 'checkbox';
-      box.checked = !format.hidden?.includes(s.colId);
-      box.addEventListener('change', () => {
-        const hidden = new Set(format.hidden);
-        if (box.checked) hidden.delete(s.colId);
-        else hidden.add(s.colId);
-        update({ hidden: hidden.size ? [...hidden] : undefined });
+      const box = g.checkboxControl({
+        checked: !format.hidden?.includes(s.colId),
+        onChange: (on) => {
+          const hidden = new Set(format.hidden);
+          if (on) hidden.delete(s.colId);
+          else hidden.add(s.colId);
+          update({ hidden: hidden.size ? [...hidden] : undefined });
+        },
       });
+      check.appendChild(box.el);
       el('span', '', check).textContent = s.name;
       if (!BY_CATEGORY.has(type) && type !== 'waterfall' && type !== 'heatmap')
         row.appendChild(colorInput(s.colId, i, s.name));
@@ -653,11 +654,12 @@ function openPanel<T>(
       update({ legend: (legend.value || undefined) as ChartFormat['legend'] }),
     );
     field(look, g.text('chartLegend'), legend);
-    const labels = el('input', 'gn-chart-side-labels') as HTMLInputElement;
-    labels.type = 'checkbox';
-    labels.checked = !!format.dataLabels;
-    labels.addEventListener('change', () => update({ dataLabels: labels.checked || undefined }));
-    field(look, g.text('chartDataLabels'), labels).classList.add('gn-chart-side-inline');
+    const labels = g.checkboxControl({
+      checked: !!format.dataLabels,
+      className: 'gn-chart-side-labels',
+      onChange: (on) => update({ dataLabels: on || undefined }),
+    });
+    field(look, g.text('chartDataLabels'), labels.el).classList.add('gn-chart-side-inline');
 
     // axes
     if (!NO_AXES.has(type)) {
