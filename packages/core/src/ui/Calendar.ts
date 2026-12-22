@@ -1,6 +1,6 @@
 import { textOf, type TextSource } from './texts';
 import { TimeField } from './TimeField';
-import { placeFixed } from './elements';
+import { placePopup } from './elements';
 
 let calendarSeq = 0;
 
@@ -376,16 +376,13 @@ export class Calendar {
     const r = anchor.getBoundingClientRect();
     const s = this.el.style;
     const w = this.el.offsetWidth;
-    const h = this.el.offsetHeight || 320;
     const vw = window.innerWidth;
-    const vh = window.innerHeight;
     // the start edges line up: the left one, the right one in RTL; kept on the screen
     let left = this.rtl ? r.right - w : r.left;
     left = Math.max(4, Math.min(left, vw - w - 4));
-    const below = vh - r.bottom;
     s.bottom = '';
-    // fixed boxes inside a transformed page are placed from it, not the screen: placeFixed
-    placeFixed(this.el, left, below < h + 4 && r.top > below ? r.top - 2 - h : r.bottom + 2);
+    // under or over the anchor, kept on the screen (placePopup, which uses placeFixed)
+    placePopup(this.el, r, left);
   }
 
   private readonly away = (e: Event): void => {
@@ -638,6 +635,8 @@ export class Calendar {
     if (this.owner && this.open) {
       if (view !== 'days') this.owner.removeAttribute('aria-activedescendant');
       else this.owner.setAttribute('aria-activedescendant', this.activeId);
+      // a view of another height (months, five or six weeks) stays on the screen
+      this.place();
     }
   }
 

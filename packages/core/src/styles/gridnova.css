@@ -5260,6 +5260,9 @@ gn-grid {
   position: fixed;
   z-index: 1000;
   box-sizing: border-box;
+  /* cut to the room on the screen when it fits neither under nor over its box */
+  overflow-y: auto;
+  overscroll-behavior: contain;
   width: 272px;
   padding: 8px;
   border: 1px solid var(--gn-border);
@@ -5506,7 +5509,13 @@ gn-grid {
   border-top: 1px solid var(--gn-border);
 }
 
+/* the buttons stay in view when the calendar is cut to the screen and scrolls */
 .gn-cal-foot {
+  position: sticky;
+  bottom: -8px;
+  margin-bottom: -8px;
+  padding-bottom: 8px;
+  background: var(--gn-bg);
   display: flex;
   justify-content: space-between;
   gap: 4px;

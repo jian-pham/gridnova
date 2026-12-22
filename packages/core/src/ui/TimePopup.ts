@@ -1,4 +1,4 @@
-import { placeFixed } from './elements';
+import { placePopup } from './elements';
 import { textOf, type TextSource } from './texts';
 import { TimeField } from './TimeField';
 
@@ -136,11 +136,9 @@ export class TimePopup {
     }
     const r = anchor.getBoundingClientRect();
     const w = this.el.offsetWidth;
-    const h = this.el.offsetHeight || 200;
     let left = this.o.rtl ? r.right - w : r.left;
     left = Math.max(4, Math.min(left, window.innerWidth - w - 4));
-    const below = window.innerHeight - r.bottom;
-    placeFixed(this.el, left, below < h + 4 && r.top > below ? r.top - 2 - h : r.bottom + 2);
+    placePopup(this.el, r, left);
   }
 
   private readonly away = (e: Event): void => {

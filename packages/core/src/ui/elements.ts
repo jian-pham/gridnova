@@ -57,3 +57,26 @@ export function placeFixed(node: HTMLElement, left: number, top: number): void {
   node.style.left = `${Math.round(left - origin.left)}px`;
   node.style.top = `${Math.round(top - origin.top)}px`;
 }
+
+/**
+ * Places a popup `el` that opens from an anchor at `r`, at `left`: under the anchor when it
+ * fits, else over it when that fits, else on the roomier side with its height cut to the room
+ * there (it scrolls), so it never runs past the screen nor covers the anchor.
+ */
+export function placePopup(el: HTMLElement, r: DOMRect, left: number, gap = 2): void {
+  el.style.maxHeight = '';
+  const top = popupTop(r, el.offsetHeight, gap);
+  el.style.maxHeight = top.maxHeight === undefined ? '' : `${top.maxHeight}px`;
+  placeFixed(el, left, top.top);
+}
+
+/** Where `placePopup` puts a popup `height` tall: its top, and its height when cut. */
+export function popupTop(r: DOMRect, height: number, gap = 2): { top: number; maxHeight?: number } {
+  const vh = window.innerHeight;
+  const below = vh - r.bottom - gap - 4;
+  const above = r.top - gap - 4;
+  if (height <= below) return { top: r.bottom + gap };
+  if (height <= above) return { top: r.top - gap - height };
+  if (below >= above) return { top: r.bottom + gap, maxHeight: Math.max(0, below) };
+  return { top: 4, maxHeight: Math.max(0, above) };
+}
