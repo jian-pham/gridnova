@@ -3862,6 +3862,7 @@ export interface XlsxSheet {
     protection?: SheetProtection;
     // (undocumented)
     rows: XlsxCell[][];
+    summaryRows?: number[];
     validations?: Array<{
         col: number;
         list: string[];

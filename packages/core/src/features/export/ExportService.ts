@@ -680,6 +680,8 @@ export class ExportService<T> {
 
     const rows: XlsxCell[][] = [];
     const bold: number[] = [];
+    // the rows that are not data (group rows, total rows, the footer): left out on import
+    const summary: number[] = [];
     const outline: number[] = [];
     const notes: NonNullable<XlsxSheet['notes']> = [];
     const formats: NonNullable<XlsxSheet['cellFormats']> = [];
@@ -768,6 +770,7 @@ export class ExportService<T> {
       if (node.group) {
         const grp = node.group;
         bold.push(rows.length);
+        summary.push(rows.length);
         rows.push(
           cols.map((c) => (c === tree ? groupText(node) : value(c, grp.aggregates[c.colId]))),
         );
@@ -782,6 +785,7 @@ export class ExportService<T> {
     if (g.showFooter && !o.onlySelected) {
       footer = rows.length;
       bold.push(rows.length);
+      summary.push(rows.length);
       outline.push(0);
       const labelCol = cols.find((c) => !c.def.aggregate);
       rows.push(
@@ -825,6 +829,7 @@ export class ExportService<T> {
       headerRows: header,
       rows,
       boldRows: bold,
+      ...(summary.length ? { summaryRows: summary } : {}),
       outline,
       notes,
       cellFormats: formats,

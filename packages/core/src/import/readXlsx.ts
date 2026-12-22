@@ -4,6 +4,7 @@ import { cleanRuns, hasLook, runLook } from '../utils/richText';
 import { fromSerial } from '../utils/value';
 import { shiftReferences } from '../formula/formula';
 import { gradientCss, type GradientStop } from '../export/cellLook';
+import { isSummaryRowsName, summaryRowsOf } from '../export/summaryRows';
 
 export type ImportCell = string | number | boolean | Date | null;
 
@@ -149,6 +150,11 @@ export interface XlsxReadSheet {
   cells: ImportCell[][];
   /** Notes (Excel comments) on cells. */
   notes: Array<{ row: number; col: number; text: string }>;
+  /**
+   * The rows (0-based in `cells`) gridnova's export marked as not data: group rows, group
+   * total rows and the footer totals. `importFile` leaves them out. Absent in other files.
+   */
+  summaryRows?: number[];
   /**
    * Cell formats: bold, italic, underline, text and fill colors given as RGB (not theme colors),
    * and left / center / right alignment. Only cells whose style has one of them.
@@ -738,6 +744,8 @@ export async function readXlsxSheet(
   const pane = options.freeze ? all(doc, 'pane')[0] : undefined;
   const state = pane?.getAttribute('state');
   if (options.names) result.names = namesOf(files, sheets.indexOf(picked));
+  const summary = summaryRowsIn(files, sheets.indexOf(picked));
+  if (summary.length) result.summaryRows = summary;
   if (options.hyperlinks) result.links = linksOf(files, sheetPath, doc);
   if (options.protection) {
     const p = protectionOf(all(doc, 'sheetProtection')[0]);
@@ -858,6 +866,18 @@ function runReader(
     const clean = cleanRuns({ richText: runs });
     return clean.some(hasLook) ? clean : null;
   };
+}
+
+/** The rows of the sheet at `index` that gridnova's export marked as not data, in order. */
+function summaryRowsIn(files: Map<string, Uint8Array>, index: number): number[] {
+  const book = xml(files.get('xl/workbook.xml'));
+  const rows = new Set<number>();
+  for (const d of book ? all(book, 'definedName') : []) {
+    if (d.getAttribute('localSheetId') !== String(index)) continue;
+    if (!isSummaryRowsName(d.getAttribute('name') ?? '')) continue;
+    for (const r of summaryRowsOf(d.textContent ?? '')) rows.add(r);
+  }
+  return [...rows].sort((a, b) => a - b);
 }
 
 /** The defined names the sheet at `index` sees: its own over the workbook's. */

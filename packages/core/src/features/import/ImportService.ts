@@ -38,7 +38,15 @@ export type ImportMeta = Pick<XlsxReadSheet, 'notes' | 'formats'> &
   Partial<
     Pick<
       XlsxReadSheet,
-      'name' | 'formulas' | 'merges' | 'freeze' | 'names' | 'protection' | 'links' | 'richText'
+      | 'name'
+      | 'formulas'
+      | 'merges'
+      | 'freeze'
+      | 'names'
+      | 'protection'
+      | 'links'
+      | 'richText'
+      | 'summaryRows'
     >
   > & {
     /** The merged ranges of the sheet, to find header rows over several lines (`'auto'`). */
@@ -180,8 +188,10 @@ export class ImportService<T> {
     const rich = new Map<string, RichTextRun[]>();
     if (cols.some((c) => c?.def.richText))
       for (const x of meta.richText ?? []) rich.set(`${x.row}:${x.col}`, x.runs);
+    // the group and total rows gridnova's export wrote: not data
+    const summary = meta.summaryRows?.length ? new Set(meta.summaryRows) : null;
     for (const [k, line] of body.entries()) {
-      if (line.every((v) => v === null || v === '')) {
+      if (summary?.has(headerLines + k) || line.every((v) => v === null || v === '')) {
         result.skipped++;
         continue;
       }
@@ -633,6 +643,7 @@ function withLinks<T>(
 function metaOf(sheet: Partial<XlsxReadSheet>, o: ImportOptions): ImportMeta {
   return {
     name: sheet.name,
+    ...(sheet.summaryRows?.length ? { summaryRows: sheet.summaryRows } : {}),
     notes: o.includeNotes ? (sheet.notes ?? []) : [],
     formats: o.includeCellFormats
       ? (sheet.formats ?? [])
