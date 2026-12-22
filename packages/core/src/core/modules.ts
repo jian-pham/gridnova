@@ -10,6 +10,8 @@
 import type { GridCore } from './GridCore';
 import type { DateFactory, EditorFactory, RowData } from '../types';
 import type { NamedRenderer } from '../ui/sparkline';
+import type { Column } from '../model/ColumnModel';
+import type { CellRendererResult } from '../types/column';
 import type { FormulaFunction } from '../formula/formula';
 import type { LazyContext } from '../formula/functions';
 
@@ -44,7 +46,8 @@ export type GridModuleName =
   | 'liveViewport'
   | 'filterMenu'
   | 'editors'
-  | 'renderers';
+  | 'renderers'
+  | 'timeline';
 
 /** The version of the module contract this core speaks. A module of another one is refused. */
 export const MODULE_CONTRACT = 1;
@@ -81,9 +84,17 @@ export interface ModuleContributions {
   editors?: Readonly<Record<string, EditorFactory<RowData>>>;
   /** Renderers by name (`renderer: 'rating'`). */
   renderers?: Readonly<Record<string, NamedRenderer>>;
+  /**
+   * Headers by renderer name: a column whose `renderer` names one, and that has no
+   * `headerRenderer` of its own, shows it in its header (the timeline's date scale).
+   */
+  headers?: Readonly<Record<string, NamedHeader>>;
   /** The grid's own controls, used where the app gives none (`components`). */
   controls?: Readonly<{ date?: DateFactory }>;
 }
+
+/** A header that a module draws for the columns of one of its renderers. */
+export type NamedHeader = <T>(g: GridCore<T>, col: Column<T>) => CellRendererResult;
 
 /** The lifecycle hooks of a feature's service (`GridCore.notify`). */
 export type FeatureHook = keyof FeatureService;
@@ -211,6 +222,7 @@ const IMPORT: Record<GridModuleName, [string, string]> = {
   filterMenu: ['filterMenuModule', 'filter-menu'],
   editors: ['editorsModule', 'editors'],
   renderers: ['renderersModule', 'renderers'],
+  timeline: ['timelineModule', 'timeline'],
 };
 
 /** What each module does, for error messages. */
@@ -246,6 +258,7 @@ const FEATURE: Record<GridModuleName, string> = {
   editors:
     'the calendar and the rich editors (datetime, daterange, multiselect, treeselect, file, rating, slider)',
   renderers: 'the renderers by name (rating, progress, image, avatar, tags, file, treeselect)',
+  timeline: "the Gantt timeline column (renderer: 'timeline')",
 };
 
 /** The error thrown when a feature's module is not registered. It names the import to add. */

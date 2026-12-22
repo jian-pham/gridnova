@@ -166,6 +166,10 @@
       "types": "./dist/modules/renderers.d.ts",
       "import": "./dist/modules/renderers.js"
     },
+    "./modules/timeline": {
+      "types": "./dist/modules/timeline.d.ts",
+      "import": "./dist/modules/timeline.js"
+    },
     "./locales/vi": {
       "import": {
         "types": "./dist/locales/vi.d.ts",

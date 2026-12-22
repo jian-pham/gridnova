@@ -99,6 +99,7 @@ import {
   type FeatureHook,
   type FeatureService,
   type FeatureServices,
+  type NamedHeader,
 } from './modules';
 import { FUNCTIONS as FORMULA_LIBRARY } from '../formula/library';
 import { BUILTIN_RENDERERS, type NamedRenderer } from '../ui/sparkline';
@@ -226,6 +227,8 @@ export class GridCore<T = RowData> {
   readonly modules: Map<GridModuleName, GridModule>;
   /** Renderers known by name: the core's and the modules' (`renderer: 'rating'`). */
   readonly namedRenderers = new Map<string, NamedRenderer>(Object.entries(BUILTIN_RENDERERS));
+  /** Headers the modules draw for the columns of their renderers (the timeline's scale). */
+  readonly namedHeaders = new Map<string, NamedHeader>();
   /** The grid's own controls that modules bring (the calendar date box): see `ui/controls.ts`. */
   readonly controls: { date?: DateFactory } = {};
   /** The services of the feature modules that have one (`feature(name)`). */
@@ -246,6 +249,8 @@ export class GridCore<T = RowData> {
         this.registry.editors.set(name, f as EditorFactory<T>);
       for (const [name, r] of Object.entries(m.contributes?.renderers ?? {}))
         this.namedRenderers.set(name, r);
+      for (const [name, h] of Object.entries(m.contributes?.headers ?? {}))
+        this.namedHeaders.set(name, h);
       Object.assign(this.controls, m.contributes?.controls);
     }
     this.history = new History(this.opts.undoLimit);
@@ -710,6 +715,7 @@ export function modulesFor<T>(options: Partial<GridOptions<T>>): GridModuleName[
   if (options.alignedGrids?.length) out.push('alignedGrids');
   const tree = options.treeData;
   if (tree && typeof tree === 'object' && tree.getChildren) out.push('lazyTree');
+  if (hasColumn(options.columns, (c) => c.renderer === 'timeline')) out.push('timeline');
   return out;
 }
 

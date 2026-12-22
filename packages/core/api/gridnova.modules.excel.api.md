@@ -354,7 +354,7 @@ export interface XlsxSheet {
 
 // Warnings were encountered during analysis:
 //
-// dist/find-xv3ovU6_.d.ts:586:5 - (ae-forgotten-export) The symbol "CellFormat" needs to be exported by the entry point excel.d.ts
+// dist/find-BzMA_Hmx.d.ts:586:5 - (ae-forgotten-export) The symbol "CellFormat" needs to be exported by the entry point excel.d.ts
 // dist/modules/excel.d.ts:105:9 - (ae-forgotten-export) The symbol "RichTextRun" needs to be exported by the entry point excel.d.ts
 // dist/modules/excel.d.ts:185:9 - (ae-forgotten-export) The symbol "AnyGrid" needs to be exported by the entry point excel.d.ts
 // dist/modules/excel.d.ts:186:9 - (ae-forgotten-export) The symbol "ImportResult" needs to be exported by the entry point excel.d.ts

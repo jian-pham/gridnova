@@ -1,0 +1,188 @@
+// The timeline's cells: a row's bar on the column's time axis, dragged to change its dates.
+import type { GridCore } from '../../core/GridCore';
+import type { Column } from '../../model/ColumnModel';
+import type { CellParams, RowNode, TimelineOptions } from '../../types';
+import { el } from '../../ui/elements';
+import { getPath, isBlank, toNumber } from '../../utils/value';
+import {
+  dateText,
+  dayNumber,
+  dayOf,
+  dayWidth,
+  rangeOf,
+  spanOf,
+  writeLike,
+  type Range,
+  type Span,
+} from './time';
+
+/** Draws the bar of one row: `renderer: 'timeline'`. */
+export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null {
+  const col = p.column;
+  const o = col.def.timeline;
+  if (!o) return null;
+  const range = rangeOf(g, col);
+  const perDay = dayWidth(range, col.width);
+  const x = (n: number) => Math.round((n - range.from) * perDay * 10) / 10;
+
+  const box = el('div', 'gn-timeline');
+  if (o.today !== false) {
+    const today = Math.floor(dayNumber(new Date()));
+    if (today >= range.from && today < range.to)
+      el('div', 'gn-timeline-today', box).style.left = `${x(today)}px`;
+  }
+  const span = spanOf(o, p.node);
+  if (!span) return box;
+
+  const color = typeof o.color === 'function' ? o.color(p.row) : o.color;
+  const label = labelOf(o, p.row);
+  const dates = span.milestone
+    ? dateText(span.start, g.opts.locale)
+    : `${dateText(span.start, g.opts.locale)} – ${dateText(lastDay(span), g.opts.locale)}`;
+
+  const bar = el('div', 'gn-timeline-bar', box);
+  bar.setAttribute('role', 'img');
+  bar.setAttribute('aria-label', label ? `${label}: ${dates}` : dates);
+  bar.title = label ? `${label}\n${dates}` : dates;
+  if (color) bar.style.setProperty('--gn-timeline-color', color);
+  if (span.milestone) {
+    bar.classList.add('gn-timeline-milestone');
+    bar.style.left = `${x(span.start)}px`;
+  } else {
+    if (span.summary) bar.classList.add('gn-timeline-summary');
+    bar.style.left = `${x(span.start)}px`;
+    bar.style.width = `${Math.max(2, x(span.end) - x(span.start))}px`;
+    const done = o.progress ? toNumber(getPath(p.row, o.progress)) : null;
+    if (done !== null && !span.summary)
+      el('div', 'gn-timeline-done', bar).style.width = `${Math.max(0, Math.min(100, done))}%`;
+    if (label) el('span', 'gn-timeline-text', bar).textContent = label;
+  }
+  if (!span.summary && draggable(g, p, o)) {
+    bar.classList.add('gn-timeline-draggable');
+    if (!span.milestone) {
+      el('span', 'gn-timeline-handle', bar).dataset.edge = 'start';
+      el('span', 'gn-timeline-handle', bar).dataset.edge = 'end';
+    }
+    bar.addEventListener('pointerdown', (e) => startDrag(g, col, p.node, bar, span, range, e));
+    // the body's own press (selection, range drag) must not start under the bar
+    bar.addEventListener('mousedown', (e) => e.stopPropagation());
+  }
+  return box;
+}
+
+/** The last day a span covers, for people: an end without a time is its own day. */
+function lastDay(span: Span): number {
+  return span.end === Math.floor(span.end) && span.end > span.start ? span.end - 1 : span.end;
+}
+
+function labelOf<T>(o: TimelineOptions<T>, row: T): string {
+  if (typeof o.label === 'function') return o.label(row) ?? '';
+  if (!o.label) return '';
+  const v = getPath(row, o.label);
+  return isBlank(v) ? '' : String(v);
+}
+
+/** The column that a field is written through, as `updateRow` finds it. */
+function columnOf<T>(g: GridCore<T>, field: string): Column<T> | undefined {
+  return g.dataColumn(field) ?? g.columns.all.find((c) => c.field === field);
+}
+
+/**
+ * Whether the bar may be dragged: the option, a column that is not read-only, and the cells
+ * the drag writes (start and end) editable, as typing into them would be.
+ */
+function draggable<T>(g: GridCore<T>, p: CellParams<T>, o: TimelineOptions<T>): boolean {
+  if (o.draggable === false || p.column.def.editable === false) return false;
+  const writes = (field: string) => {
+    const col = columnOf(g, field);
+    return !!col && g.isEditable(p.node, col, -1);
+  };
+  return writes(o.start) && (!o.end || writes(o.end));
+}
+
+type Mode = 'move' | 'start' | 'end';
+
+/**
+ * Follows a press on a bar: the middle moves it, an end handle moves that end. Whole days,
+ * written as one edit when the pointer is let go; Escape leaves the dates as they were.
+ */
+function startDrag<T>(
+  g: GridCore<T>,
+  col: Column<T>,
+  node: RowNode<T>,
+  bar: HTMLElement,
+  span: Span,
+  range: Range,
+  e: PointerEvent,
+): void {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const o = col.def.timeline!;
+  const mode: Mode =
+    ((e.target as Element).closest<HTMLElement>('[data-edge]')?.dataset.edge as Mode) ?? 'move';
+  const perDay = dayWidth(range, col.width);
+  const left = bar.offsetLeft || parseFloat(bar.style.left) || 0;
+  const width = bar.offsetWidth || parseFloat(bar.style.width) || 0;
+  const days = span.end - span.start;
+  const x0 = e.clientX;
+  let delta = 0;
+  bar.classList.add('gn-timeline-dragging');
+  try {
+    bar.setPointerCapture?.(e.pointerId);
+  } catch {
+    // a synthetic press (tests) has no pointer to capture
+  }
+
+  const show = () => {
+    const dx = delta * perDay;
+    if (mode === 'move') bar.style.left = `${left + dx}px`;
+    else if (mode === 'start') {
+      bar.style.left = `${left + dx}px`;
+      bar.style.width = `${Math.max(2, width - dx)}px`;
+    } else bar.style.width = `${Math.max(2, width + dx)}px`;
+  };
+  const move = (ev: PointerEvent) => {
+    let d = Math.round((ev.clientX - x0) / (perDay || 1));
+    // an end may not pass the other: a bar keeps at least a day (or what it had, if less)
+    if (mode === 'start') d = Math.min(d, Math.max(0, Math.ceil(days) - 1));
+    if (mode === 'end') d = Math.max(d, -Math.max(0, Math.ceil(days) - 1));
+    if (d === delta) return;
+    delta = d;
+    show();
+  };
+  const end = (commit: boolean) => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', cancel);
+    document.removeEventListener('keydown', key, true);
+    bar.classList.remove('gn-timeline-dragging');
+    if (!commit || !delta) {
+      delta = 0;
+      show();
+      return;
+    }
+    const values: Record<string, unknown> = {};
+    const shift = (field: string | undefined) => {
+      if (!field) return;
+      const old = getPath(node.data, field);
+      const n = dayOf(old);
+      if (n !== null) values[field] = writeLike(old, n + delta);
+    };
+    if (mode !== 'end') shift(o.start);
+    if (mode !== 'start') shift(o.end);
+    g.data.updateRow(node.id, values as Partial<T>);
+  };
+  const up = () => end(true);
+  const cancel = () => end(false);
+  const key = (ev: KeyboardEvent) => {
+    if (ev.key !== 'Escape') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    end(false);
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', cancel);
+  document.addEventListener('keydown', key, true);
+}

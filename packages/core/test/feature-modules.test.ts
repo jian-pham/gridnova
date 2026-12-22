@@ -117,6 +117,31 @@ describe('feature modules', () => {
     expect(grid.getAlignedGrids()).toEqual([]);
   });
 
+  it('a timeline column asks for the timeline module, also in a group and through setColumns', () => {
+    const timeline = { colId: 'plan', renderer: 'timeline', timeline: { start: 'name' } };
+    const h = document.createElement('div');
+    hosts.push(h);
+    expect(() =>
+      display.createGrid<Row>(h, {
+        columns: [{ field: 'name' }, { header: 'G', children: [timeline] }],
+        rowData: [],
+      }),
+    ).toThrow("import { timelineModule } from 'gridnova/modules/timeline'");
+    const grid = make();
+    expect(() => grid.setColumns([timeline])).toThrow("from 'gridnova/modules/timeline'");
+    const h2 = document.createElement('div');
+    hosts.push(h2);
+    document.body.appendChild(h2);
+    const ok = display.createGrid<Row>(h2, {
+      columns: [{ field: 'name' }, timeline],
+      rowData: [{ id: 1, name: '2026-03-02' }],
+      modules: [mods.timelineModule],
+    });
+    grids.push(ok);
+    expect(h2.querySelectorAll('.gn-body .gn-timeline-milestone')).toHaveLength(1);
+    expect(h2.querySelector('.gn-header-cell .gn-timeline-scale')).not.toBeNull();
+  });
+
   it('spreadsheet mode asks for the sheet module', () => {
     const h = document.createElement('div');
     hosts.push(h);

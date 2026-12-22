@@ -585,6 +585,7 @@ export interface ColumnDef<T = RowData> {
     sortable?: boolean;
     sparkline?: SparklineOptions;
     tags?: TagsRendererOptions;
+    timeline?: TimelineOptions<T>;
     tooltip?: boolean | 'overflow' | ((params: CellParams<T>) => string | null | undefined);
     tree?: boolean;
     treeSelect?: Partial<TreeSelectOptions<T>>;
@@ -2175,7 +2176,7 @@ export interface GridModule<N extends GridModuleName = GridModuleName> {
 }
 
 // @public
-export type GridModuleName = 'excel' | 'pdf' | 'word' | 'charts' | 'pivot' | 'formulas' | 'formulaEngine' | 'clipboardHtml' | 'ai' | 'rowForm' | 'import' | 'find' | 'export' | 'sheet' | 'serverRows' | 'lazyTree' | 'responsive' | 'alignedGrids' | 'flash' | 'filterBuilder' | 'columnWidth' | 'noteEditor' | 'sidePanel' | 'toolbar' | 'groupPanel' | 'statusBar' | 'liveViewport' | 'filterMenu' | 'editors' | 'renderers';
+export type GridModuleName = 'excel' | 'pdf' | 'word' | 'charts' | 'pivot' | 'formulas' | 'formulaEngine' | 'clipboardHtml' | 'ai' | 'rowForm' | 'import' | 'find' | 'export' | 'sheet' | 'serverRows' | 'lazyTree' | 'responsive' | 'alignedGrids' | 'flash' | 'filterBuilder' | 'columnWidth' | 'noteEditor' | 'sidePanel' | 'toolbar' | 'groupPanel' | 'statusBar' | 'liveViewport' | 'filterMenu' | 'editors' | 'renderers' | 'timeline';
 
 // @public (undocumented)
 export interface GridOptions<T = RowData> {
@@ -3329,6 +3330,20 @@ export interface TagsRendererOptions {
 
 // @public
 export function tagValues<T = RowData>(value: unknown, column: Column<T>, row?: T): unknown[];
+
+// @public
+export interface TimelineOptions<T = RowData> {
+    color?: string | ((row: T) => string | undefined);
+    draggable?: boolean;
+    end?: string;
+    from?: Date | string | number;
+    label?: string | ((row: T) => string);
+    progress?: string;
+    scale?: 'day' | 'week' | 'month';
+    start: string;
+    to?: Date | string | number;
+    today?: boolean;
+}
 
 // @public (undocumented)
 export function toDelimited(rows: string[][], sep?: string, eol?: string): string;
