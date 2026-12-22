@@ -4527,7 +4527,9 @@ gn-grid {
   stroke-width: 1;
 }
 
-.gn-chart-line {
+/* :not(svg): a line or area chart's own SVG carries the type as a class (gn-chart-line,
+   gn-chart-area) and must not take a mark's look, which its texts would inherit */
+.gn-chart-line:not(svg) {
   fill: none;
   stroke-width: 2;
   stroke-linejoin: round;
@@ -4823,7 +4825,7 @@ gn-grid {
 }
 
 /* ---------- richer charts: areas, a second axis, more type buttons ---------- */
-.gn-chart-area {
+.gn-chart-area:not(svg) {
   fill-opacity: 0.22;
   stroke: none;
 }
