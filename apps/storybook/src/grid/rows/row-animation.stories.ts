@@ -1,9 +1,36 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { controlsFor } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, seeded, type Row } from '../../support';
 
 // The guide is row-animation.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Rows/Row animation' };
 export default meta;
+
+// the option on this page, as a control described from the core's comments
+const tryControls = controlsFor('GridOptions', ['animateRows'], { args: { animateRows: true } });
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Turn animateRows off and on in Controls, then sort by a column or press Shuffle: with it on, the rows slide to their new place.',
+    [{ animateRows: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const rnd = seeded(5);
+      const grid = s.grid<Row>({
+        ...args,
+        columns: orderColumns,
+        rowData: makeOrders(20),
+        getRowId: (r) => r.id,
+      });
+      s.button(bar, 'Shuffle', () => {
+        grid.setRowData([...grid.getRowData()].sort(() => rnd() - 0.5));
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

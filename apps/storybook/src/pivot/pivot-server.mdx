@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './pivot-server.stories';
 
 <Meta of={Stories} />
@@ -17,6 +18,14 @@ SQL version must follow the same rules.
 
 `serverPivot`, `serverPivotDrillDown` and `PivotCache` are exported by `gridnova` and by
 `gridnova/modules/pivot`.
+
+## Try it
+
+What the data source says it works out, live. A value the server does not work out leaves the
+pivot; the log shows the values sent.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -101,37 +110,49 @@ sent as their day (`'2026-01-01'`), in `pivotKeys`, in the rows and in the colum
 midnight instant that a browser west of the server would read as the day before. The grid turns
 them back into dates. A server of your own should send days too.
 
+## State
+
+The pivot setup is kept in the `pivot` part of `getState()`, as without a data source: see
+[Pivot table](?path=/docs/pivot-pivot-table--docs). The server's answers are not.
+
 ## Reference
 
 ### Data source
 
-| Member         | Type                                  | Description                                  |
-| -------------- | ------------------------------------- | -------------------------------------------- |
-| `pivotSupport` | `{ showAs?, calculate?, drillDown? }` | What the server works out beyond aggregates. |
+<ApiTable of="DataSource" pick={['pivotSupport']} />
 
-### Request (`DataSourceParams`)
+<ApiType name="PivotSupport" />
 
-| Field            | Description                                                    |
-| ---------------- | -------------------------------------------------------------- |
-| `pivot`          | `{ rows, columns, values, rowTotals }`, or undefined.          |
-| `groupKeys`      | Keys of the open pivot row groups above the rows wanted.       |
-| `pivotDrillDown` | `{ colId, valueIndex, rowKeys, columnKeys }` for a drill-down. |
+### Request
 
-### Answer (`DataSourceResult`)
+<ApiTable of="DataSourceParams" pick={['pivot', 'groupKeys', 'pivotDrillDown']} />
 
-| Field       | Description                                                      |
-| ----------- | ---------------------------------------------------------------- |
-| `rows`      | Pivot rows keyed by the generated column ids.                    |
-| `rowCount`  | Rows (or groups) that match.                                     |
-| `totals`    | Footer totals by column id.                                      |
-| `pivotKeys` | Every combination of the `columns` values, one array per column. |
+<ApiType name="ServerPivot" />
+
+<ApiType name="ServerPivotValue" />
+
+<ApiType name="ServerPivotDrillDown" />
+
+### Answer
+
+<ApiTable of="DataSourceResult" pick={['rows', 'rowCount', 'totals', 'pivotKeys']} />
 
 ### Functions
 
-| Function                                         | Description                                                     |
-| ------------------------------------------------ | --------------------------------------------------------------- |
-| `serverPivot(rows, params, registry?, options?)` | The answer to a pivot request; `options`: `{ cache, version }`. |
-| `serverPivotDrillDown(rows, params)`             | The answer to a drill-down request.                             |
-| `new PivotCache({ size })`                       | `size`, `clear()`.                                              |
+<ApiType name="serverPivot" />
 
-See [Server rows](?path=/docs/data-grid-data-server-rows--docs) for the data source itself.
+<ApiType name="serverPivotDrillDown" />
+
+<ApiType name="ServerPivotOptions" />
+
+<ApiType name="PivotCache" />
+
+<ApiType name="PivotCacheOptions" />
+
+## Related
+
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): the data source itself.
+- [Pivot table](?path=/docs/pivot-pivot-table--docs): the pivot in the browser.
+- [Show values as](?path=/docs/pivot-show-values-as--docs): the rules an SQL version must
+  follow.
+- [Types](?path=/docs/api-reference-types--docs) in the API reference.

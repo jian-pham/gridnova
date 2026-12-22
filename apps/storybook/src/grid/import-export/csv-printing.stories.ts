@@ -1,9 +1,49 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is csv-printing.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Import & export/CSV & printing' };
 export default meta;
+
+// getCsv's options, as controls described from the core's comments; CSV's own defaults
+// (formatted text, no group rows) differ from the shared ones
+const tryControls = controlsFor(
+  'ExportOptions',
+  ['formatted', 'separator', 'includeGroupRows', 'includeHiddenRows', 'onlySelected'],
+  {
+    prefix: 'csv.',
+    category: 'getCsv options',
+    args: { 'csv.formatted': true, 'csv.separator': ',', 'csv.includeGroupRows': false },
+  },
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the getCsv options in Controls: the log shows the first lines of the CSV. The grid is grouped by region and hides orders 1 and 2 (hideRows). Sort, filter or select cells and the log follows.',
+    [{ 'csv.formatted': false, 'csv.separator': ';', 'csv.includeGroupRows': true }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        columns: orderColumns,
+        rowData: makeOrders(40),
+        getRowId: (r) => r.id,
+        groupBy: ['region'],
+        groupDefaultExpanded: true,
+        filterRow: true,
+      });
+      grid.hideRows([1, 2]);
+      const show = () =>
+        s.log(grid.getCsv(argsWith(args, 'csv.')).split(/\r?\n/).slice(0, 5).join(' ⏎ '));
+      show();
+      grid.on('sortChanged', show);
+      grid.on('filterChanged', show);
+      grid.on('rangeChanged', show);
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

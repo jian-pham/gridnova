@@ -147,7 +147,8 @@ export interface DateEditorOptions {
   hour12?: boolean;
   /**
    * What an empty cell gets once a date is picked (a filled cell keeps the type it has: a
-   * Date stays a Date, ISO text stays text, a timestamp stays a number). Default `'string'`.
+   * Date stays a Date, ISO text stays text, a timestamp stays a number).
+   * @defaultValue 'string'
    */
   valueType?: 'date' | 'string';
 }

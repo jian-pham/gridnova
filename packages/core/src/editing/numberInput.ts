@@ -9,7 +9,10 @@ export interface NumberInputOptions {
   min?: number;
   /** The largest value (the arrow keys stop there; typing more is left to validation). */
   max?: number;
-  /** What Alt+ArrowUp / Alt+ArrowDown add or take away (PageUp / PageDown: ten times). Default 1. */
+  /**
+   * What Alt+ArrowUp / Alt+ArrowDown add or take away (PageUp / PageDown: ten times).
+   * @defaultValue 1
+   */
   step?: number;
   /** The most digits after the decimal separator; 0 takes whole numbers only. Default: any. */
   decimals?: number;

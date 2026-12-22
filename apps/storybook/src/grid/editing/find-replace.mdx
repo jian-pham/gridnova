@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './find-replace.stories';
 
 <Meta of={Stories} />
@@ -12,6 +13,13 @@ by the text the cells show, so a formatted number or an option's label is found 
 | Module | Entry                   | In `gridnova` | In `gridnova/lite` |
 | ------ | ----------------------- | ------------- | ------------------ |
 | `find` | `gridnova/modules/find` | yes           | yes                |
+
+## Try it
+
+The grid options on this page, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -52,27 +60,33 @@ column's checks, like any other write.
 
 <Canvas of={Stories.Off} />
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
 ### Grid options
 
-| Option    | Type      | Default | Description                                         |
-| --------- | --------- | ------- | --------------------------------------------------- |
-| `findBar` | `boolean` | `true`  | Ctrl+F opens the find bar, Ctrl+H find and replace. |
+<ApiTable of="GridOptions" pick={['findBar']} />
+
+### Find options
+
+<ApiTable of="FindOptions" />
 
 ### Methods
 
-| Method                                  | Description                                                                                    |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `openFind(query?, { replace })`         | Opens the bar (with the replace field).                                                        |
-| `closeFind()`                           | Closes it.                                                                                     |
-| `find(query, { matchCase, wholeCell })` | Highlights matches and focuses the first; returns `{ rowId, colId }[]`. An empty query clears. |
-| `findNext(1 \| -1)`                     | Next or previous match.                                                                        |
-| `replace(text, { all })`                | Replaces the current match, or all; returns the cells changed.                                 |
+<ApiMethods pick={['openFind', 'closeFind', 'find', 'findNext', 'replace']} />
 
 ### Events
 
-| Event                   | Payload                        | Cancelable                    |
-| ----------------------- | ------------------------------ | ----------------------------- |
-| `beforeCellValueChange` | `changes`, `source: 'replace'` | yes; edit or remove `changes` |
-| `cellValuesChanged`     | `changes`, `source: 'replace'` | no                            |
+Replacements fire the events of any other write, with `source: 'replace'`.
+
+<ApiEvents pick={['beforeCellValueChange', 'cellValuesChanged']} />
+
+## Related
+
+- [Cell editing](?path=/docs/data-grid-editing-cell-editing--docs): the write events.
+- [Undo & redo](?path=/docs/data-grid-editing-undo-redo--docs): a replace is one step.
+- [Keyboard](?path=/docs/data-grid-appearance-keyboard--docs): move the find keys with `keyBindings`.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

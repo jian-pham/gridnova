@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './column-definitions.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,14 @@ definition with `children` is a header group instead (see
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+The options of the Customer column, live. Set its `field` to `product` or `region` to show
+another property.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -116,40 +125,66 @@ data column: the shown ones in display order, then the hidden ones.
 
 <Canvas of={Stories.SetColumns} />
 
+## Typing callbacks
+
+Cell values reach callbacks as `unknown`: the grid cannot know what a field holds. Name the type
+in the callback (`validator: (v: number, row) => …`, `formatter: (v: Date) => …`) or narrow it
+where you read it (`(p.value as number) > 0`, `String(p.value)`). Row objects (`p.row`, `row`)
+keep your row type: `createGrid<Order>(el, …)` or `ColumnDef<Order>[]`.
+
+## Where the other column options are
+
+A column definition also carries the options of most features. Each has its guide:
+
+- width, `flex`, `resizable`: [Sizing](?path=/docs/data-grid-columns-sizing--docs)
+- `type`, `numberFormat`, `dateFormat`, `formatter`:
+  [Column types](?path=/docs/data-grid-columns-column-types--docs)
+- `pinned`: [Pinning](?path=/docs/data-grid-columns-pinning--docs); `hidden`, `movable`:
+  [Moving & hiding columns](?path=/docs/data-grid-columns-moving-hiding-columns--docs)
+- `colSpan`, `rowSpan`, `merge`:
+  [Column & row spans](?path=/docs/data-grid-columns-column-row-spans--docs)
+- `editable`, `editor`, `options`, `rules`, `validator`: the Editing guides
+- `filter`, `filterMenu`, `comparator`, `sortable`: the Sorting & filtering guides
+- `renderer`, `cellClass`, `cellStyle`, `tooltip`: the Rendering guides
+
+The [Column definition](?path=/docs/api-reference-column-definition--docs) reference lists them
+all.
+
+## State
+
+The definitions are not part of `getState()`. What users change on a column (its place, width,
+visibility and pinning) is, in `columns`, by `colId`; `setColumns` keeps those changes for
+columns that keep their id.
+
+<ApiState pick={['columns']} />
+
 ## Reference
 
 ### Column options
 
-| Option        | Type                   | Default  | Description                                                           |
-| ------------- | ---------------------- | -------- | --------------------------------------------------------------------- |
-| `field`       | `string`               |          | Row property; dot paths allowed.                                      |
-| `colId`       | `string`               | `field`  | Unique id of the column.                                              |
-| `header`      | `string`               |          | Header text.                                                          |
-| `width`       | `number`               | `120`    | See [Sizing](?path=/docs/data-grid-columns-sizing--docs).             |
-| `type`        | `string`               | `'text'` | See [Column types](?path=/docs/data-grid-columns-column-types--docs). |
-| `valueGetter` | `(row) => unknown`     |          | Computes the value instead of reading `field`.                        |
-| `valueSetter` | `(row, value) => void` |          | Stores an edited value instead of writing `field`.                    |
-| `preset`      | `string`               |          | Name of a registered preset to start from.                            |
-| `children`    | `ColumnDef[]`          |          | Makes the column a header group.                                      |
+<ApiTable
+  of="ColumnDef"
+  pick={['field', 'colId', 'header', 'valueGetter', 'valueSetter', 'preset', 'children']}
+/>
 
 ### Grid options
 
-| Option          | Type                 | Default | Description                       |
-| --------------- | -------------------- | ------- | --------------------------------- |
-| `columns`       | `ColumnDef[]`        |         | Required. The column definitions. |
-| `defaultColumn` | `Partial<ColumnDef>` |         | Merged under every column.        |
-| `plugins`       | `GridPlugin[]`       |         | Set up before the first render.   |
+<ApiTable of="GridOptions" pick={['columns', 'defaultColumn', 'plugins']} />
 
 ### Methods
 
-| Method                      | Description                                              |
-| --------------------------- | -------------------------------------------------------- |
-| `setColumns(defs)`          | Replaces the column definitions.                         |
-| `getColumns()`              | The data columns: shown ones in order, then hidden ones. |
-| `registerPreset(name, def)` | Defines a preset; applies on the next `setColumns`.      |
+<ApiMethods pick={['setColumns', 'getColumns', 'registerPreset']} />
 
 ### Events
 
-| Event            | Payload   | Cancelable |
-| ---------------- | --------- | ---------- |
-| `columnsChanged` | `columns` | no         |
+<ApiEvents pick={['columnsChanged']} />
+
+## Related
+
+- [Column types](?path=/docs/data-grid-columns-column-types--docs): what `type` sets up.
+- [Column groups](?path=/docs/data-grid-columns-column-groups--docs): definitions with
+  `children`.
+- [Extending](?path=/docs/data-grid-advanced-extending--docs): plugins, and where presets are
+  registered.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) and
+  [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

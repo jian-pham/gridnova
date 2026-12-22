@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './aligned-grids.stories';
 
 <Meta of={Stories} />
@@ -28,13 +29,16 @@ const totals = createGrid(totalsEl, {
 totals.elements.scroller.style.overflowX = 'hidden'; // scrolls with the main grid
 ```
 
-- **Both ways.** Linking `totals` to `main` links `main` to `totals` too. A grid passes a change on
-  to the grids it is linked with, so chains (A–B–C) work.
+- **Both ways.** Linking `totals` to `main` links `main` to `totals` too: horizontal scroll,
+  column widths (a drag, `setColumnWidth`, a fit to a new grid width), order, visibility and
+  pinning of either one follow in the other. A grid passes a change on to the grids it is linked
+  with, so chains (A–B–C) work.
 - **Shared columns only.** Columns are matched by `colId`. A column only one grid has keeps its
   place there; the shared columns take the other grid's order around it.
 - **Widths.** A copied width counts as set by hand (`fitColumns` and `flex` leave it alone in that
-  grid). Aligned grids have the class `gn-aligned`, which keeps room for the vertical scrollbar, so
-  a grid with few rows has the same column area as one that scrolls.
+  grid). Aligned grids have the class `gn-aligned`, which keeps room for the vertical scrollbar
+  (`scrollbar-gutter: stable`), so a grid with few rows has the same column area as one that
+  scrolls.
 
 For a totals row inside one grid, without a second grid, see
 [Totals](?path=/docs/data-grid-data-totals--docs) or
@@ -59,18 +63,30 @@ Vertical scroll, sorting and filters are not shared. The grid that follows fires
 (`columnResized`, `columnMoved`, …) for the changes it copies: listen on the grid where they
 happen.
 
+## State
+
+Nothing on this page is part of `getState()`: each grid saves its own columns, and the links are
+made again by code.
+
 ## Reference
 
 ### Grid options
 
-| Option         | Type     | Description                                                           |
-| -------------- | -------- | --------------------------------------------------------------------- |
-| `alignedGrids` | `Grid[]` | Grids whose columns and horizontal scroll follow this one, both ways. |
+<ApiTable of="GridOptions" pick={['alignedGrids']} />
 
 ### Methods
 
-| Method                   | Description                                                          |
-| ------------------------ | -------------------------------------------------------------------- |
-| `setAlignedGrids(grids)` | Links to these grids; `[]` unlinks.                                  |
-| `getAlignedGrids()`      | The grids this one is linked with.                                   |
-| `elements`               | `root`, `scroller`, `header`, `body`, `footer`: to hide a scrollbar. |
+<ApiMethods pick={['setAlignedGrids', 'getAlignedGrids', 'elements']} />
+
+### `GridElements`
+
+What `elements` holds: the parts of the grid, for example to hide a scrollbar.
+
+<ApiTable of="GridElements" />
+
+## Related
+
+- [Totals](?path=/docs/data-grid-data-totals--docs): a totals row inside one grid.
+- [Pinned rows](?path=/docs/data-grid-rows-pinned-rows--docs): rows held at the top or bottom.
+- [Sizing](?path=/docs/data-grid-columns-sizing--docs): widths set by hand and `fitColumns`.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

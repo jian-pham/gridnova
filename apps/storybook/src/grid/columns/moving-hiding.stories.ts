@@ -1,9 +1,39 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is moving-hiding.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Columns/Moving & hiding columns' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['sidePanel', 'toolbar']),
+  controlsFor('ColumnDef', ['hidden', 'movable'], { prefix: 'region.', category: 'Region column' }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    "Change the options in Controls. Drag headers to move columns; the Columns side panel and the toolbar's Columns menu show and hide them. The log shows columnMoved and columnVisible.",
+    [{ sidePanel: true, toolbar: true, 'region.hidden': true, 'region.movable': false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const region = argsWith(args, 'region.');
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: orderColumns.map((c) =>
+          'field' in c && c.field === 'region' ? { ...c, ...region } : c,
+        ),
+        rowData: makeOrders(100),
+        getRowId: (r) => r.id,
+      });
+      grid.on('columnMoved', (e) => s.log(`columnMoved ${e.colId} → ${e.toIndex}`));
+      grid.on('columnVisible', (e) => s.log(`columnVisible ${e.colId} → ${e.visible}`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

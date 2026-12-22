@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiType } from '../docs/blocks';
 import * as Stories from './workbooks.stories';
 
 <Meta of={Stories} />
@@ -40,7 +41,9 @@ book.setActiveSheet('Rates');
 book.renameSheet('Rates', 'Tax rates'); // references follow: 'Tax rates'!B1
 ```
 
-A sheet's own `names` win over the workbook's.
+A sheet's own `names` win over the workbook's. Sheet names match without case. The tab texts
+are `workbookTabs`, `workbookAddSheet`, `workbookRenameSheet` and `workbookSheetName`
+(`Sheet{n}`), passed as `localeText` in the workbook options.
 
 ## Adding and removing sheets
 
@@ -85,7 +88,7 @@ book.getExcelBytes({ Orders: { onlySelected: true } }); // export options by she
 ```
 
 To open an `.xlsx` file as a workbook, with its formulas across sheets, see `importWorkbook` in
-Import & export.
+[Importing files](?path=/docs/data-grid-import-export-importing-files--docs).
 
 ## What it does not do
 
@@ -93,38 +96,45 @@ Sheets stay separate grids: each has its own options, undo history and change tr
 no workbook-wide undo. `rewriteReferences(formula, fn)` is exported for apps that store formulas
 elsewhere.
 
+## State
+
+Nothing on this page is part of `getState()`. Each sheet is a grid with a state of its own; the
+workbook's names and sheet order are yours to store.
+
 ## Reference
 
-### `WorkbookOptions`
+### Functions
 
-| Option        | Type                            | Default   | Description                                                                     |
-| ------------- | ------------------------------- | --------- | ------------------------------------------------------------------------------- |
-| `sheets`      | `{ name, options }[]`           |           | A grid per sheet.                                                               |
-| `activeSheet` | `string \| number`              | the first | The sheet shown first.                                                          |
-| `names`       | `Record<string, string>`        |           | Names every sheet can use.                                                      |
-| `tabs`        | `boolean`                       | `true`    | The tab strip under the sheets.                                                 |
-| `newSheet`    | `(name) => GridOptions \| null` |           | Options of a sheet added with the + tab.                                        |
-| `localeText`  | `Partial<LocaleText>`           |           | `workbookTabs`, `workbookAddSheet`, `workbookRenameSheet`, `workbookSheetName`. |
+<ApiType name="createWorkbook" />
 
-### Workbook members
+<ApiType name="linkSheets" />
 
-| Member                                                        | Description                                               |
-| ------------------------------------------------------------- | --------------------------------------------------------- |
-| `sheets()`, `getSheet(name)`, `activeSheet`, `activeGrid`     | The sheets and their grids; names match without case.     |
-| `setActiveSheet(name)`                                        | Shows a sheet.                                            |
-| `addSheet(name?, options)`, `removeSheet(name)`               | Adds or removes a sheet.                                  |
-| `renameSheet(from, to)`                                       | Rewrites references to the sheet in every sheet and name. |
-| `defineName(name, formula)`, `getNames()`                     | The workbook's names.                                     |
-| `getExcelBytes(options?)`, `exportExcel(fileName?, options?)` | Export options by sheet name.                             |
-| `destroy()`                                                   | Destroys every grid.                                      |
+### Options
 
-### Events (`book.on`)
+<ApiType name="WorkbookOptions" />
 
-| Event            | Payload      |
-| ---------------- | ------------ |
-| `sheetActivated` | `name`       |
-| `sheetAdded`     | `name`       |
-| `sheetRemoved`   | `name`       |
-| `sheetRenamed`   | `from`, `to` |
+<ApiType name="WorkbookSheetSpec" />
 
-`on` returns a function that unsubscribes.
+### The workbook
+
+A `Workbook` has every member of `SheetLinker` too.
+
+<ApiType name="Workbook" />
+
+<ApiType name="SheetLinker" />
+
+### Events
+
+`book.on(name, fn)` returns a function that unsubscribes.
+
+<ApiType name="WorkbookEvents" />
+
+## Related
+
+- [Formulas](?path=/docs/spreadsheet-formulas--docs): references and copying formulas between
+  sheets.
+- [Named ranges & arrays](?path=/docs/spreadsheet-named-ranges-arrays--docs): names, also across
+  sheets.
+- [Excel export](?path=/docs/data-grid-import-export-excel-export--docs): `exportWorkbook` for
+  grids that are not a workbook.
+- [Types](?path=/docs/api-reference-types--docs) in the API reference.

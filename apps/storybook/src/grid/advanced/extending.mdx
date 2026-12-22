@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './extending.stories';
 
 <Meta of={Stories} />
@@ -93,25 +94,52 @@ Events whose name starts with `before` are cancelable with `e.cancel()`.
 
 <Canvas of={Stories.Events} />
 
+Other registries: `registerFunction(name, fn)` adds a function formulas can call, and
+`registerShortcut(keys, handler)` a keyboard shortcut (see
+[Keyboard](?path=/docs/data-grid-appearance-keyboard--docs)).
+
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option    | Type           | Description                               |
-| --------- | -------------- | ----------------------------------------- |
-| `plugins` | `GridPlugin[]` | Set up in order when the grid is created. |
+<ApiTable of="GridOptions" pick={['plugins']} />
 
 ### Methods
 
-| Method                            | Description                                                                            |
-| --------------------------------- | -------------------------------------------------------------------------------------- |
-| `use(plugin)`                     | Adds a plugin after creation.                                                          |
-| `registerRenderer(name, fn)`      | A renderer columns name with `renderer: name`.                                         |
-| `registerEditor(name, factory)`   | An editor columns name with `editor: name`.                                            |
-| `registerAggregate(name, fn)`     | An aggregate columns name with `aggregate: name`.                                      |
-| `registerPreset(name, def)`       | Column properties columns start from with `preset: name`.                              |
-| `registerFunction(name, fn)`      | A function formulas can call.                                                          |
-| `registerShortcut(keys, handler)` | A keyboard shortcut (see [Keyboard](?path=/docs/data-grid-appearance-keyboard--docs)). |
-| `addHook('cell' \| 'header', fn)` | Runs after each cell or header is drawn; returns a remover.                            |
-| `on(name, handler)`               | Listens to an event; returns a remover.                                                |
-| `off(name, handler)`              | Stops listening.                                                                       |
+<ApiMethods
+  pick={[
+    'use',
+    'registerRenderer',
+    'registerEditor',
+    'registerAggregate',
+    'registerPreset',
+    'registerFunction',
+    'registerShortcut',
+    'addHook',
+    'on',
+    'off',
+    'elements',
+  ]}
+/>
+
+### Types
+
+<ApiType name="GridPlugin" />
+<ApiType name="EditorFactory" />
+<ApiType name="CellEditor" />
+<ApiType name="CellHook" />
+<ApiType name="HeaderHook" />
+
+## Related
+
+- [Custom renderers](?path=/docs/data-grid-rendering-custom-renderers--docs): what a renderer
+  returns.
+- [Custom editor](?path=/docs/data-grid-editing-custom-editor--docs): editors in more detail.
+- [Bundle size & the lite entry](?path=/docs/data-grid-advanced-bundle-size-the-lite-entry--docs):
+  feature modules.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Events](?path=/docs/api-reference-events--docs) in the API reference.

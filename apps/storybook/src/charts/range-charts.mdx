@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './range-charts.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,14 @@ cells until it is closed. Charts are drawn as SVG by the grid itself, with no ch
 | Module | Entry                     | In `gridnova` | In `gridnova/lite`                  |
 | ------ | ------------------------- | ------------- | ----------------------------------- |
 | charts | `gridnova/modules/charts` | yes           | no: add `chartsModule` to `modules` |
+
+## Try it
+
+The chart's main options and part of its format, live. Edit a number in the grid: the chart
+follows.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -47,24 +56,24 @@ chart?.setRange({ startRow: 0, endRow: 5, startCol: 0, endCol: 2 });
 
 <Canvas of={Stories.Types} />
 
-| `type`        | Draws                                                                                          |
-| ------------- | ---------------------------------------------------------------------------------------------- |
-| `bar`         | Bars side by side, one per series (default)                                                    |
-| `line`        | One line per series; a missing value leaves a gap                                              |
-| `area`        | Lines filled down to zero                                                                      |
-| `stackedBar`  | One bar per category, the series stacked (negatives below zero)                                |
-| `percentBar`  | Stacked bars scaled to 100% per category; tooltips show the value and its share                |
-| `stackedArea` | Areas stacked on each other                                                                    |
-| `combo`       | The first series as bars, the others as lines (change it per series with `series`)             |
-| `scatter`     | The first series as x against the others as y (with one series, the row number against it)     |
-| `pie`         | The first series; more than eight slices put the rest in "Other"                               |
-| `doughnut`    | A pie with a hole, the total in it                                                             |
-| `histogram`   | Counts of the first series' values in bins on round edges                                      |
-| `waterfall`   | The first series as steps from one total to the next, ending with the total                    |
-| `treemap`     | A box per category, its area the first series' value (negatives and blanks left out)           |
-| `heatmap`     | Every value as a colored cell: categories down, series across                                  |
-| `radar`       | Each series as a shape round the categories                                                    |
-| `boxPlot`     | One box per series: quartiles, the median, whiskers at 1.5 × the interquartile range, outliers |
+| `type`        | Draws                                                                                                            |
+| ------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `bar`         | Bars side by side, one per series (default)                                                                      |
+| `line`        | One line per series; a missing value leaves a gap                                                                |
+| `area`        | Lines filled down to zero                                                                                        |
+| `stackedBar`  | One bar per category, the series stacked (negatives below zero)                                                  |
+| `percentBar`  | Stacked bars scaled to 100% per category; tooltips show the value and its share                                  |
+| `stackedArea` | Areas stacked on each other                                                                                      |
+| `combo`       | The first series as bars, the others as lines (change it per series with `series`)                               |
+| `scatter`     | The first series as x against the others as y (with one series, the row number against it)                       |
+| `pie`         | The first series; more than eight slices put the rest in "Other"                                                 |
+| `doughnut`    | A pie with a hole, the total in it                                                                               |
+| `histogram`   | Counts of the first series' values in bins on round edges (Sturges' rule for their number)                       |
+| `waterfall`   | The first series as steps from one total to the next, ending with the total; rises and falls in their own colors |
+| `treemap`     | A box per category, its area the first series' value (negatives and blanks left out)                             |
+| `heatmap`     | Every value as a colored cell: categories down, series across; the value written in it where it fits             |
+| `radar`       | Each series as a shape round the categories (one spoke per category)                                             |
+| `boxPlot`     | One box per series: quartiles, the median, whiskers at 1.5 × the interquartile range, outliers                   |
 
 `chart.setType(type)` changes it from code.
 
@@ -123,7 +132,8 @@ category clears it, on another one moves it; the other categories are dimmed.
 <Canvas of={Stories.CrossFilter} />
 
 The chart keeps the rows it was opened on, so it still shows every category while the grid is
-filtered. Ranges without a text column do not cross-filter.
+filtered; clearing the filter elsewhere ends the highlight. Ranges without a text column do not
+cross-filter.
 
 ## Data for your own chart library
 
@@ -133,47 +143,54 @@ filtered. Ranges without a text column do not cross-filter.
 grid.getChartData(range); // { categories, series: [{ colId, name, values }] }
 ```
 
+## Colors and texts
+
+Series colors are the theme's `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark
+theme, assigned in order. Texts are the `chart…` keys of `localeText`: the type names,
+`chartTypes` (the type buttons' label), `chartClose`, the format panel's labels, `chartOther`,
+`chartTotal`, `chartIncrease`, `chartDecrease`, the tooltip templates `chartBin` and `chartBox`,
+and the keyboard texts (see [Keyboard & accessibility](?path=/docs/charts-keyboard-accessibility--docs)).
+Each mark has a tooltip with its value; the SVG's `aria-label` lists every series.
+
+## State
+
+A chart is not part of `getState()`. To keep how it looks, store `chart.getFormat()` and pass
+it back as `format`.
+
 ## Reference
 
-### Options
+### Options of `openChart`
 
-| Option        | Type                               | Default                  | Description                                                             |
-| ------------- | ---------------------------------- | ------------------------ | ----------------------------------------------------------------------- |
-| `type`        | `RangeChartType`                   | `'bar'`                  | See the table above.                                                    |
-| `range`       | `CellRange`                        | the selection            | Cells to chart.                                                         |
-| `container`   | `HTMLElement`                      |                          | Draw into this element instead of a panel.                              |
-| `title`       | `string`                           | the series names         |                                                                         |
-| `series`      | `Record<string, { type?, axis? }>` |                          | Per column id: `'bar' \| 'line' \| 'area'`, `'primary' \| 'secondary'`. |
-| `types`       | `RangeChartType[]`                 | `['bar', 'line', 'pie']` | The type buttons in the chart's head.                                   |
-| `format`      | `ChartFormat`                      |                          | How it looks.                                                           |
-| `crossFilter` | `boolean`                          | `false`                  | A click on a category filters the grid.                                 |
-| `tools`       | `boolean`                          | `true`                   | The Format and download buttons in the head.                            |
+<ApiTable of="RangeChartOptions" />
 
-### `ChartFormat`
+### Series
 
-| Setting            | Type                                     | Description                                                    |
-| ------------------ | ---------------------------------------- | -------------------------------------------------------------- |
-| `hidden`           | `string[]`                               | Series (by column id) left out.                                |
-| `colors`           | `Record<string, string>`                 | CSS colors by series (or category, or waterfall/heatmap part). |
-| `legend`           | `'top' \| 'right' \| 'bottom' \| 'none'` | Default `top` (`right` for pies).                              |
-| `dataLabels`       | `boolean`                                | Writes the values on the marks.                                |
-| `xTitle`, `yTitle` | `string`                                 | Axis titles.                                                   |
-| `yMin`, `yMax`     | `number`                                 | Fixes the value axis.                                          |
+<ApiType name="RangeChartSeriesOptions" />
+
+### Format
+
+<ApiType name="ChartFormat" />
 
 ### Methods
 
-| Method                      | Description                                                  |
-| --------------------------- | ------------------------------------------------------------ |
-| `grid.openChart(options)`   | A `RangeChartHandle`, or null when there is no range.        |
-| `grid.getChartData(range?)` | `{ categories, series }` of a range (default the selection). |
-| `chart.setType(type)`       | Changes the type.                                            |
-| `chart.setRange(range?)`    | Charts another range (default the selected one).             |
-| `chart.setSeries(series)`   | Changes how series are drawn.                                |
-| `chart.setFormat(format)`   | Merged into the current format.                              |
-| `chart.getFormat()`         | The format now.                                              |
-| `chart.getData()`           | The chart's categories and series.                           |
-| `chart.close()`             | Removes the chart.                                           |
+<ApiMethods pick={['openChart', 'getChartData']} />
 
-Images and files: see [Charts in export](?path=/docs/charts-charts-in-export--docs). Colors are
-the theme's `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme. Texts are
-the `chart…` keys of `localeText`.
+### The chart handle
+
+<ApiType name="RangeChartHandle" />
+
+### Types
+
+<ApiType name="RangeChartType" />
+
+<ApiType name="RangeChartData" />
+
+## Related
+
+- [Charts in export](?path=/docs/charts-charts-in-export--docs): charts in Excel and PDF, SVG
+  and PNG.
+- [Keyboard & accessibility](?path=/docs/charts-keyboard-accessibility--docs): the arrow keys
+  between the marks.
+- [Pivot charts](?path=/docs/pivot-pivot-charts--docs): charts of a pivot.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Types](?path=/docs/api-reference-types--docs) in the API reference.

@@ -5,14 +5,17 @@ import { functionNames } from '../src/formula/functions';
 import { excelFunctionName, NATIVE, PREFIXED } from '../src/export/excelFormula';
 
 /**
- * Item 108: docs/API.md lists every supported function by group, and that list, the engine and
- * the Excel writer agree. A function added to one of them and not the others fails here.
+ * Item 108: the Formulas guide (apps/storybook/src/spreadsheet/formulas.mdx) lists every
+ * supported function by group, and that list, the engine and the Excel writer agree. A function added to one of them and not the others fails here.
  */
 
-const api = readFileSync(resolve(__dirname, '../../../docs/API.md'), 'utf8');
-const section = api.slice(
-  api.indexOf('### Function reference'),
-  api.indexOf('\n## ', api.indexOf('### Function reference')),
+const guide = readFileSync(
+  resolve(__dirname, '../../../apps/storybook/src/spreadsheet/formulas.mdx'),
+  'utf8',
+);
+const section = guide.slice(
+  guide.indexOf('## Function reference'),
+  guide.indexOf('\n## ', guide.indexOf('## Function reference') + 3),
 );
 
 /** The function names a piece of the docs names in code spans: `SUM`, `ROUND(x, …)`. */
@@ -32,14 +35,14 @@ const groups = new Map<string, string[]>(
 const listed = new Set([...groups.values()].flat());
 
 const notWritten = (() => {
-  const line = section.split('\n').find((l) => l.startsWith('**Not written to Excel:**'));
-  return new Set(namesIn((line ?? '').split('. ')[0]));
+  const at = section.indexOf('**Not written to Excel:**');
+  return new Set(at < 0 ? [] : namesIn(section.slice(at).split('. ')[0]));
 })();
 
 describe('the list of functions (item 108)', () => {
   const engine = functionNames();
 
-  it('API.md groups every function the engine has, and no other', () => {
+  it('the guide groups every function the engine has, and no other', () => {
     expect(groups.size).toBeGreaterThanOrEqual(10);
     expect(engine.filter((n) => !listed.has(n))).toEqual([]);
     expect([...listed].filter((n) => !engine.includes(n))).toEqual([]);
@@ -56,7 +59,7 @@ describe('the list of functions (item 108)', () => {
     expect(twice).toEqual([]);
   });
 
-  it('the Excel writer writes every function but the ones API.md says it does not', () => {
+  it('the Excel writer writes every function but the ones the guide says it does not', () => {
     expect(notWritten.size).toBeGreaterThan(0);
     expect(engine.filter((n) => !excelFunctionName(n)).sort()).toEqual([...notWritten].sort());
   });

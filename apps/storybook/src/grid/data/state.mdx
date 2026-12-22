@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './state.stories';
 
 <Meta of={Stories} />
@@ -86,47 +87,44 @@ grid.on('stateChanged', (e) => saveLayout(e.state));
 grid.getState(['columns', 'sort']);
 ```
 
+## State
+
+Every part `getState()` can return. Each one is optional, and `setState` applies only the parts
+it is given.
+
+- `columns` lists the data columns in order; columns not listed go last.
+- `sort`, `filter` and `advancedFilter` are what `getSortModel()`, `getFilterModel()` (filter
+  popup filters included) and `getAdvancedFilter()` return.
+- `columnGroups` (for example `{ '2026': true }`) is there only when the columns have
+  collapsible header groups, `details` only with master–detail, and `merges` (as
+  `getMergedCells()`) only when cells are merged or in spreadsheet mode.
+- `pivot` keeps `calculate` expression strings, but no functions.
+
+<ApiState />
+
+Not in the state: rows hidden with `hideRows`, and the rows and their changes.
+
 ## Reference
-
-### Parts
-
-| Part             | Holds                                                                                        |
-| ---------------- | -------------------------------------------------------------------------------------------- |
-| `columns`        | `[{ colId, width, hidden, pinned }]` for data columns, in order. Columns not listed go last. |
-| `columnGroups`   | Open state of the collapsible header groups by id; only when there are such groups.          |
-| `sort`           | As `getSortModel()`.                                                                         |
-| `filter`         | As `getFilterModel()`, including filter-popup filters.                                       |
-| `quickFilter`    | The quick filter text.                                                                       |
-| `advancedFilter` | As `getAdvancedFilter()`, or `null`.                                                         |
-| `groupBy`        | Grouped column ids.                                                                          |
-| `pivot`          | Pivot mode's settings, or `null` when off. Functions are not kept.                           |
-| `expanded`       | Ids of the open group rows and tree rows. On restore the others are closed.                  |
-| `details`        | Ids of the rows whose detail panel is open (master–detail).                                  |
-| `selectedRows`   | Ids of the selected rows.                                                                    |
-| `focusedCell`    | `{ rowId, colId }` or `null`.                                                                |
-| `page`           | The current page, from 0.                                                                    |
-| `pageSize`       | Rows per page.                                                                               |
-| `scroll`         | `{ top, left }` in pixels.                                                                   |
-| `merges`         | Merged areas by ids; only when there are any, or in spreadsheet mode.                        |
 
 ### Grid options
 
-| Option         | Type                                  | Description                                                       |
-| -------------- | ------------------------------------- | ----------------------------------------------------------------- |
-| `initialState` | `GridState`                           | State to start with.                                              |
-| `persistState` | `string \| { key, parts?, storage? }` | Keeps the state in `localStorage` (or `storage`) and restores it. |
+<ApiTable of="GridOptions" pick={['initialState', 'persistState']} />
+
+### `persistState` as an object
+
+<ApiType name="StatePersistOptions" />
 
 ### Methods
 
-| Method             | Description                                      |
-| ------------------ | ------------------------------------------------ |
-| `getState(parts?)` | The state, or only the parts named.              |
-| `setState(state)`  | Applies a state in one render; only given parts. |
+<ApiMethods pick={['getState', 'setState']} />
 
 ### Events
 
-| Event          | Payload | Cancelable |
-| -------------- | ------- | ---------- |
-| `stateChanged` | `state` | no         |
+<ApiEvents pick={['stateChanged']} />
 
-Not in the state: rows hidden with `hideRows`, and the rows and their changes.
+## Related
+
+- [Sizing](?path=/docs/data-grid-columns-sizing--docs): which width a column saves.
+- [Grouping & aggregation](?path=/docs/data-grid-data-grouping-aggregation--docs): `groupBy` and the open groups.
+- [Pagination](?path=/docs/data-grid-data-pagination--docs): `page` and `pageSize`.
+- [State](?path=/docs/api-reference-state--docs) and [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

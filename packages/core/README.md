@@ -44,7 +44,7 @@ if (!grid.validate().length) {
 
 The container needs a height. Without a bundler you can load it from a CDN: `https://unpkg.com/gridnova` exposes `window.GridNova.createGrid`.
 
-`gridnova/lite` is the same grid without the heavy features (Excel, PDF and Word files, charts, pivot, formula functions, AI hooks, rich clipboard), about a quarter smaller; add the ones you use as modules: `createGrid(el, { …, modules: [excelModule] })` with `import { excelModule } from 'gridnova/modules/excel'`. See [Light entry point](docs/API.md#light-entry-point).
+`gridnova/lite` is the same grid without the heavy features (Excel, PDF and Word files, charts, pivot, formula functions, AI hooks, rich clipboard), about a quarter smaller; add the ones you use as modules: `createGrid(el, { …, modules: [excelModule] })` with `import { excelModule } from 'gridnova/modules/excel'`. See [Bundle size & the lite entry](../../apps/storybook/src/grid/advanced/bundle-size.mdx).
 
 ### React
 
@@ -117,7 +117,7 @@ import 'gridnova/style.css';
 - **Touch and accessibility:** tap, long-press and drag gestures on phones and tablets; ARIA grid roles, row and column positions and the focused cell for screen readers.
 - **Theming:** CSS custom properties, with dark, striped and borderless variants built in.
 
-See [docs/API.md](docs/API.md) for every option, method and event.
+The Storybook (`apps/storybook`) has a guide per feature and an API Reference of every option, method and event.
 
 ## Development
 

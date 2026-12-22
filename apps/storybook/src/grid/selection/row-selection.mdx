@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './row-selection.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,13 @@ row a box instead. Read the rows with `getSelectedRows()` and listen to `selecti
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+How many rows can be selected, the checkbox column and the row-number column.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -62,32 +70,44 @@ grid.getSelectedRows(); // the row objects
 grid.getSelectedNodes(); // the row nodes
 ```
 
-`getState()` saves the selected ids as `selectedRows`, and `initialState.selectedRows` restores
-them.
+`selectAll()` does nothing unless `rowSelection` is `'multiple'`.
+
+## Keyboard
+
+- Space toggles the focused row.
+- In the header, Space on the checkbox column ticks or clears the select-all box.
+- Without a checkbox column, the arrow keys move the focus and the selected row with it.
+
+## State
+
+`getState()` keeps the ids of the selected rows as `selectedRows`, and
+`initialState.selectedRows` or `setState` selects them again. `persistState` leaves the selection
+out unless `selectedRows` is in its `parts`.
+
+<ApiState pick={['selectedRows']} />
 
 ## Reference
 
 ### Grid options
 
-| Option                      | Type                               | Default      | Description                                                  |
-| --------------------------- | ---------------------------------- | ------------ | ------------------------------------------------------------ |
-| `rowSelection`              | `'none' \| 'single' \| 'multiple'` | `'multiple'` | How many rows can be selected.                               |
-| `checkboxColumn`            | `boolean`                          | `false`      | A pinned checkbox column for row selection.                  |
-| `rowNumbers`                | `boolean`                          | `false`      | A pinned row-number column; a click selects the row's cells. |
-| `initialState.selectedRows` | `string[]`                         |              | Ids of the rows to start selected.                           |
+<ApiTable of="GridOptions" pick={['rowSelection', 'checkboxColumn', 'rowNumbers']} />
 
 ### Methods
 
-| Method                       | Description                                                   |
-| ---------------------------- | ------------------------------------------------------------- |
-| `selectRows(ids, selected?)` | Selects (or with `false` unselects) rows by id or row object. |
-| `selectAll()`                | Selects every row that passes the filter (`'multiple'` only). |
-| `deselectAll()`              | Clears the selection.                                         |
-| `getSelectedRows()`          | The selected row objects.                                     |
-| `getSelectedNodes()`         | The selected row nodes.                                       |
+<ApiMethods
+  pick={['selectRows', 'selectAll', 'deselectAll', 'getSelectedRows', 'getSelectedNodes']}
+/>
 
 ### Events
 
-| Event              | Payload         | Cancelable |
-| ------------------ | --------------- | ---------- |
-| `selectionChanged` | `selected: T[]` | no         |
+<ApiEvents pick={['selectionChanged']} />
+
+## Related
+
+- [Cell & range selection](?path=/docs/data-grid-selection-clipboard-cell-range-selection--docs):
+  the range of cells, apart from the selected rows.
+- [Status bar](?path=/docs/data-grid-layout-status-bar--docs): counts the selected rows.
+- [Saving the state](?path=/docs/data-grid-data-saving-the-state--docs): keeping the selection
+  with `persistState`.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Events](?path=/docs/api-reference-events--docs) in the API reference.

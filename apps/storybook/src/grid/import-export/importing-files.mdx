@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './importing-files.stories';
 
 <Meta of={Stories} />
@@ -8,8 +9,8 @@ import * as Stories from './importing-files.stories';
 `openImportDialog()` lets the user pick a CSV, TSV or Excel (`.xlsx`) file; `importFile(file)`
 reads one you already have, from a drop or an `<input type="file">`. File headers are matched to
 the column headers, ids or fields, and values are converted to the column types (numbers, dates,
-booleans, select options). Imported rows are tracked as changes and validated, so `save()` sends
-them and `revertChanges()` drops them.
+booleans, select options). Imported rows are tracked as changes (I / U / D) and validated, so
+`save()` sends them and `revertChanges()` drops them.
 
 | Module   | Entry                     | In `gridnova` | In `gridnova/lite` |
 | -------- | ------------------------- | ------------- | ------------------ |
@@ -18,6 +19,13 @@ them and `revertChanges()` drops them.
 
 CSV and TSV need only the import module. Reading `.xlsx` files (`importFile` with an Excel file,
 `importWorkbook`, `readXlsx`) also needs the excel module.
+
+## Try it
+
+The main options of `importFile`, live: each change imports the same small CSV file again.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -33,7 +41,8 @@ grid.importRows([
 ]); // rows of cells you parsed yourself
 ```
 
-`unmatched` lists the file headers that matched no column (here `Colour`).
+`unmatched` lists the file headers that matched no column (here `Colour`). The separator of
+delimited text is guessed from the first line (tab, `;` or `,`) unless `separator` gives it.
 
 ## Update rows by key
 
@@ -61,11 +70,14 @@ await grid.importFile(file, {
 
 An `.xlsx` import reads values only by default. Options read more of the file: notes, cell
 formats, formulas, merges, frozen panes, protection, links, header groups and names.
-`xlsx: 'full'` turns all of them on; options given beside it win.
+`xlsx: 'full'` turns all of them on; options given beside it win
+(`{ xlsx: 'full', freeze: false }`). `sheet` picks the sheet by name (case ignored) or by place
+from 0; a sheet that is not there rejects the promise.
 
 A file `exportExcel` wrote marks its group rows, group total rows and footer totals, and the
 import leaves them out (they count as `skipped`): exporting and importing gives back the data
-rows only.
+rows only. The mark is a set of hidden defined names (`_GridNova_SummaryRows`, then `…2`, …
+when long), which Excel does not show in its Name Manager. A file without it is read as is.
 
 <Canvas of={Stories.ExcelRoundTrip} />
 
@@ -73,14 +85,81 @@ rows only.
 await grid.importFile(file, { xlsx: 'full', sheet: 'Orders' });
 ```
 
-Charts and pictures in the file are not read.
+A round trip keeps what the export wrote: `exportExcel` then `importFile(file, { xlsx: 'full' })`
+into a grid with the same columns gives back the typed formulas (field names come back as
+addresses: `=qty*price` is `=B1*C1`), the merged cells, the frozen panes (exported with
+`freezePinnedColumns`) and the cell formats. Charts and pictures in the file are not read.
+
+What each option reads:
+
+- **Notes and formats** go on with the source `api`, as one undo step each after the import's
+  own. `includeCellFormats: true` reads bold, italic, underline, RGB text and fill colors and
+  alignment; `'full'` also reads theme and indexed colors (with their tint), number formats,
+  borders, font names and sizes (when not the workbook's normal font), pattern fills (as their
+  foreground color), gradient fills (`gradient`, with `background` its first stop) and diagonal
+  borders, and gives cells the style of their row or column when they have none of their own.
+  The short date format (built-in 14) is left to the column's date format. With a
+  `beforeRowsAdd` handler that changes the list of rows, the added rows get none.
+- **Formulas** (`formulas: true`, in columns with `formulas: true`): the file's columns map to
+  the columns they were matched to (in definition order, as formulas letter them), its rows to
+  the rows the import added or updated, as the grid numbers them. Under one header row, `B3*C3`
+  of the file reads the second data row: it is `=B2*C2` in an empty grid, `=B4*C4` when the
+  grid had two rows before. A range past the last row of the file runs on past the imported
+  rows. Shared formulas are given to each of their cells; newer functions lose their `_xlfn.`
+  prefix, `LET` names and `LAMBDA` parameters their `_xlpm.`. An array formula over several
+  cells goes into its first cell and clears the others, so its result spills into them.
+  Formulas and the rows are one undo step; merges and panes join it.
+- These keep the value Excel saved: a range whose rows or columns are not side by side in the
+  grid, a reference to a column or row that was not imported (the header row, a skipped empty
+  line) or to another sheet (see `importWorkbook`), a table reference, an array constant, a
+  function the grid lacks or works out differently (`INDIRECT`, `OFFSET`, `ROW()`, a function
+  you registered under an Excel name) and `^` where Excel and the grid group it differently
+  (`-2^2`, `2^3^2`).
+- **Freeze panes** (`freeze`): the rows frozen under the header row, and as many columns as
+  the frozen file columns that were imported.
+- **Header rows over several lines** (`headerRows`): a merged cell gives its text to every
+  cell it covers; a cell merged down over the header lines is a column header, not a group.
+  Data rows, formulas, merges and panes are counted from the first line under the headers. A
+  file exported with header groups imports back into a grid with the same groups
+  (`xlsx: 'full'`) without `header: false` or `columns`.
+- **Defined names** (`names`): a definition goes in with its addresses moved to where the cells
+  went (`'Orders'!$C$2:$C$9` → `$C$1:$C$8`), constants and formulas as they are, a name over
+  another name once that one is in. Left out, so formulas using them keep their values: names
+  whose definition reads another sheet (with `importFile`; `importWorkbook` reads them), a cell
+  or column that was not imported, a relative address, a function the grid lacks; names
+  spelled like a column or field of the grid (the column would win); Excel's own names
+  (`_xlnm.Print_Area`, filters) and hidden ones. A sheet's own name hides the workbook's of the
+  same spelling, as in Excel. The names are an undo step of the import's.
+- **Protection** protects the grid with the sheet's flags and password hash, and gives its
+  unlocked cells `locked: false`; see
+  [Sheet protection](?path=/docs/spreadsheet-sheet-protection--docs).
+- **Hyperlinks** to http, https or mailto addresses: the address in a `renderer: 'link'`
+  column, `=HYPERLINK(url, text)` in a `formulas` column.
+
+## Reading .xlsx without a grid
+
+The reader has no dependencies and is exported:
+
+- `readXlsx(bytes, { sheet? })`: a sheet's cells, row by row.
+- `readXlsxSheetNames(bytes)`: the sheet names, hidden ones too.
+- `readXlsxSheet(bytes, { sheet? })`: `{ name, cells, notes, formats }`, with notes and formats
+  by place in `cells`. `{ formats: 'full' }` reads formats as `includeCellFormats: 'full'` does
+  and adds `columnFormats`, the styles of whole columns. `{ formulas: true }` adds `formulas`
+  (the formula as the file has it, shared ones given to each cell, `rows` / `cols` for an array
+  formula over several cells), `{ merges: true }` adds `merges`, `{ freeze: true }` adds
+  `freeze` (header rows counted; absent without frozen panes), `{ names: true }` adds `names`
+  (`local` for the sheet's own) and `{ richText: true }` adds `richText`, the runs of text cells
+  whose runs have fonts of their own (`cells` keeps their text). `summaryRows` lists the rows
+  the Excel export marked as totals.
 
 ## Importing a workbook
 
 `importWorkbook(data, target, options)` imports every sheet of an `.xlsx` file and links the
 grids as the sheets of one workbook, so a formula that reads another sheet (`Rates!B2`) reads
-that sheet's grid. Formulas are written once every sheet's rows are in. The default is
-everything (`xlsx: 'full'`).
+that sheet's grid. Each sheet is imported as `importFile` does it; the formulas are written once
+every sheet's rows are in. The default is everything (`xlsx: 'full'`); `{ includeNotes: false }`
+and the like leave parts out, and `sheets: { Rates: { mode: 'replace' } }` sets the options of
+single sheets.
 
 <Canvas of={Stories.Workbook} />
 
@@ -95,7 +174,7 @@ await importWorkbook(bytes, linkSheets({ Orders: orders, Rates: rates }));
 
 // grids made from the file: the factory sees each sheet's headers first
 const book = createWorkbook(el, { sheets: [] });
-await importWorkbook(file, (sheet) =>
+const { sheets } = await importWorkbook(file, (sheet) =>
   book.addSheet(sheet.name, {
     columns: sheet.headers.map((h) => ({ field: String(h), formulas: true })),
     editable: true,
@@ -103,52 +182,64 @@ await importWorkbook(file, (sheet) =>
 );
 ```
 
-| `target`                  | Each sheet goes into                                 |
-| ------------------------- | ---------------------------------------------------- |
-| a workbook                | the workbook's sheet of the same name (case ignored) |
-| `{ [sheetName]: grid }`   | the grid of that name                                |
-| `[grid, grid, …]`         | the grids in the file's order                        |
-| `(sheet) => grid \| null` | the grid the factory returns, or none                |
+| `target`                                    | Each sheet goes into                                                                           |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| a workbook (`createWorkbook`, `linkSheets`) | the workbook's sheet of the same name (case ignored); sheets without one are left out          |
+| `{ [sheetName]: grid }`                     | the grid of that name (case ignored)                                                           |
+| `[grid, grid, …]`                           | the grids in the file's order; a missing entry leaves the sheet out                            |
+| `(sheet) => grid \| null`                   | the grid the factory returns, or none; it gets `{ name, index, headers, headerGroups, sheet }` |
+
+- The data is a `Uint8Array`, `ArrayBuffer` or a `Blob` / `File`. It resolves to
+  `{ sheets: [{ name, grid, result }], links }`: `result` is the sheet's `ImportResult`, null
+  for a sheet left out.
+- Grids that are not sheets of a workbook yet are linked by their names in the file: into the
+  workbook the other grids belong to (a factory that calls `book.addSheet`), else into a new
+  one, returned as `links` (`links.dispose()` unlinks them). A grid whose name is taken stays on
+  its own, and references to it keep their values.
+- The workbook's defined names go into the workbook (`defineName` of the linking object, so
+  every sheet sees them, and they may read any imported sheet); a sheet's own go into its grid.
+  The workbook's names are not part of a grid's undo history.
+- The hidden sheets the Excel export adds for itself (`Lists`, `Chart data`, also as
+  `Lists (2)`) get no grid: they are listed in `sheets` with `grid: null`, and the factory is
+  not called for them.
+- Each grid keeps its own undo history: the rows (with merges and panes) are one undo step and
+  the formulas the next.
+
+## State
+
+Nothing on this page is part of `getState()`. Imported rows are changes, like edits; see
+[Change tracking & saving](?path=/docs/data-grid-editing-change-tracking-saving--docs).
 
 ## Reference
 
-### Options
+### Import options
 
-| Option               | Type                                | Default    | Description                                          |
-| -------------------- | ----------------------------------- | ---------- | ---------------------------------------------------- |
-| `mode`               | `'append' \| 'replace' \| 'update'` | `'append'` | How rows go in.                                      |
-| `key`                | `string`                            | id column  | The column that identifies a row in `update` mode.   |
-| `columns`            | `Record<string, string>`            |            | File header → column id.                             |
-| `header`             | `boolean`                           | `true`     | The first line holds headers.                        |
-| `headerRows`         | `number \| 'auto'`                  | `1`        | Header lines; the lines above the last name groups.  |
-| `separator`          | `string`                            | guessed    | Delimited text: tab, `;` or `,`.                     |
-| `sheet`              | `string \| number`                  | `0`        | `.xlsx`: the sheet to read.                          |
-| `includeNotes`       | `boolean`                           | `false`    | `.xlsx`: notes become cell notes.                    |
-| `includeCellFormats` | `boolean \| 'full'`                 | `false`    | `.xlsx`: cell styles become cell formats.            |
-| `formulas`           | `boolean`                           | `false`    | `.xlsx`: formulas, in columns with `formulas: true`. |
-| `merges`             | `boolean`                           | `false`    | `.xlsx`: merged ranges become merged cells.          |
-| `richText`           | `boolean`                           | `false`    | `.xlsx`: runs of rich text.                          |
-| `freeze`             | `boolean`                           | `false`    | `.xlsx`: frozen panes.                               |
-| `protection`         | `boolean`                           | `false`    | `.xlsx`: sheet protection.                           |
-| `hyperlinks`         | `boolean`                           | `false`    | `.xlsx`: links to http, https and mailto addresses.  |
-| `names`              | `boolean`                           | `false`    | `.xlsx`: defined names.                              |
-| `xlsx`               | `'full'`                            |            | `.xlsx`: everything above.                           |
+<ApiTable of="ImportOptions" />
 
-### Methods and functions
+### Methods
 
-| Method or function                   | Description                                    |
-| ------------------------------------ | ---------------------------------------------- |
-| `grid.openImportDialog(opts)`        | Lets the user pick a file; `null` without one. |
-| `grid.importFile(file, opts)`        | Imports a `Blob` or `File`.                    |
-| `grid.importRows(table, opts)`       | Imports rows of cells.                         |
-| `importWorkbook(data, target, opts)` | Imports every sheet of an `.xlsx`.             |
-| `readXlsx(bytes, { sheet })`         | Reads a sheet's cells, without a grid.         |
-| `readXlsxSheetNames(bytes)`          | The sheet names, hidden ones too.              |
-| `readXlsxSheet(bytes, opts)`         | Cells, notes, formats and more of one sheet.   |
+<ApiMethods pick={['openImportDialog', 'importFile', 'importRows']} />
 
 ### Events
 
-| Event          | Payload        | Cancelable                            |
-| -------------- | -------------- | ------------------------------------- |
-| `beforeImport` | `rows`, `mode` | yes: `e.cancel()`, or change `e.rows` |
-| `imported`     | `ImportResult` | no                                    |
+<ApiEvents pick={['beforeImport', 'imported']} />
+
+### Types and functions
+
+<ApiType name="ImportResult" />
+<ApiType name="importWorkbook" />
+<ApiType name="WorkbookImportOptions" />
+<ApiType name="WorkbookImportResult" />
+<ApiType name="readXlsx" />
+<ApiType name="readXlsxSheetNames" />
+<ApiType name="readXlsxSheet" />
+
+## Related
+
+- [Excel export](?path=/docs/data-grid-import-export-excel-export--docs): the files the
+  round trip starts from.
+- [Change tracking & saving](?path=/docs/data-grid-editing-change-tracking-saving--docs):
+  imported rows are sent by `save()`.
+- [Workbooks](?path=/docs/spreadsheet-workbooks--docs): sheets that read each other.
+- [Events](?path=/docs/api-reference-events--docs) and
+  [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

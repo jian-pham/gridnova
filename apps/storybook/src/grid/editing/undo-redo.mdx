@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './undo-redo.stories';
 
 <Meta of={Stories} />
@@ -12,6 +13,13 @@ a find and replace, a saved row or form, added, deleted and moved rows, and writ
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+The grid options on this page, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -52,26 +60,29 @@ toolbar: ['undo', 'redo', 'spacer', 'search'];
 The keys are the actions `undo` and `redo`: move them to other keys, or turn them off, with
 `keyBindings`.
 
+## State
+
+Nothing on this page is part of `getState()`: the history lives only as long as the grid.
+
 ## Reference
 
 ### Grid options
 
-| Option      | Type     | Default | Description                |
-| ----------- | -------- | ------- | -------------------------- |
-| `undoLimit` | `number` | `100`   | Steps kept in the history. |
+<ApiTable of="GridOptions" pick={['undoLimit']} />
 
 ### Methods
 
-| Method    | Description                  |
-| --------- | ---------------------------- |
-| `undo()`  | Undoes the last step.        |
-| `redo()`  | Redoes the last undone step. |
-| `canUndo` | There is a step to undo.     |
-| `canRedo` | There is a step to redo.     |
+<ApiMethods pick={['undo', 'redo', 'canUndo', 'canRedo']} />
 
 ### Events
 
-| Event               | Payload                               | Cancelable |
-| ------------------- | ------------------------------------- | ---------- |
-| `historyChanged`    | `canUndo`, `canRedo`                  | no         |
-| `cellValuesChanged` | `changes`, `source: 'undo' \| 'redo'` | no         |
+<ApiEvents pick={['historyChanged', 'cellValuesChanged']} />
+
+`cellValuesChanged` carries `source: 'undo'` or `'redo'` for the writes of undo and redo.
+
+## Related
+
+- [Cell editing](?path=/docs/data-grid-editing-cell-editing--docs): the writes that make steps.
+- [Toolbar](?path=/docs/data-grid-layout-toolbar--docs): the `undo` and `redo` items.
+- [Keyboard](?path=/docs/data-grid-appearance-keyboard--docs): move the keys with `keyBindings`.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

@@ -11,39 +11,65 @@ import { el } from '../ui/elements';
 
 /** One sheet of `createWorkbook`: its name and the options of its grid. */
 export interface WorkbookSheetSpec {
-  /** Default `Sheet1`, `Sheet2`, … Names are unique, without case. */
+  /**
+   * The sheet's name, shown on its tab and used in formulas (`Orders!B3`). Names are unique,
+   * without case: a name left out or taken becomes the next free `Sheet1`, `Sheet2`, …
+   * (`localeText.workbookSheetName`).
+   */
   name?: string;
+  /** The options of the sheet's grid, as for `createGrid`. */
   options: GridOptions;
 }
 
+/** The options of `createWorkbook`. */
 export interface WorkbookOptions {
+  /** The sheets, in tab order. Each gets a grid made from its options. */
   sheets: WorkbookSheetSpec[];
-  /** The sheet shown first, by name or index. Default the first. */
+  /** The sheet shown first, by name (any case) or index from 0. The first sheet when left out. */
   activeSheet?: string | number;
-  /** Named ranges and constants every sheet's formulas can use (a sheet's own names win). */
+  /**
+   * Named ranges and constants every sheet's formulas can use (a sheet's own names win), as
+   * `defineName` on the workbook takes them: name → formula (`'Rates!$B$2'`, `'0.1'`).
+   */
   names?: Record<string, string>;
-  /** The tab strip under the sheets. Default true. */
+  /**
+   * The tab strip under the sheets: click a tab to show its sheet, double-click or F2 to
+   * rename it, arrow keys to move between tabs. `false` hides it.
+   * @defaultValue true
+   */
   tabs?: boolean;
   /**
-   * The options of a sheet the user adds with the + tab; return null to hide the + tab.
-   * Default: no + tab.
+   * The options of a sheet the user adds with the + tab, given the name it will have; return
+   * null to add nothing. Without it the strip has no + tab.
    */
   newSheet?: (name: string) => GridOptions | null;
-  /** Texts of the tab strip (`workbookTabs`, `workbookAddSheet`, `workbookSheetName`). */
+  /**
+   * Texts of the tab strip (`workbookTabs`, `workbookAddSheet`, `workbookSheetName`,
+   * `workbookRenameSheet`); the English ones when left out.
+   */
   localeText?: Partial<LocaleText>;
 }
 
 /** A sheet of a workbook. */
 export interface WorkbookSheetInfo {
+  /** The sheet's name, as formulas of the other sheets use it. */
   name: string;
+  /** The sheet's grid. */
   grid: AnyGrid;
 }
 
-/** Workbook events: the active sheet changed, a sheet was added, removed or renamed. */
+/**
+ * Workbook events: the active sheet changed, a sheet was added, removed or renamed.
+ * Subscribe with `workbook.on(name, handler)`.
+ */
 export interface WorkbookEvents {
+  /** Another sheet is shown (a tab click, the arrow keys, `setActiveSheet`, a removed sheet). */
   sheetActivated: { name: string };
+  /** A sheet was added after creation (`addSheet` or the + tab). */
   sheetAdded: { name: string };
+  /** A sheet was removed with `removeSheet`; its grid is destroyed. */
   sheetRemoved: { name: string };
+  /** A sheet was renamed (`renameSheet` or its tab); formulas that read it follow. */
   sheetRenamed: { from: string; to: string };
 }
 
@@ -166,7 +192,10 @@ export class SheetLinker {
     return this.find(name)?.grid;
   }
 
-  /** Links a grid as a sheet. Throws when the name is taken. */
+  /**
+   * Links a grid as a sheet named `name`: its formulas read the other sheets, theirs read it,
+   * and the workbook's names reach it. Throws when the name is empty or taken (any case).
+   */
   link(name: string, grid: AnyGrid): void {
     if (this.find(name)) throw new Error(`gridnova: there is already a sheet "${name}"`);
     if (!name.trim()) throw new Error('gridnova: a sheet needs a name');
@@ -182,7 +211,10 @@ export class SheetLinker {
     this.changed(grid);
   }
 
-  /** Unlinks a sheet; its references from other sheets give `#REF!`. Returns its grid. */
+  /**
+   * Unlinks a sheet (the grid stays); references to it from other sheets give `#REF!`.
+   * Returns its grid, or undefined for an unknown name.
+   */
   unlink(name: string): AnyGrid | undefined {
     const hit = this.find(name);
     if (!hit) return undefined;
@@ -240,14 +272,23 @@ export class SheetLinker {
     return { ...this.names };
   }
 
-  /** The workbook as .xlsx bytes, a sheet per grid. Formulas are written as their results. */
+  /**
+   * The workbook as .xlsx bytes, a sheet per grid in order, each named as its sheet.
+   * `options` holds the export options of single sheets by sheet name. Formulas are written
+   * as the `formulas` export option says (Excel formulas when left out); one that reads another
+   * sheet points to that sheet's cells in the file. Needs the `export` and `excel` modules.
+   */
   getExcelBytes(options: Record<string, ExportOptions> = {}): Uint8Array {
     return getWorkbookBytes(
       this.list.map((s) => ({ grid: s.grid, sheetName: s.name, options: options[s.name] })),
     );
   }
 
-  /** Downloads the workbook as one .xlsx file. */
+  /**
+   * Downloads the workbook as one .xlsx file named `fileName` (`.xlsx` added; `fileName`
+   * defaults to `'workbook'`), with `options` as for `getExcelBytes`. The promise settles when
+   * the download started. Needs the `export` and `excel` modules.
+   */
   exportExcel(fileName = 'workbook', options: Record<string, ExportOptions> = {}): Promise<void> {
     return exportWorkbook(
       this.list.map((s) => ({ grid: s.grid, sheetName: s.name, options: options[s.name] })),
@@ -284,7 +325,11 @@ export class SheetLinker {
   }
 }
 
-/** Links grids made elsewhere as the sheets of a workbook, by name. */
+/**
+ * Links grids made elsewhere as the sheets of a workbook, by name (the keys of `sheets`), so
+ * their formulas read each other's cells. Returns the {@link SheetLinker}; its `dispose()`
+ * unlinks them.
+ */
 export function linkSheets(sheets: Record<string, AnyGrid>): SheetLinker {
   const links = new SheetLinker();
   for (const [name, grid] of Object.entries(sheets)) links.link(name, grid);
@@ -307,6 +352,7 @@ export function linkSheets(sheets: Record<string, AnyGrid>): SheetLinker {
  * ```
  */
 export class Workbook extends SheetLinker {
+  /** The workbook's element, made in the container: the sheets above, the tab strip under. */
   readonly el: HTMLElement;
   private readonly body: HTMLElement;
   private readonly tabs: HTMLElement;
@@ -315,6 +361,7 @@ export class Workbook extends SheetLinker {
   private listeners: { [K in keyof WorkbookEvents]?: Array<(p: WorkbookEvents[K]) => void> } = {};
   private readonly texts: LocaleText;
 
+  /** Builds the workbook in `container`; `createWorkbook(container, options)` does the same. */
   constructor(
     container: HTMLElement,
     private readonly options: WorkbookOptions,
@@ -339,17 +386,20 @@ export class Workbook extends SheetLinker {
     this.setActiveSheet(start ?? this.list[0]?.name ?? '');
   }
 
-  /** The name of the sheet shown. */
+  /** The name of the sheet shown ('' when the workbook has no sheet). */
   get activeSheet(): string {
     return this.active;
   }
 
-  /** The grid of the sheet shown. */
+  /** The grid of the sheet shown, or undefined when the workbook has no sheet. */
   get activeGrid(): AnyGrid | undefined {
     return this.getSheet(this.active);
   }
 
-  /** Shows a sheet. Returns false for an unknown name. */
+  /**
+   * Shows a sheet, by name in any case, and hides the others. Returns false for an unknown
+   * name. Fires `sheetActivated` when another sheet is shown.
+   */
   setActiveSheet(name: string): boolean {
     const hit = this.find(name);
     if (!hit) return false;
@@ -364,7 +414,12 @@ export class Workbook extends SheetLinker {
     return true;
   }
 
-  /** Adds a sheet with a grid of these options, and returns the grid. */
+  /**
+   * Adds a sheet at the end with a grid made from `options`, and returns the grid. A `name`
+   * left out or taken becomes the next free `Sheet1`, `Sheet2`, … The grid is linked: its
+   * formulas read the other sheets and theirs read it. `activate` (true when left out) shows
+   * it. Fires `sheetAdded`, then `sheetActivated`.
+   */
   addSheet(name: string | undefined, options: GridOptions, activate = true): Grid {
     let sheetName = name?.trim() || '';
     for (let n = this.list.length + 1; !sheetName || this.find(sheetName); n++)
@@ -380,7 +435,11 @@ export class Workbook extends SheetLinker {
     return grid;
   }
 
-  /** Removes a sheet and destroys its grid. The last sheet cannot be removed. */
+  /**
+   * Removes a sheet and destroys its grid; references to it from other sheets give `#REF!`.
+   * When it was shown, the sheet next to it shows. Returns false for an unknown name or the
+   * last sheet, which cannot be removed. Fires `sheetRemoved`.
+   */
   removeSheet(name: string): boolean {
     const hit = this.find(name);
     if (!hit || this.list.length < 2) return false;
@@ -396,7 +455,11 @@ export class Workbook extends SheetLinker {
     return true;
   }
 
-  /** Renames a sheet; references to it in formulas follow. */
+  /**
+   * Renames a sheet; references to it in every sheet's formulas and in the workbook's names
+   * follow. Returns false when the sheet is unknown or the new name is empty or taken. Fires
+   * `sheetRenamed`.
+   */
   renameSheet(from: string, to: string): boolean {
     const old = this.find(from)?.name;
     if (old === undefined || !this.rename(from, to)) return false;
@@ -406,6 +469,11 @@ export class Workbook extends SheetLinker {
     return true;
   }
 
+  /**
+   * Subscribes to a workbook event (`sheetActivated`, `sheetAdded`, `sheetRemoved`,
+   * `sheetRenamed`). Returns a function that unsubscribes. Events of a sheet's grid are
+   * subscribed on the grid (`workbook.getSheet(name).on(…)`).
+   */
   on<K extends keyof WorkbookEvents>(name: K, fn: (p: WorkbookEvents[K]) => void): () => void {
     const list = (this.listeners[name] ??= []) as Array<(p: WorkbookEvents[K]) => void>;
     list.push(fn);
@@ -415,7 +483,7 @@ export class Workbook extends SheetLinker {
     };
   }
 
-  /** Destroys every grid and the workbook's elements. */
+  /** Destroys every sheet's grid, unlinks them and removes the workbook's element. */
   destroy(): void {
     for (const s of [...this.list]) s.grid.destroy();
     this.dispose();
@@ -513,7 +581,10 @@ export class Workbook extends SheetLinker {
   }
 }
 
-/** Creates a workbook of grids in `container`, with a tab strip. The container needs a height. */
+/**
+ * Creates a workbook of grids in `container`, a sheet per `options.sheets` entry, with a tab
+ * strip under them. The container needs a height. Returns the {@link Workbook}.
+ */
 export function createWorkbook(container: HTMLElement, options: WorkbookOptions): Workbook {
   return new Workbook(container, options);
 }

@@ -24,12 +24,16 @@ export interface RowFormLayout {
    * without a title.
    */
   groups?: RowFormGroup[];
-  /** Fields per line, 1 to 4. Default 2. A screen narrower than 520 px stacks them in one. */
+  /**
+   * Fields per line, 1 to 4. A screen narrower than 520 px stacks them in one.
+   * @defaultValue 2
+   */
   columns?: number;
 }
 
 /** Options of `openRowForm`. */
 export interface RowFormOptions<T> {
+  /** The form's title. Default: the `formAddTitle` or `formEditTitle` text (Add row, Edit row). */
   title?: string;
   /** Starting values for a new row. */
   initial?: Partial<T>;

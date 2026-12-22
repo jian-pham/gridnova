@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import type { RangeChartType } from 'gridnova';
+import type { ChartFormat, RangeChartOptions, RangeChartType } from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../docs/controls';
 import { mount, params } from '../support';
 import { chartBox, REGIONS_RANGE, salesGrid } from './chart-data';
 
@@ -25,6 +26,38 @@ const TYPES: RangeChartType[] = [
   'radar',
   'boxPlot',
 ];
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('RangeChartOptions', ['type', 'title', 'crossFilter', 'tools'], {
+    category: 'openChart',
+    args: { type: 'bar', title: 'Sales by region' },
+  }),
+  controlsFor('ChartFormat', ['legend', 'dataLabels', 'yTitle'], {
+    prefix: 'format.',
+    category: 'format',
+  }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    "Change the chart's options in Controls. With crossFilter on, a click on a bar filters the grid to its month.",
+    [{ type: 'pie', crossFilter: true, tools: false, 'format.dataLabels': true }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = salesGrid(s);
+      const chart = grid.openChart({
+        ...(gridArgs(args) as RangeChartOptions),
+        format: argsWith(args, 'format.') as ChartFormat,
+        range: REGIONS_RANGE,
+        container: chartBox(s),
+      });
+      s.onCleanup(() => chart?.close());
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

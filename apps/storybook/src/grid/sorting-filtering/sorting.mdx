@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './sorting.stories';
 
 <Meta of={Stories} />
@@ -14,9 +15,24 @@ grid's `locale`.
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
 
+## Try it
+
+Turn sorting off and on for Customer and Qty, then click their headers.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
 <Canvas of={Stories.Basic} />
+
+From the keyboard, Enter on a focused header sorts as a click does, and Shift+Enter adds the
+column to the sort. The header menu has **Sort ascending**, **Sort descending** and **Clear
+sort**.
+
+A click on a group header (a column with `children`) sorts by the first of its shown columns that
+can sort, Shift or Ctrl adding to the sort. `sortable: false` on the group, or
+`event.preventDefault()` in `headerGroupClick`, keeps it from sorting.
 
 ## Sorting from code
 
@@ -50,29 +66,39 @@ a `comparator` brings back a comparison sort, which is slower on large data.
 
 <Canvas of={Stories.CancelSort} />
 
+With a `dataSource` the sort is sent to the server instead (see
+[Server rows](?path=/docs/data-grid-data-server-rows--docs)).
+
+## State
+
+`getState()` keeps the sort as `sort`, the same list `getSortModel()` returns. `setState`,
+`initialState` and `persistState` give it back; see
+[Saving the state](?path=/docs/data-grid-data-saving-the-state--docs).
+
+<ApiState pick={['sort']} />
+
 ## Reference
 
 ### Column options
 
-| Option       | Type                                                    | Default  | Description                         |
-| ------------ | ------------------------------------------------------- | -------- | ----------------------------------- |
-| `sortable`   | `boolean`                                               | `true`   | The header click sorts this column. |
-| `comparator` | `(a, b, rowA, rowB) => number`                          |          | The order of two values.            |
-| `type`       | `'text' \| 'number' \| 'date' \| 'boolean' \| 'select'` | `'text'` | Picks the default comparison.       |
+<ApiTable of="ColumnDef" pick={['sortable', 'comparator', 'type']} />
 
 ### Methods
 
-| Method                | Description                                                |
-| --------------------- | ---------------------------------------------------------- |
-| `setSortModel(model)` | Sorts by `[{ colId, dir: 'asc' \| 'desc' }]`; `[]` clears. |
-| `getSortModel()`      | The current sort, in the same shape.                       |
+<ApiMethods pick={['setSortModel', 'getSortModel']} />
 
 ### Events
 
-| Event         | Payload | Cancelable                            |
-| ------------- | ------- | ------------------------------------- |
-| `beforeSort`  | `sort`  | yes: `e.cancel()`, or change `e.sort` |
-| `sortChanged` |         | no                                    |
+<ApiEvents pick={['beforeSort', 'sortChanged']} />
 
-With a `dataSource` the sort is sent to the server instead (see
-[Server rows](?path=/docs/data-grid-data-server-rows--docs)).
+### Types
+
+<ApiType name="SortItem" />
+
+## Related
+
+- [Filter menu](?path=/docs/data-grid-sorting-filtering-filter-menu--docs): its popup sorts too.
+- [Column types](?path=/docs/data-grid-columns-column-types--docs): how each `type` compares.
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): sorting on the server.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) and
+  [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './cell-range-selection.stories';
 
 <Meta of={Stories} />
@@ -16,6 +17,13 @@ holds one range at a time; Ctrl+click does not add a second one.
 
 The status bar that shows the range's numbers is the `statusBar` module
 (`gridnova/modules/status-bar`), registered by both entries.
+
+## Try it
+
+Ranges on and off, row selection beside them, and the status bar that sums the range.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -64,6 +72,9 @@ holding a number; `sum`, `avg`, `min` and `max` cover the numbers (`avg`, `min` 
 
 ## Events
 
+`focusChanged` fires when the focused cell moves, `rangeChanged` when the range changes. Both
+fire only on a real change.
+
 <Canvas of={Stories.Events} />
 
 ## Single cell only
@@ -73,29 +84,49 @@ Ctrl+A over the sheet, and no fill handle.
 
 <Canvas of={Stories.SingleCell} />
 
+## State
+
+`getState()` keeps the focused cell as `focusedCell`, by row id and column id, and `setState`
+focuses it again (`null` clears the focus and the range). The range itself is not saved.
+`persistState` leaves the focus out unless `focusedCell` is in its `parts`.
+
+<ApiState pick={['focusedCell']} />
+
 ## Reference
 
 ### Grid options
 
-| Option                 | Type                                      | Default | Description                                    |
-| ---------------------- | ----------------------------------------- | ------- | ---------------------------------------------- |
-| `enableRangeSelection` | `boolean`                                 | `true`  | Ranges of cells by drag, Shift and Ctrl+A.     |
-| `statusBar`            | `boolean \| { rows, aggregates, panels }` | `false` | A bar under the grid with the range's numbers. |
+<ApiTable of="GridOptions" pick={['enableRangeSelection', 'statusBar']} />
 
 ### Methods
 
-| Method                     | Description                                              |
-| -------------------------- | -------------------------------------------------------- |
-| `getSelectedRange()`       | The range, or `null`.                                    |
-| `setSelectedRange(range)`  | Selects a range; `null` clears it.                       |
-| `getFocusedCell()`         | The focused cell with its row and column ids, or `null`. |
-| `setFocusedCell(row, col)` | Focuses a cell by row index and column id or index.      |
-| `getRangeSummary(range?)`  | `{ cells, count, numbers, sum, avg, min, max }`.         |
-| `clearRange()`             | Clears the values in the range.                          |
+<ApiMethods
+  pick={[
+    'getSelectedRange',
+    'setSelectedRange',
+    'getFocusedCell',
+    'setFocusedCell',
+    'getRangeSummary',
+    'clearRange',
+  ]}
+/>
 
 ### Events
 
-| Event          | Payload                          | Cancelable |
-| -------------- | -------------------------------- | ---------- |
-| `rangeChanged` | `range: CellRange \| null`       | no         |
-| `focusChanged` | `position: CellPosition \| null` | no         |
+<ApiEvents pick={['rangeChanged', 'focusChanged']} />
+
+### Types
+
+<ApiType name="CellRange" />
+<ApiType name="RangeSummary" />
+
+## Related
+
+- [Row selection](?path=/docs/data-grid-selection-clipboard-row-selection--docs): whole rows,
+  apart from the range.
+- [Clipboard](?path=/docs/data-grid-selection-clipboard-clipboard--docs) and
+  [Fill handle](?path=/docs/data-grid-selection-clipboard-fill-handle--docs): what acts on the
+  range.
+- [Status bar](?path=/docs/data-grid-layout-status-bar--docs): the range's numbers.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Types](?path=/docs/api-reference-types--docs) in the API reference.

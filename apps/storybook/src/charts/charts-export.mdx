@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './charts-export.stories';
 
 <Meta of={Stories} />
@@ -46,10 +47,30 @@ await grid.exportExcel({ charts: [chart], chartFormat: 'native' });
 const bytes = grid.getExcelBytes({ charts: [chart], chartFormat: 'native' });
 ```
 
-- Carried over: the title, series names and colors, hidden series, per-series `type` and
-  `axis: 'secondary'`, the legend's place, data labels, axis titles, `yMin` and `yMax`.
-- Pie and doughnut slices follow the grid: more than eight fold into one "Other" slice, which
-  reads a hidden `Chart data` sheet whose formulas point at the cells.
+- The categories point to the range's text column and each shown series to its column, as
+  `'Sheet1'!$B$2:$B$13`. The file also keeps the grid's values beside the references, for
+  readers that do not work them out. The chart sits under the rows like a picture, at its size
+  on screen.
+- Carried over: the title, series names and colors (the format's colors, else the theme's
+  `--gn-chart-N` when they are hex or `rgb()`), hidden series, per-series `type` and
+  `axis: 'secondary'` (a second value axis at the right), the legend's place, data labels, axis
+  titles, `yMin` and `yMax`.
+- A combo is bars, areas and lines on the same axes. Stacked kinds stack every series on one
+  axis; the 100% axis shows percents and is not fixed. Areas are see-through as in the grid. A
+  scatter plots the first shown series as x against the others; with one series the points are
+  numbered. A doughnut has the grid's hole (58%); pie and doughnut data labels are the slices'
+  shares.
+- Pie and doughnut slices follow the grid: only values above zero are slices, colored by their
+  place among them. With more than eight, the eighth and later fold into one slice named by
+  `chartOther` ("Other"). That chart reads eight cells of a hidden sheet, `Chart data`, whose
+  formulas point at the sheet's cells (`='Sheet1'!B5` for a kept slice,
+  `=SUMIF('Sheet1'!B11:B13,">0")` for the rest), so it follows edits of the values; which
+  categories are kept is fixed when the file is written. A number or date category is written
+  as text.
+- For `buildXlsx`, give `other` (and `otherColor`) on the `XlsxChart` to fold slices; without
+  it every category is a slice.
+- Only parts of the 2006 chart schema that Excel 2007 and later and LibreOffice read are
+  written.
 - **Stay pictures** (async exports only): histogram, waterfall, treemap, heatmap, radar and box
   plot; pivot charts (their values are not cells); charts of another grid than the sheet's; and
   charts whose rows are not one run of the file's rows in the chart's order, or whose columns
@@ -67,26 +88,44 @@ await chart.toCanvas(2); // the canvas
 
 The keyboard focus outline is left out of `toSvg`, `toPng` and the exports.
 
+Only Excel and PDF take charts; Word export does not.
+
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
-### Export options
+### Excel options
 
-| Option        | Type                    | Default     | Description                                           |
-| ------------- | ----------------------- | ----------- | ----------------------------------------------------- |
-| `charts`      | `ExportChart[]`         |             | Open charts, or anything with `toCanvas(scale)`.      |
-| `chartFormat` | `'picture' \| 'native'` | `'picture'` | Excel only: pictures, or Excel charts over the cells. |
+<ApiTable of="ExportOptions" pick={['charts', 'chartFormat']} />
+
+### PDF options
+
+<ApiTable of="PdfOptions" pick={['charts']} />
 
 ### Methods
 
-| Method                             | Description                                            |
-| ---------------------------------- | ------------------------------------------------------ |
-| `grid.exportExcel(options)`        | Downloads the .xlsx; draws pictures.                   |
-| `grid.getExcelBytes(options)`      | Sync: native charts only.                              |
-| `grid.getExcelBytesAsync(options)` | The bytes, with pictures.                              |
-| `grid.exportPdf(options)`          | Downloads the PDF, charts after the table.             |
-| `grid.getPdfBytesAsync(options)`   | The bytes, with charts. `getPdfBytes` leaves them out. |
-| `chart.toSvg()`                    | A standalone SVG document.                             |
-| `chart.toPng(scale?)`              | A PNG `Blob`; default scale 2.                         |
-| `chart.toCanvas(scale?)`           | The chart drawn on a canvas.                           |
+<ApiMethods
+  pick={[
+    'exportExcel',
+    'getExcelBytes',
+    'getExcelBytesAsync',
+    'exportPdf',
+    'getPdfBytes',
+    'getPdfBytesAsync',
+  ]}
+/>
 
-Only Excel and PDF are documented to take charts; Word export is not covered here.
+### Images of a chart
+
+<ApiTable of="RangeChartHandle" pick={['toSvg', 'toPng', 'toCanvas']} />
+
+<ApiType name="ExportChart" />
+
+## Related
+
+- [Range charts](?path=/docs/charts-range-charts--docs): the chart and its format.
+- [Excel export](?path=/docs/data-grid-import-export-excel-export--docs) and
+  [PDF export](?path=/docs/data-grid-import-export-pdf-export--docs): the rest of the options.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

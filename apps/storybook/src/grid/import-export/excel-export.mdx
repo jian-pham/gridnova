@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './excel-export.stories';
 
 <Meta of={Stories} />
@@ -31,13 +32,33 @@ const bytes = grid.getExcelBytes(); // the same file as a Uint8Array, e.g. to up
 `exportExcel` returns a promise. Without `includeImages` the download has started before it
 returns; with it, once the pictures are loaded.
 
+What the file holds:
+
+- Header groups are merged across their columns; a column header outside a group (or under
+  fewer groups) is merged down over the header rows, as the grid draws it.
+- Row spans (`rowSpan`) and [merged cells](?path=/docs/spreadsheet-merge-cells--docs) are
+  written as Excel merges, as the grid shows them. An area stops at a group row, at its pinned
+  side's edge and where the exported `columns` leave the grid's order. The cells it covers are
+  written blank, without notes, formats or pictures. An area over cells already merged is left
+  out, as Excel refuses overlapping merges.
+- Cell formats (`includeCellFormats`, on by default) are bold, italic, underline, text color,
+  fill, alignment, number format, borders (diagonal ones too), gradient fills, font name and
+  size. The column's number or date format stays for cells without their own.
+- Colors go into the file when they are `#rgb`, `#rrggbb` or `rgb()`; other CSS colors (names,
+  `hsl()`, variables) are left out. The menu's colors are all hex.
+- [Rich text](?path=/docs/data-grid-rendering-links-rich-text--docs) is written as runs, each
+  with a whole font: its look over the cell's format. With `formatted`, or in a column with a
+  `formatter` or labels, the cell holds its text.
+
 ## Styles, dropdowns and frozen columns
 
 By default only values, notes and cell formats go in. These options add more:
 
 - `includeCellStyles`: what code gives cells (`conditionalFormats`, `cellStyle`, the built-in
-  classes in `cellClass`) as cell styles. Only what Excel cells hold goes in: text and fill
-  colors given as hex or `rgb()`, bold, italic, underline and alignment.
+  classes in `cellClass`) as cell styles, in the grid's order: rules, then the user's format,
+  then `cellStyle`. Only what Excel cells hold goes in: text and fill colors Excel can read,
+  bold, italic, underline and alignment; other classes, borders, fonts and sizes are left out.
+  Rules are worked out once, at export, so a value changed in Excel keeps its old color.
 - `conditionalFormats: 'rules'`: the rules Excel can work out itself are written as Excel
   conditional formatting, so a value changed in Excel gets its new look.
 - `includeDropdowns`: a dropdown of the option labels on columns with a fixed `options` list.
@@ -54,10 +75,34 @@ grid.exportExcel({
 });
 ```
 
+With `conditionalFormats: 'rules'`, a column's rules go over its data cells (group and total
+rows left out): comparisons and `between` on numbers and dates (dates by day for `equals`),
+`blank` / `notBlank`, text `contains`, `notContains`, `startsWith`, `endsWith` and `equals`
+(case ignored, as in the grid), row `formula`s Excel can read, color scales, and data bars for
+`renderer: 'bar'` columns.
+
+- A comparison Excel would pass on an empty cell (Excel reads it as 0) is written as a formula
+  that skips empty cells.
+- The look is bold, italic, underline, text and fill colors; conditional formatting cannot
+  align.
+- The grid's last rule gets Excel's first priority, so it wins where rules disagree, as in the
+  grid. In Excel a rule's look also wins over the cell's own format; in the grid the user's
+  format wins.
+- A column with a rule Excel cannot hold (`when`, `stop` before another rule, `in`, `and` /
+  `or` conditions, a formula with a function Excel lacks) is written as a whole as the static
+  styles of `includeCellStyles`.
+
+A dropdown list is written in its rule when it is short (255 characters, no comma or quote in
+an item); longer lists go to a hidden sheet `Lists` (`Lists (2)` if that name is taken). The
+dropdown covers the column from the first data row down, so rows typed in Excel get it too.
+Lists that depend on the row (`options` functions, `lookup`) and multi-select columns get none.
+
 ## Several sheets
 
 `exportWorkbook` writes one file with a sheet per grid, each with its own options.
-`getWorkbookBytes` returns the bytes instead.
+`getWorkbookBytes` returns the bytes instead. `grid.getExcelSheet()` gives the sheet
+`exportExcel` would write, as data; `buildWorkbook` puts any sheets, yours or from
+`getExcelSheet`, in one file (`buildXlsx` is the one-sheet form).
 
 <Canvas of={Stories.Workbook} />
 
@@ -73,7 +118,9 @@ await exportWorkbook(
 );
 ```
 
-Sheet names lose the characters Excel does not allow, are cut to 31 characters and made unique.
+Sheet names lose the characters Excel does not allow (`[]*?/\:`), are cut to 31 characters and
+made unique (`Orders`, `Orders (2)`). Without `sheetName` a sheet is `Sheet1`, `Sheet2`, ….
+The sheets share one style part, so the same format is written once.
 
 ## Formulas and subtotals
 
@@ -83,14 +130,76 @@ only. `subtotals: true` gives group rows, total rows and the footer `SUBTOTAL` f
 
 <Canvas of={Stories.Subtotals} />
 
-A formula Excel could not work out the same way (a column not in the file, rows that sorting
-split apart, a function Excel lacks) keeps only its value.
+Formulas are written with their result, which Excel shows until it works them out again (the
+file asks for that on opening).
+
+- Addresses point to where the cells went in the file: past the header rows, to the exported
+  columns and to the rows as sorted, filtered and grouped. `=B1*C1` in the first data row under
+  two header rows becomes `B3*C3`, or `A3*B3` when column A is not exported. Field names become
+  the cell of the row (`=qty*price` → `B5*C5`), `AND` / `OR` words become functions, `==` /
+  `!=` become `=` / `<>`. With `exportWorkbook`, `Sheet2!B3` points to that grid's sheet by its
+  name in the file.
+- A formula keeps only its value when Excel could not work it out the same way: a cell, column
+  or sheet not in the file; a range whose rows are not side by side in the file (sorting or
+  grouping split them); a name the file cannot define; a function Excel lacks or reads
+  differently (`COALESCE`, `ERROR.TYPE`, `ROW()`, `COLUMN()`, the ones you register; see the
+  [function reference](?path=/docs/spreadsheet-formulas--docs)); an `INDIRECT` whose text is
+  not a constant A1 address; an `OFFSET` that could move over rows or columns the file holds in
+  another order; a spilling result whose cells are not side by side in the file.
+- Formulas are not written with `formatted`, in pivot mode, from a server data source, or in
+  columns that show labels or a `formatter`'s text.
+- Operators on ranges inside a function (`SUM(B1:B3*C1:C3)`) are written as one-cell array
+  formulas, which every Excel version reads alike. A formula whose result is a day (`DATE`,
+  `EDATE`) is written as Excel's serial number with a date format, in any column. A `FILTER`
+  without its third argument is written with `NA()` there: the grid gives `#N/A` when no row is
+  kept (as Google Sheets does), Excel and LibreOffice `#CALC!`.
+- **Named ranges** ([`names`](?path=/docs/spreadsheet-named-ranges-arrays--docs), and a
+  workbook's shared names) become the file's defined names, so `=qty*Rate` is written `B2*Rate`
+  and `SUM(Prices)` stays as it is. A definition is written with absolute references to where
+  its cells went (`Prices: 'C1:C20'` → `'Sheet1'!$C$2:$C$21`); a grid's own names are names of
+  its sheet, a workbook's names are names of the file (one per sheet when the same text means
+  other cells on each sheet, as `A1` does). A name whose definition the file cannot hold (a
+  field of the row, rows not side by side, another name that cannot be written) or whose
+  spelling Excel reads as a reference (`R`, `C`, `R2C3`) is left out, and formulas using it
+  keep their value. A column or field of the same spelling wins over a name, as in the grid.
+- **Spilling formulas** (`=SEQUENCE(3, 2)`, `=SORT(B1:B9)`, `=B1:B3*2`, a range name used cell
+  by cell) are written as Excel 365 dynamic arrays, with the prefixes Excel writes
+  (`_xlfn.UNIQUE`, `_xlfn._xlws.SORT`, …); the spilled cells hold the grid's values. A formula
+  that calls such a function inside another (`SUM(UNIQUE(B1:B9))`) is dynamic over its own
+  cell. Excel 2019 and older read an array formula over the same range, with the same values.
+  When the spilled cells are not side by side in the file the formula keeps its value;
+  `UNIQUE` and `SORT` with Excel's extra `by_col` arguments are not written. `LET`, `LAMBDA`,
+  the functions that call one and the array functions (`TAKE`, `VSTACK`, `TEXTSPLIT`, …) exist
+  only in Excel 2021 and 365 and are written the same way, with `_xlpm.` before `LET` names and
+  `LAMBDA` parameters; a name holding a `LAMBDA` is written as a defined name and called by it
+  (`Tax(B2)`). `INDIRECT("B3")` is written with its text moved to where the cell went.
+
+`subtotals: true` uses the column's `aggregate`: sum 9, avg 1, min 5, max 4, count 3
+(`COUNTA`). Inner groups are written first: an outer group's range runs over its inner group
+rows, which `SUBTOTAL` skips. A cell keeps its value where Excel would not give the grid's total
+from the cells in the file: a collapsed group (its rows are not in the file), deleted rows, text
+the grid read as numbers, a `count` over empty cells (the grid counts rows, `COUNTA` filled
+cells), `min` / `max` of no numbers, your own aggregates.
 
 ## Pictures
 
 `includeImages: true` places the pictures of `renderer: 'image'` columns in their cells (PNG,
-JPEG and GIF). Pictures must load first, so only the async functions (`exportExcel`,
-`getExcelBytesAsync`, `getWorkbookBytesAsync`) place them; `loadImage` replaces `fetch`.
+JPEG and GIF), sized by the column's `image.width` / `image.height` or the row height. Pictures
+must load first, so only the async functions (`exportExcel`, `getExcelBytesAsync`,
+`getWorkbookBytesAsync`) place them; `loadImage` replaces `fetch`, for headers, a cache or
+other sites without CORS.
+
+Other formats (SVG, WebP) and pictures that do not load keep their address as text. One
+address is loaded once, and one picture file is shared by every cell and sheet that shows it.
+Rows with a picture grow to fit it.
+
+Charts: `charts` puts open charts (`openChart`, `openPivotChart`) under the rows, as pictures by
+default or as Excel charts with `chartFormat: 'native'`; see
+[Charts in export](?path=/docs/charts-charts-in-export--docs).
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
@@ -100,31 +209,52 @@ The [shared export options](?path=/docs/data-grid-import-export-csv-printing--do
 (`fileName`, `columns`, `onlySelected`, `formatted`, `includeGroupRows`, `includeHiddenRows`)
 plus:
 
-| Option                | Type                               | Default    | Description                                          |
-| --------------------- | ---------------------------------- | ---------- | ---------------------------------------------------- |
-| `sheetName`           | `string`                           | `Sheet1`   | The sheet's name.                                    |
-| `includeNotes`        | `boolean`                          | `true`     | Cell notes as Excel notes.                           |
-| `includeCellFormats`  | `boolean`                          | `true`     | Cell formats as cell styles.                         |
-| `includeCellStyles`   | `boolean`                          | `false`    | Rules, `cellStyle` and built-in classes as styles.   |
-| `conditionalFormats`  | `'styles' \| 'rules'`              | `'styles'` | Rules as static styles or as Excel rules.            |
-| `includeDropdowns`    | `boolean`                          | `false`    | Dropdowns on columns with a fixed `options` list.    |
-| `freezePinnedColumns` | `boolean`                          | `false`    | Freeze the left-pinned columns and frozen rows.      |
-| `includeImages`       | `boolean`                          | `false`    | Pictures of `renderer: 'image'` columns.             |
-| `loadImage`           | `(src) => Promise<bytes \| null>`  | `fetch`    | Loads a picture's bytes.                             |
-| `formulas`            | `'cells' \| 'columns' \| 'values'` | `'cells'`  | Which formulas go in as Excel formulas.              |
-| `subtotals`           | `boolean`                          | `false`    | `SUBTOTAL` formulas on group, total and footer rows. |
+<ApiTable
+  of="ExportOptions"
+  pick={[
+    'sheetName',
+    'includeNotes',
+    'includeCellFormats',
+    'includeCellStyles',
+    'conditionalFormats',
+    'includeDropdowns',
+    'freezePinnedColumns',
+    'includeImages',
+    'loadImage',
+    'formulas',
+    'subtotals',
+    'charts',
+    'chartFormat',
+  ]}
+/>
 
-### Methods and functions
+### Methods
 
-| Method or function                     | Returns               | Description                                           |
-| -------------------------------------- | --------------------- | ----------------------------------------------------- |
-| `grid.exportExcel(opts)`               | `Promise<void>`       | Downloads the `.xlsx`.                                |
-| `grid.getExcelBytes(opts)`             | `Uint8Array`          | The file; image cells keep their address.             |
-| `grid.getExcelBytesAsync(opts)`        | `Promise<Uint8Array>` | The file with its pictures.                           |
-| `grid.getExcelSheet(opts)`             | `XlsxSheet`           | The sheet as data.                                    |
-| `exportWorkbook(sheets, { fileName })` | `Promise<void>`       | One file, a sheet per `{ grid, sheetName, options }`. |
-| `getWorkbookBytes(sheets)`             | `Uint8Array`          | The same file as bytes.                               |
-| `getWorkbookBytesAsync(sheets)`        | `Promise<Uint8Array>` | With pictures.                                        |
-| `buildWorkbook(sheets)`                | `Uint8Array`          | Any `XlsxSheet`s in one file.                         |
+<ApiMethods
+  pick={[
+    'exportExcel',
+    'getExcelBytes',
+    'getExcelBytesAsync',
+    'getExcelSheet',
+    'getExcelSheetAsync',
+  ]}
+/>
 
-Reading `.xlsx` files back: see [Importing files](?path=/docs/data-grid-import-export-importing-files--docs).
+### Functions
+
+<ApiType name="exportWorkbook" />
+<ApiType name="getWorkbookBytes" />
+<ApiType name="getWorkbookBytesAsync" />
+<ApiType name="WorkbookSheet" />
+<ApiType name="buildWorkbook" />
+<ApiType name="buildXlsx" />
+
+## Related
+
+- [CSV & printing](?path=/docs/data-grid-import-export-csv-printing--docs): the shared export
+  options.
+- [Importing files](?path=/docs/data-grid-import-export-importing-files--docs): reading `.xlsx`
+  files back.
+- [Charts in export](?path=/docs/charts-charts-in-export--docs): charts in the file.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Types](?path=/docs/api-reference-types--docs) in the API reference.

@@ -1,0 +1,22 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import { ApiPage } from '../docs/blocks';
+
+<Meta title="API Reference/Grid options" />
+
+# Grid options
+
+`createGrid(container, options)` takes these. Options left out take their default. `grid.setOptions({ … })`
+changes any of them later, except `columns` and `rowData` (they have their own methods) and
+`plugins` and `modules`.
+
+```ts
+import { createGrid } from 'gridnova';
+
+const grid = createGrid(document.getElementById('grid')!, {
+  columns: [{ field: 'code' }, { field: 'qty', type: 'number' }],
+  rowData,
+  getRowId: (row) => row.id,
+});
+```
+
+<ApiPage of="GridOptions" />

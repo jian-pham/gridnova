@@ -6,7 +6,10 @@ import { toNumber } from '../../utils/value';
 
 /** Options of the rating renderer and editor (also read from the column's `rating`). */
 export interface RatingOptions {
-  /** Number of stars. Default 5. */
+  /**
+   * Number of stars.
+   * @defaultValue 5
+   */
   max?: number;
   /** Half stars: a click on the start half of a star gives `n - 0.5`. */
   allowHalf?: boolean;

@@ -1,11 +1,45 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { PivotConfig } from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../docs/controls';
 import { mount, params, type Row } from '../support';
 import { salesColumns, salesRows } from './pivot-data';
 
 // The guide is pivot-table.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Pivot/Pivot table' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('PivotConfig', ['rowTotals', 'grandTotals'], {
+    prefix: 'pivot.',
+    category: 'pivot',
+  }),
+  controlsFor('GridOptions', ['pivotDrillDown']),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls: the totals of the pivot, and drill-down (double-click a number to see the rows behind it).',
+    [{ 'pivot.rowTotals': false, 'pivot.grandTotals': false, pivotDrillDown: true }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        ...gridArgs(args),
+        columns: salesColumns,
+        rowData: salesRows(2000),
+        getRowId: (r) => r.id,
+        pivot: {
+          rows: ['region', 'city'],
+          columns: ['product'],
+          values: ['qty'],
+          ...argsWith(args, 'pivot.'),
+        },
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable } from '../../docs/blocks';
 import * as Stories from './dependent-options.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,13 @@ paste, in find and replace, in exports and in the row form.
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
 
+## Try it
+
+The options of a server lookup, live, on the Account column.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
 `options` can be a function of the row. `dependsOn: ['country']` rechecks the port when the
@@ -21,8 +29,16 @@ country changes, and the rule `{ type: 'inOptions' }` marks a port the new list 
 <Canvas of={Stories.Basic} />
 
 ```ts
+const PORTS = {
+  VN: [
+    { value: 'HPH', label: 'Hai Phong' },
+    { value: 'SGN', label: 'Ho Chi Minh' },
+  ],
+  SG: [{ value: 'SIN', label: 'Singapore' }],
+};
+
 columns: [
-  { field: 'country', type: 'select', options: ['VN', 'SG', 'TH'] },
+  { field: 'country', type: 'select', options: ['VN', 'SG'] },
   {
     field: 'port',
     type: 'select',
@@ -33,17 +49,22 @@ columns: [
 ];
 ```
 
+- Every place that has a row uses that row's list: the cell text, the `select` and `combo`
+  editors, paste, find and replace, copy, export and the row form.
 - Return the same array for the same choices (`PORTS[row.country]`, not a new array per call):
   labels are worked out once per array.
-- A value outside the list is still accepted, as with a fixed list; `inOptions` only marks it.
-- Places without a row (the filter popup, the filter row) list each value with the label from
-  its own row.
+- A value outside the list is still accepted, as with a fixed list; `inOptions` only marks it
+  (`localeText.ruleInOptions`).
+- Places without a row use the labels seen so far: the filter popup and the filter row list
+  each value with the label from its own row, and a pivot's row headers show the labels seen
+  (for a `select` column).
 
 ## Server lookup
 
 Give the column a `lookup`. Its editor (`combo`, the default with a lookup) calls `search` once
 typing pauses for `delay` ms and the text has `minLength` characters. A newer search, or
-closing the editor, aborts the older one through `signal`.
+closing the editor, aborts the older one through `signal`, and its answer is ignored. While a
+search runs the editor shows a spinner (`gn-combo-searching`, `aria-busy`).
 
 <Canvas of={Stories.Lookup} />
 
@@ -62,30 +83,51 @@ closing the editor, aborts the older one through `signal`.
 }
 ```
 
-The cell shows `formatter` if there is one, else `lookup.label(value, row)`, else the label of
-an option seen in an answer, else the value. A failed search lists nothing. A column may have
-both `options` (labels known up front) and `lookup` (the search).
+- Arrows and Enter, or a click, pick from the answer. Text that names no option keeps the old
+  value. A failed search lists nothing.
+- The cell shows `formatter` if there is one, else `lookup.label(value, row)`, else the label
+  of an option seen in an answer, else the value. `label` gets `row` undefined where there is
+  no row (the filter list).
+- Copy and export use the same text; a pasted label that was seen turns back into its value.
+- A column may have both `options` (labels known up front) and `lookup` (the search).
 
 ## In the row form
 
 The form's lists follow the form, not the saved row: picking a country lists its ports in the
-next field at once. A lookup column gets a search box with the same `search`; text that names
-no option marks the field and the form does not save.
+next field at once. A column's own editor is built again when its list changes, keeping its
+value.
+
+A lookup column gets a search box with the same `search`, `minLength` and `delay`, the form's
+draft as its row, a list under it (arrows and Enter or a click pick; Escape closes the list,
+not the form) and a spinner while a search runs. Closing the form aborts a running search.
+Text that names no option marks the field (`localeText.formLookupNoMatch`) and the form does
+not save; an empty box saves a blank value. An answer with no options shows
+`localeText.formLookupNoResults`.
 
 <Canvas of={Stories.InForm} />
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
 ### Column options
 
-| Option      | Type                                                                        | Description                                     |
-| ----------- | --------------------------------------------------------------------------- | ----------------------------------------------- |
-| `options`   | `Array<{ value, label } \| string \| number> \| (row) => list`              | The choices; a function gives each row its own. |
-| `dependsOn` | `string[]`                                                                  | Columns whose changes recheck this one.         |
-| `rules`     | `[{ type: 'inOptions' }]`                                                   | Marks a value that is not in the row's list.    |
-| `lookup`    | `{ search(text, row, { signal }), minLength?, delay?, label?(value, row) }` | A server search in the editor.                  |
+<ApiTable of="ColumnDef" pick={['options', 'dependsOn', 'rules', 'lookup']} />
+
+### Lookup
+
+<ApiTable of="ColumnLookup" />
 
 ### Texts
 
 `ruleInOptions` (the mark), `formLookupNoResults` and `formLookupNoMatch` (the row form) in
 `localeText`.
+
+## Related
+
+- [Editors](?path=/docs/data-grid-editing-editors--docs): the `select` and `combo` editors.
+- [Validation](?path=/docs/data-grid-editing-validation--docs): the `inOptions` rule and `dependsOn`.
+- [Row form](?path=/docs/data-grid-editing-row-form--docs): lists and lookups in the form.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) in the API reference.

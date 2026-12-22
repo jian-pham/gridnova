@@ -75,7 +75,11 @@ const bytesOf = async (data: Uint8Array | ArrayBuffer | Blob): Promise<Uint8Arra
  * `importFile` does, then the formulas are written once every sheet's rows are in, with
  * references to other sheets pointing to those sheets' grids under their names there.
  * Defaults to everything the reader can read (`xlsx: 'full'`); options given win, and
- * `sheets` holds options of single sheets by name.
+ * `sheets` holds options of single sheets by name. `data` is the file's bytes or a `Blob`;
+ * `target` says which grid takes each sheet (see `WorkbookImportTarget`). The hidden helper
+ * sheets the Excel export writes (dropdown lists, chart data) are left out. Resolves with
+ * each sheet's grid and import result. Each grid fires the events of `importFile`, and needs
+ * the `import` module.
  */
 export async function importWorkbook(
   data: Uint8Array | ArrayBuffer | Blob,

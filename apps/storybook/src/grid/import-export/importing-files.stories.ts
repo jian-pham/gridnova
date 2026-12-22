@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import { getWorkbookBytes, importWorkbook, type ColumnDef } from 'gridnova';
+import { argsWith, controlsFor } from '../../docs/controls';
 import {
   makeOrders,
   money,
@@ -13,6 +14,40 @@ import {
 // The guide is importing-files.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Import & export/Importing files' };
 export default meta;
+
+// importFile's options, as controls described from the core's comments
+const tryControls = controlsFor('ImportOptions', ['mode', 'key', 'header'], {
+  prefix: 'import.',
+  category: 'importFile options',
+  args: { 'import.mode': 'append', 'import.key': 'code' },
+});
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Each change of the options imports the same three-line CSV file again into five orders. The file changes SO-000001 and adds SO-900001; its "Colour" header matches no column. The status column marks added (I) and updated (U) rows.',
+    [{ 'import.mode': 'update' }, { 'import.mode': 'replace', 'import.header': false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        columns: orderColumns,
+        rowData: makeOrders(5),
+        getRowId: (r) => r.id ?? r.code,
+        statusColumn: true,
+      });
+      const file = new Blob(
+        [
+          'Order,Customer,Qty,Colour\nSO-000001,Changed by import,99,red\nSO-900001,New Co.,5,blue\n',
+        ],
+        { type: 'text/csv' },
+      );
+      void grid
+        .importFile(Object.assign(file, { name: 'orders.csv' }), argsWith(args, 'import.'))
+        .then((r) => s.log(`importFile: ${JSON.stringify(r)}`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

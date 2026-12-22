@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './transactions.stories';
 
 <Meta of={Stories} />
@@ -16,6 +17,14 @@ making them the user's changes.
 
 Flashing changed cells (`flashChanges`, `{ flash: true }`) is the `flashModule`
 (`gridnova/modules/flash`), registered by `gridnova` and `gridnova/lite`.
+
+## Try it
+
+Six prices change every 500 ms through `applyTransaction`. Change how the changed cells flash,
+and sort by Price to see only the changed rows move.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -42,7 +51,11 @@ const result = grid.applyTransaction(
   the server does not send them back. `transactionApplied` fires instead, and `rowsRemoved` for
   removed rows.
 - `remove` takes a row out even when the user changed it, with the rows under it in a tree.
-- Sorting, filters, groups, totals and pivot follow the new data.
+  Undo forgets what it had for those rows.
+- Sorting, filters, groups, totals and pivot follow the new data. Cells already marked invalid
+  are checked again.
+- Cells flash as `flashChanges` and the columns' `flash` say; `{ flash: true }` or `false`
+  decides for one call.
 - An open editor is committed first, as with `setRowData`.
 
 ## Conflicts with unsaved edits
@@ -50,60 +63,122 @@ const result = grid.applyTransaction(
 On a row the user changed and has not saved:
 
 - a field the user did not change takes the server value;
-- a field the user changed keeps the user's value, and the server value becomes its baseline
-  (what `revertChanges()` goes back to). When the server brings the user's own value, the cell
-  is no longer changed;
+- a field the user changed keeps the user's value, and the server value becomes its baseline:
+  what `revertChanges()` goes back to, and what decides whether the cell still shows as
+  changed. When the server brings the user's own value, the cell is no longer changed;
 - when both changed the same field to different values, the cell is marked as a conflict:
   `node.conflicts[colId] = { local, server }`, class `gn-cell-conflict` (color `--gn-conflict`),
-  a tooltip with the server value and the event `cellConflict`. Writing the cell again,
-  `commitChanges()` or `revertChanges()` clears it.
+  a tooltip with the server value (`localeText.cellConflict`) and the event `cellConflict`.
+  Writing the cell again, `commitChanges()` or `revertChanges()` clears it.
+
+A row the user added has no saved state: every field that differs from the server's is a
+conflict.
 
 <Canvas of={Stories.Conflicts} />
 
 ## A stream of updates
 
-Transactions are built for many small pushes. An update that only changes values is drawn in
-place: the changed cells are written into the elements already on the page, so a cell under the
-pointer stays the same element. When the written fields are not read by a sort, a filter or the
-grouping, the rows are not worked out again, and the footer and group totals move by the
-difference. When a push of up to 64 rows changes a sorted or filtered field, only the changed
-rows move.
+Transactions are built for many small pushes. `applyRemoteChanges` and `viewportSource` pushes
+are drawn the same way.
 
 <Canvas of={Stories.Streaming} />
 
-`totalsCacheSize` caps the numbers kept between pushes to move the totals (default 16,777,216
-numbers, 128 MB); above it the totals are added up from the rows.
+**Drawn in place.** An update that only changes values leaves the header alone and writes the
+changed cells into the elements already on the page, so a cell under the pointer stays the same
+element (a double click during fast pushes still opens the editor).
+
+- When rows moved, or a filter let rows in or out, the rows that stay in view keep their row and
+  cell elements: each is put at its new place (position, `data-r`, `aria-rowindex`, odd / even
+  classes) and its cells are drawn afresh into the elements already there. Rows leaving the view
+  are removed and rows coming in are built. `animateRows` slides the kept rows from their old
+  place. Rows with merged cells or `autoHeight` cells, frozen rows and a row in full-row
+  editing are laid out again instead, as are adds and removes.
+- When no row moved, rows with merged cells (`merge`, `rowSpan`, `mergeCells`) are updated in
+  place while the merges stay as they were; a value that joins or splits a merge builds the rows again.
+- `rowStyle` is written into the kept row elements (properties the old style set and the new one
+  does not are taken off). An `autoHeight` row is measured again only when a cell's content
+  changed. Mounted framework content is offered the new value first (see `update` in
+  components in cells).
+
+**Rows not worked out again.** When the written fields are not read by any sort, column filter
+or grouping, and there is no quick filter, advanced filter, tree data or pivot, the rows are not
+worked out again at all, and the footer and group totals move by the difference.
+
+**Only the changed rows move.** When a push of up to 64 rows writes a field a sort or a filter
+reads (flat rows: no grouping, tree data, pivot or formulas over cells), each changed row is
+taken out of the sorted list, tested against the filters again and put back by binary search.
+Ties keep data order as the full sort does, so the rows come out in exactly the order a full
+sort gives. A larger push, or one that turns a text column of numbers into text (or back),
+sorts every row again.
+
+**Totals.** The footer totals come out as the very numbers a full pass gives, without reading
+every row. The built-in aggregates keep each row's number (a `Float64Array` per aggregate
+column) from the first such push until something other than a value push changes the rows.
+`count`, `min` and `max` (unless the extreme itself, or a zero, changed) and sums of whole
+numbers below 2^53 move by the difference; any other sum or average is added up again from the
+kept numbers in data order, with the same rounding as the full pass. A custom aggregate works
+its column out over every row.
+
+**Grouped lists.** With `groupBy` (and no `groupAggFiltering` filters on totals or
+`groupFilter`), the same holds from the second push on. The first push works every row out and
+keeps each drawn group's rows, numbers and order. Later pushes take each changed row out of the
+groups it was in (found by its old values), test it against the filters and put it into the
+groups of its new values, so only the groups it left, joined or stayed in change: their rows by
+binary search, their totals as above, and a group whose first row changed is placed again among
+its siblings. The rows, groups (keys, labels, counts, rows, totals) and footer are those a full
+pass gives. A push that would empty a group or make a new one, or that moves a row between
+subgroups of a closed group the grid remembers, works every row out; so does the first push
+after anything else changed the rows, the groups or their open state.
+
+`totalsCacheSize` caps the numbers kept for this (default 16,777,216 numbers, 128 MB): one per
+row and built-in aggregate column for the footer, and per row and grouping level (plus the row's
+place) for the groups. Above it the push adds the totals up from the rows. What is kept is
+dropped as soon as anything other than a value push changes the rows (new data, a filter, a
+sort, grouping, opening a group).
 
 ## With a data source
 
-With a `dataSource` only `update` applies, to the rows loaded; `add` and `remove` are ignored.
-Use `applyServerTransaction` instead (see
+With a `dataSource` only `update` applies, to the rows loaded; `add` and `remove` are ignored
+(call `refreshServerRows()`, or use `applyServerTransaction`, see
 [Server rows](?path=/docs/data-grid-data-server-rows--docs)).
+
+## State
+
+Nothing on this page is part of `getState()`: the rows are not part of the state.
 
 ## Reference
 
 ### Grid options
 
-| Option                           | Type                 | Default          | Description                                     |
-| -------------------------------- | -------------------- | ---------------- | ----------------------------------------------- |
-| `getRowId`                       | `(row) => id`        | generated        | Required to find rows by id.                    |
-| `flashChanges` / `flashDuration` | `boolean` / `number` | `false` / `1000` | Cells light up when their value changes.        |
-| `totalsCacheSize`                | `number`             | `16777216`       | Numbers kept between pushes to move the totals. |
+<ApiTable
+  of="GridOptions"
+  pick={['getRowId', 'flashChanges', 'flashDuration', 'totalsCacheSize']}
+/>
+
+### Column options
+
+<ApiTable of="ColumnDef" pick={['flash']} />
 
 ### Methods
 
-| Method                                                           | Description                                      |
-| ---------------------------------------------------------------- | ------------------------------------------------ |
-| `applyTransaction({ add, addIndex, update, remove }, { flash })` | Returns `{ added, updated, removed, notFound }`. |
-| `flashCells({ rows?, columns? })`                                | Flashes cells from code.                         |
+<ApiMethods pick={['applyTransaction', 'flashCells']} />
+
+### The transaction and its result
+
+<ApiType name="RowTransaction" />
+
+<ApiType name="TransactionOptions" />
+
+<ApiType name="TransactionResult" />
 
 ### Events
 
-| Event                | Payload                                      | Cancelable |
-| -------------------- | -------------------------------------------- | ---------- |
-| `transactionApplied` | `added`, `updated`, `removed`                | no         |
-| `rowsRemoved`        | `nodes`                                      | no         |
-| `cellConflict`       | `node`, `colId`, `localValue`, `serverValue` | no         |
+<ApiEvents pick={['transactionApplied', 'rowsRemoved', 'cellConflict']} />
 
-Cell values sent by other people, one cell at a time, are on
-[Collaboration](?path=/docs/data-grid-data-collaboration--docs) (`applyRemoteChanges`).
+## Related
+
+- [Live updates](?path=/docs/data-grid-data-live-updates--docs): pushes for the rows in view only.
+- [Collaboration](?path=/docs/data-grid-data-collaboration--docs): cell values sent by other people (`applyRemoteChanges`).
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): `applyServerTransaction` for a data source.
+- [Cell flash](?path=/docs/data-grid-rendering-cell-flash--docs): how changed cells light up.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

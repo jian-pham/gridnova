@@ -48,7 +48,10 @@ export interface GraphQLSourceOptions<T> extends AdapterOptions<T> {
     delete?: string;
     variables?: (op: SaveOperation<T>) => Record<string, unknown>;
   };
-  /** Mutations sent at once when saving. Default 4. */
+  /**
+   * Mutations sent at once when saving.
+   * @defaultValue 4
+   */
   concurrency?: number;
 }
 

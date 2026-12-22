@@ -175,6 +175,7 @@ export interface GridModuleParts {
  * `gridnova/lite` needs them; the `gridnova` entry registers them all.
  */
 export interface GridModule<N extends GridModuleName = GridModuleName> {
+  /** The module's name (`excel`, `pdf`…); registering a module of the same name replaces it. */
   readonly name: N;
   /** @internal The module contract it was written for (default 1, see `MODULE_CONTRACT`). */
   readonly contract?: number;

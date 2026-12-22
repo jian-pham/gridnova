@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { makeOrders, makeTree, mount, params, type Row } from '../../support';
 
 // The guide is moving-rows.mdx; these are the demos it shows.
@@ -17,6 +18,40 @@ const TASKS = [
 
 const taskRows = (): Row[] =>
   TASKS.map((title, i) => ({ id: i + 1, title, owner: ['An', 'Binh', 'Chi'][i % 3] }));
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['animateRows'], { args: { animateRows: true } }),
+  controlsFor('ColumnDef', ['rowDrag'], {
+    prefix: 'title.',
+    category: 'Task column',
+    args: { 'title.rowDrag': true },
+  }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls. With rowDrag on, drag a row by its handle in Task, or press Alt+Shift+Up / Down on a Task cell; with animateRows the rows slide. The log shows rowsMoved.',
+    [{ animateRows: false, 'title.rowDrag': false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: [
+          { field: 'title', header: 'Task', width: 260, ...argsWith(args, 'title.') },
+          { field: 'owner', header: 'Owner', width: 120 },
+        ],
+        rowData: taskRows(),
+        getRowId: (r) => r.id,
+      });
+      grid.on('rowsMoved', (e) =>
+        s.log(`rowsMoved ${e.nodes.map((n) => n.id).join(', ')} ${e.position} ${e.target.id}`),
+      );
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

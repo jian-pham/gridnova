@@ -8,9 +8,15 @@ export interface TimeWheelOptions {
   hour12: boolean;
   /** The AM and PM words. */
   periods: [string, string];
-  /** A seconds column. Default true. */
+  /**
+   * A seconds column.
+   * @defaultValue true
+   */
   seconds?: boolean;
-  /** Minutes Up / Down and the minutes arrows move. Default 1. */
+  /**
+   * Minutes Up / Down and the minutes arrows move.
+   * @defaultValue 1
+   */
   step?: number;
   /** After each change made in the columns (a click, a key, an arrow). */
   onChange?: () => void;

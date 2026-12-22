@@ -31,15 +31,23 @@ import {
 export type { ChartFormat, RangeChartData, RangeChartSeriesOptions, RangeChartType };
 
 export interface RangeChartOptions {
+  /**
+   * The chart kind shown first; the type buttons switch it.
+   * @defaultValue 'bar'
+   */
   type?: RangeChartType;
   /** Cells to chart. Default the selected range. */
   range?: CellRange;
   /** Draw into this element instead of a panel over the grid. */
   container?: HTMLElement;
+  /** The chart's title. Default: the series names joined by commas. */
   title?: string;
   /** Per series (by column id): bars, line or area, and which value axis. */
   series?: Record<string, RangeChartSeriesOptions>;
-  /** The type buttons in the chart's head. Default bar, line and pie. */
+  /**
+   * The type buttons in the chart's head. Default bar, line and pie (a pivot chart adds
+   * stacked bar and area).
+   */
   types?: RangeChartType[];
   /** How the chart looks (legend, colors, labels, axes); the format panel edits it. */
   format?: ChartFormat;
@@ -51,7 +59,10 @@ export interface RangeChartOptions {
    * category while the grid is filtered.
    */
   crossFilter?: boolean;
-  /** The format panel and download buttons in the head. Default true. */
+  /**
+   * The format panel and download buttons in the head.
+   * @defaultValue true
+   */
   tools?: boolean;
 }
 
@@ -73,8 +84,11 @@ export interface PivotChartOptions<T = unknown> extends Omit<
 
 /** An open chart: it follows edits of its cells until closed. */
 export interface RangeChartHandle {
+  /** The chart's panel, or the element it draws into (`container`). */
   readonly element: HTMLElement;
+  /** The chart kind shown now. */
   readonly type: RangeChartType;
+  /** Changes the chart kind and draws it again. */
   setType(type: RangeChartType): void;
   /** Charts another range (default the selected one). */
   setRange(range?: CellRange): void;
@@ -82,7 +96,9 @@ export interface RangeChartHandle {
   setSeries(series: Record<string, RangeChartSeriesOptions>): void;
   /** Changes how the chart looks; merged into the current format. */
   setFormat(format: ChartFormat): void;
+  /** A copy of the format now. */
   getFormat(): ChartFormat;
+  /** The chart's categories and series, as charted now. */
   getData(): RangeChartData;
   /** The chart as a standalone SVG document, with its colors and fonts written in. */
   toSvg(): string;
@@ -90,6 +106,7 @@ export interface RangeChartHandle {
   toPng(scale?: number): Promise<Blob>;
   /** The chart drawn on a canvas, at `scale` times its size on screen (default 2). */
   toCanvas(scale?: number): Promise<HTMLCanvasElement>;
+  /** Removes the chart and stops it following the grid. */
   close(): void;
 }
 

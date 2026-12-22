@@ -1,9 +1,36 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { controlsFor, gridArgs } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is cell-range-selection.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Selection & clipboard/Cell & range selection' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor(
+  'GridOptions',
+  ['enableRangeSelection', 'rowSelection', 'statusBar'],
+  { args: { rowSelection: 'none', statusBar: true } },
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls, then drag over cells or use Shift+arrows. The log shows rangeChanged.',
+    [{ enableRangeSelection: false, rowSelection: 'multiple', statusBar: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: orderColumns,
+        rowData: makeOrders(300),
+        getRowId: (r) => r.id,
+      });
+      grid.on('rangeChanged', (e) => s.log(`rangeChanged ${JSON.stringify(e.range)}`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

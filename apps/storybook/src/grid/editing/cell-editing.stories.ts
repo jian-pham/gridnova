@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
+import { controlsFor, gridArgs } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is cell-editing.mdx; these are the demos it shows.
@@ -10,6 +11,50 @@ export default meta;
 const columns: ColumnDef<Row>[] = orderColumns.map((c) =>
   'field' in c && c.field === 'code' ? { ...c, editable: false } : c,
 );
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor(
+  'GridOptions',
+  ['editable', 'editType', 'newRowPosition', 'hideDeletedRows'],
+  { args: { editable: true } },
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls. Edit a cell, add a row under the focused one, tick rows and delete them: the log shows the events.',
+    [
+      { editType: 'row', newRowPosition: 'top', hideDeletedRows: true },
+      { editType: 'form', newRowPosition: 'bottom' },
+    ],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns,
+        rowData: makeOrders(60),
+        getRowId: (r) => r.id,
+        checkboxColumn: true,
+        rowSelection: 'multiple',
+        statusColumn: true,
+      });
+      let next = 1000;
+      s.button(bar, '+ Add row', () => {
+        next++;
+        grid.addRows([{ id: next, code: `NEW-${next}`, qty: 1 }], { focus: true });
+      });
+      s.button(bar, 'Delete selected', () => grid.deleteRows());
+      s.button(bar, 'Restore all', () => grid.restoreRows(grid.getChanges().deleted));
+      grid.on('cellValuesChanged', (e) =>
+        s.log(`cellValuesChanged (${e.source}) ${e.changes.map((c) => c.colId).join(', ')}`),
+      );
+      grid.on('rowsAdded', (e) => s.log(`rowsAdded ${e.nodes.map((n) => n.id).join(', ')}`));
+      grid.on('rowsDeleted', (e) => s.log(`rowsDeleted ${e.nodes.length}`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

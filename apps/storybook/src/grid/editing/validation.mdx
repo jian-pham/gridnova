@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './validation.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,13 @@ the server). `rowValidator` checks a row as a whole. Invalid cells are marked, a
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+The options on this page, live: the grid's, and `required` on Customer.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -42,19 +50,23 @@ edit is cancelled with Escape.
 | `{ type: 'pattern', value: /regex/ }`                           | the text matches                                                                             |
 | `{ type: 'compare', column, op }`                               | value `op` the other column's value (`= != < <= > >=`); skipped when the other cell is blank |
 | `{ type: 'custom', fn, message }`                               | `fn(value, row)` returns true                                                                |
-| `{ type: 'inOptions' }`                                         | the value is one of the row's `options`                                                      |
+| `{ type: 'inOptions' }`                                         | the value is one of the row's `options`; passes on a column without `options`                |
 
-- `min`, `max` and `compare` follow the column's `type`: numbers, dates or text.
+- `min`, `max` and `compare` follow the column's `type`: numbers, dates or text. A value that
+  cannot be read as that type fails them.
 - Rules skip blank cells; add `required: true` to reject blanks. `validator` still runs on
   blanks.
 - Every rule takes a `message` with `{column}` and `{value}` (`compare` adds `{other}` and
-  `{op}`). The default texts are the `localeText` keys `ruleMin`, `ruleMax`, `ruleCompare`
-  and so on.
+  `{op}`). The default texts are the `localeText` keys `ruleMin`, `ruleMinExclusive`,
+  `ruleMax`, `ruleMaxExclusive`, `ruleMinLength`, `ruleMaxLength`, `rulePattern`, `ruleCompare`
+  and `ruleInOptions`.
 
 ## Rules across columns
 
-A `compare` rule checks against another column of the row, and is rechecked when that column
+A change rechecks the changed cells and, on the same row, the columns that depend on them: a
+`compare` rule checks against another column of the row, and is rechecked when that column
 changes. A `validator` that reads other fields lists them in `dependsOn` to be rechecked too.
+Undo and redo recheck the same way.
 
 <Canvas of={Stories.CrossField} />
 
@@ -123,48 +135,58 @@ grid can already reject.
 }
 ```
 
-- The editor closes at once; the cell shows a moving stripe (`gn-cell-validating`) until the
-  answer comes. It can only mark the cell: `validationMode` does not apply.
-- A newer value aborts the older request through `signal`. Answers are remembered per cell and
-  value, so undo, redo and saving again do not ask again.
-- A rejected promise marks the cell with `localeText.asyncValidationFailed`; a check longer
-  than `asyncValidationTimeout` is aborted and marks it with `asyncValidationTimedOut`.
-- `save()` starts the missing checks and waits for them. `validateAsync()` does the same
-  without saving; `isValidating` says whether a check is still running.
+- The editor closes at once; the cell shows a moving stripe (`gn-cell-validating`,
+  `aria-busy`) until the answer comes, then is marked like any invalid cell and
+  `validationError` fires with `rejected: false`. It can only mark the cell: `validationMode`
+  does not apply.
+- A newer value aborts the older request through `signal`, and its answer is ignored. Answers
+  are remembered per cell and value, so undo, redo and saving again do not ask again; a change
+  to a column in `dependsOn` asks again.
+- A rejected promise or a throw marks the cell with `localeText.asyncValidationFailed`, so a
+  check that could not run never lets a row through.
+- A check longer than `asyncValidationTimeout` (default 15 s; `0` for no limit) is aborted
+  through `signal` (its reason is a `TimeoutError`) and marks the cell with
+  `localeText.asyncValidationTimedOut`; a late answer is ignored. Like a failed check, the
+  result is remembered for that value until the cell or a column in `dependsOn` changes.
+- `save()` starts the missing checks, waits for every running one (the grid shows as busy),
+  then refuses the save if any answer is an error. `validateAsync()` does the same without
+  saving; `isValidating` says whether a check is still running.
+- The row form waits for the answers before it closes: see
+  [Row form](?path=/docs/data-grid-editing-row-form--docs).
+
+## State
+
+Nothing on this page is part of `getState()`: which cells are invalid is worked out again from
+the values.
 
 ## Reference
 
 ### Column options
 
-| Option           | Type                                                          | Description                                  |
-| ---------------- | ------------------------------------------------------------- | -------------------------------------------- |
-| `required`       | `boolean`                                                     | The cell may not be blank.                   |
-| `rules`          | `ValidationRule[]`                                            | Built-in checks (see the table above).       |
-| `validator`      | `(value, row) => true \| string`                              | Your own check; return a message to reject.  |
-| `asyncValidator` | `(value, row, { signal }) => Promise<true \| string \| void>` | A check that needs an answer from elsewhere. |
-| `dependsOn`      | `string[]`                                                    | Columns whose changes recheck this one.      |
-| `validationMode` | `'blocking' \| 'highlight'`                                   | Overrides the grid's for this column.        |
+<ApiTable
+  of="ColumnDef"
+  pick={['required', 'rules', 'validator', 'asyncValidator', 'dependsOn', 'validationMode']}
+/>
 
 ### Grid options
 
-| Option                   | Type                                      | Default | Description                                                   |
-| ------------------------ | ----------------------------------------- | ------- | ------------------------------------------------------------- |
-| `rowValidator`           | `(row) => Record<colId, message> \| void` |         | Cross-field checks.                                           |
-| `validateRowOnEdit`      | `boolean`                                 | `false` | Check the whole row after each change to it.                  |
-| `validationMode`         | `'blocking' \| 'highlight'`               | unset   | What a failing value does.                                    |
-| `asyncValidationTimeout` | `number`                                  | `15000` | Milliseconds before an async check is aborted; `0`: no limit. |
+<ApiTable
+  of="GridOptions"
+  pick={['rowValidator', 'validateRowOnEdit', 'validationMode', 'asyncValidationTimeout']}
+/>
 
 ### Methods
 
-| Method                                  | Description                                              |
-| --------------------------------------- | -------------------------------------------------------- |
-| `validate({ onlyChanged, focus })`      | Checks every (or every changed) row; returns the errors. |
-| `validateAsync({ onlyChanged, focus })` | The same, after waiting for async checks.                |
-| `validateRow(row)`                      | Checks a row object; `{}` when valid.                    |
-| `isValidating`                          | An async check is still running.                         |
+<ApiMethods pick={['validate', 'validateAsync', 'validateRow', 'isValidating']} />
+<ApiTable of="ValidationError" />
 
 ### Events
 
-| Event             | Payload                                         | Cancelable |
-| ----------------- | ----------------------------------------------- | ---------- |
-| `validationError` | `node`, `colId`, `message`, `value`, `rejected` | no         |
+<ApiEvents pick={['validationError']} />
+
+## Related
+
+- [Cell editing](?path=/docs/data-grid-editing-cell-editing--docs): the writes that are checked.
+- [Full-row editing](?path=/docs/data-grid-editing-full-row-editing--docs) and [Row form](?path=/docs/data-grid-editing-row-form--docs): a row checked as a whole.
+- [Change tracking & saving](?path=/docs/data-grid-editing-change-tracking-saving--docs): `save()` refuses invalid rows.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) and [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

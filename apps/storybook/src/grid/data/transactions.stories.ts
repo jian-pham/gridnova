@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { TransactionResult } from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, seeded, type Row } from '../../support';
 
 // The guide is transactions.mdx; these are the demos it shows.
@@ -8,6 +9,43 @@ export default meta;
 
 const report = (r: TransactionResult<Row>) =>
   `added ${r.added.length}, updated ${r.updated.length}, removed ${r.removed.length}, not found ${r.notFound.length}`;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['flashChanges', 'flashDuration'], {
+    args: { flashChanges: true, flashDuration: 1000 },
+  }),
+  controlsFor('ColumnDef', ['flash'], { prefix: 'price.', category: 'Price column' }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls. price.flash turns flashing on or off for the Price column only, whatever flashChanges says.',
+    [{ flashChanges: false, 'price.flash': true }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: orderColumns.map((c) =>
+          'field' in c && c.field === 'price' ? { ...c, ...argsWith(args, 'price.') } : c,
+        ),
+        rowData: makeOrders(1000),
+        getRowId: (r) => r.id,
+      });
+      const rnd = seeded(11);
+      s.every(500, () => {
+        const update = Array.from({ length: 6 }, () => {
+          const id = 1 + Math.floor(rnd() * 30);
+          const price = Number(grid.getValue(id, 'price')) || 100;
+          return { id, price: Math.round(price * (0.95 + rnd() * 0.1) * 100) / 100 };
+        });
+        grid.applyTransaction({ update });
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

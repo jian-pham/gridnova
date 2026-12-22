@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './pdf-export.stories';
 
 <Meta of={Stories} />
@@ -6,9 +7,11 @@ import * as Stories from './pdf-export.stories';
 # PDF export
 
 `exportPdf` downloads a PDF of the same table `print()` prints; `getPdfBytes` returns its bytes.
-The grid writes the PDF itself, with no dependency. The column headers repeat at the top of each
-page, columns keep their relative widths scaled to the page, group rows and the totals row are
-bold, and each page has "Page x of y" at the bottom.
+The grid writes the PDF itself, with no dependency. The column headers (header groups included)
+repeat at the top of each page, columns keep their relative widths scaled to fill the page
+width, group rows and the totals row are bold, tree levels are indented, and each page has
+"Page x of y" at the bottom (`localeText.pdfPageNumber`). Numbers are right-aligned as in the
+grid; a column's `align` wins.
 
 | Module   | Entry                     | In `gridnova` | In `gridnova/lite` |
 | -------- | ------------------------- | ------------- | ------------------ |
@@ -27,29 +30,38 @@ grid.exportPdf({ fileName: 'orders', title: 'Orders, May', pageSize: 'letter' })
 
 `pageSize` is `'a4'` or `'letter'`. Without `orientation` the page is portrait, unless the
 columns at their grid widths would not fit; then landscape. `fontSize` and `margin` are in
-points.
+points (`print()` takes its `fontSize` in px).
 
 <Canvas of={Stories.PageSetup} />
 
 ## Cell formats
 
-`includeCellFormats: true` draws the cell formats: fill, text color, bold, italic, underline,
-alignment, number format, borders and font size. Colors must be hex or `rgb()`.
+`includeCellFormats: true` draws the cell formats: fill, text color, bold (the bold font),
+italic (slanted), underline, alignment, number format, borders (solid, dashed or dotted lines,
+their width and color), diagonal borders, and font size (at most what the row holds). A gradient
+fill draws its first stop (`background`). Colors must be hex or `rgb()`.
 
 <Canvas of={Stories.CellFormats} />
+
+[Rich text](?path=/docs/data-grid-rendering-links-rich-text--docs) draws each run in its own
+font (bold, `fonts.families`), size, color, slant and lines (underline, strike) on one line; a
+run that does not fit is cut with an ellipsis and the runs after it are left out.
 
 ## Bytes instead of a download
 
 <Canvas of={Stories.Bytes} />
 
-Page contents and fonts are Flate-compressed by default; `compress: false` leaves them readable,
-which helps when debugging.
+Page contents and fonts are Flate-compressed by the grid's own deflate (no dependency);
+`compress: false` leaves them readable, which helps when a PDF is post-processed or debugged.
 
 ## Fonts
 
-Without `fonts` the PDF uses the standard Helvetica, which covers Western European text only:
-other characters (most Vietnamese letters, CJK) print as `?`. Embed a TrueType font for any
-other text. Only the glyphs the document draws are embedded (`subsetFonts: true`).
+Without `fonts` the PDF uses the standard Helvetica that every viewer has, in the WinAnsi
+encoding: Western European text works, other characters (most Vietnamese letters, CJK) print as
+`?`, and boolean cells print `localeText.yes`. Embed a TrueType font for any other text: any
+`.ttf` with the letters works, for example Noto Sans or Roboto. The font is embedded with a
+ToUnicode map, so the text can be searched and copied. Without `bold`, bold text is drawn by
+stroking the regular font.
 
 ```ts
 const [regular, bold] = await Promise.all(
@@ -60,40 +72,62 @@ const [regular, bold] = await Promise.all(
 grid.exportPdf({ title: 'Đơn hàng', fonts: { regular, bold } });
 ```
 
-The stories above do not embed a font, as Storybook ships no font file. Fetch the font files only
-when the user asks for a PDF. Check that the font's licence allows embedding: the grid does not.
+Only the glyphs the document draws are embedded (`subsetFonts: true`): the grid writes a subset
+TrueType font (outlines, metrics and hinting of those glyphs, plus the glyphs accented letters
+are built from) named `ABCDEF+FontName`, as PDF requires. A one-page Vietnamese table with Arial
+regular and bold comes to about 40 KB, against 2 MB with the whole files. `subsetFonts: false`
+embeds the files as given; a font without `glyf` outlines is always embedded whole.
+
+`fonts.families` gives the files of the fonts cell formats name (`fontFamily`), alone or as
+`{ regular, bold? }`:
+
+```ts
+grid.exportPdf({
+  includeCellFormats: true,
+  fonts: { families: { Arial: arialTtf, Georgia: { regular: georgia, bold: georgiaBold } } },
+});
+```
+
+Names match the first family of the format's list, case ignored. A bold cell uses the family's
+`bold` file, else its regular one stroked. Cells naming a font not given use `regular` / `bold`
+(or Helvetica). Each family used is embedded once, subset as above; families no cell uses are
+not embedded. `regular` may be left out to keep Helvetica for the other text.
+
+The stories above do not embed a font, as Storybook ships no font file. The font files still
+have to be fetched, so fetch them only when the user asks for a PDF. The font's embedding
+permissions are not checked: make sure its licence allows embedding (Noto and Roboto do).
 
 ## Not supported
 
-Text does not wrap: what does not fit its cell is cut with an ellipsis. Not supported: CFF-based
-`.otf` fonts and `.ttc` collections (an error is thrown), right-to-left shaping, ligatures and
-kerning, conditional formats and images.
+Text does not wrap: what does not fit its cell is cut with an ellipsis (…). Not supported:
+CFF-based `.otf` fonts and `.ttc` collections (an error is thrown), right-to-left shaping,
+ligatures and kerning, conditional formats and images.
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
 ### Options
 
 The [shared export options](?path=/docs/data-grid-import-export-csv-printing--docs)
-`onlySelected`, `columns` and `includeGroupRows`, plus:
+`onlySelected`, `columns`, `includeGroupRows`, `includeHiddenRows` and `includeCellFormats`
+(default false here), `title` from the [print options](?path=/docs/data-grid-import-export-csv-printing--docs),
+plus:
 
-| Option               | Type                             | Default    | Description                                   |
-| -------------------- | -------------------------------- | ---------- | --------------------------------------------- |
-| `fileName`           | `string`                         | `'export'` | `exportPdf` only; `.pdf` is added.            |
-| `title`              | `string`                         |            | Heading on the first page and document title. |
-| `pageSize`           | `'a4' \| 'letter'`               | `'a4'`     | Paper size.                                   |
-| `orientation`        | `'portrait' \| 'landscape'`      | auto       | Page orientation.                             |
-| `fontSize`           | `number`                         | `9`        | In points.                                    |
-| `margin`             | `number`                         | `34`       | Page margin in points (12 mm).                |
-| `fonts`              | `{ regular?, bold?, families? }` | Helvetica  | TrueType files to embed.                      |
-| `subsetFonts`        | `boolean`                        | `true`     | Embed only the glyphs used.                   |
-| `compress`           | `boolean`                        | `true`     | Flate-compress contents and fonts.            |
-| `includeCellFormats` | `boolean`                        | `false`    | Draw the cell formats.                        |
-| `charts`             | `ExportChart[]`                  |            | Charts on pages after the table (async only). |
+<ApiTable of="PdfOptions" />
 
 ### Methods
 
-| Method                   | Returns               | Description                  |
-| ------------------------ | --------------------- | ---------------------------- |
-| `getPdfBytes(opts)`      | `Uint8Array`          | The PDF, without `charts`.   |
-| `getPdfBytesAsync(opts)` | `Promise<Uint8Array>` | The PDF with `charts` drawn. |
-| `exportPdf(opts)`        | `Promise<void>`       | Downloads it.                |
+<ApiMethods pick={['getPdfBytes', 'getPdfBytesAsync', 'exportPdf']} />
+
+## Related
+
+- [CSV & printing](?path=/docs/data-grid-import-export-csv-printing--docs): the table the PDF
+  draws, and the shared options.
+- [Word export](?path=/docs/data-grid-import-export-word-export--docs): an editable document
+  that wraps text and needs no font files.
+- [Charts in export](?path=/docs/charts-charts-in-export--docs): charts on pages after the
+  table.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

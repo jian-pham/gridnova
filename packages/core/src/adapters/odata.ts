@@ -17,9 +17,15 @@ import type {
 export interface ODataSourceOptions<T> extends AdapterOptions<T> {
   /** The entity set's URL: `https://host/odata/Orders`. */
   url: string;
-  /** Asks for `$count=true`, so the grid knows the row count. Default true. */
+  /**
+   * Asks for `$count=true`, so the grid knows the row count.
+   * @defaultValue true
+   */
   count?: boolean;
-  /** Writes an `in` list as `in (…)` (OData 4.01) rather than `eq … or eq …`. Default false. */
+  /**
+   * Writes an `in` list as `in (…)` (OData 4.01) rather than `eq … or eq …`.
+   * @defaultValue false
+   */
   useIn?: boolean;
   /** `$select`: column ids (or server names) to ask for. */
   select?: string[];
@@ -27,19 +33,34 @@ export interface ODataSourceOptions<T> extends AdapterOptions<T> {
   expand?: string;
   /** Other query options sent with every read (`{ 'sap-client': '100' }`). */
   query?: Record<string, string>;
-  /** Also asks for the footer totals of the aggregate columns (`$apply=aggregate(…)`). Default false. */
+  /**
+   * Also asks for the footer totals of the aggregate columns (`$apply=aggregate(…)`).
+   * @defaultValue false
+   */
   totals?: boolean;
-  /** Where a group row carries its row count (`$count as …`), for `getChildCount`. Default `'__count'`. */
+  /**
+   * Where a group row carries its row count (`$count as …`), for `getChildCount`.
+   * @defaultValue '__count'
+   */
   countField?: string;
   /** Saves in one `$batch` request: `'json'` (OData 4.01; also `true`) or `'multipart'` (4.0). Default: one request per row. */
   batch?: boolean | 'json' | 'multipart';
   /** The `$batch` URL. Default: the service root (the URL without its entity set) and `/$batch`. */
   batchUrl?: string;
-  /** A batch is one change set: all of it is applied or none. Default true. */
+  /**
+   * A batch is one change set: all of it is applied or none.
+   * @defaultValue true
+   */
   atomic?: boolean;
-  /** How an update is sent. Default `'PATCH'` (the changed row's fields). */
+  /**
+   * How an update is sent (`PATCH`: the changed row's fields).
+   * @defaultValue 'PATCH'
+   */
   updateMethod?: 'PATCH' | 'PUT';
-  /** Requests sent at once when saving without a batch. Default 4. */
+  /**
+   * Requests sent at once when saving without a batch.
+   * @defaultValue 4
+   */
   concurrency?: number;
 }
 

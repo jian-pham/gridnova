@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './live-updates.stories';
 
 <Meta of={Stories} />
@@ -17,6 +18,14 @@ subscription and starts a new one.
 
 Pushes for any row, not only those in view, are
 [Transactions](?path=/docs/data-grid-data-transactions--docs).
+
+## Try it
+
+A pretend price feed for 10,000 instruments. Change how long the view must settle and how
+changed cells flash.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -47,8 +56,10 @@ createGrid(el, {
   not the user's changes, not undoable, the user's unsaved values win and conflicts are marked,
   `transactionApplied` fires. Cells flash as `flashChanges` and the columns' `flash` say.
 - Each frame redraws only the rows that changed and moves the footer and group totals; sort and
-  filters catch up on the next refresh, so rows do not jump under the pointer while values tick.
-- Values for a row with an open editor wait until the editor closes.
+  filters catch up on the next refresh (a sort, a filter, an edit), so rows do not jump under the
+  pointer while values tick.
+- Values for a row with an open editor wait until the editor closes, so closing it does not
+  write the old value back.
 - `getRowId` is required.
 
 ## Waiting for the view to settle
@@ -76,29 +87,42 @@ rows or columns, and for columns without a top-level `field`, are skipped.
 Sending the user's own edits back the other way, and showing where other people are, is on
 [Collaboration](?path=/docs/data-grid-data-collaboration--docs).
 
+## State
+
+Nothing on this page is part of `getState()`: pushed values change the rows, and the rows are
+not part of the state.
+
 ## Reference
 
 ### Grid options
 
-| Option             | Type                                        | Default | Description                                     |
-| ------------------ | ------------------------------------------- | ------- | ----------------------------------------------- |
-| `viewportSource`   | `{ subscribe(range, push) => unsubscribe }` |         | Live values for the rows in view.               |
-| `viewportDebounce` | `number`                                    | `100`   | ms the view must stay still before subscribing. |
-| `flashChanges`     | `boolean`                                   | `false` | Cells light up when their value changes.        |
+<ApiTable
+  of="GridOptions"
+  pick={['viewportSource', 'viewportDebounce', 'flashChanges', 'flashDuration', 'getRowId']}
+/>
+
+### `viewportSource`
+
+<ApiType name="ViewportSource" />
+
+What `subscribe` gets:
+
+<ApiType name="ViewportRange" />
 
 ### Methods
 
-| Method                                   | Description                                                           |
-| ---------------------------------------- | --------------------------------------------------------------------- |
-| `applyRemoteChanges(changes, { flash })` | Writes cells by row and column id; `{ updated, conflicts, skipped }`. |
+<ApiMethods pick={['applyRemoteChanges']} />
 
 ### Events
 
-| Event                | Payload                                      | Cancelable |
-| -------------------- | -------------------------------------------- | ---------- |
-| `transactionApplied` | `added`, `updated`, `removed`                | no         |
-| `cellConflict`       | `node`, `colId`, `localValue`, `serverValue` | no         |
-| `viewportChanged`    | `firstRow`, `lastRow`, `rowCount`            | no         |
+<ApiEvents pick={['transactionApplied', 'cellConflict', 'viewportChanged']} />
 
-`viewportChanged` fires when the rows in view change (scrolling, resizing, new data); use it to load data
-lazily in code of your own.
+`viewportChanged` fires when the rows in view change (scrolling, resizing, new data); use it to
+load data lazily in code of your own.
+
+## Related
+
+- [Transactions](?path=/docs/data-grid-data-transactions--docs): pushes for any row, and conflicts with unsaved edits.
+- [Collaboration](?path=/docs/data-grid-data-collaboration--docs): sending the user's edits to others.
+- [Cell flash](?path=/docs/data-grid-rendering-cell-flash--docs): how changed cells light up.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

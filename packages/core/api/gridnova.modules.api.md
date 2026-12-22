@@ -46,13 +46,10 @@ export interface ClipboardHtml {
 
 // @public
 export interface ClipboardHtmlCell {
-    // (undocumented)
     colSpan?: number;
     covered?: boolean;
-    // (undocumented)
     format?: CellFormat | null;
     num?: number;
-    // (undocumented)
     rowSpan?: number;
     // Warning: (ae-forgotten-export) The symbol "RichTextRun" needs to be exported by the entry point modules.d.ts
     runs?: RichTextRun[];
@@ -255,74 +252,53 @@ export type XlsxCellIsOperator = 'greaterThan' | 'greaterThanOrEqual' | 'lessTha
 export interface XlsxChart {
     categories?: XlsxChartRange;
     categoryLabels?: string[];
-    // (undocumented)
     col: number;
-    // (undocumented)
     dataLabels?: boolean;
     grouping?: 'stacked' | 'percentStacked';
-    // (undocumented)
     height: number;
     legend?: 'top' | 'right' | 'bottom' | 'none';
     other?: string;
     otherColor?: string;
     pointColors?: Array<string | undefined>;
     row: number;
-    // (undocumented)
     series: XlsxChartSeries[];
-    // (undocumented)
     title?: string;
-    // (undocumented)
     type: 'bar' | 'line' | 'pie' | 'area' | 'scatter' | 'doughnut';
-    // (undocumented)
     width: number;
-    // (undocumented)
     xTitle?: string;
     xValues?: XlsxChartRange;
-    // (undocumented)
     yMax?: number;
-    // (undocumented)
     yMin?: number;
-    // (undocumented)
     yTitle?: string;
 }
 
 // @public
 export interface XlsxChartRange {
-    // (undocumented)
     col: number;
-    // (undocumented)
     from: number;
-    // (undocumented)
     to: number;
 }
 
 // @public
 export interface XlsxChartSeries {
     color?: string;
-    // (undocumented)
     name: string;
     secondary?: boolean;
     type?: 'bar' | 'line' | 'area';
-    // (undocumented)
     values: XlsxChartRange;
 }
 
 // @public (undocumented)
 export interface XlsxColumn {
-    // (undocumented)
     header: string;
     numFmt?: string;
-    // (undocumented)
     width?: number;
 }
 
 // @public
 export interface XlsxConditionalFormat {
-    // (undocumented)
     col: number;
-    // (undocumented)
     rows?: Array<[number, number]>;
-    // (undocumented)
     rules: XlsxConditionalRule[];
 }
 
@@ -358,40 +334,28 @@ export type XlsxConditionalRule = ({
 
 // @public
 export interface XlsxDefinedName {
-    // (undocumented)
     formula: string;
-    // (undocumented)
     name: string;
-    // (undocumented)
     workbook?: boolean;
 }
 
 // @public
 export interface XlsxFormulaCell {
-    // (undocumented)
     array?: boolean;
-    // (undocumented)
     dynamic?: boolean;
-    // (undocumented)
     formula: string;
-    // (undocumented)
     spill?: {
         rows: number;
         cols: number;
     };
-    // (undocumented)
     value?: string | number | boolean | Date | null;
 }
 
 // @public
 export interface XlsxImage {
-    // (undocumented)
     col: number;
-    // (undocumented)
     data?: Uint8Array;
-    // (undocumented)
     height?: number;
-    // (undocumented)
     row: number;
     src?: string;
     width?: number;
@@ -399,25 +363,17 @@ export interface XlsxImage {
 
 // @public
 export interface XlsxReadFormula {
-    // (undocumented)
     col: number;
-    // (undocumented)
     cols?: number;
-    // (undocumented)
     formula: string;
-    // (undocumented)
     row: number;
-    // (undocumented)
     rows?: number;
 }
 
 // @public
 export interface XlsxReadName {
-    // (undocumented)
     formula: string;
-    // (undocumented)
     local: boolean;
-    // (undocumented)
     name: string;
 }
 
@@ -463,7 +419,6 @@ export interface XlsxReadSheet {
         rows: number;
         cols: number;
     }>;
-    // (undocumented)
     name: string;
     names?: XlsxReadName[];
     notes: Array<{
@@ -490,7 +445,6 @@ export interface XlsxSheet {
         format: CellFormat;
     }>;
     charts?: XlsxChart[];
-    // (undocumented)
     columns: XlsxColumn[];
     conditionalFormats?: XlsxConditionalFormat[];
     definedNames?: XlsxDefinedName[];
@@ -514,7 +468,6 @@ export interface XlsxSheet {
         rows: number;
         cols?: number;
     }>;
-    // (undocumented)
     name: string;
     notes?: Array<{
         row: number;
@@ -523,7 +476,6 @@ export interface XlsxSheet {
     }>;
     outline?: number[];
     protection?: SheetProtection;
-    // (undocumented)
     rows: XlsxCell[][];
     summaryRows?: number[];
     validations?: Array<{
@@ -535,8 +487,8 @@ export interface XlsxSheet {
 
 // Warnings were encountered during analysis:
 //
-// dist/modules/excel.d.ts:190:9 - (ae-forgotten-export) The symbol "AnyGrid" needs to be exported by the entry point modules.d.ts
-// dist/modules/excel.d.ts:191:9 - (ae-forgotten-export) The symbol "ImportResult" needs to be exported by the entry point modules.d.ts
+// dist/modules/excel.d.ts:215:9 - (ae-forgotten-export) The symbol "AnyGrid" needs to be exported by the entry point modules.d.ts
+// dist/modules/excel.d.ts:216:9 - (ae-forgotten-export) The symbol "ImportResult" needs to be exported by the entry point modules.d.ts
 
 // (No @packageDocumentation comment for this package)
 

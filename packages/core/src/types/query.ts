@@ -25,21 +25,27 @@ export interface GridQuery {
 
 /** A column as the assistant sees it. */
 export interface QueryColumn {
+  /** The column id, to use in the answer's sort, filter, grouping and pivot. */
   colId: string;
   /** The header text the user sees. */
   header: string;
+  /** The row field the column reads, when it has one. */
   field?: string;
+  /** The column's type, which decides the filter operators that fit it. */
   type: ColumnType;
   /** Choices of a select column: `in` lists take values, text operators compare labels. */
   options?: SelectOption[];
+  /** True when the column is hidden now. */
   hidden: boolean;
-  /** False when the column cannot be sorted / filtered by the user. */
+  /** False when the column cannot be sorted by the user (`sortable: false`). */
   sortable: boolean;
+  /** False when the column cannot be filtered by the user (`filter: false`). */
   filterable: boolean;
 }
 
 /** What `queryAssistant` gets besides the question. */
 export interface QueryContext {
+  /** The grid's data columns (the source columns in pivot mode), hidden ones included. */
   columns: QueryColumn[];
   /** The view now, in the same shape as the answer: an assistant can refine it. */
   current: Required<Omit<GridQuery, 'message'>>;
@@ -63,6 +69,7 @@ export type QueryAssistant = (
 
 /** What `grid.ask()` resolves with, and the payload of the `queryAnswered` event. */
 export interface AskResult {
+  /** The question as asked. */
   question: string;
   /** The assistant's answer; undefined when it failed. */
   query?: GridQuery;

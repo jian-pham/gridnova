@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, mergeControls } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is side-panel.mdx; these are the demos it shows.
@@ -6,6 +7,46 @@ const meta: Meta = { title: 'Data Grid/Layout/Side panel' };
 export default meta;
 
 const rows = makeOrders(300);
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['sidePanel'], { args: { sidePanel: true } }),
+  controlsFor('SidePanelOptions', ['open', 'width'], {
+    prefix: 'sidePanel.',
+    category: 'SidePanelOptions',
+    args: { 'sidePanel.open': 'columns', 'sidePanel.width': 260 },
+  }),
+);
+// `open` is a `SidePanelName`: a select of the panels this demo has
+tryControls.argTypes['sidePanel.open'] = {
+  ...tryControls.argTypes['sidePanel.open'],
+  control: { type: 'select' },
+  options: ['none', 'columns', 'filters'],
+};
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls: sidePanel turns the tabs on, open picks the panel open at start, width sets its width.',
+    [{ sidePanel: false }, { 'sidePanel.open': 'none', 'sidePanel.width': 340 }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const { open, width } = argsWith(args, 'sidePanel.');
+      s.grid<Row>({
+        columns: orderColumns,
+        rowData: rows,
+        getRowId: (r) => r.id,
+        sidePanel: args.sidePanel
+          ? {
+              ...(open && open !== 'none' ? { open: open as 'columns' | 'filters' } : {}),
+              ...(typeof width === 'number' ? { width } : {}),
+            }
+          : false,
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

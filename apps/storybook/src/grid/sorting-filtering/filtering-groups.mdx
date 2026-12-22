@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './filtering-groups.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,15 @@ group.
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+The grid starts filtered to Qty above 150. With `groupAggFiltering` on, that keeps the product
+groups whose Qty sum is above 150; turn it off and the same filter tests orders, and no order has
+a Qty above 20.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -60,20 +70,36 @@ left.
 groupFilter: (group, level) => level === 0 || group.aggregates.qty > group.leafCount * 10,
 ```
 
+Setting and reading the filters is the same as without groups: see
+[Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs). The texts of a
+group filter input are `filterGroupPlaceholder` (the `Σ` placeholder) and `filterGroupTitle`
+(its tooltip, naming the aggregate) in `localeText`.
+
+## State
+
+Nothing on this page adds to `getState()`: the filters are saved as column filters in `filter`,
+and the grouping in `groupBy`.
+
 ## Reference
 
 ### Grid options
 
-| Option              | Type                        | Default | Description                                                |
-| ------------------- | --------------------------- | ------- | ---------------------------------------------------------- |
-| `groupAggFiltering` | `boolean`                   | `false` | Filters on columns with `aggregate` test group aggregates. |
-| `groupFilter`       | `(group, level) => boolean` |         | Keeps only the groups this returns `true` for.             |
+<ApiTable of="GridOptions" pick={['groupAggFiltering', 'groupFilter']} />
 
 ### Column options
 
-| Option      | Type                                                                | Description                                     |
-| ----------- | ------------------------------------------------------------------- | ----------------------------------------------- |
-| `aggregate` | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| string \| function` | The group total that `groupAggFiltering` tests. |
+<ApiTable of="ColumnDef" pick={['aggregate']} />
 
-Setting and reading the filters is the same as without groups: see
-[Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs).
+### Types
+
+<ApiType name="GroupInfo" />
+
+## Related
+
+- [Grouping & aggregation](?path=/docs/data-grid-data-grouping-aggregation--docs): `groupBy` and
+  `aggregate`.
+- [Filter row](?path=/docs/data-grid-sorting-filtering-filter-row--docs): the inputs that show
+  the `Σ` placeholder.
+- [Filter builder](?path=/docs/data-grid-sorting-filtering-filter-builder--docs): the advanced
+  filter, which always tests rows.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

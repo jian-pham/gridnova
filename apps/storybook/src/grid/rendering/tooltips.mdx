@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable } from '../../docs/blocks';
 import * as Stories from './tooltips.stories';
 
 <Meta of={Stories} />
@@ -11,6 +12,13 @@ returns. Headers show their own. Tooltips are plain text and themed with the gri
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+The tooltip options of the Remark column, and the hover delay.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -36,6 +44,8 @@ text, or null for none.
 
 ## Header tooltips
 
+Headers show `headerTooltip`, or their text when it is cut off.
+
 <Canvas of={Stories.HeaderTooltips} />
 
 ```ts
@@ -52,7 +62,8 @@ the next cell. It hides on mouse down, scroll, editing and when the pointer leav
 ## What else shows as a tooltip
 
 - A **validation message** shows as a red tooltip on hover, and when the keyboard reaches the
-  invalid cell (`aria-invalid="true"`; the cell points to the tooltip with `aria-describedby`).
+  invalid cell (`aria-invalid="true"`; the cell under a tooltip points to it with
+  `aria-describedby`). See [Validation](?path=/docs/data-grid-editing-validation--docs).
 - A [cell note](?path=/docs/data-grid-rendering-cell-notes--docs) shows instead of the column's
   `tooltip`. A validation message wins over both.
 - A [link](?path=/docs/data-grid-rendering-links-rich-text--docs) shows its address and how to open
@@ -61,23 +72,30 @@ the next cell. It hides on mouse down, scroll, editing and when the pointer leav
 Tooltips are set with `textContent`: HTML in them is shown as text. Rich tooltips (markup,
 components) are not supported.
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
 ### Column options
 
-| Option          | Type                                                  | Description                                                       |
-| --------------- | ----------------------------------------------------- | ----------------------------------------------------------------- |
-| `tooltip`       | `boolean \| 'overflow' \| (params) => string \| null` | `'overflow'`: when cut off; `true`: always; a function: its text. |
-| `headerTooltip` | `string`                                              | Header tooltip; without it, the text when it is cut off.          |
+Set `tooltip` in `defaultColumn` to give it to every column.
+
+<ApiTable of="ColumnDef" pick={['tooltip', 'headerTooltip']} />
 
 ### Grid options
 
-| Option          | Type                 | Default | Description                             |
-| --------------- | -------------------- | ------- | --------------------------------------- |
-| `tooltipDelay`  | `number`             | `500`   | Milliseconds of hover before a tooltip. |
-| `defaultColumn` | `Partial<ColumnDef>` |         | Sets `tooltip` for every column.        |
+<ApiTable of="GridOptions" pick={['tooltipDelay']} />
 
-### Theming
+### Styling
 
-`--gn-tooltip-bg`, `--gn-tooltip-fg`, `--gn-tooltip-error-bg`, or the `.gn-tooltip` class
-(`.gn-tooltip-note` for notes).
+The CSS variables `--gn-tooltip-bg`, `--gn-tooltip-fg` and `--gn-tooltip-error-bg`, or the
+`.gn-tooltip` class (`.gn-tooltip-note` for notes).
+
+## Related
+
+- [Cell notes](?path=/docs/data-grid-rendering-cell-notes--docs): notes show in the tooltip.
+- [Validation](?path=/docs/data-grid-editing-validation--docs): error messages on hover.
+- [Column definitions](?path=/docs/data-grid-columns-column-definitions--docs): `defaultColumn`.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) in the API reference.

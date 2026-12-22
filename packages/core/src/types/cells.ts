@@ -1,6 +1,8 @@
 /** A cell, named by its row id and column id. */
 export interface CellRef {
+  /** The row's id (`getRowId`). */
   rowId: string | number;
+  /** The column's id. */
   colId: string;
 }
 
@@ -9,8 +11,11 @@ export interface CellRef {
  * through sort, filter and grouping.
  */
 export interface CellNote {
+  /** The id of the row the note belongs to. */
   rowId: string | number;
+  /** The id of the column the note belongs to. */
   colId: string;
+  /** The note's text, shown as plain text. */
   text: string;
 }
 
@@ -26,8 +31,11 @@ export type CellMetaSource = 'edit' | 'api' | 'paste' | 'undo' | 'redo';
  * column's `align` and `conditionalFormats`; the column's `cellStyle` still comes last.
  */
 export interface CellFormat {
+  /** Bold text. */
   bold?: boolean;
+  /** Italic text. */
   italic?: boolean;
+  /** Underlined text. */
   underline?: boolean;
   /** Text color, a CSS color. `#rgb` / `#rrggbb` / `rgb()` also go into Excel exports. */
   color?: string;
@@ -40,16 +48,20 @@ export interface CellFormat {
    * exports that draw a plain fill; the Excel export writes it back as a gradient fill.
    */
   gradient?: string;
+  /** Horizontal alignment of the cell's content; wins over the column's `align`. */
   align?: 'left' | 'center' | 'right';
   /**
    * An Excel number format code (`#,##0.00`, `0%`, `d mmm yyyy`): numbers and dates of the
    * cell are shown through it instead of the column's format. Excel import (`'full'`) sets it.
    */
   numberFormat?: string;
-  /** Borders, as CSS borders (`1px solid #000`). Excel import (`'full'`) sets them. */
+  /** Top border, as a CSS border (`1px solid #000`). Excel import (`'full'`) sets borders. */
   borderTop?: string;
+  /** Right border, as a CSS border. */
   borderRight?: string;
+  /** Bottom border, as a CSS border. */
   borderBottom?: string;
+  /** Left border, as a CSS border. */
   borderLeft?: string;
   /**
    * Diagonal borders as CSS borders: `Down` from the top left to the bottom right corner,
@@ -57,6 +69,10 @@ export interface CellFormat {
    * holds one line style for both, so the export writes `Down`'s when both are set.
    */
   borderDiagonalUp?: string;
+  /**
+   * Diagonal border from the top left to the bottom right corner, as a CSS border. The Excel
+   * export writes its line style when both diagonals are set.
+   */
   borderDiagonalDown?: string;
   /**
    * Font family name (`Arial`). Excel import (`'full'`) sets it when it is not the workbook's
@@ -84,9 +100,13 @@ export interface CellFormat {
  * It is not security: anyone with the file can take the protection out.
  */
 export interface ProtectionHash {
+  /** The hash's name: `SHA-512` (as Excel writes it) or `legacy`, Excel's old 16-bit hash. */
   algorithm: string;
+  /** The hash in Base64, or four hex digits for `legacy`. */
   value: string;
+  /** The salt in Base64 (SHA-512 only). */
   salt?: string;
+  /** Hashing rounds (SHA-512 only); a hash made here uses 100000. */
   spinCount?: number;
 }
 
@@ -133,8 +153,11 @@ export type CellFormatPatch = { [K in keyof CellFormat]?: CellFormat[K] | null }
 
 /** A cell's format, as `cellFormats` takes and `getCellFormats` returns it. */
 export interface CellFormatEntry {
+  /** The id of the cell's row. */
   rowId: string | number;
+  /** The id of the cell's column. */
   colId: string;
+  /** The cell's format. */
   format: CellFormat;
 }
 
@@ -151,22 +174,30 @@ export interface UserFormattingOptions {
  * format, else the grid's). Colors are CSS colors; `fontSize` is in points.
  */
 export interface RichTextRun {
+  /** The run's text. */
   text: string;
+  /** Bold text. */
   bold?: boolean;
+  /** Italic text. */
   italic?: boolean;
+  /** Underlined text. */
   underline?: boolean;
   /** Struck through. */
   strike?: boolean;
+  /** Text color, a CSS color. */
   color?: string;
+  /** Font family name (`Arial`). */
   fontFamily?: string;
+  /** Font size in points. */
   fontSize?: number;
 }
 
 /**
  * A cell value made of runs of text, each with its own look (part of the text bold, part
  * red), as Excel's rich text. Its text is the runs' texts joined: sorting, filtering, find,
- * formulas, CSV and the clipboard's text see that. See [Rich text](#rich-text).
+ * formulas, CSV and the clipboard's text see that.
  */
 export interface RichText {
+  /** The runs of text, in order. */
   richText: RichTextRun[];
 }

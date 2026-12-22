@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable } from '../../docs/blocks';
 import * as Stories from './themes.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,13 @@ is a class that sets them (see [Styling](?path=/docs/data-grid-appearance-stylin
 | Module | Entry                                         | In `gridnova` | In `gridnova/lite` |
 | ------ | --------------------------------------------- | ------------- | ------------------ |
 | core   | `gridnova/style.css`, `gridnova/themes/*.css` | yes           | yes                |
+
+## Try it
+
+The shipped theme classes and the heights, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -51,11 +59,18 @@ import 'gridnova/themes/ledger.css';
 createGrid(el, { theme: 'gn-theme-ledger', columns, rowData });
 ```
 
-| Class             | Stylesheet                   | Look                                                                     |
-| ----------------- | ---------------------------- | ------------------------------------------------------------------------ |
-| `gn-theme-ledger` | `gridnova/themes/ledger.css` | Neutral business: warm greys, ink-blue accent, square corners.           |
-| `gn-theme-paper`  | `gridnova/themes/paper.css`  | Lifted by a shadow, no vertical lines, 14px type, teal accent.           |
-| `gn-theme-ticker` | `gridnova/themes/ticker.css` | Data-dense: 12px type, uppercase headers, tabular figures, amber accent. |
+| Class             | Stylesheet                   | Look                                                                                                                                                      |
+| ----------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gn-theme-ledger` | `gridnova/themes/ledger.css` | Neutral business: warm greys, ink-blue accent, square corners, a firmer line under the header, tabular figures in every cell.                             |
+| `gn-theme-paper`  | `gridnova/themes/paper.css`  | A surface lifted by its shadow instead of a border, no vertical lines (except in spreadsheet mode), 14px type, rounded corners, teal accent.              |
+| `gn-theme-ticker` | `gridnova/themes/ticker.css` | Data-dense: 12px type, uppercase 11px headers, slimmer toolbar, status bar and pager, tabular figures, amber accent (bright amber on near-black in dark). |
+
+Each preset sets every color variable (surfaces, text, lines, accent, row states, shadows,
+tooltips) and the chart slots `--gn-chart-1` … `--gn-chart-8`, light and dark, so no default
+color shows through anywhere the grid draws. Beyond variables a preset has only the few rules
+variables cannot express (Paper's shadow in place of the border, Ticker's uppercase headers,
+square dialog corners in Ledger and Ticker), each scoped to its class: loading a preset changes
+no other grid.
 
 Row and header heights are options, not CSS: give Ticker `density: 'compact'` and Paper
 `rowHeight: 40, headerHeight: 44` (see [Density & sizing](?path=/docs/data-grid-appearance-density-sizing--docs)).
@@ -71,13 +86,17 @@ Add `gn-theme-dark` to a preset's class for its dark variant.
 createGrid(el, { theme: 'gn-theme-ledger gn-theme-dark', columns, rowData });
 ```
 
-Every preset, light and dark, keeps text at 4.5:1 contrast and passes axe (WCAG 2.2 AA) in the
-browser tests.
+Every preset, light and dark, passes axe (WCAG 2.2 AA, color contrast included) in every
+Storybook story (in dark, all but the two that paint light colors of their own) and in each
+pop-up, and keeps the system colors of a forced-colors mode. Text colors keep 4.5:1 on every
+surface and tint they sit on, and the chart colors 3:1 against the background.
 
 ## Your own theme from a preset
 
-Copy the preset's file from `node_modules/gridnova/dist/themes/`, rename the class and change the
-values. Keep the dark variant as the same class plus `gn-theme-dark`, and set
+Copy the preset's file from `node_modules/gridnova/dist/themes/` into your project, rename the
+class (`gn-theme-ledger` → `my-theme`) and change the values; load it instead of the preset.
+The variables are on `:is(.gn-root, .gn-chart-inline).my-theme`, which outranks the defaults
+whatever order the stylesheets load in, and a chart placed outside the grid takes them too. Keep the dark variant as the same class plus `gn-theme-dark`, and set
 `--gn-focus-border` and `--gn-range-border` inside `@media (forced-colors: none)` so that
 [forced colors](?path=/docs/data-grid-appearance-styling--docs) still win. To change a few values
 of a preset instead, override them after it with a selector at least as specific as the
@@ -89,11 +108,22 @@ preset's:
 }
 ```
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option  | Type     | Default | Description                                     |
-| ------- | -------- | ------- | ----------------------------------------------- |
-| `theme` | `string` |         | Classes added to the root, separated by spaces. |
-| `id`    | `string` |         | The root's `id`, to style one grid of several.  |
+<ApiTable of="GridOptions" pick={['theme', 'id', 'density']} />
+
+## Related
+
+- [Styling](?path=/docs/data-grid-appearance-styling--docs): the custom properties and the
+  classes of the parts.
+- [Density & sizing](?path=/docs/data-grid-appearance-density-sizing--docs): row and header
+  heights.
+- [Accessibility](?path=/docs/data-grid-appearance-accessibility--docs): contrast and
+  forced colors.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

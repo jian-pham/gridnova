@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { Grid } from 'gridnova';
+import { argsWith, controlsFor } from '../docs/controls';
 import { mount, params, type Row, type Scope } from '../support';
 import { budget, budgetColumns } from './sheet-data';
 
@@ -31,6 +32,35 @@ function inputSheet(s: Scope): Grid<Row> {
   );
   return grid;
 }
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor(
+  'SheetProtection',
+  ['allowFormatCells', 'allowFormatColumns', 'allowInsertRows', 'allowSort', 'allowFilter'],
+  { prefix: 'protection.', category: 'protectSheet' },
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'The sheet is protected and only the quarter cells are unlocked. Turn the allow… flags on in Controls to let the user sort, filter, format or insert rows; what is refused is logged.',
+    [
+      {
+        'protection.allowFormatCells': true,
+        'protection.allowFormatColumns': true,
+        'protection.allowInsertRows': true,
+        'protection.allowSort': true,
+        'protection.allowFilter': true,
+      },
+    ],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = inputSheet(s);
+      grid.protectSheet(argsWith(args, 'protection.'));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { makeOrders, money, mount, params, STATUSES, type Row, type Scope } from '../../support';
 
 // The guide is responsive-list-view.mdx; these are the demos it shows.
@@ -46,6 +47,57 @@ const card = (data: Row) => ({
     data.product,
   )} × ${esc(data.qty)} · ${esc(data.region)}</div></div>`,
 });
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['responsive'], { args: { responsive: true } }),
+  controlsFor('ColumnDef', ['hidingPriority'], {
+    prefix: 'date.',
+    category: 'Date column',
+    args: { 'date.hidingPriority': 1 },
+  }),
+  controlsFor('ColumnDef', ['hidingPriority'], {
+    prefix: 'region.',
+    category: 'Region column',
+    args: { 'region.hidingPriority': 3 },
+  }),
+  controlsFor('ListViewOptions', ['breakpoint', 'rowHeight'], {
+    prefix: 'listView.',
+    category: 'listView',
+    args: { 'listView.breakpoint': 0, 'listView.rowHeight': 64 },
+  }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls and narrow the grid with the buttons. The columns with the lowest hidingPriority hide first. Below listView.breakpoint pixels the rows become cards (0 keeps the table).',
+    [{ responsive: false, 'listView.breakpoint': 600, 'region.hidingPriority': 0 }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const box = sizedBox(s, [900, 600, 420, 320], 600);
+      const byField: Record<string, Record<string, unknown>> = {
+        date: argsWith(args, 'date.'),
+        region: argsWith(args, 'region.'),
+      };
+      const grid = s.grid<Row>(
+        {
+          ...gridArgs(args),
+          columns: columns.map((c) =>
+            'field' in c && byField[String(c.field)] ? { ...c, ...byField[String(c.field)] } : c,
+          ),
+          rowData: rows,
+          getRowId: (r) => r.id,
+          listView: { ...argsWith(args, 'listView.'), renderer: ({ data }) => card(data) },
+        },
+        { parent: box },
+      );
+      grid.on('responsiveColumnsChanged', (e) => s.log(`hidden: ${e.hidden.join(', ') || 'none'}`));
+      grid.on('listViewChanged', (e) => s.log(e.active ? 'cards' : 'table'));
+    }),
+};
 
 export const Responsive: StoryObj = {
   name: 'Responsive columns',

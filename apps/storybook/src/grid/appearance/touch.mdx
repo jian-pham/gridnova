@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiTable } from '../../docs/blocks';
 import * as Stories from './touch.stories';
 
 <Meta of={Stories} />
@@ -28,23 +29,33 @@ Try it with a touch screen, or with the touch emulation of the browser's develop
 
 ## The phone's own pickers
 
-`nativeControls: 'touch'` uses the browser's own `select` instead of the grid's themed drop-downs
-on touch screens only; `true` uses it everywhere.
+`nativeControls: 'touch'` uses the browser's own controls instead of the grid's themed ones on
+touch screens only: its `<select>` for drop-downs and its date and time boxes for dates and
+times. `true` uses them everywhere.
 
 <Canvas of={Stories.NativeControls} />
 
-For narrow screens, see responsive columns and the list view, which shows rows as cards.
+For narrow screens, see [responsive columns and the list view](?path=/docs/data-grid-layout-responsive-list-view--docs),
+which shows rows as cards.
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
-### Options
+### Grid options
 
-| Option           | Type                 | Default | Description                                       |
-| ---------------- | -------------------- | ------- | ------------------------------------------------- |
-| `nativeControls` | `boolean \| 'touch'` | `false` | The browser's own `select` instead of the grid's. |
+<ApiTable of="GridOptions" pick={['nativeControls']} />
 
 ### Events
 
-| Event             | Payload                 | Cancelable                                   |
-| ----------------- | ----------------------- | -------------------------------------------- |
-| `cellContextMenu` | cell params and `event` | `event.preventDefault()` skips the cell menu |
+<ApiEvents pick={['cellContextMenu']} />
+
+## Related
+
+- [Responsive & list view](?path=/docs/data-grid-layout-responsive-list-view--docs): narrow
+  screens.
+- [Editors](?path=/docs/data-grid-editing-editors--docs): the controls `nativeControls` replaces.
+- [Menus](?path=/docs/data-grid-layout-menus--docs): the menu a long press opens.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

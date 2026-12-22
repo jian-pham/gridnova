@@ -9,6 +9,7 @@ export type MenuItem = MenuEntry | 'separator';
 export interface MenuEntry {
   /** Stable id, so a `headerMenu` function can find, move or drop built-in items. */
   id?: string;
+  /** The text shown. */
   label: string;
   /** Any icon: SVG / HTML string, element, or a function returning a node. */
   icon?: IconSpec;
@@ -27,6 +28,7 @@ export interface MenuEntry {
    * or closes the branch (the button, or Right and Left).
    */
   expanded?: boolean;
+  /** Shows the item greyed out; it cannot be chosen. */
   disabled?: boolean;
   /** Extra class on the item. */
   className?: string;
@@ -52,6 +54,7 @@ export interface HeaderGroupMenuParams<T = RowData> {
 }
 
 export interface HeaderMenuParams<T = RowData> {
+  /** The column whose header menu opens. */
   column: Column<T>;
   /** The built-in items for this column. Return them changed, filtered or extended. */
   items: MenuItem[];

@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable } from '../../docs/blocks';
 import * as Stories from './right-to-left.stories';
 
 <Meta of={Stories} />
@@ -47,10 +48,24 @@ Alt+Right and Alt+Left widen and narrow a column, swapped right to left (see
 The PDF export does not shape right-to-left text. The file exports (Excel, PDF, Word) do not
 read `rtl`: their tables run left to right.
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option | Type      | Default | Description           |
-| ------ | --------- | ------- | --------------------- |
-| `rtl`  | `boolean` | `false` | Right-to-left layout. |
+<ApiTable of="GridOptions" pick={['rtl']} />
+
+### Column options
+
+<ApiTable of="ColumnDef" pick={['pinned']} />
+
+## Related
+
+- [Localization](?path=/docs/data-grid-appearance-localization--docs): translations and
+  `locale`.
+- [Pinning](?path=/docs/data-grid-columns-pinning--docs): the start and end sides.
+- [Keyboard](?path=/docs/data-grid-appearance-keyboard--docs): arrow keys right to left.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

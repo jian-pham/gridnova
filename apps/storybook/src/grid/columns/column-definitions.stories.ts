@@ -1,10 +1,40 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef, GridPlugin } from 'gridnova';
+import { argsWith, controlsFor } from '../../docs/controls';
 import { makeOrders, money, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is column-definitions.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Columns/Column definitions' };
 export default meta;
+
+// the options of one column, as controls described from the core's comments
+const tryControls = controlsFor('ColumnDef', ['field', 'header', 'width', 'editable'], {
+  prefix: 'customer.',
+  category: 'Customer column',
+  args: { 'customer.field': 'customer', 'customer.header': 'Customer', 'customer.width': 180 },
+});
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the Customer column in Controls: the row property it shows (field), its header text, its width, and whether it can be edited (double-click a cell).',
+    [{ 'customer.field': 'product', 'customer.editable': true }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        columns: [
+          { field: 'code', header: 'Order', width: 120 },
+          { field: 'customer', ...argsWith(args, 'customer.') },
+          { field: 'qty', header: 'Qty', width: 80, type: 'number' },
+          { field: 'price', header: 'Price', width: 110, type: 'number', numberFormat: money },
+        ],
+        rowData: makeOrders(100),
+        getRowId: (r) => r.id,
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

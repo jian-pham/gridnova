@@ -27,6 +27,7 @@ one page per feature, and each page says which module brings it and how to impor
 | [Scheduler](?path=/docs/scheduler-overview--docs)              | Resource scheduling                                                                                   | not built        |
 | [Kanban](?path=/docs/kanban-overview--docs)                    | Cards in columns                                                                                      | not built        |
 | [Event](?path=/docs/event-overview--docs)                      | —                                                                                                     | not built        |
+| [API Reference](?path=/docs/api-reference-overview--docs)      | Every option, column setting, method, event, state part and type, drawn from the source comments      | built            |
 | Showcase                                                       | Large demos that combine many features (the stories from before these docs)                           | —                |
 
 ## Every page has
@@ -34,11 +35,17 @@ one page per feature, and each page says which module brings it and how to impor
 1. **What the feature does**, in a few lines.
 2. **The module table**: the module, its entry point, and whether `gridnova` and
    `gridnova/lite` already register it.
-3. **Live demos.** "Show code" under a demo gives the `createGrid` call with the options the
+3. **Try it**, where a feature has options to play with: a demo whose Controls are the page's
+   main options, to change them live.
+4. **Live demos.** "Show code" under a demo gives the `createGrid` call with the options the
    demo used.
-4. **Reference**: the options, methods and events of the feature.
+5. **State**: what `getState()` keeps of the feature.
+6. **Reference**: the options, methods and events of the feature, drawn from the comments in the
+   source, so they say the same as your editor's tooltips.
+7. **Related**: other pages and the API Reference pages to read next.
 
-The full reference of every option, method and event is `docs/API.md` in the repository, and
-the generated TypeScript reference is published next to this Storybook.
+The full reference of every option, method, event and type is the
+[API Reference](?path=/docs/api-reference-overview--docs) section; the generated TypeScript
+reference is published next to this Storybook.
 
 Start with [Getting started](?path=/docs/introduction-getting-started--docs).

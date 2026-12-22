@@ -11,10 +11,13 @@ import { cleanRuns, hasLook, RUN_KEYS, runLook, sameLook, type RunLook } from '.
 export interface ClipboardHtmlCell {
   /** The text the cell copies as (the same as in the tab-separated text). */
   text: string;
+  /** The cell's look (font, colors, borders, alignment), written as inline styles. */
   format?: CellFormat | null;
   /** The number Excel should store (`x:num`): set for numbers and dates (as serials). */
   num?: number;
+  /** Columns a merged area starting here covers (`colspan`); 1 or absent for one. */
   colSpan?: number;
+  /** Rows a merged area starting here covers (`rowspan`); 1 or absent for one. */
   rowSpan?: number;
   /** Under a merged area whose first cell is in the copy: no `<td>` of its own. */
   covered?: boolean;

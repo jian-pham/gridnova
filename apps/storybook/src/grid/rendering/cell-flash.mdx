@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './cell-flash.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,14 @@ other data that changes while the user watches.
 | Module  | Entry                    | In `gridnova` | In `gridnova/lite` |
 | ------- | ------------------------ | ------------- | ------------------ |
 | `flash` | `gridnova/modules/flash` | yes           | yes                |
+
+## Try it
+
+Prices and volumes move every second. Turn flashing on or off for the grid and for the Volume
+column, and change how long a flash lasts.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -58,28 +67,37 @@ grid.applyTransaction({ update: rows }, { flash: true });
 To slide rows to their new place after a sort or filter instead, see
 [Row animation](?path=/docs/data-grid-rows-row-animation--docs).
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
 ### Grid options
 
-| Option          | Type      | Default | Description                              |
-| --------------- | --------- | ------- | ---------------------------------------- |
-| `flashChanges`  | `boolean` | `false` | Cells light up when their value changes. |
-| `flashDuration` | `number`  | `1000`  | Milliseconds a flash lasts.              |
+<ApiTable of="GridOptions" pick={['flashChanges', 'flashDuration']} />
 
 ### Column options
 
-| Option  | Type      | Description                                           |
-| ------- | --------- | ----------------------------------------------------- |
-| `flash` | `boolean` | Flash this column; default the grid's `flashChanges`. |
+<ApiTable of="ColumnDef" pick={['flash']} />
 
 ### Methods
 
-| Method                            | Description                                  |
-| --------------------------------- | -------------------------------------------- |
-| `flashCells({ rows?, columns? })` | Flashes cells now.                           |
-| `applyTransaction(tx, { flash })` | `flash` flashes the cells this push changed. |
+<ApiMethods pick={['flashCells', 'applyTransaction']} />
 
-### Theming
+### Transaction options
 
-`--gn-flash-up`, `--gn-flash-down`, `--gn-flash-change`.
+The second argument of `applyTransaction`.
+
+<ApiTable of="TransactionOptions" />
+
+### Styling
+
+The colors are the CSS variables `--gn-flash-up`, `--gn-flash-down` and `--gn-flash-change`.
+
+## Related
+
+- [Transactions](?path=/docs/data-grid-data-transactions--docs): pushing rows into the grid.
+- [Live updates](?path=/docs/data-grid-data-live-updates--docs): data that changes while the user watches.
+- [Row animation](?path=/docs/data-grid-rows-row-animation--docs): rows that slide to their new place.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

@@ -5,8 +5,11 @@ import { isSame } from '../utils/value';
 
 /** One node of a tree select. */
 export interface TreeOption {
+  /** The value stored in the cell when the node is picked. */
   value: unknown;
+  /** The text shown for the node. */
   label: string;
+  /** The nodes under it. */
   children?: TreeOption[];
   /** Shown but cannot be picked or (un)checked. */
   disabled?: boolean;
@@ -23,17 +26,28 @@ export interface TreeSelectOptions<T = RowData> {
   multiple?: boolean;
   /** Only nodes without children are picked (stored, in multiple mode). */
   leafOnly?: boolean;
-  /** A search box over the tree. Default true. */
+  /**
+   * A search box over the tree.
+   * @defaultValue true
+   */
   search?: boolean;
   /** Show the whole path ("Asia / Vietnam / Hanoi") instead of the label. */
   showPath?: boolean;
-  /** Between the parts of a path. Default " / ". */
+  /**
+   * Between the parts of a path.
+   * @defaultValue ' / '
+   */
   separator?: string;
 }
 
 /** Options of `treeLabel`. */
 export interface TreeLabelOptions {
+  /** Gives the whole path ("Asia / Vietnam / Hanoi") instead of the node's label. */
   showPath?: boolean;
+  /**
+   * Between the parts of a path.
+   * @defaultValue ' / '
+   */
   separator?: string;
 }
 

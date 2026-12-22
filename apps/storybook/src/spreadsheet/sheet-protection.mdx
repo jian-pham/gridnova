@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './sheet-protection.stories';
 
 <Meta of={Stories} />
@@ -12,6 +13,13 @@ input cells first, then protect.
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+What a protected sheet still allows, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -29,15 +37,20 @@ grid.on('protectionBlocked', (e) => toast(`${e.colId} is protected`));
 ```
 
 - **Locked cells** refuse typing, F2, double-click, the formula bar, the row form, paste, fill,
-  Delete and find and replace. A cut over a locked cell is refused whole. The refusal is read out
-  (`protectedCell` in `localeText`) and reported once per operation by `protectionBlocked`.
+  Delete and find and replace, which skip them as they skip read-only cells. A cut over a locked
+  cell is refused whole, as in Excel, since its cells could not be cleared. The refusal is read out
+  (`protectedCell` in `localeText`) and reported once per operation by `protectionBlocked`, with
+  the first refused cell.
 - Enter on a locked cell moves on quietly. A cell that is read-only for another reason stays
   read-only when unlocked.
 - Merging and unmerging are refused while protected; freezing panes, selecting, copying, pinning
   and moving columns stay allowed.
 - **Code is not stopped**: `setValue`, `applyTransaction`, `setCellFormat`, `insertColumn`,
-  `setSortModel` and the rest work as before. `setOptions({ protection: false })` takes the
-  protection off without a password.
+  `setSortModel` and the rest work as before (as Excel's macros can with `UserInterfaceOnly`).
+  `setOptions({ protection: false })` takes the protection off without a password.
+- `locked` is a part of the cell format: `setCellFormat(cells, { locked: false })` unlocks,
+  `{ locked: null }` (or `true`) locks again; only `false` is kept. It is undoable like any
+  format, and a paste with formats keeps the target cell's `locked` (HTML says nothing of it).
 
 ## Protect and unprotect
 
@@ -68,55 +81,61 @@ The `allow…` flags are the check boxes of Excel's dialog, all false by default
 
 <Canvas of={Stories.Allow} />
 
-| Flag                 | Allows                                                                           |
-| -------------------- | -------------------------------------------------------------------------------- |
-| `allowFormatCells`   | Ctrl+B / I / U, the format menu, and the formats of a paste with `pasteFormats`. |
-| `allowFormatColumns` | Resize, autosize, hide and show columns from the header.                         |
-| `allowFormatRows`    | Hide and show rows from the row numbers.                                         |
-| `allowInsertColumns` | Insert columns (spreadsheet cell menu).                                          |
-| `allowInsertRows`    | Insert rows (spreadsheet cell and row number menus).                             |
-| `allowDeleteColumns` | Delete columns.                                                                  |
-| `allowDeleteRows`    | Delete rows.                                                                     |
-| `allowSort`          | Sort: header click, keys and menu.                                               |
-| `allowFilter`        | Filter: filter button and popup, filter row, filter builder.                     |
-| `allowNotes`         | Add, edit and delete notes (Excel's "Edit objects").                             |
+| Flag                 | Allows                                                                            |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `allowFormatCells`   | Ctrl+B / I / U, the format menu, and the formats of a paste with `pasteFormats`.  |
+| `allowFormatColumns` | Resize, autosize, hide and show columns from the header.                          |
+| `allowFormatRows`    | Hide and show rows from the row numbers.                                          |
+| `allowInsertColumns` | Insert columns (spreadsheet cell menu).                                           |
+| `allowInsertRows`    | Insert rows (spreadsheet cell and row number menus).                              |
+| `allowDeleteColumns` | Delete columns.                                                                   |
+| `allowDeleteRows`    | Delete rows.                                                                      |
+| `allowSort`          | Sort: header click, keys and menu.                                                |
+| `allowFilter`        | Filter: filter button and popup, filter row, filter builder.                      |
+| `allowNotes`         | Add, edit and delete notes (Excel's "Edit objects"): the note items and Shift+F2. |
 
 ## Excel
 
 Excel export writes the protection with its flags and hash, and `locked: false` as the cell
-style's protection, so Excel and LibreOffice protect the same cells. An import with
-`protection: true` protects the grid as the sheet was, with its flags and password hash.
+style's protection, so Excel and LibreOffice protect the same cells (also with
+`includeCellFormats: false`). An import with `protection: true` (part of `xlsx: 'full'`) protects
+the grid as the sheet was, with its flags and password hash, after the rows are in, and gives the
+unlocked cells `locked: false`. The hash may be SHA-512 or Excel's old 16-bit hash; a hash of
+another algorithm cannot be checked, and `unprotectSheet` then refuses every password.
+`readXlsxSheet(bytes, { protection: true })` returns both (`protection`, and `locked` in
+`formats`).
+
+## State
+
+Nothing on this page is part of `getState()`. Store `getSheetProtection()` (its `hash`, never the
+password) and give it back as `protection`, with the `locked: false` cells in `cellFormats`.
 
 ## Reference
 
-### Options
+### Grid options
 
-| Option       | Type                         | Default       | Description                                                    |
-| ------------ | ---------------------------- | ------------- | -------------------------------------------------------------- |
-| `protection` | `boolean \| SheetProtection` | no protection | `true` or an object protects; `false` adds Locked to the menu. |
+<ApiTable of="GridOptions" pick={['protection']} />
 
-### `SheetProtection`
+### Protection
 
-| Setting    | Type             | Description                                            |
-| ---------- | ---------------- | ------------------------------------------------------ |
-| `password` | `string`         | Kept as a hash only.                                   |
-| `hash`     | `ProtectionHash` | A hash as a file holds it (an Excel import gives one). |
-| `allow…`   | `boolean`        | See the table above.                                   |
+<ApiType name="SheetProtection" />
+
+<ApiType name="ProtectionHash" />
 
 ### Methods
 
-| Method                      | Description                                             |
-| --------------------------- | ------------------------------------------------------- |
-| `protectSheet(protection?)` | Protects the sheet.                                     |
-| `unprotectSheet(password?)` | False, and still protected, when the password is wrong. |
-| `isSheetProtected()`        | True while protected.                                   |
-| `getSheetProtection()`      | The flags and the hash, or null.                        |
+<ApiMethods pick={['protectSheet', 'unprotectSheet', 'isSheetProtected', 'getSheetProtection']} />
 
 ### Events
 
-| Event               | Payload                    | Cancelable |
-| ------------------- | -------------------------- | ---------- |
-| `protectionChanged` | `protected`                | no         |
-| `protectionBlocked` | `action`, `rowId`, `colId` | no         |
+<ApiEvents pick={['protectionChanged', 'protectionBlocked']} />
 
-`action` is `edit`, `paste`, `fill`, `cut`, `clear` or `replace`.
+## Related
+
+- [Cell formats](?path=/docs/spreadsheet-cell-formats--docs): `locked` is part of the format.
+- [Spreadsheet mode](?path=/docs/spreadsheet-spreadsheet-mode--docs): the insert and delete items
+  the `allow…` flags cover.
+- [Excel export](?path=/docs/data-grid-import-export-excel-export--docs) and
+  [Importing files](?path=/docs/data-grid-import-export-importing-files--docs).
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Events](?path=/docs/api-reference-events--docs) in the API reference.

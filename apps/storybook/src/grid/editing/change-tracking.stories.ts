@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef, Grid } from 'gridnova';
+import { controlsFor, gridArgs } from '../../docs/controls';
 import {
   delay,
   makeOrders,
@@ -41,6 +42,44 @@ function editButtons(s: Scope, bar: HTMLElement, grid: Grid<Row>): void {
   grid.on('changesCommitted', update);
   grid.on('changesReverted', update);
 }
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor('GridOptions', ['statusColumn', 'hideDeletedRows'], {
+  args: { statusColumn: true },
+});
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls. Edit, add and delete rows, then Save (to a pretend server, 300 ms), Commit or Discard.',
+    [{ statusColumn: false, hideDeletedRows: true }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns,
+        rowData: makeOrders(40),
+        getRowId: (r) => r.id,
+        editable: true,
+        checkboxColumn: true,
+        rowSelection: 'multiple',
+        onSave: async ({ rows }) => {
+          await delay(300);
+          s.log(`onSave ${rows.map((r) => `${r.id}:${r._status}`).join(', ')}`);
+        },
+      });
+      editButtons(s, bar, grid);
+      s.button(bar, 'Save', async () => {
+        const r = await grid.save();
+        s.log(`save → ok: ${r.ok}${r.reason ? `, reason: ${r.reason}` : ''}`);
+      });
+      s.button(bar, 'Commit', () => grid.commitChanges());
+      s.button(bar, 'Discard', () => grid.revertChanges());
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './full-row-editing.stories';
 
 <Meta of={Stories} />
@@ -12,6 +13,13 @@ as it will be, so a rule that compares two columns sees both new values.
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+The grid options on this page, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -28,12 +36,19 @@ createGrid(el, { columns, rowData, editable: true, editType: 'row' });
 | Enter                           | Save the row                                     |
 | Escape                          | Cancel the whole row                             |
 
-- Each cell still asks `beforeEdit`, which can leave a cell out.
+- `startEditing()` opens the row too. The keyboard goes to the cell that was focused, or the
+  first editor, and the grid's focused cell follows the editor you are in.
+- Each cell still asks `beforeEdit`, which can leave a cell out. A cell hidden under another
+  cell's `colSpan` gets no editor and keeps its value.
 - A save writes every changed cell as **one undo step** with source `'edit'` (one
   `cellValuesChanged`). Saving without a change writes nothing.
-- Clicking another row saves the edited one first. Focus leaving the grid does not end the
-  edit; sorting, filtering or new data save the row, or cancel it when it is invalid.
-- The edited row stays in the page while scrolled out of view, so nothing typed is lost.
+- Clicking another row saves the edited one first; when it is invalid it stays open and the
+  click does nothing. Clicking a read-only cell of the edited row keeps the row open. Focus
+  leaving the grid does not end the edit.
+- Sorting, filtering, changing columns or data, `save()` and the other operations that redraw
+  rows save the row, or cancel it when it is invalid.
+- The edited row stays in the page while scrolled out of view, and editors of columns scrolled
+  out sideways keep what was typed, so nothing is lost.
 
 ## Edit, Save and Cancel buttons
 
@@ -51,8 +66,9 @@ styled with `.gn-row-action` (`.gn-row-action-save` for the main one), the edite
 
 Saving checks every edited cell (`required`, `rules`, `validator`) and `rowValidator`. When
 something fails the row stays open, the invalid editors are marked (`gn-editor-invalid`),
-`validationError` fires with `rejected: true` for each, and the first message shows on its
-editor. Columns in `highlight` mode do not stop the save. See
+`validationError` fires with `rejected: true` for each, and the first message shows in a
+tooltip on its editor (a `_row` message on the editor you are in). Columns in `highlight` mode
+do not stop the save: their values go in and are marked. See
 [Validation](?path=/docs/data-grid-editing-validation--docs).
 
 <Canvas of={Stories.Invalid} />
@@ -65,28 +81,35 @@ row is invalid and stays open. `isEditing` is true while a row is open too.
 
 <Canvas of={Stories.FromCode} />
 
+```ts
+grid.on('rowEditStop', ({ node, cancelled }) =>
+  console.log(node.id, cancelled ? 'cancelled' : 'saved'),
+);
+```
+
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
 ### Grid options
 
-| Option           | Type                        | Default  | Description                                            |
-| ---------------- | --------------------------- | -------- | ------------------------------------------------------ |
-| `editType`       | `'cell' \| 'row' \| 'form'` | `'cell'` | `'row'` opens every editable cell of the row.          |
-| `rowEditActions` | `boolean`                   | `false`  | Edit / Save / Cancel buttons in a column pinned right. |
+<ApiTable of="GridOptions" pick={['editType', 'rowEditActions']} />
 
 ### Methods
 
-| Method                     | Description                                              |
-| -------------------------- | -------------------------------------------------------- |
-| `startRowEdit(id, colId?)` | Opens a row; false when it is not shown or not editable. |
-| `stopRowEdit(cancel?)`     | Saves (or cancels) it; false when invalid.               |
-| `isRowEditing`             | A row is open.                                           |
+<ApiMethods pick={['startRowEdit', 'stopRowEdit', 'isRowEditing']} />
 
 ### Events
 
-| Event          | Payload             | Cancelable |
-| -------------- | ------------------- | ---------- |
-| `rowEditStart` | `node`              | no         |
-| `rowEditStop`  | `node`, `cancelled` | no         |
+<ApiEvents pick={['rowEditStart', 'rowEditStop']} />
 
 `editStart` and `editStop` do not fire for the cells of a row.
+
+## Related
+
+- [Cell editing](?path=/docs/data-grid-editing-cell-editing--docs): one cell at a time.
+- [Row form](?path=/docs/data-grid-editing-row-form--docs): edit a row in a dialog.
+- [Validation](?path=/docs/data-grid-editing-validation--docs): what keeps a row open.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

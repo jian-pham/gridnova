@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is clipboard.mdx; these are the demos it shows.
@@ -110,6 +111,58 @@ const sheetColumns: ColumnDef<Row>[] = [
 ];
 const sheetRows = (): Row[] =>
   Array.from({ length: 12 }, (_, i) => ({ id: i + 1, item: null, q1: null, q2: null }));
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['enableClipboard', 'pasteFormats', 'pasteMerges'], {
+    args: { pasteFormats: true, pasteMerges: true },
+  }),
+  controlsFor('ColumnDef', ['richText'], {
+    prefix: 'item.',
+    category: 'Item column',
+    args: { 'item.richText': true },
+  }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls, then click the button: it pastes a table with a title across three columns, a filled first row and the word "Pro" in bold. Without pasteFormats only the values arrive; without pasteMerges the title is not merged; without richText on Item the bold word is plain. enableClipboard turns Ctrl+C / X / V off.',
+    [{ enableClipboard: false, pasteFormats: false, pasteMerges: false, 'item.richText': false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: sheetColumns.map((c) =>
+          'field' in c && c.field === 'item' ? { ...c, ...argsWith(args, 'item.') } : c,
+        ),
+        rowData: sheetRows(),
+        getRowId: (r) => r.id,
+        editable: true,
+        rowSelection: 'none',
+        userFormatting: true,
+      });
+      const text = 'Sales 2026\t\t\nLaptop\t120\t95\nPhone Pro\t80\t-40';
+      const fill = 'font-weight:bold;background:#fde68a';
+      const html =
+        '<table><tr><td colspan="3">Sales 2026</td></tr>' +
+        `<tr><td style="${fill}">Laptop</td><td style="${fill}">120</td><td style="${fill}">95</td></tr>` +
+        '<tr><td>Phone <b>Pro</b></td><td>80</td><td style="color:#dc2626">-40</td></tr></table>';
+      s.button(bar, 'Paste a table from Excel', () => {
+        grid.setSelectedRange({ startRow: 0, endRow: 0, startCol: 0, endCol: 0 });
+        grid.pasteText(text, html);
+      });
+      s.button(bar, 'Undo', () => grid.undo());
+      grid.on('beforePaste', (e) =>
+        s.log(
+          `beforePaste: ${e.formats ? 'formats' : 'values only'}, merges ${JSON.stringify(e.merges)}, rich text ${e.richText ? 'yes' : 'no'}`,
+        ),
+      );
+    }),
+};
 
 export const Formats: StoryObj = {
   name: 'Formats (HTML)',

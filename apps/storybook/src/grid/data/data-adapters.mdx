@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './data-adapters.stories';
 
 <Meta of={Stories} />
@@ -20,6 +21,50 @@ loads none of it. They make a `dataSource`, so the grid needs the `serverRowsMod
 [Server rows](?path=/docs/data-grid-data-server-rows--docs).
 
 The demos on this page talk to a pretend server inside the page, behind a `fetch` of its own.
+
+## Using an adapter
+
+Every adapter is used the same way: make the source, give it to the grid as `dataSource`, and
+its `save` as the save handler.
+
+```ts
+import { odataSource, restSource, graphqlSource } from 'gridnova/adapters';
+
+const orders = odataSource<Order>({ url: '/odata/Orders', columns, key: 'Id' });
+createGrid(el, {
+  columns,
+  getRowId: (r) => r.Id,
+  dataSource: orders, // getRows
+  onSave: orders.save, // or grid.save(orders.save)
+  editable: true,
+});
+```
+
+The grid's `signal` goes with every read, so a request the grid no longer needs (a new sort, a
+refresh) is aborted, also while it waits to be tried again.
+
+## How filters are sent
+
+Conditions are translated with the grid's own meaning, so the server keeps the rows the grid
+would keep in memory:
+
+- Text conditions ignore case. On a column that is not text (a `'text'` part of a combined
+  filter on a number column), they test the value as text.
+- Number and date conditions compare values. `equals` a day on a date column is that local day,
+  from its midnight to the next (`ge` and `lt`); `notEquals` keeps blank cells too. A condition
+  whose value is not a number or a date matches nothing.
+- A value list (`in`) with **(Blanks)** ticked keeps the blank cells too. `blank` on text is
+  null or empty.
+- A combined filter tests each part with its kind (`filterParts`). The filter builder's tree
+  keeps its groups.
+- Select columns test their values, not their labels.
+
+REST and GraphQL get all of it as one tree, `FilterNode`: `{ and: [...] }`, `{ or: [...] }`, or
+a test `{ field, op, value?, values?, type, ignoreCase?, asText? }`. `op` is one of `eq`, `ne`,
+`gt`, `ge`, `lt`, `le`, `contains`, `notContains`, `startsWith`, `endsWith`, `in`, `blank` and
+`notBlank`; `field` is the server's name. Dates go as ISO text, and a `date` field's day as
+`YYYY-MM-DD`. `{ and: [] }` keeps every row, `{ or: [] }` none. `requestFilter(params, fields)`
+builds the tree, for a server of your own.
 
 ## OData v4
 
@@ -43,43 +88,52 @@ createGrid(el, { columns, getRowId: (r) => r.Id, dataSource: orders, onSave: ord
 
 - Reads send `$filter`, `$orderby`, `$skip`, `$top`, `$count=true` (`count: false` to leave it
   out), and `$search` for the quick filter without `quickFilterFields`; `select`, `expand` and
-  `query` add `$select`, `$expand` and other options. `useIn: true` writes OData 4.01's `in (…)`.
-- Values are literals of their field's type and checked, and property names must be OData
-  identifiers, so nothing a user types reaches the URL unchecked.
-- A group level asks `$apply=filter(…)/groupby((region),aggregate(…))`; the group's row count is
-  in `countField` (default `__count`), so pass `getChildCount: (g) => g.__count`.
-- Rows are read from `value`, the count from `@odata.count`. `@odata.etag` is kept and sent back
-  as `If-Match` on save.
-- Pivot requests are refused (use `serverPivot` on your server).
+  `query` add `$select`, `$expand` and other options. Text uses `contains`, `startswith`,
+  `endswith` and `tolower`; `in` lists are `eq … or eq …` (`useIn: true` writes OData 4.01's
+  `in (…)`).
+- Values are literals of their field's type: text quoted with `'` doubled, numbers checked
+  finite, `date` as `2026-03-05`, `datetime` as ISO 8601 in UTC, `guid` checked and unquoted,
+  booleans. A value that is not of its type throws, and property names must be OData identifiers
+  (a dotted `field` becomes a path), so nothing a user types reaches the URL unchecked. The whole
+  query is URL-encoded.
+- A group level asks `$apply=filter(…)/groupby((region),aggregate(qty with sum as qty,$count as
+__count))`. The filter includes the open groups' keys. The totals are the aggregate columns'
+  (`sum`, `avg` as `average`, `min`, `max`, `count` as `$count`), under their column ids. The
+  group's row count is in `countField` (default `__count`), so pass
+  `getChildCount: (g) => g.__count`. Groups sort by their column or their totals only.
+- Rows are read from `value`, the count from `@odata.count`. Annotations are dropped except
+  `@odata.etag`, which saves send back as `If-Match`.
+- Pivot requests are refused (use `serverPivot` on your server), and tree levels need
+  `parentField`.
 
 ## REST
 
-`restSource({ url })` sends a GET with query parameters, or with `method: 'POST'` a JSON body.
-Its `getFilterValues(colId)` lists a column's distinct values, for the column's `filterValues`.
+`restSource({ url })` sends a GET with query parameters, or with `method: 'POST'` a JSON body
+(for long filters).
 
 <Canvas of={Stories.Rest} />
 
 ```
 GET /api/orders?offset=100&limit=50&sort=-qty,customer&filter={"field":"qty","op":"gt","type":"number","value":3}&search=acme
+GET /api/orders?offset=0&limit=50&filter={…"region"…"North"}&groupBy=product&aggregates=qty:sum   (a group level)
 ```
 
 - `paging: 'page'` sends `page` (from 1) and `pageSize` instead. `params` renames a parameter or
-  leaves it out; `query(query, parts, params)` changes the parameters before they go;
-  `request(parts, params)` builds the whole request.
+  leaves it out (`{ offset: 'skip', filter: false }`); `query(query, parts, params)` changes the
+  parameters before they go (to write the tree in your API's syntax); `request(parts, params)`
+  builds the whole request.
 - The answer is an array of rows, or an object with `rows`, `items`, `data`, `value` or
   `results`, a count in `total`, `totalCount`, `count` or `rowCount` (else the `X-Total-Count`
   header), and `totals`. `parse(body, response, params)` reads any other shape.
-- `getFilterValues` asks `url?distinct=<field>`; `valuesUrl` changes it.
-
-REST and GraphQL get the filters as one tree, `FilterNode`: `{ and: [...] }`, `{ or: [...] }`,
-or a test `{ field, op, value?, values?, type }`. `requestFilter(params, fields)` builds it, for
-a server of your own.
+- `getFilterValues(colId)` lists a column's distinct values, for the column's `filterValues`. It
+  asks `url?distinct=<field>` and takes an array or `{ values }`; `valuesUrl` changes the URL.
 
 ## GraphQL
 
 `graphqlSource({ url, query })` posts the app's query with the request as variables: `offset`,
-`limit`, `sort`, `filter` (the tree), `search`, `groupBy`, `aggregates`, `parentId`.
-`variables(vars, params)` maps them to the schema (a Hasura `where`, a Prisma `orderBy`).
+`limit`, `sort` (`[{ field, dir: 'ASC' | 'DESC' }]`), `filter` (the tree), `search`, `groupBy`,
+`aggregates`, `parentId`. `variables(vars, params)` maps them to the schema (a Hasura `where`, a
+Prisma `orderBy`).
 
 <Canvas of={Stories.GraphQL} />
 
@@ -98,10 +152,12 @@ const orders = graphqlSource<Order>({
 });
 ```
 
-Rows come from the first field of `data` (an array, or its `nodes`, `items`, `rows` or
-`edges[].node`), the count from its `totalCount`, `total` or `count`; `rowsPath`, `countPath`,
-`totalsPath` or `parse(data, params)` say otherwise. An answer with `errors` fails the read.
-`getFilterValues` needs `valuesQuery`.
+- Rows come from the first field of `data` (an array, or its `nodes`, `items`, `rows` or
+  `edges[].node`), the count from its `totalCount`, `total` or `count`. `rowsPath`, `countPath`
+  and `totalsPath` (`'shop.orders.nodes'`) or `parse(data, params)` say otherwise. An answer
+  with `errors` fails the read.
+- `getFilterValues` needs `valuesQuery`. It gets `field` as a variable; the answer's first field
+  is the list.
 
 ## Saving through an adapter
 
@@ -116,33 +172,62 @@ rows, deletes first, then updates, then inserts.
 | REST    | `POST /api/orders`                  | `PATCH /api/orders/5`                     | `DELETE /api/orders/5`            |
 | GraphQL | `mutations.insert` with `{ input }` | `mutations.update` with `{ key, input }`  | `mutations.delete` with `{ key }` |
 
-- What the server answers (the created row, the updated one) goes back into the grid's row: the
-  key it gave, new ETags, computed fields.
-- The server's errors land on the cell when they name a field, else on the row; `result.reason`
-  is `'server'` and nothing is committed.
-- REST, GraphQL and OData without `batch` send one request per row (`concurrency` at a time,
-  default 4), so some can go through while others fail. The next save does not send the rows
-  that went through again unless they changed.
-- With `batch`, OData sends the changes in one `$batch` as one atomic change set: all are
-  applied or none.
+- Bodies carry the row with the server's names, without `_status`, annotations,
+  `readOnlyFields` and (with `keyFromServer`) the key of an insert. Dates go as ISO text, a
+  `date` field's as its day. OData asks `Prefer: return=representation` and sends `If-Match`
+  with the row's ETag.
+- Composite keys: `key: ['OrderId', 'Line']` gives `Orders(OrderId=5,Line=2)`,
+  `/api/orders/5/2` and `key: { … }`.
+- What the server answers (the created row, the updated one) goes back into the grid's row as
+  `updates`: the key it gave, new ETags, computed fields. Fields the row and the columns do not
+  have are left out.
+- The server's errors land on the rows as
+  [change tracking](?path=/docs/data-grid-editing-change-tracking-saving--docs) shows them
+  (`result.reason` is `'server'`, nothing is committed): on the cell when the error names a
+  field, else on the row. A field is named by OData `error.details[].target` or `error.target`,
+  validation problem details `errors: { Qty: ['…'] }`, a list of
+  `{ field | property | target, message }`, or GraphQL `extensions.field`. The message is the
+  server's, or `saveRequestFailed` (`Could not save the row (409 Conflict)`); a request that
+  never got an answer gives `saveNetworkFailed`.
+- REST and GraphQL send one request per row (`concurrency` at a time, default 4), so some can go
+  through while others fail. The grid then keeps every change; the handler remembers what went
+  through, and the next save does not send those rows again unless they changed: an insert that
+  went through is sent as an update under the key the server gave, and a delete is not sent
+  again. A save where everything goes through forgets them. (A row the user reverts after it
+  went through stays as the server has it.)
+- OData without `batch` works the same way. With `batch` (`true` or `'json'`: OData 4.01 JSON
+  batch; `'multipart'`: the 4.0 `multipart/mixed` format) the changes go in one `$batch` to the
+  service root (`batchUrl` to change it), as one atomic change set (`atomic: false` for separate
+  requests): all are applied or none. Each row gets its own answer's errors; rows not run
+  because another failed (`424`) get none, and a batch refused as a whole marks every row.
+- `saveRequests` gives REST your own calls per kind
+  (`{ update: { method: 'POST', url: (op) => …, body: (op) => … } }`, `delete: false` to refuse
+  deletes); `mutations.variables(op)` shapes GraphQL's variables.
+
+## State
+
+Nothing on this page is part of `getState()`. The sort, filters and grouping the adapter sends
+are saved as on [Saving the state](?path=/docs/data-grid-data-saving-the-state--docs).
 
 ## Reference
 
+The adapters are not part of the grid's own types, so their options are listed here.
+
 ### Options every adapter takes
 
-| Option              | Description                                                                                  |
-| ------------------- | -------------------------------------------------------------------------------------------- |
-| `columns`           | The grid's columns: their `field`, `type`, `filterParts` and `aggregate` shape the requests. |
-| `fields`            | Per column id: `name` on the server, `type`, `filterParts`, `aggregate`.                     |
-| `fetch`, `headers`  | The `fetch` to use; headers for every request, or an async function giving them (a token).   |
-| `retry`             | Reads tried again after a network error, a 5xx or a 429. Saves are never tried again.        |
-| `quickFilterFields` | Columns the quick filter searches; without it the quick filter goes as a search parameter.   |
-| `parentField`       | Tree data: the field holding a row's parent id.                                              |
-| `key`               | The key field(s) for saves. Default `'id'`.                                                  |
-| `getRowId`          | The grid's `getRowId`, so a save's errors land on the right rows.                            |
-| `keyFromServer`     | Inserts are sent without the key; the server's answer gives it.                              |
-| `readOnlyFields`    | Column ids never sent in a save.                                                             |
-| `localeText`        | The grid's `localeText`, for the save errors the adapter writes itself.                      |
+| Option              | Description                                                                                                                                                                  |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `columns`           | The grid's columns: their `field`, `type`, `filterParts` and `aggregate` say how to write each condition and which totals group rows carry.                                  |
+| `fields`            | Per column id: `name` on the server (rows are read from it and saved to it), `type` (`string`, `number`, `boolean`, `date`, `datetime`, `guid`), `filterParts`, `aggregate`. |
+| `fetch`, `headers`  | The `fetch` to use (default the global one); headers for every request, or an async function giving them (a token).                                                          |
+| `retry`             | Reads tried again after a network error, a 5xx or a 429: a count, or `{ count, delay }` (delay doubling from 300 ms). Default 0. Saves are never tried again.                |
+| `quickFilterFields` | Columns the quick filter searches (contains, ignoring case). Without it the quick filter goes as `$search` (OData) or `search` (REST, GraphQL).                              |
+| `parentField`       | Tree data: the field holding a row's parent id; a level's request filters on it.                                                                                             |
+| `key`               | The key field(s) for saves. Default `'id'`.                                                                                                                                  |
+| `getRowId`          | The grid's `getRowId`, so a save's errors land on the right rows. Default: the key's value.                                                                                  |
+| `keyFromServer`     | Inserts are sent without the key; the server's answer gives it.                                                                                                              |
+| `readOnlyFields`    | Column ids never sent in a save.                                                                                                                                             |
+| `localeText`        | The grid's `localeText`, for the save errors the adapter writes itself (`saveRequestFailed`, `saveNetworkFailed`, `saveNotApplied`).                                         |
 
 ### Exports
 
@@ -157,3 +242,16 @@ rows, deletes first, then updates, then inserts.
 
 Each source has `getRows` (the data source), `save` (the save handler) and
 `getFilterValues(colId)`.
+
+### Grid options and methods the adapters plug into
+
+<ApiTable of="GridOptions" pick={['dataSource', 'onSave']} />
+
+<ApiMethods pick={['save']} />
+
+## Related
+
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): how a data source loads, caches and groups rows.
+- [Change tracking](?path=/docs/data-grid-editing-change-tracking-saving--docs): the changes a save handler gets.
+- [Lazy tree children](?path=/docs/data-grid-data-lazy-tree-children--docs): tree levels from a server.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

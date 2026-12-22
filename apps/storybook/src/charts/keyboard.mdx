@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable } from '../docs/blocks';
 import * as Stories from './keyboard.stories';
 
 <Meta of={Stories} />
@@ -53,7 +54,17 @@ arrow key.
   by color alone.
 - Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme.
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
+
+### Cross-filter option
+
+Enter and Space filter only when the chart cross-filters.
+
+<ApiTable of="RangeChartOptions" pick={['crossFilter']} />
 
 ### `localeText` keys
 
@@ -70,3 +81,10 @@ arrow key.
 | ----------------- | ------------------------------------- |
 | `.gn-chart-focus` | The outline of the focused mark.      |
 | `.gn-chart-live`  | The live region that reads marks out. |
+
+## Related
+
+- [Range charts](?path=/docs/charts-range-charts--docs): chart types and cross-filter.
+- [Pivot charts](?path=/docs/pivot-pivot-charts--docs): the same keys on a chart of a pivot.
+- [Accessibility](?path=/docs/data-grid-appearance-accessibility--docs): the grid's own keyboard and screen reader support.
+- [Types](?path=/docs/api-reference-types--docs) in the API reference.

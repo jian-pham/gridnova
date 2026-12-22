@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './cell-formats.stories';
 
 <Meta of={Stories} />
@@ -14,6 +15,13 @@ menu; code sets them with `cellFormats` and `setCellFormat`.
 | core   | —     | yes           | yes                |
 
 Writing formats into Excel files needs the excel module, which `gridnova/lite` does not register.
+
+## Try it
+
+User formatting and pasted formats, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -49,10 +57,13 @@ it, as Excel does.
   and fill (`*`) are left out of the text.
 - Borders are CSS borders (`1px solid #000`): `borderTop`, `borderRight`, `borderBottom`,
   `borderLeft`, and the diagonals `borderDiagonalDown` (top left to bottom right) and
-  `borderDiagonalUp`.
+  `borderDiagonalUp`. The grid and print draw the diagonals as background gradients, the PDF as
+  lines, Word as `tl2br` / `tr2bl`. Excel holds one line style for both, so its file takes
+  `borderDiagonalDown`'s when both are set.
 - `fontFamily` is a font name, `fontSize` a size in points.
 - `gradient` is a CSS `linear-gradient()` or `radial-gradient(circle at x% y%, …)` of hex or
-  `rgb()` stops, drawn over `background`.
+  `rgb()` stops, drawn over `background` (other values are not drawn). An Excel import sets `background` to
+  its first stop, so exports without gradients (PDF, Word) still show a fill.
 - The cell menu sets none of these; an Excel import with `includeCellFormats: 'full'` does, and
   the Excel export writes them back.
 
@@ -77,43 +88,45 @@ grid.on('cellFormatChanged', () => api.saveFormats(grid.getCellFormats()));
 - `exportExcel` and `exportWorkbook` write formats as cell styles. Print and PDF draw them with
   `includeCellFormats: true`, Word by default.
 
+## State
+
+Nothing on this page is part of `getState()`: store `getCellFormats()` yourself and give it
+back as `cellFormats`.
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option           | Type                                                          | Default | Description                                        |
-| ---------------- | ------------------------------------------------------------- | ------- | -------------------------------------------------- |
-| `userFormatting` | `boolean \| { textColors?: string[], fillColors?: string[] }` | `false` | Ctrl+B / I / U and the cell menu.                  |
-| `cellFormats`    | `CellFormatEntry[]` (`{ rowId, colId, format }`)              |         | Formats to start with.                             |
-| `pasteFormats`   | `boolean`                                                     | `false` | A paste takes the formats in the clipboard's HTML. |
+<ApiTable of="GridOptions" pick={['userFormatting', 'cellFormats', 'pasteFormats']} />
 
-### `CellFormat`
+### Format
 
-| Setting                                                  | Type                            | Description                                                             |
-| -------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
-| `bold`, `italic`, `underline`                            | `boolean`                       |                                                                         |
-| `color`, `background`                                    | `string`                        | CSS colors.                                                             |
-| `gradient`                                               | `string`                        | A CSS gradient over `background`.                                       |
-| `align`                                                  | `'left' \| 'center' \| 'right'` |                                                                         |
-| `numberFormat`                                           | `string`                        | An Excel number format code.                                            |
-| `borderTop`, `borderRight`, `borderBottom`, `borderLeft` | `string`                        | CSS borders.                                                            |
-| `borderDiagonalUp`, `borderDiagonalDown`                 | `string`                        | CSS borders.                                                            |
-| `fontFamily`                                             | `string`                        | A font name.                                                            |
-| `fontSize`                                               | `number`                        | Points.                                                                 |
-| `locked`                                                 | `boolean`                       | See [Sheet protection](?path=/docs/spreadsheet-sheet-protection--docs). |
+<ApiType name="CellFormat" />
+
+<ApiType name="CellFormatEntry" />
+
+<ApiType name="CellFormatPatch" />
+
+<ApiType name="UserFormattingOptions" />
 
 ### Methods
 
-| Method                         | Description                                                                                               |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `setCellFormat(cells, format)` | `cells`: `{ rowId, colId }[]` or a range. A value sets, null removes, a missing key keeps; `null` clears. |
-| `getCellFormat(rowId, colId)`  | The cell's format, or null.                                                                               |
-| `getCellFormats()`             | Every format of the rows the grid has.                                                                    |
+A range given to `setCellFormat` is in display positions and formats the data cells of data rows
+only.
+
+<ApiMethods pick={['setCellFormat', 'getCellFormat', 'getCellFormats']} />
 
 ### Events
 
-| Event               | Payload                                                    | Cancelable |
-| ------------------- | ---------------------------------------------------------- | ---------- |
-| `cellFormatChanged` | `changes: { rowId, colId, oldFormat, format }[]`, `source` | no         |
+`source` is `edit`, `api`, `paste`, `undo` or `redo`.
 
-`source` is `edit`, `api`, `paste`, `undo` or `redo`; the event fires once per operation.
+<ApiEvents pick={['cellFormatChanged']} />
+
+## Related
+
+- [Sheet protection](?path=/docs/spreadsheet-sheet-protection--docs): `locked` cells.
+- [Conditional formats](?path=/docs/data-grid-rendering-conditional-formats--docs): formats that
+  follow the values.
+- [Clipboard](?path=/docs/data-grid-selection-clipboard-clipboard--docs): `pasteFormats`.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Types](?path=/docs/api-reference-types--docs) in the API reference.

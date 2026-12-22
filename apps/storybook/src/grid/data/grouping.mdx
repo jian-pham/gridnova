@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './grouping.stories';
 
 <Meta of={Stories} />
@@ -17,6 +18,14 @@ the rows that pass.
 Dragging headers onto a bar to group is the [Group panel](?path=/docs/data-grid-data-group-panel--docs).
 Totals in rows of their own are on [Totals](?path=/docs/data-grid-data-totals--docs). Cross
 tables with values per column are the [Pivot table](?path=/docs/pivot-pivot-table--docs).
+
+## Try it
+
+Rows grouped by Region, then Product. Turn the options on and off; type in the filter row to
+see `groupAggFiltering`.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -88,10 +97,15 @@ array.
 
 A normal filter tests rows: groups show the rows that pass, and their totals are worked out from
 those rows. `groupAggFiltering: true` makes filters on columns with `aggregate` test each group's
-total instead (SQL `HAVING`). A group that passes keeps all its rows; nested groups are tested
-from the deepest level up.
+total instead (SQL `HAVING`); their filter row input shows a `Σ` placeholder. Other filters and
+the quick filter still test rows first.
 
 <Canvas of={Stories.FilteringGroups} />
+
+- A group that passes keeps all its rows; one that fails is hidden with its rows. The footer
+  totals only what is shown.
+- Nested groups are tested from the deepest level up: a parent is tested on the rows its kept
+  children leave, so every number shown adds up.
 
 For rules the filter syntax cannot express, `groupFilter(group, level)` runs after the filters.
 It gets `key`, `label`, `leafCount`, `leaves` and `aggregates`; level 0 is the outermost.
@@ -105,50 +119,68 @@ groupFilter: (group, level) => level === 0 || group.leafCount > 35,
 ## Sticky group rows
 
 With `stickyGroupRows: true`, while an open group's rows scroll under the header its group row
-stays there, the rows of its parent groups stacked above it. The next group pushes it up. Click
-a sticky row to close its group; Alt+Up goes to the group row of the focused row. It works for
+stays there, the rows of its parent groups stacked above it, so you always see which group the
+rows in view belong to. When a group ends, the next group's row pushes it up. It works for
 [Tree data](?path=/docs/data-grid-data-tree-data--docs) and server groups too.
 
 <Canvas of={Stories.StickyGroupRows} />
 
+- Click a sticky row to close its group: the body first scrolls so the real group row sits where
+  the sticky one was. From the keyboard, Alt+Up goes to the group row of the focused row (again
+  for the group above it), and Left closes it.
+- The sticky rows are drawn copies over the body (`.gn-sticky-groups`), hidden from screen
+  readers: the real rows stay in the grid. Keyboard moves and `ensureVisible` keep the focused
+  row below them.
+
+## State
+
+`getState()` keeps the grouping and which groups are open. On restore, groups not listed in
+`expanded` are closed.
+
+<ApiState pick={['groupBy', 'expanded']} />
+
 ## Reference
+
+Group rows are not data rows: `node.group` holds `key`, `label`, `leafCount`, `leaves` and
+`aggregates`.
 
 ### Grid options
 
-| Option                 | Type                        | Default | Description                                                 |
-| ---------------------- | --------------------------- | ------- | ----------------------------------------------------------- |
-| `groupBy`              | `string[]`                  | `[]`    | Column ids or fields; `'date:month'` groups by an interval. |
-| `groupDefaultExpanded` | `boolean \| number`         | `false` | `true` opens every level; a number opens that many levels.  |
-| `groupAggFiltering`    | `boolean`                   | `false` | Filters on aggregate columns test the group's total.        |
-| `groupFilter`          | `(group, level) => boolean` |         | Keeps only the groups this returns true for.                |
-| `stickyGroupRows`      | `boolean`                   | `false` | The group rows of the rows in view stay under the header.   |
-| `footer`               | `boolean`                   | auto    | The totals row; on when a column has `aggregate`.           |
+<ApiTable
+  of="GridOptions"
+  pick={[
+    'groupBy',
+    'groupDefaultExpanded',
+    'groupAggFiltering',
+    'groupFilter',
+    'stickyGroupRows',
+    'footer',
+  ]}
+/>
 
 ### Column options
 
-| Option      | Type                                                          | Description                                |
-| ----------- | ------------------------------------------------------------- | ------------------------------------------ |
-| `aggregate` | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| string \| fn` | The total on group rows and in the footer. |
-| `tree`      | `boolean`                                                     | Puts the group toggle in this column.      |
+<ApiTable of="ColumnDef" pick={['aggregate', 'tree']} />
 
 ### Methods
 
-| Method                          | Description                             |
-| ------------------------------- | --------------------------------------- |
-| `setGroupBy(ids)`               | Groups by these columns; `[]` ungroups. |
-| `getGroupBy()`                  | The grouped column ids.                 |
-| `toggleNode(node, expanded?)`   | Opens or closes one group (node or id). |
-| `expandAll()` / `collapseAll()` | Opens or closes every group.            |
-| `registerAggregate(name, fn)`   | Makes an aggregate usable by name.      |
+<ApiMethods
+  pick={['setGroupBy', 'getGroupBy', 'toggleNode', 'expandAll', 'collapseAll', 'registerAggregate']}
+/>
 
 ### Events
 
-| Event            | Payload            | Cancelable |
-| ---------------- | ------------------ | ---------- |
-| `groupByChanged` | `groupBy`          | no         |
-| `rowToggled`     | `node`, `expanded` | no         |
-| `allRowsToggled` | `expanded`         | no         |
+<ApiEvents pick={['groupByChanged', 'rowToggled', 'allRowsToggled']} />
 
-Group rows are not data rows: `node.group` holds `key`, `label`, `leafCount`, `leaves` and
-`aggregates`. Grouping on the server is on
-[Server rows](?path=/docs/data-grid-data-server-rows--docs).
+### `GroupInfo`
+
+What `groupFilter` gets for a group.
+
+<ApiType name="GroupInfo" />
+
+## Related
+
+- [Group panel](?path=/docs/data-grid-data-group-panel--docs): grouping by dragging headers.
+- [Totals](?path=/docs/data-grid-data-totals--docs): total rows for groups and for the whole list.
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): grouping on the server.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Column definition](?path=/docs/api-reference-column-definition--docs) in the API reference.

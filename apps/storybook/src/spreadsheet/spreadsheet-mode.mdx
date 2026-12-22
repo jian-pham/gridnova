@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './spreadsheet-mode.stories';
 
 <Meta of={Stories} />
@@ -17,6 +18,14 @@ columns and rows.
 Spreadsheet mode needs the sheet module: without it, creating the grid throws an error naming
 the import. Built-in formula functions need the formulas module (see
 [Formulas](?path=/docs/spreadsheet-formulas--docs)).
+
+## Try it
+
+The parts of spreadsheet mode, live. The insert and delete items of the cell menu need
+`editable`.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -42,7 +51,8 @@ createGrid(el, {
 - **Name box** at the top left: the address of the active cell (`D3`) or range (`A1:C4`). Type an
   address or a range and press Enter to go there; a wrong one is marked and stays. Ctrl+G
   (Cmd+G) puts the keyboard there; Escape goes back to the grid.
-- **Formula bar** next to it: the raw value or formula of the active cell. Edit it and press
+- **Formula bar** next to it: the raw value of the active cell, or its formula (`=B3*C3`, or
+  `=qty * 2` for a `formula` column). Edit it and press
   Enter (or Tab, or click away) to write the cell, as one undo step, through the same checks as
   the cell editor; Escape leaves the cell as it was. It is read-only for read-only cells and
   formula columns.
@@ -62,9 +72,10 @@ The bar is hidden in pivot mode.
 
 ## Addresses from code
 
-Addresses are the ones formulas use: columns lettered in definition order, rows numbered in data
-order. After a sort the numbers run out of order, so the number on screen is still the one to
-type. The address methods work without the mode too.
+Addresses are the ones formulas use: columns lettered in definition order (a moved column keeps
+its letter, a hidden one leaves a gap), rows numbered in data order. After a sort the numbers run
+out of order, so the number on screen is still the one to type. The address methods work without
+the mode too.
 
 <Canvas of={Stories.GoTo} />
 
@@ -87,15 +98,26 @@ grid.insertColumn('q2', 'left'); // the new column's id
 grid.removeColumn('q2');
 ```
 
-- A new column gets a free field (`col1`, `col2`…), is editable, takes formulas and is headed by
-  its field. `spreadsheet.newColumn: (field) => Partial<ColumnDef>` changes that; the `def`
-  argument overrides both.
+- A new column gets a field no column or row uses yet (`col1`, `col2`…), is editable, takes
+  formulas and is headed by its field. `spreadsheet.newColumn: (field) => Partial<ColumnDef>`
+  changes that; the `def` argument overrides both. It takes its definition's width
+  (`defaultColumn.width`, else 120), and shows right after the column left of it, also when
+  columns were moved.
 - Later columns move one letter on and references follow, as in Excel: `=C1*D1` becomes
-  `=D1*E1`. Deleting a column turns references to it into `#REF!` and shrinks ranges across it.
-  This rewrites typed formulas, the grid's `names`, linked workbook sheets and the workbook's
-  names; `formula` column definitions are not rewritten.
-- Each insert or delete is one undo step with everything it rewrote. A deleted column's values
-  stay in the row objects.
+  `=D1*E1`. Deleting a column turns references to it into `#REF!` and shrinks ranges across it
+  (`SUM(A1:C1)` → `SUM(A1:B1)`). This rewrites typed formulas in the rows of this grid and of
+  linked workbook sheets (also `ThisSheet!A1` references inside this grid), the grid's `names`
+  and the workbook's names; `formula` column definitions are not rewritten.
+- A merged area across the place of an inserted column takes it in; deleting a column takes it
+  out of the areas over it.
+- Each insert or delete is one undo step with everything it rewrote: Ctrl+Z puts back the
+  columns (with their pins, hidden state, widths and order), the formulas, the names and the
+  merged areas. The rewritten formulas of this grid are edits: their rows are marked changed,
+  and undo unmarks them. Those of linked sheets are written to their row objects without
+  marking.
+- A deleted column's values stay in the row objects. Pins, hidden columns, widths, moved and
+  frozen columns are kept.
+- Events: `columnInserted`, `columnRemoved`, then `columnsChanged`.
 
 ## Insert and delete rows
 
@@ -110,55 +132,80 @@ grid.insertRow(rowId, 'above'); // the new row node, or null
 grid.insertRows(rowId, 'below', 3); // or an array of row objects
 ```
 
-- The new row is an added row (`I` in `getChanges()`), as `addRows` makes. Its object is `data`,
-  else `spreadsheet.newRow()`, else `{}`: give `newRow` when `getRowId` reads an id from the row.
-- Rows after it move one number on and references follow: inserting above row 2 turns `=B2`
-  into `=B3` and `=SUM(D1:D3)` into `=SUM(D1:D4)`.
-- With several rows selected the items work on all of them (**Insert 3 rows above**).
-- **Delete row** works as `deleteRows`: saved rows are marked `D` and keep their number until
-  saved; new rows go at once and references to them become `#REF!`.
-- In spreadsheet mode `addRows` and `deleteRows` from code rewrite references too. Outside it they
-  do not.
+- A right click on a row number outside the selected rows selects its row first. Hiding needs
+  no `editable`; **Hide row** hides the rows as `hideRows` does, and the others keep their
+  numbers, so formulas still read the same rows.
+- The new row is an added row (`I` in `getChanges()`), as `addRows` makes, placed next to the row
+  in data order (among its siblings in a tree). Its object is `data`, else
+  `spreadsheet.newRow()`, else `{}`: give `newRow` when `getRowId` reads an id from the row.
+- Rows after it move one number on and references follow, in this grid, linked sheets and names:
+  inserting above row 2 turns `=B2` into `=B3` and `=SUM(D1:D3)` into `=SUM(D1:D4)`. A merged
+  area across the place takes the new row in.
+- With several rows selected (the cell or row number among them) the items work on all of them:
+  **Insert 3 rows above** inserts as many rows as are selected above the first, **Insert 3 rows
+  below** below the last, as Excel does.
+- **Delete row** deletes the rows of the selected range when the cell is in it, else the cell's
+  row, as `deleteRows`: saved rows are marked `D` and keep their number until saved, so
+  references to them stay; new rows go at once, references to them become `#REF!` and those
+  after them move up.
+- Each is one undo step with the formulas it rewrote.
+- In spreadsheet mode `addRows` and `deleteRows` from code rewrite references too, in the same
+  undo step as the rows (the formulas of the rows added are taken as written, for where they
+  are). `applyTransaction` adds and removes do too, but like the rest of a transaction the
+  rewritten cells are not the user's changes (not marked changed, no undo step). The saved values
+  of changed rows move with them (`revertChanges()` puts back a formula as it reads now), and so
+  do the formulas kept by earlier undo steps: an undo after the server added a row above writes
+  `=B3` back as `=B4`. Outside spreadsheet mode none of them rewrites references.
+
+## Texts and styles
+
+The texts are `sheetBar`, `sheetNameBox`, `sheetNameBoxHint`, `sheetFormulaBar`,
+`sheetFunctionMark` (`fx`), `sheetColumnLetter`, and for the cell menu `menuInsertRowAbove`,
+`menuInsertRowBelow`, `menuDeleteRow`, `menuInsertRowsAbove`, `menuInsertRowsBelow`,
+`menuDeleteRows` (with `{count}`), `menuHideRow`, `menuHideRows`, `menuShowRows` and the
+`menuInsert…` / `menuDelete…` column keys of `localeText`. Colors follow the header
+(`.gn-sheet-bar`, `.gn-sheet-name`, `.gn-sheet-formula`, `.gn-sheet-letter`); the bar's height is
+`--gn-sheet-bar-height` (34px).
+
+## State
+
+Nothing on this page is part of `getState()`: inserted columns and rows live in your `columns`
+and `rowData`. Merged areas are saved; see
+[Merge cells](?path=/docs/spreadsheet-merge-cells--docs).
 
 ## Reference
 
-### Options
+### Grid options
 
-| Option        | Type                            | Default | Description                            |
-| ------------- | ------------------------------- | ------- | -------------------------------------- |
-| `spreadsheet` | `boolean \| SpreadsheetOptions` | `false` | Turns the mode on, or picks its parts. |
+<ApiTable of="GridOptions" pick={['spreadsheet']} />
 
-### `SpreadsheetOptions`
+### Parts
 
-| Setting         | Type                            | Default | Description                                              |
-| --------------- | ------------------------------- | ------- | -------------------------------------------------------- |
-| `columnLetters` | `boolean`                       | `true`  | Column letters over the headers.                         |
-| `rowNumbers`    | `boolean`                       | `true`  | The row number column.                                   |
-| `nameBox`       | `boolean`                       | `true`  | The active cell's address; type one to go there.         |
-| `formulaBar`    | `boolean`                       | `true`  | The raw value or formula of the active cell, editable.   |
-| `cellMenu`      | `boolean`                       | `true`  | Insert, delete, merge and freeze items in the cell menu. |
-| `newColumn`     | `(field) => Partial<ColumnDef>` |         | The definition of a column the user inserts.             |
-| `newRow`        | `() => RowData`                 |         | The object of a row the user inserts.                    |
+<ApiType name="SpreadsheetOptions" />
 
 ### Methods
 
-| Method                             | Description                                         |
-| ---------------------------------- | --------------------------------------------------- |
-| `getCellAddress(rowId, colId)`     | The cell's address.                                 |
-| `getCellAt(address)`               | `{ rowId, colId }` of an address.                   |
-| `goToCell(address)`                | Focuses a cell or selects a range.                  |
-| `insertColumn(colId, side?, def?)` | `side`: `'left' \| 'right'`. Returns the new id.    |
-| `removeColumn(colId)`              | Deletes a column definition.                        |
-| `insertRow(rowId, side?, data?)`   | `side`: `'above' \| 'below'`. Returns the row node. |
-| `insertRows(rowId, side?, rows)`   | A count or row objects. Returns the row nodes.      |
+<ApiMethods
+  pick={[
+    'getCellAddress',
+    'getCellAt',
+    'goToCell',
+    'insertColumn',
+    'removeColumn',
+    'insertRow',
+    'insertRows',
+  ]}
+/>
 
 ### Events
 
-| Event            | Payload                   | Cancelable |
-| ---------------- | ------------------------- | ---------- |
-| `columnInserted` | `colId`, `field`, `index` | no         |
-| `columnRemoved`  | `colId`, `field`          | no         |
+<ApiEvents pick={['columnInserted', 'columnRemoved']} />
 
-The texts are `sheetBar`, `sheetNameBox`, `sheetNameBoxHint`, `sheetFormulaBar`,
-`sheetFunctionMark` (`fx`), `sheetColumnLetter` and the `menuInsert…` / `menuDelete…` keys of
-`localeText`. The bar's height is `--gn-sheet-bar-height` (34px).
+## Related
+
+- [Formulas](?path=/docs/spreadsheet-formulas--docs): cell addresses and functions.
+- [Merge cells](?path=/docs/spreadsheet-merge-cells--docs) and
+  [Freeze panes](?path=/docs/spreadsheet-freeze-panes--docs): more items of the cell menu.
+- [Workbooks](?path=/docs/spreadsheet-workbooks--docs): several sheets with tabs.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and
+  [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

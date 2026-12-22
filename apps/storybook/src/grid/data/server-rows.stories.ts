@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { DataSource, DataSourceParams } from 'gridnova';
+import { controlsFor, gridArgs } from '../../docs/controls';
 import { fakeServer } from '../../fake-server';
 import { delay, makeOrders, mount, orderColumns, params, REGIONS, type Row } from '../../support';
 
@@ -9,6 +10,34 @@ export default meta;
 
 const describeRequest = (p: DataSourceParams) =>
   `getRows ${p.startRow}–${p.endRow} sort=${JSON.stringify(p.sort)} filter=${JSON.stringify(p.filter)}`;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor(
+  'GridOptions',
+  ['serverBlockSize', 'serverMaxBlocks', 'serverMaxRequests'],
+  { args: { serverBlockSize: 100, serverMaxBlocks: 100, serverMaxRequests: 2 } },
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls, then scroll fast: the log shows each request. A small cache (serverMaxBlocks) makes blocks scrolled past load again when they come back.',
+    [{ serverBlockSize: 20, serverMaxBlocks: 2, serverMaxRequests: 1 }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        ...gridArgs(args),
+        columns: orderColumns,
+        getRowId: (r) => r.id,
+        dataSource: fakeServer(makeOrders(100000), {
+          latency: 400,
+          onRequest: (p) => s.log(`getRows ${p.startRow}–${p.endRow}`),
+        }),
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

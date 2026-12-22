@@ -14,11 +14,20 @@ export interface DocxLayout {
   title?: string;
   pageSize?: 'a4' | 'letter';
   orientation?: 'portrait' | 'landscape';
-  /** Text size in points. Default 9. */
+  /**
+   * Text size in points.
+   * @defaultValue 9
+   */
   fontSize?: number;
-  /** Page margin in points. Default 34 (12 mm). */
+  /**
+   * Page margin in points (34 points is 12 mm).
+   * @defaultValue 34
+   */
   margin?: number;
-  /** Font family name. Default `'Calibri'`. */
+  /**
+   * Font family name.
+   * @defaultValue 'Calibri'
+   */
   fontFamily?: string;
   /**
    * The footer: text and page number fields in order, e.g.

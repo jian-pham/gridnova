@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiType } from '../docs/blocks';
 import * as Stories from './date-intervals.stories';
 
 <Meta of={Stories} />
@@ -66,13 +67,25 @@ The same names work in `groupBy` and `setGroupBy`, outside pivot mode.
 grid.setGroupBy(['date:year', 'date:month']);
 ```
 
+## With a data source
+
+The name is sent as it is (`groupBy: ['date:month']`); `serverPivot` understands it, and sends
+the keys of intervals that cut the timeline as their day. See
+[Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs).
+
+## State
+
+An interval is part of a field name, so it is saved wherever the name is: in the `pivot` and
+`groupBy` parts of `getState()`. Nothing else on this page is part of `getState()`.
+
 ## Reference
 
 ### Types
 
-| Type           | Values                                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------------------------ |
-| `DateInterval` | `'year' \| 'quarter' \| 'month' \| 'week' \| 'day' \| 'quarterOfYear' \| 'monthOfYear' \| 'dayOfWeek'` |
+<ApiType name="DateInterval" />
 
-With a `dataSource` the name is sent as it is (`groupBy: ['date:month']`); `serverPivot`
-understands it. See [Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs).
+## Related
+
+- [Pivot table](?path=/docs/pivot-pivot-table--docs): `rows`, `columns` and `values`.
+- [Show values as](?path=/docs/pivot-show-values-as--docs): the change since the previous year.
+- [Types](?path=/docs/api-reference-types--docs) in the API reference.

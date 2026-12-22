@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './accessibility.stories';
 
 <Meta of={Stories} />
@@ -17,8 +18,9 @@ as the arrows move. Every drag has a keyboard path.
 ## Basic
 
 The scroller inside the root (`.gn-scroller`, `grid.elements.scroller`) is the `grid` and the Tab
-stop; it holds only the header, the rows and the footer. Toolbars, the status bar and pop-ups
-sit beside it in the root. Name it with `ariaLabel`.
+stop; it holds only the header, the rows and the footer. Toolbars, the group panel, the pager,
+the status bar and pop-ups sit beside it in the root. `root.focus()` passes the focus to it.
+Name it with `ariaLabel`.
 
 <Canvas of={Stories.Basic} />
 
@@ -27,26 +29,43 @@ createGrid(el, { columns, rowData, ariaLabel: 'Orders' });
 ```
 
 - The grid states `aria-rowcount` and `aria-colcount`; rows and cells carry `aria-rowindex` and
-  `aria-colindex`. Header group rows come first, then the column headers, then the filter row.
-- Column group headers are `columnheader`s with `aria-colspan` over their columns, so a screen
-  reader names a cell's groups with its column.
+  `aria-colindex`. The header (`rowgroup`) has a row per column group level, then the column
+  headers, then the filter row, so with no groups and no filter row the first data row is row
+  2; the totals row is the last row.
+- Column group headers are `columnheader`s in their own rows, with `aria-colspan` over their
+  columns, so a screen reader names a cell's groups with its column. A group split by pinning
+  has a header in each pane, each spanning its own columns. The filter row's cells are
+  `gridcell`s with the `aria-colindex` of their column.
+- Pinned columns split a row over three elements, each a `row` with the same `aria-rowindex`;
+  the `aria-colindex` of each cell keeps the column order.
 - Selected cells and rows carry `aria-selected`, sorted columns `aria-sort`.
-- Check boxes, progress bars and editors are named after their column.
+- Check boxes, progress bars and editors are named after their column (the selection column's
+  boxes "Select row" and "Select all rows"). Expand arrows are hidden; the row or cell carries
+  `aria-expanded`.
 - The default themes keep text at 4.5:1 contrast or more. Escape hides a tooltip.
 
 ## Announcements
 
 A polite live region beside the grid (`.gn-live`, visually hidden) reads out what a change did,
-which a screen reader cannot hear from `aria-sort` or `aria-rowcount`: "Sorted by Price,
-descending", "3 filters, 120 of 4,000 rows", "Grouped by Region". A keyboard column resize and a
-keyboard row move are read too. Changes that come in a burst are read once, 300 ms after the
-last.
+which a screen reader cannot hear from `aria-sort` or `aria-rowcount`:
+
+- "Sorted by Price, descending", several columns joined by ", then ".
+- "3 filters, 120 of 4,000 rows": the quick filter and the advanced filter count as one each;
+  with a `dataSource` only the number of filters is read.
+- "Grouped by Region".
+- "Amount, 140 pixels wide" after a keyboard resize of a column or a column group.
+- "Row moved to position 3 of 8" after a keyboard row move.
+
+Changes that come in a burst (typing in the filter row) are read once, 300 ms after the last.
 
 <Canvas of={Stories.Announcements} />
 
-The texts are in `localeText` (`announce*`), so they are translated with the grid.
+The texts are in `localeText` (`announce*`, and `statusRows` / `statusRowsFiltered` for the
+rows), so they are translated with the grid.
 
 ## Announcements off
+
+`announcements: false` turns the live region off.
 
 <Canvas of={Stories.Silent} />
 
@@ -59,30 +78,43 @@ and `aria-expanded`.
 
 ## Keyboard and pointer alternatives
 
-Every drag has a keyboard path: column resize (Alt+Left / Alt+Right on a header), grouping (the
-header menu, and the group panel's chips), the fill handle (`fillSeries`, the cell menu's Fill
-series) and row drag (Alt+Shift+Up / Down). Every drag also has a single-pointer way through a
-menu. See [Keyboard](?path=/docs/data-grid-appearance-keyboard--docs).
+Every drag has a keyboard path: column resize (Alt+Left / Alt+Right on a header or a group
+header), grouping (the header menu, and the group panel's chips by keys), the fill handle
+(`fillSeries`, the cell menu's Fill series, Ctrl+D / Ctrl+R in spreadsheet mode) and row drag
+(Alt+Shift+Up / Down). Column reordering has the header menu's Move left / Move right and
+`moveColumn`.
+
+Every drag also has a single-pointer way: the header menu (Move left / right, Column width…,
+Group by), the row handle's menu (Move up / down / to top / to bottom) and the cell menu's Fill
+series. See [Keyboard](?path=/docs/data-grid-appearance-keyboard--docs).
 
 ## Testing
 
 A browser test runs axe-core (WCAG 2.2 A and AA rules) over every story and the pop-ups, in
-Chromium, Firefox and WebKit, and checks forced-colors mode with each browser's emulation. The
-conformance report is `docs/ACCESSIBILITY.md`, a self-assessment in the VPAT layout. The grid
-has **not** been tested with screen readers.
+Chromium, Firefox and WebKit, and checks forced-colors mode with each browser's emulation (see
+[Themes](?path=/docs/data-grid-appearance-themes-presets--docs)). The conformance report is
+`docs/ACCESSIBILITY.md`, a self-assessment in the VPAT layout. The grid has **not** been tested
+with screen readers.
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
-### Options
+### Grid options
 
-| Option          | Type      | Default | Description                             |
-| --------------- | --------- | ------- | --------------------------------------- |
-| `ariaLabel`     | `string`  |         | The grid's accessible name.             |
-| `announcements` | `boolean` | `true`  | Read view changes out in a live region. |
+<ApiTable of="GridOptions" pick={['ariaLabel', 'announcements']} />
 
 ### Properties
 
-| Property                 | Description                                        |
-| ------------------------ | -------------------------------------------------- |
-| `grid.elements.root`     | The root; `root.focus()` passes focus to the grid. |
-| `grid.elements.scroller` | The `grid` element and Tab stop.                   |
+<ApiMethods pick={['elements']} />
+
+<ApiTable of="GridElements" />
+
+## Related
+
+- [Keyboard](?path=/docs/data-grid-appearance-keyboard--docs): every key the grid handles.
+- [Themes](?path=/docs/data-grid-appearance-themes-presets--docs): contrast and forced colors.
+- [Localization](?path=/docs/data-grid-appearance-localization--docs): the announcement texts.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.
