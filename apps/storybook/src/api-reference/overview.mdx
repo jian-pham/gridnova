@@ -1,0 +1,34 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="API Reference/Overview" />
+
+# API reference
+
+Everything `gridnova` exports, read from the comments in its source each time the Storybook is
+built. The guides show the same tables, cut to the members a feature uses; these pages list them
+all, with a filter box.
+
+| Page                                                                   | What                                                              |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [Grid options](?path=/docs/api-reference-grid-options--docs)           | `createGrid(container, options)`: every option, its type, default |
+| [Column definition](?path=/docs/api-reference-column-definition--docs) | `ColumnDef`: what an entry of `columns` can say                   |
+| [Grid methods](?path=/docs/api-reference-grid-methods--docs)           | The grid `createGrid` returns: its methods and properties         |
+| [Events](?path=/docs/api-reference-events--docs)                       | `grid.on(name, handler)`: every event and its payload             |
+| [State](?path=/docs/api-reference-state--docs)                         | `getState()`, `setState()`, `initialState`, `persistState`        |
+| [Types](?path=/docs/api-reference-types--docs)                         | Every other exported type, function and class                     |
+
+A type name in a **Type** column is a link: it opens that type's members under the row.
+
+## Conventions
+
+- **Default** is the value used when an option is left out. Left blank, the option is off or
+  unset.
+- **required** marks the options `createGrid` cannot do without.
+- **cancelable** events can be stopped: call `event.cancel()` in the handler (see
+  [Events](?path=/docs/api-reference-events--docs)).
+- Members marked **deprecated** still work and say what replaces them; they go in the next major
+  version.
+
+For contributors: the tables come from the JSDoc above each member in `packages/core/src`. Write
+the default as `@defaultValue x`; a cancelable event is one in `CancelableEventName`. Start
+a section of members with a `// ---- name` line. Change the comment, not the page.

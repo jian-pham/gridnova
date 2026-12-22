@@ -13,6 +13,9 @@
     "@storybook/html": "^11.0.6",
     "@storybook/html-vite": "^11.0.6",
     "@types/node": "^20.19.43",
+    "@types/react": "^19.3.4",
+    "react": "^19.3.1",
+    "remark-gfm": "^4.0.1",
     "storybook": "^11.0.6",
     "vite": "^8.4.3"
   }

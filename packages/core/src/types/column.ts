@@ -263,15 +263,36 @@ export interface ColumnDef<T = RowData> {
    */
   columnGroupShow?: 'open' | 'closed';
   type?: ColumnType;
+  /**
+   * Width in pixels. With `fitColumns` the column may grow past it to fill the grid, never
+   * shrink below it.
+   * @defaultValue 120
+   */
   width?: number;
+  /**
+   * Smallest width any resize gives the column (drag, keyboard, `setColumnWidth`, autosize).
+   * @defaultValue 40
+   */
   minWidth?: number;
+  /**
+   * Largest width any resize gives the column.
+   * @defaultValue 2000
+   */
   maxWidth?: number;
-  /** Share of the remaining width, like CSS flex-grow. */
+  /**
+   * Share of the free width, like CSS `flex-grow`. When any column has `flex`, only the flex
+   * columns grow and `fitColumns` does nothing. Combine it with `minWidth`.
+   */
   flex?: number;
   pinned?: PinSide;
   hidden?: boolean;
   align?: 'left' | 'center' | 'right';
   sortable?: boolean;
+  /**
+   * The user can resize the column: by dragging the edge of its header, from the keyboard
+   * (Alt+Left / Alt+Right) and from the header menu.
+   * @defaultValue true
+   */
   resizable?: boolean;
   movable?: boolean;
   /**

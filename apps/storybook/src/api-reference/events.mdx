@@ -1,0 +1,24 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import { ApiPage, ApiTable } from '../docs/blocks';
+
+<Meta title="API Reference/Events" />
+
+# Events
+
+`grid.on(name, handler)` subscribes and returns a function that unsubscribes; `grid.off(name,
+handler)` does the same. Every payload also carries the fields below.
+
+<ApiTable of="EventBase" />
+
+```ts
+const off = grid.on('beforeEdit', (e) => {
+  // cancelable: stop the editor from opening
+  if (e.colId === 'code') e.cancel();
+});
+off();
+```
+
+A **cancelable** event fires before the grid acts; `cancel()` in any handler stops it, and
+`cancelled` says whether one did.
+
+<ApiPage of="GridEventPayloads" />

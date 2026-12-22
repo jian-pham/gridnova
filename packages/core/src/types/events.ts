@@ -205,6 +205,7 @@ export interface GridEventPayloads<T = RowData> {
   columnsChanged: { columns: Column<T>[] };
   /** Cancelable. Before a column moves (header drag or `moveColumn`). */
   beforeColumnMove: { colId: string; toIndex: number };
+  /** A column's width changed, by any means (drag, keyboard, autosize, `setColumnWidth`, state). */
   columnResized: { colId: string; width: number };
   columnMoved: { colId: string; toIndex: number };
   columnPinned: { colId: string; pinned: PinSide | undefined };

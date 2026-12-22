@@ -268,16 +268,18 @@ export interface GridOptions<T = RowData> {
   headerHeight?: number;
   /**
    * Columns grow to fill the grid's width when they are narrower than it, in proportion to their
-   * widths (default `true`). They never shrink below their width: a wider set scrolls. Columns
-   * with `flex`, pinned columns and columns whose width was set by hand are left alone.
+   * widths. They never shrink below their width: a wider set scrolls. Columns with `flex`,
+   * pinned columns and columns whose width was set by hand are left alone.
+   * @defaultValue true
    */
   fitColumns?: boolean;
   /**
    * What autosize (the header menu's Autosize items, `autoSizeColumns`) does with the width it
-   * measured. `true` (default): it becomes the column's own width, as if set in its
+   * measured. `true`: it becomes the column's own width, as if set in its
    * definition, so `fitColumns` still grows the columns to fill the grid and `flex` columns
    * keep filling what is left. `false`: each column is held at exactly its content width, as
    * if resized by hand, and the grid may leave room on the right.
+   * @defaultValue true
    */
   autoSizeFill?: boolean;
   /**

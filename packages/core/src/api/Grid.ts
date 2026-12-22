@@ -991,6 +991,10 @@ export class Grid<T = RowData> {
     this.core.cols.setPinned(colId, pinned);
   }
 
+  /**
+   * Sets a column's width, brought within its `minWidth` and `maxWidth`. The column then counts
+   * as sized by hand: `fitColumns` and `flex` leave it alone. Fires `columnResized`.
+   */
   setColumnWidth(colId: string, width: number): void {
     this.core.cols.setWidth(colId, width);
   }

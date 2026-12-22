@@ -1,9 +1,44 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { makeOrders, money, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is sizing.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Columns/Sizing' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['fitColumns', 'autoSizeFill']),
+  controlsFor('ColumnDef', ['width', 'minWidth', 'maxWidth', 'flex', 'resizable'], {
+    prefix: 'customer.',
+    category: 'Customer column',
+    args: { 'customer.width': 160 },
+  }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls: the grid options, and the column options of Customer. Drag a header edge to resize; the log shows columnResized.',
+    [{ fitColumns: false, 'customer.flex': 1 }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: [
+          { field: 'code', header: 'Order', width: 120 },
+          { field: 'customer', header: 'Customer', ...argsWith(args, 'customer.') },
+          { field: 'qty', header: 'Qty', width: 80, type: 'number' },
+          { field: 'price', header: 'Price', width: 110, type: 'number', numberFormat: money },
+        ],
+        rowData: makeOrders(100),
+        getRowId: (r) => r.id,
+      });
+      grid.on('columnResized', (e) => s.log(`columnResized ${e.colId} → ${e.width}px`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(
