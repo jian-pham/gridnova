@@ -54,7 +54,7 @@ export const Options: StoryObj = {
 export const Groups: StoryObj = {
   name: 'Group rows',
   parameters: params(
-    'Grouped by region: group rows are exported by default; includeGroupRows: false leaves them out and keeps the data rows.',
+    'Grouped by region: the CSV leaves group rows out by default and keeps every data row; includeGroupRows: true writes them too.',
   ),
   render: (_args, ctx) =>
     mount(ctx, (s) => {
@@ -66,11 +66,9 @@ export const Groups: StoryObj = {
         groupBy: ['region'],
         groupDefaultExpanded: true,
       });
+      s.button(bar, 'Default', () => s.log(grid.getCsv().split(/\r?\n/).slice(0, 4).join(' ⏎ ')));
       s.button(bar, 'With group rows', () =>
-        s.log(grid.getCsv().split(/\r?\n/).slice(0, 4).join(' ⏎ ')),
-      );
-      s.button(bar, 'Without', () =>
-        s.log(grid.getCsv({ includeGroupRows: false }).split(/\r?\n/).slice(0, 4).join(' ⏎ ')),
+        s.log(grid.getCsv({ includeGroupRows: true }).split(/\r?\n/).slice(0, 4).join(' ⏎ ')),
       );
     }),
 };

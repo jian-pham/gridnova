@@ -156,7 +156,7 @@ describe('grand total row', () => {
     });
     expect(describeRows().at(-1)).toBe('grand:All=17');
     expect(describeRows()[3]).toBe('group:Sum of A=7');
-    const csv = grid.getCsv();
+    const csv = grid.getCsv({ includeGroupRows: true });
     expect(csv).toContain('Sum of A');
     expect(csv.trim().split('\n').at(-1)).toContain('All');
   });

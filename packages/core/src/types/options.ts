@@ -882,7 +882,11 @@ export interface ExportOptions {
   onlySelected?: boolean;
   /** Use formatted text instead of raw values. Default false for Excel, true for CSV. */
   formatted?: boolean;
-  /** Include group rows. Default true. */
+  /**
+   * Include group rows and total rows. Default true, but false for CSV (data to read back),
+   * except in a pivot and with server groups. Without them, the rows of closed groups are
+   * written in their place.
+   */
   includeGroupRows?: boolean;
   /** Column ids to export. Defaults to all visible data columns. */
   columns?: string[];
