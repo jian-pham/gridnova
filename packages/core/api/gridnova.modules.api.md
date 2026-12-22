@@ -181,6 +181,9 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(containe
 export function createChart<R = Record<string, unknown>>(container: HTMLElement, options: ChartOptions<R>): ChartHandle<R>;
 
 // @public
+export function createKanban<R = Record<string, unknown>>(container: HTMLElement, options: KanbanOptions<R>): KanbanHandle<R>;
+
+// @public
 export const editorsModule: GridModule<'editors'>;
 
 // @public
@@ -293,6 +296,106 @@ export const importModule: GridModule<'import'>;
 export function importWorkbook(data: Uint8Array | ArrayBuffer | Blob, target: WorkbookImportTarget, options?: WorkbookImportOptions): Promise<WorkbookImportResult>;
 
 // @public
+export interface KanbanCardContext {
+    index: number;
+    lane: KanbanKey;
+    swimlane?: KanbanKey;
+}
+
+// @public
+export interface KanbanField<R = Record<string, unknown>> {
+    field: string;
+    format?: (value: unknown, row: R) => string;
+    label?: string;
+}
+
+// @public
+export interface KanbanHandle<R = Record<string, unknown>> {
+    addCard(row: R, lane?: KanbanKey, index?: number): void;
+    destroy(): void;
+    readonly element: HTMLElement;
+    focusCard(id: KanbanKey): boolean;
+    getData(): R[];
+    getLanes(): KanbanLaneState[];
+    moveCard(id: KanbanKey, lane: KanbanKey, index?: number, swimlane?: KanbanKey): boolean;
+    refresh(): void;
+    removeCard(id: KanbanKey): boolean;
+    setData(data: R[]): void;
+    setFilter(filter: string | ((row: R) => boolean) | null): void;
+    setOptions(options: Partial<Omit<KanbanOptions<R>, 'data'>>): void;
+    toggleLane(id: KanbanKey, collapsed?: boolean): void;
+    toggleSwimlane(id: KanbanKey, collapsed?: boolean): void;
+}
+
+// @public
+export type KanbanKey = string | number;
+
+// @public
+export interface KanbanLane {
+    collapsed?: boolean;
+    id: KanbanKey;
+    limit?: number;
+    title?: string;
+}
+
+// @public
+export interface KanbanLaneState {
+    collapsed: boolean;
+    count: number;
+    id: KanbanKey;
+    limit?: number;
+    overLimit: boolean;
+    title: string;
+}
+
+// @public
+export interface KanbanMove<R = Record<string, unknown>> {
+    card: R;
+    from: KanbanKey;
+    fromIndex: number;
+    fromSwimlane?: KanbanKey;
+    index: number;
+    source: 'pointer' | 'keyboard' | 'api';
+    to: KanbanKey;
+    toSwimlane?: KanbanKey;
+}
+
+// @public
+export interface KanbanOptions<R = Record<string, unknown>> {
+    canMove?: (row: R) => boolean;
+    cardClass?: (row: R) => string | undefined;
+    cardRenderer?: (row: R, context: KanbanCardContext) => HTMLElement | string;
+    data: R[];
+    draggable?: boolean;
+    enforceLimits?: boolean;
+    fields?: Array<string | KanbanField<R>>;
+    filter?: string | ((row: R) => boolean) | null;
+    getId?: (row: R) => KanbanKey;
+    height?: number | string;
+    label?: string;
+    laneField: string;
+    lanes?: KanbanLane[];
+    locale?: string;
+    localeText?: Partial<LocaleText>;
+    onCardClick?: (card: R, event: Event) => void;
+    onCardMove?: (move: KanbanMove<R>) => boolean | void;
+    onChange?: (data: R[]) => void;
+    orderField?: string;
+    rtl?: boolean;
+    swimlaneField?: string;
+    swimlanes?: KanbanSwimlane[];
+    theme?: string;
+    titleField?: string;
+}
+
+// @public
+export interface KanbanSwimlane {
+    collapsed?: boolean;
+    id: KanbanKey;
+    title?: string;
+}
+
+// @public
 export const lazyTreeModule: GridModule<'lazyTree'>;
 
 // @public
@@ -353,6 +456,9 @@ export const rowFormModule: GridModule<'rowForm'>;
 
 // @public
 export type RunLook = Omit<RichTextRun, 'text'>;
+
+// @public
+export const schedulerModule: GridModule<'scheduler'>;
 
 // Warning: (ae-forgotten-export) The symbol "RowData" needs to be exported by the entry point modules.d.ts
 // Warning: (ae-forgotten-export) The symbol "DataSourceParams" needs to be exported by the entry point modules.d.ts
@@ -656,6 +762,8 @@ export interface XlsxSheet {
     outline?: number[];
     protection?: SheetProtection;
     rows: XlsxCell[][];
+    // Warning: (ae-forgotten-export) The symbol "XlsxShape" needs to be exported by the entry point modules.d.ts
+    shapes?: XlsxShape[];
     summaryRows?: number[];
     validations?: Array<{
         col: number;

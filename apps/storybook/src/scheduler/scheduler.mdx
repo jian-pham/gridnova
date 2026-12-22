@@ -1,0 +1,208 @@
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable, ApiType } from '../docs/blocks';
+import * as Stories from './scheduler.stories';
+
+<Meta of={Stories} />
+
+# Scheduler column
+
+`renderer: 'scheduler'` turns a column into a resource scheduler: each row of the grid is a
+resource (a person, a room, a machine) and many events sit on its row, on a time axis that fills
+the column. The column's header shows two tiers of time. It is the many-events-per-row
+counterpart of the [timeline column](?path=/docs/gantt-timeline-column--docs), which draws one
+bar per row.
+
+| Module            | Entry                        | In `gridnova` | In `gridnova/lite` |
+| ----------------- | ---------------------------- | ------------- | ------------------ |
+| `schedulerModule` | `gridnova/modules/scheduler` | yes           | no                 |
+
+```ts
+import { createGrid } from 'gridnova/lite';
+import { schedulerModule } from 'gridnova/modules/scheduler';
+
+createGrid(el, {
+  modules: [schedulerModule],
+  getRowId: (r) => r.id,
+  columns: [
+    { field: 'name', header: 'Person' },
+    {
+      colId: 'plan',
+      header: 'Schedule',
+      renderer: 'scheduler',
+      flex: 1,
+      sortable: false,
+      filter: false,
+      scheduler: {
+        events, // [{ resourceId: 1, title: 'Stand-up', start: '2026-03-02T09:00', end: '2026-03-02T09:15' }]
+        from: '2026-03-02T07:00',
+        to: '2026-03-02T21:00',
+        onEventChange: (c) => save(c.event, c.start, c.end, c.resourceId),
+      },
+    },
+  ],
+  rowData: people,
+});
+```
+
+## Try it
+
+The scale, the snap step, the line at the current moment and editing, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
+## Events
+
+Events are the app's plain objects, in an array or returned by a function. The column reads them
+through its options: `resourceField` (default `resourceId`) holds the id of the row an event sits
+on (the grid's row id, from `getRowId`, compared as text), `start` and `end` its times (default
+`start` and `end`), `title` its text (default `title`). Times are `Date` objects, timestamps or
+text (`'2026-03-02T09:00'`, or `'2026-03-02'` for a whole day). The end is the moment the event
+ends: from `'2026-03-02'` to `'2026-03-04'` is two days. An event without an end is a moment, a
+thin mark.
+
+Events that overlap on one row stack in lanes, one above the other, and the row grows to fit
+them (`laneHeight`, default the grid's row height, is the height of a lane). Each event is a box
+in its colour (`color`: the event's property, default `color`, or a function of the event; the
+text turns white or near black to stay readable), showing its title, or what `eventRenderer`
+returns.
+
+<Canvas of={Stories.Basic} />
+
+## Dragging
+
+Press an event and drag to move it in time, or onto another row to give it to that resource; drag
+either end to change its start or end. Drag over empty space to draw a new event. Steps snap to
+`snap` minutes (default 15 minutes on an hour scale, a day on the others), and an end never passes
+the other. While dragging, a dashed copy shows where the event will go; Escape gives up.
+
+Letting go writes the event's fields, in the form they were read (a `Date`, a timestamp or text),
+into the event object itself, and the change is one undo step (Ctrl+Z). A new event joins the
+column's array (with a function, the app adds it in `onEventCreate`). A click on an event without
+dragging calls `onEventClick` and makes it the event the keyboard is on.
+
+<Canvas of={Stories.Dragging} />
+
+## Refusing a change
+
+`onEventChange` is called before every move or resize, whatever made it (`source`: `'drag'`,
+`'keyboard'`, `'menu'` or `'api'`), with the new and the old start, end and row; return `false`
+to refuse it. `onEventCreate` gets the new event before it is added: set its title or id there,
+or return `false` to drop it. `onEventRemove` can keep an event the user deletes.
+
+<Canvas of={Stories.Refusing} />
+
+## Zoom and scales
+
+The axis runs from `from` to `to` across the whole column, so the range is the zoom. Without
+them it runs from the start of the day before the first event to the end of the day after the
+last. `scale` picks the header's lower tier:
+
+| `scale` | Lower tier | Upper tier | Default from (pixels a day) |
+| ------- | ---------- | ---------- | --------------------------- |
+| `hour`  | hours      | days       | 480 (20 an hour)            |
+| `day`   | days       | months     | 18                          |
+| `week`  | weeks      | months     | 4                           |
+| `month` | months     | years      | less                        |
+
+Hour marks are spaced so each has room: every hour, or every 2, 3, 4, 6 or 12 hours.
+
+<Canvas of={Stories.Zoom} />
+
+## Working hours and now
+
+`workingHours` shades the time off: outside working hours on an hour scale (`start` and `end`,
+default 8 to 17), and the days off (`days`, default Monday to Friday) on every scale. `true` takes
+the defaults. The line at the current moment shows unless `now: false`.
+
+<Canvas of={Stories.WorkingHours} />
+
+## Any resource
+
+Resources are any rows, and the event fields have any names.
+
+<Canvas of={Stories.Rooms} />
+
+## Keyboard and screen readers
+
+Focus a scheduler cell (Tab into the grid, then the arrows), then:
+
+| Key                       | Does                                                             |
+| ------------------------- | ---------------------------------------------------------------- |
+| Enter (or F2)             | goes into the row's events: the first, or the one last used      |
+| ← / →, Home / End         | between the row's events, in time order                          |
+| Enter                     | on an event: `onEventClick`                                      |
+| Alt+← / Alt+→             | moves the event one snap earlier or later                        |
+| Alt+Shift+← / Alt+Shift+→ | makes it one snap shorter or longer (it keeps one snap)          |
+| Alt+↑ / Alt+↓             | moves it to the row above or below; the focus goes with it       |
+| Delete                    | removes it (`onEventRemove`); the next event becomes the current |
+| Shift+F10 or the menu key | the event's menu, or the row's (New event)                       |
+| Escape, ↑, ↓, Tab         | leaves the events; the arrows move the focus again               |
+
+Each event is an image named by its title and times (`Stand-up 2 Mar 2026, 09:00–09:15`). Going
+to an event reads it out with its place (`1 of 4`), and every move, resize, new and removed event
+is read out, with the row's name when it changed rows (`resourceName`: a property or function of
+the row; default the text of the first other column).
+
+**Every drag has a single-pointer way** (WCAG 2.5.7): a right click on an event opens a menu with
+Earlier, Later, Longer, Shorter, Move to (the row above or below, by name) and Delete event; a
+right click on empty space offers New event there. The menu texts are `localeText` keys
+(`schedulerEarlier`, `schedulerMoveTo`…), in every language.
+
+## From code
+
+<Canvas of={Stories.FromCode} />
+
+<ApiMethods pick={['getSchedulerEvents', 'setSchedulerEvents', 'updateSchedulerEvent']} />
+
+## Read-only
+
+`editable: false`, in the `scheduler` options or on the column, keeps the events where they are.
+
+<Canvas of={Stories.ReadOnly} />
+
+## Copy and export
+
+- CSV, Excel, Word, PDF and the printed page write each row's events as text, in time order:
+  `Stand-up 09:00–09:15; Client call 10:00–11:30`, with the date when the events lie on more than
+  one day. Exports do not need the module.
+- Copy sees the column's own value (its `field`, blank without one), not the events.
+- A `headerRenderer` on the column replaces the time scale.
+
+<Canvas of={Stories.Export} />
+
+## Not built yet
+
+Recurring events, dependencies between events, a resource tree with summary rows, an events
+panel for unplanned work, dragging events between grids, the boxes in PDF and Excel exports,
+right-to-left axes, a "now" line that moves on its own (it is drawn with the rows), and virtual
+rendering of the time axis (every event on a row in view is drawn).
+
+## State
+
+Nothing on this page is part of `getState()`: the events are the app's data.
+
+## Reference
+
+### Column options
+
+<ApiTable of="ColumnDef" pick={['scheduler', 'renderer', 'flex', 'editable', 'headerRenderer']} />
+
+### `scheduler` options
+
+<ApiType name="SchedulerOptions" />
+
+### Callbacks
+
+<ApiType name="SchedulerEventChange" />
+
+<ApiType name="SchedulerEventCreate" />
+
+<ApiType name="SchedulerEventParams" />
+
+<ApiType name="SchedulerWorkingHours" />
+
+## Related
+
+- [Timeline column](?path=/docs/gantt-timeline-column--docs): one bar per row, with links.
+- [Undo & redo](?path=/docs/data-grid-editing-undo-redo--docs): every change is one step.

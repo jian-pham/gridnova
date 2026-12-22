@@ -1,5 +1,5 @@
 // Dates as day numbers, and the dates of a timeline row (`renderer: 'timeline'`): shared by
-// the timeline module and the export, which draws the bars without the module's code.
+// the timeline and scheduler modules and the export, which draws the bars without their code.
 import type { RowNode, TimelineOptions } from '../types';
 import { getPath, toDate } from './value';
 
@@ -23,6 +23,21 @@ export function fromDayNumber(n: number): Date {
     u.getUTCHours(),
     u.getUTCMinutes(),
   );
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * A day number written back in the form `like` was read: a `Date`, a timestamp, or text
+ * (`'2026-03-01'`, with the time when `like` had one).
+ */
+export function writeLike(like: unknown, n: number): unknown {
+  const d = fromDayNumber(n);
+  if (like instanceof Date) return d;
+  if (typeof like === 'number') return d.getTime();
+  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  if (typeof like === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(like.trim())) return day;
+  return `${day}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 /** The day number of a cell's value, or null when it is no date. */

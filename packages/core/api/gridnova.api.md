@@ -639,6 +639,7 @@ export interface ColumnDef<T = RowData> {
     rowDrag?: boolean;
     rowSpan?: (params: CellParams<T>) => number;
     rules?: ValidationRule<T>[];
+    scheduler?: SchedulerOptions<any>;
     slider?: SliderOptions;
     sortable?: boolean;
     sparkline?: SparklineOptions;
@@ -725,6 +726,9 @@ export function createChart<R = Record<string, unknown>>(container: HTMLElement,
 
 // @public
 export function createGrid<T = RowData>(container: HTMLElement, options: GridOptions<T>): Grid<T>;
+
+// @public
+export function createKanban<R = Record<string, unknown>>(container: HTMLElement, options: KanbanOptions<R>): KanbanHandle<R>;
 
 // @public
 export function createWorkbook(container: HTMLElement, options: WorkbookOptions): Workbook;
@@ -1286,6 +1290,31 @@ export const DEFAULT_LOCALE_TEXT: {
     eventCalLoadFailed: string;
     eventCalNow: string;
     eventCalUntitled: string;
+    schedulerNew: string;
+    schedulerEarlier: string;
+    schedulerLater: string;
+    schedulerLonger: string;
+    schedulerShorter: string;
+    schedulerMoveTo: string;
+    schedulerDelete: string;
+    schedulerAdded: string;
+    schedulerRemoved: string;
+    schedulerEventOf: string;
+    schedulerNoEvents: string;
+    kanbanBoard: string;
+    kanbanCount: string;
+    kanbanCountLimit: string;
+    kanbanCountOver: string;
+    kanbanCollapse: string;
+    kanbanExpand: string;
+    kanbanCell: string;
+    kanbanHelp: string;
+    kanbanPickedUp: string;
+    kanbanMovedTo: string;
+    kanbanDropped: string;
+    kanbanCancelled: string;
+    kanbanRefused: string;
+    kanbanLaneFull: string;
 };
 
 // @public
@@ -1415,6 +1444,7 @@ export interface ExportOptions {
     separator?: string;
     sheetName?: string;
     subtotals?: boolean;
+    timelineBars?: boolean;
 }
 
 // @public
@@ -1694,6 +1724,7 @@ export class Grid<T = RowData> {
         includeDeleted?: boolean;
     }): T[];
     getSaveData(): SaveRow<T>[];
+    getSchedulerEvents(colId: string): readonly SchedulerEvent[];
     getSelectedNodes(): RowNode<T>[];
     getSelectedRange(): CellRange | null;
     getSelectedRows(): T[];
@@ -1819,6 +1850,7 @@ export class Grid<T = RowData> {
     setQuickFilter(text: string): void;
     setRowData(rows: T[]): void;
     setRowHeight(rowId: string | number, height: number | null): void;
+    setSchedulerEvents(colId: string, events: SchedulerOptions['events']): void;
     setSelectedRange(range: CellRange | null): void;
     setSortModel(sort: SortItem[]): void;
     setState(state: GridState): void;
@@ -1834,6 +1866,11 @@ export class Grid<T = RowData> {
     unmergeCells(range?: CellRange | null): boolean;
     unprotectSheet(password?: string): boolean;
     updateRow(rowId: string | number, values: Partial<T>): void;
+    updateSchedulerEvent(colId: string, event: SchedulerEvent, changes: {
+        start?: Date | string | number;
+        end?: Date | string | number;
+        resourceId?: string | number;
+    }): boolean;
     use(plugin: GridPlugin<T>): this;
     validate(options?: {
         onlyChanged?: boolean;
@@ -2249,7 +2286,7 @@ export interface GridModule<N extends GridModuleName = GridModuleName> {
 }
 
 // @public
-export type GridModuleName = 'excel' | 'pdf' | 'word' | 'charts' | 'pivot' | 'formulas' | 'formulaEngine' | 'clipboardHtml' | 'ai' | 'rowForm' | 'import' | 'find' | 'export' | 'sheet' | 'serverRows' | 'lazyTree' | 'responsive' | 'alignedGrids' | 'flash' | 'filterBuilder' | 'columnWidth' | 'noteEditor' | 'sidePanel' | 'toolbar' | 'groupPanel' | 'statusBar' | 'liveViewport' | 'filterMenu' | 'editors' | 'renderers' | 'timeline';
+export type GridModuleName = 'excel' | 'pdf' | 'word' | 'charts' | 'pivot' | 'formulas' | 'formulaEngine' | 'clipboardHtml' | 'ai' | 'rowForm' | 'import' | 'find' | 'export' | 'sheet' | 'serverRows' | 'lazyTree' | 'responsive' | 'alignedGrids' | 'flash' | 'filterBuilder' | 'columnWidth' | 'noteEditor' | 'sidePanel' | 'toolbar' | 'groupPanel' | 'statusBar' | 'liveViewport' | 'filterMenu' | 'editors' | 'renderers' | 'timeline' | 'scheduler';
 
 // @public
 export interface GridOptions<T = RowData> {
@@ -2542,6 +2579,106 @@ export function isValidName(name: string): boolean;
 export type JsonSchema = {
     [key: string]: unknown;
 };
+
+// @public
+export interface KanbanCardContext {
+    index: number;
+    lane: KanbanKey;
+    swimlane?: KanbanKey;
+}
+
+// @public
+export interface KanbanField<R = Record<string, unknown>> {
+    field: string;
+    format?: (value: unknown, row: R) => string;
+    label?: string;
+}
+
+// @public
+export interface KanbanHandle<R = Record<string, unknown>> {
+    addCard(row: R, lane?: KanbanKey, index?: number): void;
+    destroy(): void;
+    readonly element: HTMLElement;
+    focusCard(id: KanbanKey): boolean;
+    getData(): R[];
+    getLanes(): KanbanLaneState[];
+    moveCard(id: KanbanKey, lane: KanbanKey, index?: number, swimlane?: KanbanKey): boolean;
+    refresh(): void;
+    removeCard(id: KanbanKey): boolean;
+    setData(data: R[]): void;
+    setFilter(filter: string | ((row: R) => boolean) | null): void;
+    setOptions(options: Partial<Omit<KanbanOptions<R>, 'data'>>): void;
+    toggleLane(id: KanbanKey, collapsed?: boolean): void;
+    toggleSwimlane(id: KanbanKey, collapsed?: boolean): void;
+}
+
+// @public
+export type KanbanKey = string | number;
+
+// @public
+export interface KanbanLane {
+    collapsed?: boolean;
+    id: KanbanKey;
+    limit?: number;
+    title?: string;
+}
+
+// @public
+export interface KanbanLaneState {
+    collapsed: boolean;
+    count: number;
+    id: KanbanKey;
+    limit?: number;
+    overLimit: boolean;
+    title: string;
+}
+
+// @public
+export interface KanbanMove<R = Record<string, unknown>> {
+    card: R;
+    from: KanbanKey;
+    fromIndex: number;
+    fromSwimlane?: KanbanKey;
+    index: number;
+    source: 'pointer' | 'keyboard' | 'api';
+    to: KanbanKey;
+    toSwimlane?: KanbanKey;
+}
+
+// @public
+export interface KanbanOptions<R = Record<string, unknown>> {
+    canMove?: (row: R) => boolean;
+    cardClass?: (row: R) => string | undefined;
+    cardRenderer?: (row: R, context: KanbanCardContext) => HTMLElement | string;
+    data: R[];
+    draggable?: boolean;
+    enforceLimits?: boolean;
+    fields?: Array<string | KanbanField<R>>;
+    filter?: string | ((row: R) => boolean) | null;
+    getId?: (row: R) => KanbanKey;
+    height?: number | string;
+    label?: string;
+    laneField: string;
+    lanes?: KanbanLane[];
+    locale?: string;
+    localeText?: Partial<LocaleText>;
+    onCardClick?: (card: R, event: Event) => void;
+    onCardMove?: (move: KanbanMove<R>) => boolean | void;
+    onChange?: (data: R[]) => void;
+    orderField?: string;
+    rtl?: boolean;
+    swimlaneField?: string;
+    swimlanes?: KanbanSwimlane[];
+    theme?: string;
+    titleField?: string;
+}
+
+// @public
+export interface KanbanSwimlane {
+    collapsed?: boolean;
+    id: KanbanKey;
+    title?: string;
+}
 
 // @public
 export type KeyAction = 'undo' | 'redo' | 'selectAll' | 'find' | 'replace' | 'copy' | 'cut' | 'paste' | 'clear' | 'edit' | 'smartPaste' | 'widenColumn' | 'narrowColumn' | 'fillDown' | 'fillRight' | 'fillSeries' | 'moveRowsUp' | 'moveRowsDown' | 'openLink' | 'groupEarlier' | 'groupLater' | 'ungroup';
@@ -3139,6 +3276,71 @@ export interface SaveResult {
 export type SaveRow<T = RowData> = T & {
     _status: 'I' | 'U' | 'D';
 };
+
+// @public
+export type SchedulerEvent = Record<string, any>;
+
+// @public
+export interface SchedulerEventChange<E extends SchedulerEvent = SchedulerEvent> {
+    colId: string;
+    end: Date;
+    event: E;
+    oldEnd: Date;
+    oldResourceId: string;
+    oldStart: Date;
+    resourceId: string;
+    source: 'drag' | 'keyboard' | 'menu' | 'api';
+    start: Date;
+}
+
+// @public
+export interface SchedulerEventCreate<E extends SchedulerEvent = SchedulerEvent> {
+    colId: string;
+    end: Date;
+    event: E;
+    resourceId: string;
+    source: 'drag' | 'menu' | 'keyboard';
+    start: Date;
+}
+
+// @public
+export interface SchedulerEventParams<E extends SchedulerEvent = SchedulerEvent> {
+    colId: string;
+    domEvent?: Event;
+    event: E;
+    resourceId: string;
+}
+
+// @public
+export interface SchedulerOptions<E extends SchedulerEvent = SchedulerEvent> {
+    color?: string | ((event: E) => string | undefined);
+    editable?: boolean;
+    end?: string;
+    eventRenderer?(event: E): string | Node;
+    events: E[] | (() => readonly E[]);
+    from?: Date | string | number;
+    laneHeight?: number;
+    now?: boolean;
+    onEventChange?(change: SchedulerEventChange<E>): boolean | void;
+    onEventClick?(params: SchedulerEventParams<E>): void;
+    onEventCreate?(create: SchedulerEventCreate<E>): boolean | void;
+    onEventRemove?(params: SchedulerEventParams<E>): boolean | void;
+    resourceField?: string;
+    resourceName?: string | ((row: any) => string);
+    scale?: 'hour' | 'day' | 'week' | 'month';
+    snap?: number;
+    start?: string;
+    title?: string;
+    to?: Date | string | number;
+    workingHours?: boolean | SchedulerWorkingHours;
+}
+
+// @public
+export interface SchedulerWorkingHours {
+    days?: number[];
+    end?: number;
+    start?: number;
+}
 
 // @public
 export interface SelectControl {
@@ -3970,6 +4172,8 @@ export interface XlsxSheet {
     outline?: number[];
     protection?: SheetProtection;
     rows: XlsxCell[][];
+    // Warning: (ae-forgotten-export) The symbol "XlsxShape" needs to be exported by the entry point index.d.ts
+    shapes?: XlsxShape[];
     summaryRows?: number[];
     validations?: Array<{
         col: number;

@@ -98,10 +98,18 @@ const CHART_TOKENS = Array.from({ length: 8 }, (_, i) => `--gn-chart-${i + 1}`);
 describe.each(PRESETS)('theme preset %s', (name) => {
   const css = read(`../src/styles/themes/${name}.css`);
   const cls = `gn-theme-${name}`;
-  const light = block(css, new RegExp(`^:is\\(\\.gn-root, \\.gn-chart-inline\\)\\.${cls}$`));
+  const light = block(
+    css,
+    new RegExp(`^:is\\(\\.gn-root, \\.gn-chart-inline, \\.gn-kanban\\)\\.${cls}$`),
+  );
   const dark = new Map([
     ...light,
-    ...block(css, new RegExp(`^:is\\(\\.gn-root, \\.gn-chart-inline\\)\\.${cls}\\.gn-theme-dark$`)),
+    ...block(
+      css,
+      new RegExp(
+        `^:is\\(\\.gn-root, \\.gn-chart-inline, \\.gn-kanban\\)\\.${cls}\\.gn-theme-dark$`,
+      ),
+    ),
   ]);
 
   it('scopes every rule to its class, so loading the file leaves other grids alone', () => {
@@ -117,7 +125,9 @@ describe.each(PRESETS)('theme preset %s', (name) => {
     }
     const ownDark = block(
       css,
-      new RegExp(`^:is\\(\\.gn-root, \\.gn-chart-inline\\)\\.${cls}\\.gn-theme-dark$`),
+      new RegExp(
+        `^:is\\(\\.gn-root, \\.gn-chart-inline, \\.gn-kanban\\)\\.${cls}\\.gn-theme-dark$`,
+      ),
     );
     for (const k of [...COLOR_TOKENS, ...CHART_TOKENS]) {
       // the editor ring is a mix of the accent and the background: the same formula may stay

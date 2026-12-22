@@ -41,6 +41,18 @@ export type {
   EventCalendarHandle,
   EventCalendarOptions,
 } from './modules/calendar';
+export { createKanban } from './features/kanban/Kanban';
+export type {
+  KanbanOptions,
+  KanbanHandle,
+  KanbanLane,
+  KanbanSwimlane,
+  KanbanField,
+  KanbanKey,
+  KanbanMove,
+  KanbanLaneState,
+  KanbanCardContext,
+} from './features/kanban/types';
 export { agentToolsAs } from './services/AgentTools';
 export { Column } from './model/ColumnModel';
 export { builtinEditors } from './editing/editors';

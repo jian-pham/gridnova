@@ -26,6 +26,8 @@ import type {
   CellRef,
   Density,
   SheetProtection,
+  SchedulerEvent,
+  SchedulerOptions,
 } from '../types';
 import { summarize } from '../ui/rangeSummary';
 import type {
@@ -2140,6 +2142,44 @@ export class Grid<T = RowData> {
   resetRowHeights(): void {
     this.core.heights.reset();
     this.core.renderer.redrawBody();
+  }
+
+  // ------------------------------------------------------------ scheduler
+
+  /**
+   * The events of a scheduler column (`renderer: 'scheduler'`, the scheduler module): its
+   * array, with the events added and removed since, or what its function returns. Empty for
+   * an unknown column.
+   */
+  getSchedulerEvents(colId: string): readonly SchedulerEvent[] {
+    return this.core.feature('scheduler').getEvents(colId);
+  }
+
+  /**
+   * Gives a scheduler column a new list of events (an array, or a function that returns
+   * them). Called with the list it has, it draws the events again: do that after changing
+   * events in place. Row heights and the axis follow.
+   */
+  setSchedulerEvents(colId: string, events: SchedulerOptions['events']): void {
+    this.core.feature('scheduler').setEvents(colId, events);
+  }
+
+  /**
+   * Moves an event of a scheduler column, changes its length or puts it on another row, as a
+   * drag would: `onEventChange` is asked (source `'api'`), the event's fields are written in
+   * the form they were read, and it is one undo step. Times are `Date` objects, timestamps or
+   * text. Returns whether the event changed.
+   */
+  updateSchedulerEvent(
+    colId: string,
+    event: SchedulerEvent,
+    changes: {
+      start?: Date | string | number;
+      end?: Date | string | number;
+      resourceId?: string | number;
+    },
+  ): boolean {
+    return this.core.feature('scheduler').update(colId, event, changes);
   }
 
   // ------------------------------------------------------------ master–detail

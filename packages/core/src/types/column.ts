@@ -198,6 +198,193 @@ export interface TimelineOptions<T = RowData> {
   today?: boolean;
 }
 
+/**
+ * An event of a scheduler column (`renderer: 'scheduler'`): a plain object of the app's. The
+ * fields the column reads are named by its options (`resourceField`, `start`, `end`, `title`,
+ * `color`); the grid writes a moved or resized event's fields into the object itself.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type SchedulerEvent = Record<string, any>;
+
+/** What `onEventChange` receives: an event about to move or change length. */
+export interface SchedulerEventChange<E extends SchedulerEvent = SchedulerEvent> {
+  /** The event, still as it was: its fields are written after the handler. */
+  event: E;
+  /** The scheduler column's id. */
+  colId: string;
+  /** How the change was made: a drag, a key, the event's menu, or `updateSchedulerEvent`. */
+  source: 'drag' | 'keyboard' | 'menu' | 'api';
+  /** The new start. */
+  start: Date;
+  /** The new end. */
+  end: Date;
+  /** The id of the row (resource) it is to be on. */
+  resourceId: string;
+  /** The start before. */
+  oldStart: Date;
+  /** The end before. */
+  oldEnd: Date;
+  /** The id of the row it was on. */
+  oldResourceId: string;
+}
+
+/** What `onEventCreate` receives: an event drawn on empty space, or chosen from a menu. */
+export interface SchedulerEventCreate<E extends SchedulerEvent = SchedulerEvent> {
+  /**
+   * The new event, with its resource, start and end (and an empty title) in the column's
+   * fields. Change it here (a title, an id) before it is added.
+   */
+  event: E;
+  /** The scheduler column's id. */
+  colId: string;
+  /** How it was made: drawn with the pointer, or from the menu (pointer or keyboard). */
+  source: 'drag' | 'menu' | 'keyboard';
+  /** The start. */
+  start: Date;
+  /** The end. */
+  end: Date;
+  /** The id of the row (resource) it is on. */
+  resourceId: string;
+}
+
+/** What `onEventClick` and `onEventRemove` receive. */
+export interface SchedulerEventParams<E extends SchedulerEvent = SchedulerEvent> {
+  /** The event. */
+  event: E;
+  /** The scheduler column's id. */
+  colId: string;
+  /** The id of the row (resource) it is on. */
+  resourceId: string;
+  /** The pointer or key event that caused it, when there was one. */
+  domEvent?: Event;
+}
+
+/** The hours work is done in, shaded outside on a scheduler's axis (`workingHours`). */
+export interface SchedulerWorkingHours {
+  /**
+   * The hour work starts, 0 to 24 (`8.5` is 08:30).
+   * @defaultValue 8
+   */
+  start?: number;
+  /**
+   * The hour work ends, 0 to 24.
+   * @defaultValue 17
+   */
+  end?: number;
+  /**
+   * The days of the week work is done on, 0 (Sunday) to 6 (Saturday).
+   * @defaultValue [1, 2, 3, 4, 5]
+   */
+  days?: number[];
+}
+
+/**
+ * Options of `renderer: 'scheduler'` (`gridnova/modules/scheduler`): each row of the grid is
+ * a resource (a person, a room, a machine) and many events sit on its row, on a time axis that
+ * fills the column, with a two-tier time scale in the header. Events that overlap on one row
+ * are stacked in lanes and the row grows to fit them. Dates are `Date` objects, timestamps or
+ * text (`'2026-03-02T09:00'`); a change writes them back in the form they were read.
+ */
+export interface SchedulerOptions<E extends SchedulerEvent = SchedulerEvent> {
+  /**
+   * The events: an array, or a function that returns them (return the same array while
+   * nothing changed: the grid indexes it by identity). With an array, the grid adds created
+   * events to it and takes removed ones out; with a function the app does that in
+   * `onEventCreate` and `onEventRemove`.
+   */
+  events: E[] | (() => readonly E[]);
+  /**
+   * The event's property holding the id of its row (resource): the grid's row id
+   * (`getRowId`), compared as text.
+   * @defaultValue 'resourceId'
+   */
+  resourceField?: string;
+  /**
+   * The event's property holding its start.
+   * @defaultValue 'start'
+   */
+  start?: string;
+  /**
+   * The event's property holding its end: the moment it ends (an event from `'2026-03-02'`
+   * to `'2026-03-04'` covers two days). An event without an end, or one before its start,
+   * is a moment.
+   * @defaultValue 'end'
+   */
+  end?: string;
+  /**
+   * The event's property holding its title.
+   * @defaultValue 'title'
+   */
+  title?: string;
+  /**
+   * The event's colour: the name of its property holding a CSS colour, or a function of the
+   * event. Default: the property `color`, else the theme's accent.
+   */
+  color?: string | ((event: E) => string | undefined);
+  /** The first moment the axis shows. Default: the start of the day before the first event. */
+  from?: Date | string | number;
+  /** The last moment the axis shows. Default: the end of the day after the last event. */
+  to?: Date | string | number;
+  /**
+   * The unit of the header's lower scale: hours (under days), days (under months), weeks
+   * (under months) or months (under years). Default: by the room a day gets: hours from 480
+   * pixels a day (20 an hour), days from 18, weeks from 4.
+   */
+  scale?: 'hour' | 'day' | 'week' | 'month';
+  /**
+   * The step, in minutes, that drags, keys and the menu move and resize events by. Default:
+   * 15 minutes on an hour scale, else a day.
+   */
+  snap?: number;
+  /**
+   * Shades the time outside working hours (on an hour scale) and the days off. `true` is
+   * 8:00 to 17:00, Monday to Friday.
+   */
+  workingHours?: boolean | SchedulerWorkingHours;
+  /**
+   * A line at the current moment.
+   * @defaultValue true
+   */
+  now?: boolean;
+  /**
+   * The height of a lane, in pixels: a row holds one lane per stack of overlapping events.
+   * Default: the grid's row height.
+   */
+  laneHeight?: number;
+  /**
+   * The name of a row (resource) in announcements and menus: the row's property, or a
+   * function of the row. Default: the text of the first other column shown.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  resourceName?: string | ((row: any) => string);
+  /**
+   * What an event shows inside its box: text or a DOM node. Default: its title. The box,
+   * its colour, its place and its name for screen readers stay the grid's.
+   */
+  eventRenderer?(event: E): string | Node;
+  /**
+   * Events can be dragged in time and to another row, their ends dragged to change their
+   * length, and empty space dragged over to create one; the keys and the event menu do the
+   * same. `editable: false` on the column turns this off too.
+   * @defaultValue true
+   */
+  editable?: boolean;
+  /**
+   * Before an event moves or changes length (one call per change, whatever made it): return
+   * `false` to refuse it.
+   */
+  onEventChange?(change: SchedulerEventChange<E>): boolean | void;
+  /**
+   * Before an event drawn on empty space (or chosen from the menu) is added: change the
+   * event, or return `false` to drop it.
+   */
+  onEventCreate?(create: SchedulerEventCreate<E>): boolean | void;
+  /** Before an event is removed (Delete, or the event's menu): return `false` to keep it. */
+  onEventRemove?(params: SchedulerEventParams<E>): boolean | void;
+  /** An event was clicked, or Enter was pressed on the current event. */
+  onEventClick?(params: SchedulerEventParams<E>): void;
+}
+
 /** Options of the built-in `renderer: 'link'`. */
 export interface LinkOptions<T = RowData> {
   /** The text the cell shows. Default: the address. */
@@ -633,6 +820,13 @@ export interface ColumnDef<T = RowData> {
   avatar?: AvatarOptions<T>;
   /** Options of `renderer: 'timeline'` (the timeline module): the fields a row's bar reads. */
   timeline?: TimelineOptions<T>;
+  /**
+   * Options of `renderer: 'scheduler'` (the scheduler module): each row is a resource with
+   * many events on a time axis. Its callbacks take the app's own event type
+   * (`(m: Meeting) => …`); write `satisfies SchedulerOptions<Meeting>` to have them checked.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  scheduler?: SchedulerOptions<any>;
 
   // ---- cell style and content
   /** Classes added to the column's cells: a string, or a function of the cell. */

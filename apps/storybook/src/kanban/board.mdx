@@ -1,0 +1,178 @@
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable, ApiType } from '../docs/blocks';
+import * as Stories from './kanban.stories';
+
+<Meta of={Stories} />
+
+# Board
+
+`createKanban(element, options)` draws a Kanban board from rows of your own: one card per row,
+in the lane its `laneField` names. It needs no grid; it takes the grid's themes and texts.
+
+```ts
+import { createKanban } from 'gridnova'; // or 'gridnova/modules/kanban'
+
+const board = createKanban(document.querySelector('#sprint'), {
+  data: tasks,
+  laneField: 'status',
+  lanes: [
+    { id: 'todo', title: 'To do' },
+    { id: 'doing', title: 'In progress', limit: 3 },
+    { id: 'done', title: 'Done' },
+  ],
+  orderField: 'rank',
+  fields: [{ field: 'owner', label: 'Owner' }],
+  onCardMove: ({ card, from, to, index }) => save(card.id, to, index),
+});
+```
+
+| Function       | Entry                     | In `gridnova` | In `gridnova/lite` |
+| -------------- | ------------------------- | ------------- | ------------------ |
+| `createKanban` | `gridnova/modules/kanban` | yes           | no                 |
+
+## Try it
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
+## Basic
+
+`data` is the rows, `laneField` the field naming each row's lane. Without `lanes`, there is a
+lane per value of that field, in the order the values first appear; rows without a value are in
+no lane. Each card shows the row's `titleField` (default `title`) and, one line each, its
+`fields`. Values are written as text, never as HTML: dates and numbers in `locale`.
+
+A card's id is `getId(row)`, default `row.id`. The board keeps the rows you give it (the same
+objects), and writes moves into them.
+
+<Canvas of={Stories.Basic} />
+
+## Lanes and limits
+
+`lanes` sets the lanes and their order: `id` (the value of `laneField`), `title`, `limit` and
+`collapsed`. A card whose value names none of them is not shown, and `getData` keeps it.
+
+- **Work-in-progress limits.** A lane with a `limit` shows "count / limit" in its header. Past
+  it, the header is marked (a red rule, the badge outlined) and read as "over the limit". With
+  `enforceLimits` a drag or keyboard move into a full lane is refused, and said so; reordering
+  within the lane is always allowed, and `moveCard` from code is not refused.
+- **Collapsing.** The chevron in a lane's header folds the lane into a narrow strip with its title
+  on its side; a press on the strip opens it again. From the keyboard, Enter or Space on the
+  header. `toggleLane(id)` does it from code, and `getLanes()` tells which are collapsed (to
+  keep them for the next visit). A collapsed lane takes no cards.
+- **Counts** are those of every card in the lane, in every swimlane, filtered out or not, as
+  limits count them.
+
+<Canvas of={Stories.Limits} />
+
+## Swimlanes
+
+`swimlaneField` puts the cards in rows of lanes, one per value (or per entry of `swimlanes`, in
+that order). Rows without a value go in a swimlane of their own, last. A card moved into
+another swimlane gets that swimlane's id in `swimlaneField` too. Each swimlane's header folds it
+(`toggleSwimlane`).
+
+<Canvas of={Stories.Swimlanes} />
+
+## Dragging
+
+Press a card and drag it: it follows the pointer, a dashed slot shows where it will land, and
+the board scrolls when the pointer nears its edge. Letting go moves it there; Escape puts it
+back. On touch screens a finger that moves scrolls the board, and a finger held still on a card
+for a moment picks it up. Buttons and links inside a card (from `cardRenderer`) keep their own
+clicks.
+
+`draggable: false` turns moves off for the whole board, `canMove(row)` for some cards.
+
+## From the keyboard
+
+The board is one stop in the Tab order: the last card focused (the first at the start).
+
+| Key       | On a card                                                 | While carrying a card                                   |
+| --------- | --------------------------------------------------------- | ------------------------------------------------------- |
+| ↑ ↓       | the card above or below (the lane's header above the top) | moves it up or down; past the end, to the next swimlane |
+| ← →       | the card at the same height in the lane beside            | moves it to the lane beside (collapsed ones skipped)    |
+| Home, End | the first or last card of the lane                        | to the top or bottom of the lane                        |
+| Space     | picks the card up                                         | drops it                                                |
+| Enter     | `onCardClick` (picks it up when there is none)            | drops it                                                |
+| Escape    |                                                           | puts it back where it was                               |
+
+The card shows where it would land at each step, and nothing changes until it is dropped. Each
+step is read out ("Write spec: In progress, position 2 of 3."), as are the pick-up, the drop, a
+refused move and a cancel. This is also how to move a card with a single pointer and no drag
+(WCAG 2.5.7) with an on-screen keyboard or switch access. Right to left, ← and → follow what is
+seen.
+
+## Events
+
+- `onCardMove({ card, from, to, index, fromIndex, source })` runs before the rows change, for a
+  drag, a keyboard drop and `moveCard`; return `false` to refuse the move. With swimlanes it
+  also has `fromSwimlane` and `toSwimlane`.
+- `onCardClick(card, event)`: a click, or Enter on the focused card.
+- `onChange(rows)`: after a move, `addCard` or `removeCard`, with `getData()`.
+
+<Canvas of={Stories.Events} />
+
+## Order
+
+Without `orderField` the order of the cards is the order of the rows, and a move changes it
+(`getData` returns it). With `orderField` the cards are sorted by that field, and a move numbers
+the cards of the lanes it changed again from 0, so the numbers can be saved as they are.
+
+## Quick filter
+
+`filter` (or `setFilter`) shows only the cards that pass: text, matched against the title and
+the fields ignoring case, or a function of the row. `null` shows every card.
+
+<Canvas of={Stories.Filter} />
+
+## Custom cards
+
+`cardRenderer(row, { lane, swimlane, index })` draws the inside of a card: an element, or text
+(written as text). `cardClass(row)` adds classes to the card. The card element, its focus, its
+keyboard and its drag stay the board's.
+
+<Canvas of={Stories.CustomCards} />
+
+## Beside a grid
+
+The board writes `laneField`, `swimlaneField` and `orderField` into the rows, so a grid can show
+the same rows: redraw it in `onChange`. After changing rows in place (in the grid, or from your
+own code), `refresh()` draws the board again.
+
+<Canvas of={Stories.WithGrid} />
+
+## From code
+
+<Canvas of={Stories.Api} />
+
+## Looks
+
+The board uses the grid's `--gn-*` tokens and theme classes (`theme: 'gn-theme-dark'`, the
+presets in `gridnova/themes/*.css`), so it matches the grids beside it. Three tokens of its own:
+`--gn-kanban-lane-width` (272px), `--gn-kanban-collapsed-width` (44px) and `--gn-kanban-gap`
+(8px). It follows the page's direction (`dir="rtl"`), or `rtl: true`. Its texts are the grid's
+`localeText` (the `kanban*` keys of every locale pack). In forced-colors mode the lanes, cards
+and focus are drawn with system colours.
+
+## Options
+
+<ApiTable of="KanbanOptions" />
+
+## The handle
+
+<ApiType name="KanbanHandle" />
+
+## Types
+
+<ApiType name="KanbanLane" />
+
+<ApiType name="KanbanSwimlane" />
+
+<ApiType name="KanbanField" />
+
+<ApiType name="KanbanMove" />
+
+<ApiType name="KanbanLaneState" />
+
+<ApiType name="KanbanCardContext" />

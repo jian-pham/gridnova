@@ -32,6 +32,7 @@ import { filterMenuModule } from './filter-menu';
 import { editorsModule } from './editors';
 import { renderersModule } from './renderers';
 import { timelineModule } from './timeline';
+import { schedulerModule } from './scheduler';
 
 export * from './excel';
 export * from './pdf';
@@ -66,6 +67,9 @@ export * from './renderers';
 export * from './timeline';
 // not a grid module: an event calendar of its own (createCalendar)
 export * from './calendar';
+export * from './scheduler';
+// a Kanban board without a grid (no module to register)
+export * from './kanban';
 
 /** Every feature module: what the `gridnova` entry registers. */
 export const allModules: readonly GridModule[] = [
@@ -100,4 +104,5 @@ export const allModules: readonly GridModule[] = [
   editorsModule,
   renderersModule,
   timelineModule,
+  schedulerModule,
 ];
