@@ -1,0 +1,71 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './getting-started.stories';
+
+<Meta of={Stories} />
+
+# Getting started
+
+## Install
+
+```bash
+npm install gridnova
+```
+
+`gridnova` has no dependencies. For React, Vue, Angular, Svelte or a plain custom element,
+install a wrapper as well (see [Frameworks](?path=/docs/introduction-frameworks--docs)).
+
+## Your first grid
+
+A grid needs a container with a height, its columns and its rows.
+
+```ts
+import { createGrid } from 'gridnova';
+import 'gridnova/style.css';
+
+const grid = createGrid(document.getElementById('grid')!, {
+  columns: [
+    { field: 'code', header: 'Order' },
+    { field: 'customer', header: 'Customer' },
+    { field: 'qty', header: 'Qty', type: 'number' },
+    { field: 'date', header: 'Date', type: 'date' },
+  ],
+  rowData: rows,
+  getRowId: (r) => r.id,
+});
+```
+
+<Canvas of={Stories.FirstGrid} />
+
+- **`field`** is the property of the row the column shows. **`type`** picks sorting, filtering,
+  alignment, the editor and the export format.
+- **`getRowId`** gives each row a stable id. Methods that name rows (`getNode`, `setValue`,
+  `deleteRows`) and change tracking need it.
+- The grid draws only the rows in view, so 100,000 rows scroll as smoothly as 100.
+
+## Editing and saving
+
+`editable: true` lets every column be edited (a column's own `editable` wins). The grid keeps
+track of what changed, so saving sends only the added (I), updated (U) and deleted (D) rows.
+
+```ts
+if (!grid.validate().length) {
+  await api.save(grid.getSaveData()); // [{ ...row, _status: 'I' | 'U' | 'D' }]
+  grid.commitChanges();
+}
+```
+
+<Canvas of={Stories.EditAndSave} />
+
+## Without a bundler
+
+`https://unpkg.com/gridnova` exposes `window.GridNova.createGrid`.
+`https://unpkg.com/gridnova-element` is the `<gridnova-grid>` element and the CSS in one script
+tag.
+
+## Next
+
+- [Modules](?path=/docs/introduction-modules--docs): what `gridnova` and `gridnova/lite` hold,
+  and how to add only the features an app uses.
+- [Data Grid overview](?path=/docs/data-grid-overview--docs): every feature, with a page each.
+- The **Grid theme**, **Language** and **Direction** pickers in the Storybook toolbar apply to
+  every demo in these docs.

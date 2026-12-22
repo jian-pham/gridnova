@@ -1,0 +1,155 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './column-definitions.stories';
+
+<Meta of={Stories} />
+
+# Column definitions
+
+`columns` is the one required option. Each entry is a column definition: which row property it
+shows (`field`), its header text, its width, and how it sorts, filters, edits and formats. A
+definition with `children` is a header group instead (see
+[Column groups](?path=/docs/data-grid-columns-column-groups--docs)).
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns: [
+    { field: 'code', header: 'Order', width: 120 },
+    { field: 'customer', header: 'Customer', width: 180 },
+    { field: 'qty', header: 'Qty', width: 80, type: 'number' },
+  ],
+  rowData: orders,
+  getRowId: (r) => r.id,
+});
+```
+
+A column's id (`colId`) is its `field` unless you set one; the methods and events that name a
+column (`setColumnWidth`, `columnResized`, the sort and filter models) use it. A column without
+a `field` needs a `colId`.
+
+## Defaults for every column
+
+`defaultColumn` is merged under every column definition, so a column's own properties win.
+Use it for widths, `sortable`, `resizable`, `tooltip`, `wrapHeaderText` and the like.
+
+<Canvas of={Stories.DefaultColumn} />
+
+```ts
+createGrid(el, {
+  defaultColumn: { width: 140, sortable: false },
+  columns: [{ field: 'code' }, { field: 'qty', type: 'number', sortable: true }],
+});
+```
+
+## Nested fields
+
+`field` takes a dot path (`address.city`). Reading and editing both follow the path.
+
+<Canvas of={Stories.NestedFields} />
+
+## Computed values
+
+`valueGetter(row)` gives the value instead of a field. Sorting, filters, totals and exports see
+the computed value. Without a `valueSetter` such a column cannot store an edit.
+
+<Canvas of={Stories.ValueGetter} />
+
+```ts
+{ colId: 'total', header: 'Total', type: 'number', valueGetter: (r) => r.qty * r.price }
+```
+
+For a computed column written as an expression (`'qty * price'`), see the `formula` column
+option in the formulas guide.
+
+## Storing values your own way
+
+`valueSetter(row, value)` writes an edited value into the row however you need, for example
+splitting one cell into two fields.
+
+<Canvas of={Stories.ValueSetter} />
+
+```ts
+{
+  colId: 'name',
+  editable: true,
+  valueGetter: (r) => `${r.first} ${r.last}`,
+  valueSetter: (r, v) => {
+    const [first = '', ...rest] = String(v).trim().split(/\s+/);
+    r.first = first;
+    r.last = rest.join(' ');
+  },
+}
+```
+
+## Presets
+
+`grid.registerPreset(name, partialDef)` names a partial column definition; a column with
+`preset: name` starts from it. Register presets in a plugin so they apply to the first render:
+a preset registered later applies on the next `setColumns`.
+
+<Canvas of={Stories.Presets} />
+
+```ts
+const moneyPreset: GridPlugin = {
+  name: 'money-preset',
+  init(grid) {
+    grid.registerPreset('money', { type: 'number', numberFormat: { minimumFractionDigits: 2 } });
+  },
+};
+createGrid(el, { plugins: [moneyPreset], columns: [{ field: 'price', preset: 'money' }] });
+```
+
+The order is `defaultColumn`, then the preset, then the column's own properties.
+
+## Changing columns
+
+`setColumns(defs)` replaces every definition. Widths the user changed stay for columns that
+keep their id. `getColumns()` returns `{ colId, header, width, pinned, hidden, def }` for each
+data column: the shown ones in display order, then the hidden ones.
+
+<Canvas of={Stories.SetColumns} />
+
+## Reference
+
+### Column options
+
+| Option        | Type                   | Default  | Description                                                           |
+| ------------- | ---------------------- | -------- | --------------------------------------------------------------------- |
+| `field`       | `string`               |          | Row property; dot paths allowed.                                      |
+| `colId`       | `string`               | `field`  | Unique id of the column.                                              |
+| `header`      | `string`               |          | Header text.                                                          |
+| `width`       | `number`               | `120`    | See [Sizing](?path=/docs/data-grid-columns-sizing--docs).             |
+| `type`        | `string`               | `'text'` | See [Column types](?path=/docs/data-grid-columns-column-types--docs). |
+| `valueGetter` | `(row) => unknown`     |          | Computes the value instead of reading `field`.                        |
+| `valueSetter` | `(row, value) => void` |          | Stores an edited value instead of writing `field`.                    |
+| `preset`      | `string`               |          | Name of a registered preset to start from.                            |
+| `children`    | `ColumnDef[]`          |          | Makes the column a header group.                                      |
+
+### Grid options
+
+| Option          | Type                 | Default | Description                       |
+| --------------- | -------------------- | ------- | --------------------------------- |
+| `columns`       | `ColumnDef[]`        |         | Required. The column definitions. |
+| `defaultColumn` | `Partial<ColumnDef>` |         | Merged under every column.        |
+| `plugins`       | `GridPlugin[]`       |         | Set up before the first render.   |
+
+### Methods
+
+| Method                      | Description                                              |
+| --------------------------- | -------------------------------------------------------- |
+| `setColumns(defs)`          | Replaces the column definitions.                         |
+| `getColumns()`              | The data columns: shown ones in order, then hidden ones. |
+| `registerPreset(name, def)` | Defines a preset; applies on the next `setColumns`.      |
+
+### Events
+
+| Event            | Payload   | Cancelable |
+| ---------------- | --------- | ---------- |
+| `columnsChanged` | `columns` | no         |

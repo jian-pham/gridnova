@@ -1,0 +1,92 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './row-data.stories';
+
+<Meta of={Stories} />
+
+# Row data & ids
+
+The grid shows `rowData`, an array of plain objects, one per row. Each row gets a node
+(`RowNode`) that holds its id, its data, its edit state and its place in a tree or group.
+`getRowId` gives rows ids of your own, so code can find a row by id whatever the sort, filter
+or grouping.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+Rows loaded page by page from a server (`dataSource`) are a module of their own and are not
+on this page.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns,
+  rowData: orders,
+  getRowId: (r) => r.id,
+});
+```
+
+## Row ids
+
+`getRowId(row)` returns a string or number; the grid keeps it as a string. Without it, or when
+it returns an empty or repeated id, the grid makes one up (`r1`, `r2`…), which changes when the
+data is replaced. Give `getRowId` whenever code names rows: `getNode`, `setValue`,
+`deleteRows([id])`, `applyTransaction` and row animation all match rows by id.
+
+<Canvas of={Stories.RowIds} />
+
+```ts
+const node = grid.getNode('SO-000042'); // { id, data, state, level, parent, … }
+grid.getValue('SO-000042', 'qty');
+grid.getNodeAt(0); // the first row shown
+```
+
+`node.state` is `'normal'`, `'added'`, `'changed'` or `'deleted'`: the grid tracks edits per row
+(see the editing guides).
+
+## Replacing the data
+
+`setRowData(rows)` replaces every row. It clears the edit state, the undo history and the
+selection, and scrolls back to the top; the sort and filters stay and apply to the new rows.
+`rowDataChanged` fires with the new row count.
+
+<Canvas of={Stories.SetRowData} />
+
+```ts
+grid.setRowData(await fetchOrders());
+grid.getRowData(); // every row, added and edited ones included
+grid.getDisplayedRows(); // the rows shown, in display order (group rows left out)
+```
+
+To add, update or remove a few rows without replacing all of them, use `applyTransaction`
+(pushed data) or `addRows`, `updateRow` and `deleteRows` (tracked edits).
+
+## Reference
+
+### Grid options
+
+| Option     | Type                        | Default   | Description     |
+| ---------- | --------------------------- | --------- | --------------- |
+| `rowData`  | `T[]`                       | `[]`      | The rows.       |
+| `getRowId` | `(row) => string \| number` | generated | Stable row ids. |
+
+### Methods
+
+| Method                           | Description                                             |
+| -------------------------------- | ------------------------------------------------------- |
+| `setRowData(rows)`               | Replaces every row.                                     |
+| `getRowData({ includeDeleted })` | Current rows, added and edited ones included.           |
+| `getDisplayedRows()`             | Rows in display order, after filter, sort and grouping. |
+| `getDisplayedRowCount()`         | Number of rows shown (group rows included).             |
+| `getNode(id)`                    | The node of a row, by id.                               |
+| `getNodeAt(index)`               | The node at a display index.                            |
+| `getValue(id, colId)`            | A cell's value.                                         |
+
+### Events
+
+| Event            | Payload    | Cancelable |
+| ---------------- | ---------- | ---------- |
+| `rowDataChanged` | `rowCount` | no         |

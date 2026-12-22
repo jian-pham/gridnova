@@ -1,0 +1,137 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './pivot-server.stories';
+
+<Meta of={Stories} />
+
+# Pivot on the server
+
+With a `dataSource`, pivot mode asks the server for the pivot instead of working it out from rows
+in the browser. `serverPivot(rows, params)` gives the answer for rows the server holds in memory,
+with the grid's own pivot code, so a Node server gets the same numbers as the browser would. An
+SQL version must follow the same rules.
+
+| Module      | Entry                          | In `gridnova` | In `gridnova/lite`                 |
+| ----------- | ------------------------------ | ------------- | ---------------------------------- |
+| pivot       | `gridnova/modules/pivot`       | yes           | no: add `pivotModule` to `modules` |
+| server-rows | `gridnova/modules/server-rows` | yes           | yes                                |
+
+`serverPivot`, `serverPivotDrillDown` and `PivotCache` are exported by `gridnova` and by
+`gridnova/modules/pivot`.
+
+## Basic
+
+The `pivot` option is not used with a `dataSource`: call `setPivot` instead.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+import { serverPivot } from 'gridnova';
+
+const dataSource = {
+  getRows: async (p) => (p.pivot ? serverPivot(await query(p.filter), p) : plainRows(p)),
+};
+grid.setPivot({ rows: ['region', 'city'], columns: ['product'], values: ['qty'] });
+```
+
+- `params.pivot` holds `{ rows, columns, values, rowTotals }`, values with their `aggregate`.
+  `params.groupKeys` says which pivot row group is being opened, as for grouping.
+- The server answers with pivot rows: `rowCount`, `rows` keyed by the pivot column ids
+  (`pivot:<value index>:<column values joined by />`), and, in its answer to the top level,
+  `pivotKeys`: the column values found, as arrays (`[['Jan'], ['Feb']]`), from which the grid
+  builds the columns.
+- `serverPivot` sorts by `params.sort`; it does not filter: query the rows with the request's
+  filters first.
+
+## Shares, calculated values and drill-down
+
+By default the request carries plain aggregates only, and `showAs`, calculated and `hidden`
+values are left out with a console warning; drill-down is off. `pivotSupport` on the data source
+says what else the server works out, and the grid sends it.
+
+<Canvas of={Stories.PivotSupport} />
+
+```ts
+const dataSource = {
+  pivotSupport: { showAs: true, calculate: true, drillDown: true },
+  getRows: async (p) => (p.pivot ? serverPivot(await query(p.filter), p) : plainRows(p)),
+};
+```
+
+| `pivotSupport` | Sent                                                                  | The server answers                                               |
+| -------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `showAs`       | `showAs` on each value, as given                                      | the numbers as shown: shares, running totals, differences, ranks |
+| `calculate`    | calculated values given as expressions, `hidden` values, and `id`     | the expressions' results; nothing for hidden values              |
+| `drillDown`    | a `getRows` request with `pivotDrillDown` when a cell is drilled into | the source rows behind the cell                                  |
+
+- A calculated value given as a function is never sent: it is code in the browser.
+- A drill-down request carries `params.pivot` and `params.pivotDrillDown`:
+  `{ colId, valueIndex, rowKeys, columnKeys }`. Answer with the source rows, sorted and filtered
+  by `sort` and `filter`, as a plain request. The built-in dialog loads them as it scrolls.
+  `serverPivot` answers it (it calls `serverPivotDrillDown`).
+- `getPivotCellRows` stays null with a data source.
+
+## Caching the pivot
+
+`serverPivot` builds the whole pivot for a request, and a grid asks for blocks as it scrolls and
+for each group it opens. A `PivotCache` keeps the pivot between requests.
+
+<Canvas of={Stories.Cache} />
+
+```ts
+import { PivotCache, serverPivot } from 'gridnova';
+
+const cache = new PivotCache({ size: 20 }); // queries kept, least recently used dropped first
+let version = 0; // bump it when the rows change
+const dataSource = {
+  getRows: async (p) =>
+    p.pivot ? serverPivot(await query(p.filter), p, undefined, { cache, version }) : plainRows(p),
+};
+```
+
+- A query is the request's `pivot`, `filter`, `quickFilter` and `advancedFilter`, whatever order
+  their keys come in. Its blocks, sorts and group levels are cut from the one pivot.
+- The rows are not watched: a new `version` drops every pivot kept, and `cache.clear()` does the
+  same. Drill-down requests are not cached.
+- The cache keeps the rows the pivots were built from: size it for the memory you have.
+
+## Date keys
+
+Keys of date intervals that cut the timeline (`year`, `quarter`, `month`, `week`, `day`) are
+sent as their day (`'2026-01-01'`), in `pivotKeys`, in the rows and in the column ids, not as a
+midnight instant that a browser west of the server would read as the day before. The grid turns
+them back into dates. A server of your own should send days too.
+
+## Reference
+
+### Data source
+
+| Member         | Type                                  | Description                                  |
+| -------------- | ------------------------------------- | -------------------------------------------- |
+| `pivotSupport` | `{ showAs?, calculate?, drillDown? }` | What the server works out beyond aggregates. |
+
+### Request (`DataSourceParams`)
+
+| Field            | Description                                                    |
+| ---------------- | -------------------------------------------------------------- |
+| `pivot`          | `{ rows, columns, values, rowTotals }`, or undefined.          |
+| `groupKeys`      | Keys of the open pivot row groups above the rows wanted.       |
+| `pivotDrillDown` | `{ colId, valueIndex, rowKeys, columnKeys }` for a drill-down. |
+
+### Answer (`DataSourceResult`)
+
+| Field       | Description                                                      |
+| ----------- | ---------------------------------------------------------------- |
+| `rows`      | Pivot rows keyed by the generated column ids.                    |
+| `rowCount`  | Rows (or groups) that match.                                     |
+| `totals`    | Footer totals by column id.                                      |
+| `pivotKeys` | Every combination of the `columns` values, one array per column. |
+
+### Functions
+
+| Function                                         | Description                                                     |
+| ------------------------------------------------ | --------------------------------------------------------------- |
+| `serverPivot(rows, params, registry?, options?)` | The answer to a pivot request; `options`: `{ cache, version }`. |
+| `serverPivotDrillDown(rows, params)`             | The answer to a drill-down request.                             |
+| `new PivotCache({ size })`                       | `size`, `clear()`.                                              |
+
+See [Server rows](?path=/docs/data-grid-data-server-rows--docs) for the data source itself.

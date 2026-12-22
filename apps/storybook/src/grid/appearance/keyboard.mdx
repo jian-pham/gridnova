@@ -1,0 +1,163 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './keyboard.stories';
+
+<Meta of={Stories} />
+
+# Keyboard
+
+Everything the mouse does has a key, as in a spreadsheet. The grid's command keys are named
+actions: `keyBindings` moves them to other keys or turns them off, and `registerShortcut` adds
+actions of your own. Ctrl is Cmd on a Mac (either works everywhere).
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+Some keys open a feature that is a module: Ctrl+F the find bar (`find`), Shift+F2 the note editor
+(`note-editor`), Alt+Down the filter popup (`filter-menu`). `gridnova/lite` registers all three.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+| Keys                                                          | Action                                               |
+| ------------------------------------------------------------- | ---------------------------------------------------- |
+| Arrows, Tab / Shift+Tab                                       | Move                                                 |
+| Shift + arrows                                                | Extend the range                                     |
+| Ctrl + arrows, Home / End, Ctrl+Home / End, PageUp / PageDown | Jump                                                 |
+| Enter / F2 / typing                                           | Edit (Enter commits and moves down; Esc cancels)     |
+| Space                                                         | Toggle a checkbox or row selection                   |
+| Delete / Backspace                                            | Clear the range                                      |
+| Ctrl+C / X / V                                                | Copy / cut / paste (tab-separated, works with Excel) |
+| Ctrl+Z / Ctrl+Y                                               | Undo / redo                                          |
+| Ctrl+A                                                        | Select all                                           |
+| Ctrl+F / Ctrl+H                                               | Find / find and replace                              |
+| Left / Right on a group or tree row                           | Collapse / expand                                    |
+| Alt+Up                                                        | Go to the row's group row or tree parent             |
+| Shift+F2                                                      | Add or edit the cell's note (`notes: true`)          |
+| Ctrl+B / I / U                                                | Bold / italic / underline (`userFormatting: true`)   |
+| Shift+F10 or Menu key                                         | The cell menu                                        |
+| Alt+Shift+Up / Down                                           | Move rows (with a row drag column)                   |
+| Ctrl+Enter on a link cell                                     | Open the link                                        |
+
+## Header keyboard
+
+Up on the first row moves the keyboard into the header. The focus stays on the grid element;
+`aria-activedescendant` points at the header cell, which gets the class `gn-header-focused`.
+
+<Canvas of={Stories.Header} />
+
+| Keys (in the header)  | Action                                                                       |
+| --------------------- | ---------------------------------------------------------------------------- |
+| Left / Right          | The next header on the same row                                              |
+| Up / Down             | The group above / the row below; Down from a column header to the rows       |
+| Home / End            | The first / last column                                                      |
+| Enter                 | Sort (Shift+Enter adds to the sort); on a collapsible group, open or close   |
+| Space                 | The select-all checkbox                                                      |
+| Alt+Down              | The column's filter popup                                                    |
+| Alt+Right / Alt+Left  | Widen / narrow the column by 10 px (50 px with Shift); swapped right to left |
+| Shift+F10 or Menu key | The header menu                                                              |
+| Escape / Tab          | Back to the rows                                                             |
+
+A keyboard resize is the same as a drag: `columnResized` fires and the width is read out.
+
+## Moving the grid's keys
+
+`keyBindings` maps an action to a key, a list of keys, or `null` (off). Actions left out keep
+their keys. Moving keys (arrows, Tab, Home / End, PageUp / PageDown), Enter, Escape and Space are
+not actions.
+
+<Canvas of={Stories.Remap} />
+
+```ts
+createGrid(el, {
+  columns,
+  rowData,
+  keyBindings: {
+    find: 'Mod+Shift+F', // leave Ctrl+F to the browser
+    clear: ['Delete'], // Backspace no longer clears
+    paste: null, // no pasting into this grid
+  },
+});
+```
+
+A combination is modifiers and a key joined with `+`: `Mod` (Ctrl, or Cmd on a Mac), `Ctrl`,
+`Meta` / `Cmd`, `Alt` / `Option`, `Shift`, then a `KeyboardEvent.key` name (`F`, `Enter`,
+`Delete`, `ArrowUp`, `F5`, `Space`, `Plus`). Modifiers match exactly. `keyBindings` can change
+with `setOptions`; `DEFAULT_KEY_BINDINGS` holds the defaults.
+
+| Action         | Default keys                             |
+| -------------- | ---------------------------------------- |
+| `undo`         | `Mod+Z`                                  |
+| `redo`         | `Mod+Y`, `Mod+Shift+Z`                   |
+| `selectAll`    | `Mod+A`                                  |
+| `find`         | `Mod+F`                                  |
+| `replace`      | `Mod+H`                                  |
+| `copy`         | `Mod+C`                                  |
+| `cut`          | `Mod+X`                                  |
+| `paste`        | `Mod+V`                                  |
+| `smartPaste`   | `Mod+Shift+V`                            |
+| `clear`        | `Delete`, `Backspace`                    |
+| `edit`         | `F2`                                     |
+| `widenColumn`  | `Alt+ArrowRight`, `Alt+Shift+ArrowRight` |
+| `narrowColumn` | `Alt+ArrowLeft`, `Alt+Shift+ArrowLeft`   |
+| `fillDown`     | `Mod+D` (spreadsheet mode)               |
+| `fillRight`    | `Mod+R` (spreadsheet mode)               |
+| `fillSeries`   | none                                     |
+| `moveRowsUp`   | `Alt+Shift+ArrowUp`                      |
+| `moveRowsDown` | `Alt+Shift+ArrowDown`                    |
+| `openLink`     | `Mod+Enter`                              |
+| `groupEarlier` | `Alt+ArrowLeft` (group panel chip)       |
+| `groupLater`   | `Alt+ArrowRight` (group panel chip)      |
+| `ungroup`      | `Delete`, `Backspace` (group panel chip) |
+
+## Shortcuts of your own
+
+`registerShortcut(keys, handler, options)` returns a function that removes the shortcut. Its keys
+are tried first (the newest first) while the grid has the keyboard; the key's default is
+prevented unless the handler returns false. `{ inEditors: true }` also fires while a cell editor
+or the find bar has the keyboard; the editor stays open, so call `stopEditing()` to commit first.
+
+<Canvas of={Stories.Shortcuts} />
+
+```ts
+const off = grid.registerShortcut(
+  'Mod+S',
+  () => {
+    if (grid.isEditing && !grid.stopEditing()) return; // invalid: stay in the cell
+    void grid.save();
+  },
+  { inEditors: true },
+);
+```
+
+Shortcuts do not fire in menus, the filter popup, the filter builder, the note editor or the row
+form.
+
+## Reacting to any key
+
+`cellKeyDown` fires for a key on the focused cell before the grid handles it.
+`e.event.preventDefault()` stops the grid.
+
+<Canvas of={Stories.CellKeyDown} />
+
+## Reference
+
+### Options
+
+| Option        | Type          | Description                                     |
+| ------------- | ------------- | ----------------------------------------------- |
+| `keyBindings` | `KeyBindings` | Actions moved to other keys, or `null` for off. |
+
+### Methods
+
+| Method                                  | Description                           |
+| --------------------------------------- | ------------------------------------- |
+| `registerShortcut(keys, handler, opts)` | Adds a shortcut; returns its remover. |
+
+### Events
+
+| Event           | Payload                 | Cancelable                              |
+| --------------- | ----------------------- | --------------------------------------- |
+| `cellKeyDown`   | cell params and `event` | `event.preventDefault()` stops the grid |
+| `columnResized` | `colId`, `width`        | no                                      |

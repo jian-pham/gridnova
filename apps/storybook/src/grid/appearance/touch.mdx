@@ -1,0 +1,50 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './touch.stories';
+
+<Meta of={Stories} />
+
+# Touch
+
+On phones and tablets the grid follows the usual touch gestures, with no option to turn on. The
+mouse keeps its own behaviour; pens work like fingers.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+- A finger that moves right away scrolls the grid.
+- A tap focuses a cell (or sorts by a column); a double tap edits the cell.
+- A long press, then a drag, selects a range of cells; released in place it is the context menu
+  (`cellContextMenu`, or the header menu on a header).
+- The fill handle, row drag handles and column resize handles drag at once, and are larger on
+  touch screens.
+- On a header, a long press then a drag moves the column.
+
+<Canvas of={Stories.Basic} />
+
+Try it with a touch screen, or with the touch emulation of the browser's developer tools.
+
+## The phone's own pickers
+
+`nativeControls: 'touch'` uses the browser's own `select` instead of the grid's themed drop-downs
+on touch screens only; `true` uses it everywhere.
+
+<Canvas of={Stories.NativeControls} />
+
+For narrow screens, see responsive columns and the list view, which shows rows as cards.
+
+## Reference
+
+### Options
+
+| Option           | Type                 | Default | Description                                       |
+| ---------------- | -------------------- | ------- | ------------------------------------------------- |
+| `nativeControls` | `boolean \| 'touch'` | `false` | The browser's own `select` instead of the grid's. |
+
+### Events
+
+| Event             | Payload                 | Cancelable                                   |
+| ----------------- | ----------------------- | -------------------------------------------- |
+| `cellContextMenu` | cell params and `event` | `event.preventDefault()` skips the cell menu |

@@ -1,0 +1,164 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './spreadsheet-mode.stories';
+
+<Meta of={Stories} />
+
+# Spreadsheet mode
+
+`spreadsheet: true` makes the grid look and work like a sheet, for users who know Excel: column
+letters, row numbers, a name box and a formula bar, and cell menu items to insert and delete
+columns and rows.
+
+| Module         | Entry                             | In `gridnova` | In `gridnova/lite` |
+| -------------- | --------------------------------- | ------------- | ------------------ |
+| sheet          | `gridnova/modules/sheet`          | yes           | yes                |
+| formula-engine | `gridnova/modules/formula-engine` | yes           | yes                |
+
+Spreadsheet mode needs the sheet module: without it, creating the grid throws an error naming
+the import. Built-in formula functions need the formulas module (see
+[Formulas](?path=/docs/spreadsheet-formulas--docs)).
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns: [
+    { field: 'item' }, // A
+    { field: 'qty', type: 'number', formulas: true }, // B
+    { field: 'price', type: 'number', formulas: true }, // C
+    { field: 'total', type: 'number', formulas: true }, // D
+  ],
+  rowData: [{ item: 'Pen', qty: 3, price: 2, total: '=B1*C1' }],
+  editable: true,
+  spreadsheet: true,
+});
+```
+
+- **Column letters** (A, B, C…) in a row over the headers. Click one to select the column,
+  Shift+click to extend.
+- **Row numbers**, numbering rows as formulas do (data order).
+- **Name box** at the top left: the address of the active cell (`D3`) or range (`A1:C4`). Type an
+  address or a range and press Enter to go there; a wrong one is marked and stays. Ctrl+G
+  (Cmd+G) puts the keyboard there; Escape goes back to the grid.
+- **Formula bar** next to it: the raw value or formula of the active cell. Edit it and press
+  Enter (or Tab, or click away) to write the cell, as one undo step, through the same checks as
+  the cell editor; Escape leaves the cell as it was. It is read-only for read-only cells and
+  formula columns.
+
+## Pick the parts
+
+Every part defaults to on. An object picks them; `setOptions({ spreadsheet })` switches the mode
+or a part at any time.
+
+<Canvas of={Stories.Parts} />
+
+```ts
+spreadsheet: { columnLetters: true, rowNumbers: true, nameBox: false, formulaBar: true },
+```
+
+The bar is hidden in pivot mode.
+
+## Addresses from code
+
+Addresses are the ones formulas use: columns lettered in definition order, rows numbered in data
+order. After a sort the numbers run out of order, so the number on screen is still the one to
+type. The address methods work without the mode too.
+
+<Canvas of={Stories.GoTo} />
+
+```ts
+grid.getCellAddress(rowId, 'total'); // 'D1'
+grid.getCellAt('B2'); // { rowId, colId: 'qty' }, shown or not
+grid.goToCell('C12'); // focus and scroll; false when the cell is filtered out or hidden
+grid.goToCell('A1:C4'); // select a range
+```
+
+## Insert and delete columns
+
+With `editable`, right-clicking a cell offers **Insert column left**, **Insert column right** and
+**Delete column** (`spreadsheet: { cellMenu: false }` turns the sheet items off).
+
+<Canvas of={Stories.InsertColumns} />
+
+```ts
+grid.insertColumn('q2', 'left'); // the new column's id
+grid.removeColumn('q2');
+```
+
+- A new column gets a free field (`col1`, `col2`…), is editable, takes formulas and is headed by
+  its field. `spreadsheet.newColumn: (field) => Partial<ColumnDef>` changes that; the `def`
+  argument overrides both.
+- Later columns move one letter on and references follow, as in Excel: `=C1*D1` becomes
+  `=D1*E1`. Deleting a column turns references to it into `#REF!` and shrinks ranges across it.
+  This rewrites typed formulas, the grid's `names`, linked workbook sheets and the workbook's
+  names; `formula` column definitions are not rewritten.
+- Each insert or delete is one undo step with everything it rewrote. A deleted column's values
+  stay in the row objects.
+
+## Insert and delete rows
+
+With `editable` (not with a data source), the cell menu also offers **Insert row above**,
+**Insert row below** and **Delete row**, and so does a right click on a row number, which adds
+**Hide row** and **Show hidden rows**.
+
+<Canvas of={Stories.InsertRows} />
+
+```ts
+grid.insertRow(rowId, 'above'); // the new row node, or null
+grid.insertRows(rowId, 'below', 3); // or an array of row objects
+```
+
+- The new row is an added row (`I` in `getChanges()`), as `addRows` makes. Its object is `data`,
+  else `spreadsheet.newRow()`, else `{}`: give `newRow` when `getRowId` reads an id from the row.
+- Rows after it move one number on and references follow: inserting above row 2 turns `=B2`
+  into `=B3` and `=SUM(D1:D3)` into `=SUM(D1:D4)`.
+- With several rows selected the items work on all of them (**Insert 3 rows above**).
+- **Delete row** works as `deleteRows`: saved rows are marked `D` and keep their number until
+  saved; new rows go at once and references to them become `#REF!`.
+- In spreadsheet mode `addRows` and `deleteRows` from code rewrite references too. Outside it they
+  do not.
+
+## Reference
+
+### Options
+
+| Option        | Type                            | Default | Description                            |
+| ------------- | ------------------------------- | ------- | -------------------------------------- |
+| `spreadsheet` | `boolean \| SpreadsheetOptions` | `false` | Turns the mode on, or picks its parts. |
+
+### `SpreadsheetOptions`
+
+| Setting         | Type                            | Default | Description                                              |
+| --------------- | ------------------------------- | ------- | -------------------------------------------------------- |
+| `columnLetters` | `boolean`                       | `true`  | Column letters over the headers.                         |
+| `rowNumbers`    | `boolean`                       | `true`  | The row number column.                                   |
+| `nameBox`       | `boolean`                       | `true`  | The active cell's address; type one to go there.         |
+| `formulaBar`    | `boolean`                       | `true`  | The raw value or formula of the active cell, editable.   |
+| `cellMenu`      | `boolean`                       | `true`  | Insert, delete, merge and freeze items in the cell menu. |
+| `newColumn`     | `(field) => Partial<ColumnDef>` |         | The definition of a column the user inserts.             |
+| `newRow`        | `() => RowData`                 |         | The object of a row the user inserts.                    |
+
+### Methods
+
+| Method                             | Description                                         |
+| ---------------------------------- | --------------------------------------------------- |
+| `getCellAddress(rowId, colId)`     | The cell's address.                                 |
+| `getCellAt(address)`               | `{ rowId, colId }` of an address.                   |
+| `goToCell(address)`                | Focuses a cell or selects a range.                  |
+| `insertColumn(colId, side?, def?)` | `side`: `'left' \| 'right'`. Returns the new id.    |
+| `removeColumn(colId)`              | Deletes a column definition.                        |
+| `insertRow(rowId, side?, data?)`   | `side`: `'above' \| 'below'`. Returns the row node. |
+| `insertRows(rowId, side?, rows)`   | A count or row objects. Returns the row nodes.      |
+
+### Events
+
+| Event            | Payload                   | Cancelable |
+| ---------------- | ------------------------- | ---------- |
+| `columnInserted` | `colId`, `field`, `index` | no         |
+| `columnRemoved`  | `colId`, `field`          | no         |
+
+The texts are `sheetBar`, `sheetNameBox`, `sheetNameBoxHint`, `sheetFormulaBar`,
+`sheetFunctionMark` (`fx`), `sheetColumnLetter` and the `menuInsert…` / `menuDelete…` keys of
+`localeText`. The bar's height is `--gn-sheet-bar-height` (34px).

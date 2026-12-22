@@ -1,0 +1,74 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './freeze-panes.stories';
+
+<Meta of={Stories} />
+
+# Freeze panes
+
+Freeze panes, as in Excel: the first rows stay at the top while the rest scroll, and the first
+data columns stay at the left.
+
+| Module | Entry                    | In `gridnova` | In `gridnova/lite` |
+| ------ | ------------------------ | ------------- | ------------------ |
+| core   | —                        | yes           | yes                |
+| sheet  | `gridnova/modules/sheet` | yes           | yes                |
+
+The `freeze` option and methods are in the core. The Freeze panes and Unfreeze panes items of the
+cell menu come with spreadsheet mode (the sheet module).
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, { freeze: { rows: 2, columns: 1 } });
+```
+
+- The frozen rows are the first rows **in view** (after sorting and filtering), drawn in a band
+  under the header (`.gn-frozen-rows`). They can be clicked, selected and edited like other rows;
+  dragging rows by their handle does not start in the band.
+- Frozen columns are pinned left; unfreezing unpins only the columns the freeze pinned.
+
+## Freeze at a cell
+
+`freezePanes({ rowIndex, colIndex })` freezes the rows above a cell and the columns left of it,
+as Excel's Freeze Panes does with the active cell. Indexes are display indexes.
+
+<Canvas of={Stories.AtCell} />
+
+```ts
+grid.freezePanes({ rows: 3, columns: 0 });
+grid.freezePanes({ rowIndex: 4, colIndex: 2 });
+grid.freezePanes(null); // unfreeze
+grid.getFreeze(); // { rows, columns }
+```
+
+Freezing panes stays allowed while the sheet is protected.
+
+## Excel
+
+Excel export with `freezePinnedColumns` writes the frozen rows and columns as Excel's frozen
+panes, and an Excel import with `freeze: true` reads them back.
+
+## Reference
+
+### Options
+
+| Option   | Type                  | Default | Description                                                                        |
+| -------- | --------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `freeze` | `{ rows?, columns? }` |         | Rows at the top and data columns at the left that stay in view. Both default to 0. |
+
+### Methods
+
+| Method                                | Description                              |
+| ------------------------------------- | ---------------------------------------- |
+| `freezePanes({ rows, columns })`      | Freezes the first rows and data columns. |
+| `freezePanes({ rowIndex, colIndex })` | Freezes above and left of a cell.        |
+| `freezePanes(null)`                   | Unfreezes.                               |
+| `getFreeze()`                         | `{ rows, columns }`.                     |
+
+### Events
+
+| Event           | Payload  | Cancelable |
+| --------------- | -------- | ---------- |
+| `freezeChanged` | `freeze` | no         |

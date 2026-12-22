@@ -1,0 +1,101 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './links-rich-text.stories';
+
+<Meta of={Stories} />
+
+# Links & rich text
+
+Two kinds of cell content that need no renderer of your own: a link (`renderer: 'link'`, or a
+`HYPERLINK` formula) and rich text, where runs of one cell have their own look (one word bold,
+another red), as in Excel.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Links
+
+<Canvas of={Stories.Links} />
+
+```ts
+columns: [
+  { field: 'site', renderer: 'link' }, // the value is the address
+  { field: 'site', renderer: 'link', link: { label: (url) => new URL(url).hostname } },
+];
+```
+
+- **Only `http`, `https` and `mailto` addresses** are links. Anything else (`javascript:`, `data:`,
+  `file:`, a relative path) shows as plain text and is never opened.
+- **A click selects the cell**, as on any cell, so a link can be edited, copied and dragged over.
+  Ctrl+click (Cmd+click on a Mac), a middle click, or Ctrl+Enter on the focused cell opens it in a
+  new tab (`noopener`, `noreferrer`).
+- The link is an `<a class="gn-link">` without a tab stop: the grid moves the keyboard by cell.
+  Its tooltip is the address and how to open it (`linkOpenHint` in `localeText`). Its color is
+  `--gn-link-color`.
+- In a `formulas` column, a cell whose formula is one `HYPERLINK(url, label)` call is drawn as a
+  link too.
+- Excel export writes link cells as hyperlinks; PDF, Word and print keep them as links.
+
+## Opening links your way
+
+`beforeLinkOpen` (`url`, `rowId`, `colId`) fires first. `cancel()` it to open the address with a
+router or after a confirmation, or not at all.
+
+<Canvas of={Stories.OpenYourWay} />
+
+```ts
+grid.on('beforeLinkOpen', (e) => {
+  e.cancel();
+  router.navigate(e.url);
+});
+```
+
+## Rich text
+
+A value of `{ richText: RichTextRun[] }` is drawn run by run, in any column without a `renderer`,
+a `formatter` or labels. A run has `text` and, each optional, `bold`, `italic`, `underline`,
+`strike`, `color`, `fontFamily` and `fontSize` (in points).
+
+<Canvas of={Stories.RichText} />
+
+```ts
+{
+  note: {
+    richText: [
+      { text: 'Due ' },
+      { text: 'today', bold: true, color: '#dc2626' },
+      { text: ', call first', italic: true },
+    ],
+  },
+}
+```
+
+- The text is never read as HTML; runs are spans styled through the CSSOM, so a strict Content
+  Security Policy holds. A color must be hex, `rgb()`, `hsl()` or a name, or it is left out.
+- Sorting, filters, the quick filter, find, formulas, CSV and the clipboard's text read the runs'
+  texts joined.
+- **Editing** a rich cell edits its text. Text kept at the start and end keeps its runs; typed text
+  takes the look of the character before it. Undo puts the old runs back.
+- `richText: true` on a column keeps rich text that comes from a paste (`pasteFormats`) or an Excel
+  import; without it those give plain text. Values your own rows hold are drawn in any column.
+- Helpers are exported: `isRichText(value)`, `richTextString(value)`, `editRichText(value, text)`
+  and `richValue(runs)`.
+
+Not done yet: the cell menu and Ctrl+B / I / U format whole cells, not runs; a formula's result
+has no runs; in the PDF a rich cell stays on one line.
+
+## Reference
+
+### Column options
+
+| Option     | Type                                         | Description                                          |
+| ---------- | -------------------------------------------- | ---------------------------------------------------- |
+| `renderer` | `'link'`                                     | Shows the value as a link.                           |
+| `link`     | `{ label?: string \| (url, row) => string }` | The text shown instead of the address.               |
+| `richText` | `boolean`                                    | Keep rich text from paste and import in this column. |
+
+### Events
+
+| Event            | Payload                 | Cancelable        |
+| ---------------- | ----------------------- | ----------------- |
+| `beforeLinkOpen` | `url`, `rowId`, `colId` | yes: `e.cancel()` |

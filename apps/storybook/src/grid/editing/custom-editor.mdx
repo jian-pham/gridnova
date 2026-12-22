@@ -1,0 +1,85 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './custom-editor.stories';
+
+<Meta of={Stories} />
+
+# Custom editor
+
+When none of the [built-in editors](?path=/docs/data-grid-editing-editors--docs) fits, write
+your own. An editor is a function that gets the cell and returns an element, how to focus it
+and how to read its value. The grid places it over the cell, and handles Enter, Tab and Escape
+around it as for its own editors.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+import type { EditorFactory } from 'gridnova';
+
+const colorEditor: EditorFactory = (p) => {
+  const el = document.createElement('input');
+  el.type = 'color';
+  el.className = 'gn-editor';
+  el.value = String(p.value ?? '#000000');
+  return { el, focus: () => el.focus(), getValue: () => el.value };
+};
+
+columns: [{ field: 'color', editor: colorEditor }];
+```
+
+The factory gets the cell params (`value`, `row`, `node`, `column`, `rowIndex`), `initialKey`
+(the key typed on the cell to start the edit, if any), `commit()` and `cancel()`. It returns:
+
+| Member       | Description                                                  |
+| ------------ | ------------------------------------------------------------ |
+| `el`         | The element placed over the cell.                            |
+| `focus()`    | Called once it is in the page.                               |
+| `getValue()` | The value to write when the edit is saved.                   |
+| `destroy()`  | Optional: called when it closes (remove listeners, pop-ups). |
+
+The class `gn-editor` gives it the grid's editor style.
+
+## Close from the editor
+
+Call `p.commit()` to save and close at once (a pick in a list, a click on a button), or
+`p.cancel()` to close without saving.
+
+<Canvas of={Stories.CommitEarly} />
+
+## Register by name
+
+`registerEditor(name, factory)` names an editor, so columns pick it with `editor: 'name'` (and
+column presets can carry it). Registering a built-in name (`'select'`, `'date'`) replaces that
+editor for the whole grid.
+
+<Canvas of={Stories.Registered} />
+
+```ts
+grid.registerEditor('stepper', stepper);
+columns: [{ field: 'qty', type: 'number', editor: 'stepper' }];
+```
+
+The value an editor returns goes through the column's checks (see
+[Validation](?path=/docs/data-grid-editing-validation--docs)) and `beforeCellValueChange` like
+any other edit. In the [row form](?path=/docs/data-grid-editing-row-form--docs) a column's
+own editor is built in its field, with the form's draft as its `row`.
+
+## Reference
+
+### Column options
+
+| Option   | Type                      | Description                               |
+| -------- | ------------------------- | ----------------------------------------- |
+| `editor` | `string \| EditorFactory` | A registered name, or the factory itself. |
+
+### Methods
+
+| Method                          | Description                           |
+| ------------------------------- | ------------------------------------- |
+| `registerEditor(name, factory)` | Adds (or replaces) an editor by name. |
+| `stopEditing(cancel?)`          | Closes the open editor from outside.  |

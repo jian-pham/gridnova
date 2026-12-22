@@ -1,0 +1,130 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './filter-menu.stories';
+
+<Meta of={Stories} />
+
+# Filter menu
+
+Each header has a filter button (shown on hover, and always while the column is filtered) that
+opens a popup like Excel's: sort, up to two conditions, and a searchable list of the column's
+values to tick. The header menu has the same popup under **Filter…**. It is on by default.
+
+| Module       | Entry                          | In `gridnova` | In `gridnova/lite` |
+| ------------ | ------------------------------ | ------------- | ------------------ |
+| `filterMenu` | `gridnova/modules/filter-menu` | yes           | yes                |
+
+The [filter row](?path=/docs/data-grid-sorting-filtering-filter-row--docs) and `setFilterModel`
+work without this module.
+
+## Basic
+
+The popup holds:
+
+- sort ascending / descending;
+- up to two conditions joined by **And** / **Or** (contains, equals, starts with, greater than,
+  between, blank, …, depending on the column type);
+- a searchable list of the column's values with their counts and **(Blanks)**. The list is built
+  from the rows the other filters keep, and **(Select all)** acts on the values the search shows;
+- **OK** (or Enter) applies, **Clear** removes the column's filter, **Cancel** (or Esc) closes.
+
+<Canvas of={Stories.Basic} />
+
+Ticking values gives an `in` filter. With a condition as well, the filter is
+`{ op: 'and', conditions: [condition, { op: 'in', values }] }`, so `getFilterModel()` and
+`setFilterModel()` save and restore it, and the popup reads it back when it opens again.
+
+## Combined filters
+
+`filter: 'multi'` gives a column several filters in one popup, each under its own heading,
+joined by **and**. `filterParts` says which and in what order: `'text'`, `'number'` and `'date'`
+are up to two conditions that test the cell as that kind, `'values'` is the list to tick. Without
+`filterParts` a column gets its type's conditions, then the values (`select` and `boolean`
+columns: the values only).
+
+<Canvas of={Stories.CombinedFilters} />
+
+```ts
+columns: [
+  { field: 'customer', filter: 'multi' }, // text conditions + values
+  { field: 'qty', type: 'number', filter: 'multi', filterParts: ['number', 'text', 'values'] },
+];
+
+grid.setColumnFilter('qty', {
+  op: 'multi',
+  filters: [{ op: 'gt', value: 10 }, null, { op: 'in', values: [12, 15] }],
+});
+```
+
+- The model is `{ op: 'multi', filters }`: one entry per part, in the order of `filterParts`,
+  `null` for a part that does not filter. A `'text'` part on a number or date column matches the
+  shown (formatted) text.
+- The value list shows the values left by the other columns' filters and the column's own
+  condition parts, as they were when the popup opened.
+- The filter row edits the first condition part (or the values, when there is none) and keeps
+  the others.
+
+## Date tree
+
+`filterTree: true` on a date column, or on the grid for every date column, lists the values as
+years → months → days instead of one long list of dates.
+
+<Canvas of={Stories.DateTree} />
+
+```ts
+createGrid(el, {
+  filterTree: true, // every date column
+  columns: [
+    { field: 'shipped', type: 'date' },
+    { field: 'created', type: 'date', filterTree: false }, // keeps the flat list
+  ],
+});
+```
+
+- Years and months have tri-state check marks: ticking one ticks every day in it. Counts are the
+  rows below each entry.
+- Month names come from `Intl.DateTimeFormat` in the grid's `locale`. Values on the same day at
+  different times are one day.
+- The search box keeps the years, months and days that match ("2024", "march", a date as the
+  column shows it).
+- Keyboard: ↑ / ↓ move, → opens or goes in, ← closes or goes to the parent, Home / End, Space
+  ticks.
+- The filter is still `{ op: 'in', values }`, so the saved state and a `dataSource` see no
+  difference.
+
+## Opening and turning off
+
+`openFilterMenu(colId)` opens a column's popup under its header (or at a `{ x, y }` point in
+viewport coordinates); `closeFilterMenu()` closes it. `filterMenu: false` on a column hides its
+button and popup, and on the grid hides them all. `filter: false` on a column hides them too.
+
+<Canvas of={Stories.TurnedOff} />
+
+## Reference
+
+### Grid options
+
+| Option       | Type      | Default | Description                                     |
+| ------------ | --------- | ------- | ----------------------------------------------- |
+| `filterMenu` | `boolean` | `true`  | A filter button on each header opens the popup. |
+| `filterTree` | `boolean` | `false` | Date columns list their values as a year tree.  |
+
+### Column options
+
+| Option         | Type                                                           | Description                                                            |
+| -------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `filterMenu`   | `boolean`                                                      | `false` hides this column's filter button and popup.                   |
+| `filter`       | `'text' \| 'number' \| 'date' \| 'select' \| 'multi' \| false` | `'multi'` combines several filters in the popup.                       |
+| `filterParts`  | `Array<'text' \| 'number' \| 'date' \| 'values'>`              | The parts of a `'multi'` filter, in order.                             |
+| `filterTree`   | `boolean`                                                      | On a date column: the year tree. Default: the grid's `filterTree`.     |
+| `filterValues` | `unknown[]`                                                    | Values for the list. With a `dataSource` the list shows only when set. |
+
+### Methods
+
+| Method                       | Description                                                  |
+| ---------------------------- | ------------------------------------------------------------ |
+| `openFilterMenu(colId, at?)` | Opens the column's popup, under its header or at `{ x, y }`. |
+| `closeFilterMenu()`          | Closes it.                                                   |
+
+The popup sets a column filter, so `getFilterModel`, `setColumnFilter`, `beforeFilter` and
+`filterChanged` apply: see [Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs).
+Texts are in `localeText` (`filterSelectAll`, `filterBlanks`, `opContains`, `filterPartText`, …).

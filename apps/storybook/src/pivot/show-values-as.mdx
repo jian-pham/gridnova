@@ -1,0 +1,110 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './show-values-as.stories';
+
+<Meta of={Stories} />
+
+# Show values as
+
+`showAs` on a pivot value shows it another way: as a share of a total, a running total, the
+difference from another item, or a rank. It is Excel's "Show Values As". The same field can be
+listed twice, once plain and once shown another way.
+
+| Module | Entry                    | In `gridnova` | In `gridnova/lite`                 |
+| ------ | ------------------------ | ------------- | ---------------------------------- |
+| pivot  | `gridnova/modules/pivot` | yes           | no: add `pivotModule` to `modules` |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+values: ['amount', { field: 'amount', showAs: 'percentOfTotal', header: 'Share' }],
+```
+
+Shares are fractions (`0.25`) shown with a percent format unless the value sets
+`numberFormat`; a share of a blank or zero total is blank.
+
+## Shares
+
+<Canvas of={Stories.Shares} />
+
+| `showAs`                | Each cell shows                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `percentOfTotal`        | its share of the value's grand total                                                              |
+| `percentOfRow`          | its share of the row's total (over every `columns` value)                                         |
+| `percentOfColumn`       | its share of the column's total (over every pivot row)                                            |
+| `percentOfParentRow`    | its share of its parent row group's total (of the grand total for the outermost rows)             |
+| `percentOfParentColumn` | its share of its parent column's total in the same row; with one column field, of the row's Total |
+
+- Subtotals and the footer are shares too, worked out from their rows.
+- Totals are those of every row pivoted (after `filter`), not only of the pivot rows a filter on
+  the pivot leaves on screen.
+
+## Running total
+
+`runningTotal` adds the cell to the cells above it, in the pivot's own row order, and starts
+again in each row group. A running total's subtotal is the group's total.
+
+<Canvas of={Stories.RunningTotal} />
+
+Sorting the grid moves the rows, not the sums: the running total follows the order the pivot
+built its rows in.
+
+## Difference from another item
+
+`{ differenceFrom, item?, percent? }` shows `value − base`, or `(value − base) / base` with
+`percent`. `differenceFrom` names a row or column field of the pivot. `item` is `'previous'`
+(the default), `'next'`, or one value of the field (a `Date` for date fields).
+
+<Canvas of={Stories.Difference} />
+
+```ts
+values: [
+  { field: 'amount', showAs: { differenceFrom: 'date:year' }, header: 'Change' },
+  { field: 'amount', showAs: { differenceFrom: 'date:year', percent: true }, header: 'Growth' },
+  { field: 'amount', showAs: { differenceFrom: 'region', item: 'North' }, header: 'vs North' },
+],
+```
+
+- The other fields stay the same: Hanoi in 2025 is compared with Hanoi in 2024.
+- Cells with nothing to compare with (the first item for `previous`, the base item itself, a
+  combination the rows do not have, a base of 0 for `percent`) are blank.
+- Totals over the field are blank: the Total column for a column field; the grand total and the
+  subtotals of groups the field is inside of, for a row field.
+
+## Rank
+
+`'rank'` ranks each cell among the items of a field, the other fields the same; the largest is
+
+1. `{ rank: 'ascending' | 'descending', field? }` picks the order and the field (default the
+   last row field, or the last column field without rows).
+
+<Canvas of={Stories.Rank} />
+
+Equal values share a rank and the next one is skipped (1, 2, 2, 4), as Excel's `RANK`; blanks
+are not ranked; totals over the field are blank.
+
+## Formats
+
+Percents for shares and percent differences, whole numbers for ranks, the field's format for
+differences, unless the value sets `numberFormat`. The side panel's Pivot tab has a "show as"
+picker on each value: the shares, a rank, and a difference from the previous item of the last
+row field.
+
+## Reference
+
+### `showAs`
+
+| Value                                 | Description                              |
+| ------------------------------------- | ---------------------------------------- |
+| `'percentOfTotal'`                    | Share of the grand total.                |
+| `'percentOfRow'`                      | Share of the row's total.                |
+| `'percentOfColumn'`                   | Share of the column's total.             |
+| `'percentOfParentRow'`                | Share of the parent row group's total.   |
+| `'percentOfParentColumn'`             | Share of the parent column's total.      |
+| `'runningTotal'`                      | Sum of this cell and the cells above it. |
+| `{ differenceFrom, item?, percent? }` | Difference from another item of a field. |
+| `'rank'` \| `{ rank, field? }`        | Rank among the items of a field.         |
+
+With a `dataSource`, `showAs` is worked out only when the data source says it can
+(`pivotSupport.showAs`): see [Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs).

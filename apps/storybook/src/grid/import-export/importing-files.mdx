@@ -1,0 +1,150 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './importing-files.stories';
+
+<Meta of={Stories} />
+
+# Importing files
+
+`openImportDialog()` lets the user pick a CSV, TSV or Excel (`.xlsx`) file; `importFile(file)`
+reads one you already have, from a drop or an `<input type="file">`. File headers are matched to
+the column headers, ids or fields, and values are converted to the column types (numbers, dates,
+booleans, select options). Imported rows are tracked as changes and validated, so `save()` sends
+them and `revertChanges()` drops them.
+
+| Module   | Entry                     | In `gridnova` | In `gridnova/lite` |
+| -------- | ------------------------- | ------------- | ------------------ |
+| `import` | `gridnova/modules/import` | yes           | yes                |
+| `excel`  | `gridnova/modules/excel`  | yes           | no                 |
+
+CSV and TSV need only the import module. Reading `.xlsx` files (`importFile` with an Excel file,
+`importWorkbook`, `readXlsx`) also needs the excel module.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+const result = await grid.openImportDialog(); // null when no file was picked
+// { added, updated, deleted, skipped, errors, unmatched }
+
+grid.importRows([
+  ['Order', 'Customer', 'Qty'],
+  ['SO-900001', 'New Co.', '5'],
+]); // rows of cells you parsed yourself
+```
+
+`unmatched` lists the file headers that matched no column (here `Colour`).
+
+## Update rows by key
+
+`mode` is `'append'` (default), `'replace'` (delete the current rows first) or `'update'`: rows
+whose `key` column matches are changed, the others added. `columns` maps file headers that match
+no column.
+
+<Canvas of={Stories.UpdateMode} />
+
+```ts
+await grid.importFile(file, {
+  mode: 'update',
+  key: 'code',
+  columns: { 'Customer name': 'customer' },
+});
+```
+
+## Changing rows before they go in
+
+`beforeImport` is cancelable and can replace `e.rows`; `imported` reports the result.
+
+<Canvas of={Stories.BeforeImport} />
+
+## Excel files
+
+An `.xlsx` import reads values only by default. Options read more of the file: notes, cell
+formats, formulas, merges, frozen panes, protection, links, header groups and names.
+`xlsx: 'full'` turns all of them on; options given beside it win.
+
+<Canvas of={Stories.ExcelRoundTrip} />
+
+```ts
+await grid.importFile(file, { xlsx: 'full', sheet: 'Orders' });
+```
+
+Charts and pictures in the file are not read.
+
+## Importing a workbook
+
+`importWorkbook(data, target, options)` imports every sheet of an `.xlsx` file and links the
+grids as the sheets of one workbook, so a formula that reads another sheet (`Rates!B2`) reads
+that sheet's grid. Formulas are written once every sheet's rows are in. The default is
+everything (`xlsx: 'full'`).
+
+<Canvas of={Stories.Workbook} />
+
+```ts
+import { createWorkbook, importWorkbook, linkSheets } from 'gridnova';
+
+// into a workbook: each sheet into the sheet of the same name
+await importWorkbook(bytes, book, { mode: 'replace' });
+
+// into grids you have, by name
+await importWorkbook(bytes, linkSheets({ Orders: orders, Rates: rates }));
+
+// grids made from the file: the factory sees each sheet's headers first
+const book = createWorkbook(el, { sheets: [] });
+await importWorkbook(file, (sheet) =>
+  book.addSheet(sheet.name, {
+    columns: sheet.headers.map((h) => ({ field: String(h), formulas: true })),
+    editable: true,
+  }),
+);
+```
+
+| `target`                  | Each sheet goes into                                 |
+| ------------------------- | ---------------------------------------------------- |
+| a workbook                | the workbook's sheet of the same name (case ignored) |
+| `{ [sheetName]: grid }`   | the grid of that name                                |
+| `[grid, grid, …]`         | the grids in the file's order                        |
+| `(sheet) => grid \| null` | the grid the factory returns, or none                |
+
+## Reference
+
+### Options
+
+| Option               | Type                                | Default    | Description                                          |
+| -------------------- | ----------------------------------- | ---------- | ---------------------------------------------------- |
+| `mode`               | `'append' \| 'replace' \| 'update'` | `'append'` | How rows go in.                                      |
+| `key`                | `string`                            | id column  | The column that identifies a row in `update` mode.   |
+| `columns`            | `Record<string, string>`            |            | File header → column id.                             |
+| `header`             | `boolean`                           | `true`     | The first line holds headers.                        |
+| `headerRows`         | `number \| 'auto'`                  | `1`        | Header lines; the lines above the last name groups.  |
+| `separator`          | `string`                            | guessed    | Delimited text: tab, `;` or `,`.                     |
+| `sheet`              | `string \| number`                  | `0`        | `.xlsx`: the sheet to read.                          |
+| `includeNotes`       | `boolean`                           | `false`    | `.xlsx`: notes become cell notes.                    |
+| `includeCellFormats` | `boolean \| 'full'`                 | `false`    | `.xlsx`: cell styles become cell formats.            |
+| `formulas`           | `boolean`                           | `false`    | `.xlsx`: formulas, in columns with `formulas: true`. |
+| `merges`             | `boolean`                           | `false`    | `.xlsx`: merged ranges become merged cells.          |
+| `richText`           | `boolean`                           | `false`    | `.xlsx`: runs of rich text.                          |
+| `freeze`             | `boolean`                           | `false`    | `.xlsx`: frozen panes.                               |
+| `protection`         | `boolean`                           | `false`    | `.xlsx`: sheet protection.                           |
+| `hyperlinks`         | `boolean`                           | `false`    | `.xlsx`: links to http, https and mailto addresses.  |
+| `names`              | `boolean`                           | `false`    | `.xlsx`: defined names.                              |
+| `xlsx`               | `'full'`                            |            | `.xlsx`: everything above.                           |
+
+### Methods and functions
+
+| Method or function                   | Description                                    |
+| ------------------------------------ | ---------------------------------------------- |
+| `grid.openImportDialog(opts)`        | Lets the user pick a file; `null` without one. |
+| `grid.importFile(file, opts)`        | Imports a `Blob` or `File`.                    |
+| `grid.importRows(table, opts)`       | Imports rows of cells.                         |
+| `importWorkbook(data, target, opts)` | Imports every sheet of an `.xlsx`.             |
+| `readXlsx(bytes, { sheet })`         | Reads a sheet's cells, without a grid.         |
+| `readXlsxSheetNames(bytes)`          | The sheet names, hidden ones too.              |
+| `readXlsxSheet(bytes, opts)`         | Cells, notes, formats and more of one sheet.   |
+
+### Events
+
+| Event          | Payload        | Cancelable                            |
+| -------------- | -------------- | ------------------------------------- |
+| `beforeImport` | `rows`, `mode` | yes: `e.cancel()`, or change `e.rows` |
+| `imported`     | `ImportResult` | no                                    |

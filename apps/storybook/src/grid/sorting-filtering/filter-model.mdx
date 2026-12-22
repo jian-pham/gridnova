@@ -1,0 +1,128 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './filter-model.stories';
+
+<Meta of={Stories} />
+
+# Filter model
+
+Every column filter, whether it came from the
+[filter row](?path=/docs/data-grid-sorting-filtering-filter-row--docs), the
+[filter menu](?path=/docs/data-grid-sorting-filtering-filter-menu--docs) or code, is one
+condition per column in a plain object: the filter model. Read it with `getFilterModel()`, set it
+with `setFilterModel()` or one column at a time with `setColumnFilter()`. Column filters are
+joined by **and**.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+`setFilterModel(model)` replaces all column filters; `{}` clears them. The model is keyed by
+column id.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+grid.setFilterModel({
+  region: { op: 'in', values: ['North', 'East'] },
+  qty: { op: 'between', value: 5, value2: 10 },
+  price: {
+    op: 'or',
+    conditions: [
+      { op: 'lt', value: 100 },
+      { op: 'gt', value: 1900 },
+    ],
+  },
+});
+```
+
+### Operators
+
+| Operator                  | Uses              | Meaning                                        |
+| ------------------------- | ----------------- | ---------------------------------------------- |
+| `contains`, `notContains` | `value`           | Text contains / does not contain.              |
+| `equals`, `notEquals`     | `value`           | Equal / not equal (dates: the same day).       |
+| `startsWith`, `endsWith`  | `value`           | Text starts / ends with.                       |
+| `gt`, `gte`, `lt`, `lte`  | `value`           | Compares numbers and dates.                    |
+| `between`                 | `value`, `value2` | Both ends included.                            |
+| `in`                      | `values`          | One of these values (the filter menu's ticks). |
+| `blank`, `notBlank`       |                   | Empty / not empty.                             |
+| `and`, `or`               | `conditions`      | Nested conditions.                             |
+| `multi`                   | `filters`         | A combined filter (`filter: 'multi'`).         |
+
+Number and date columns compare values. Other columns compare the shown text, ignoring case: a
+`select` column matches its option label (`'Cancelled'`, not `'cancelled'`). `in` compares the
+values themselves.
+
+## One column
+
+`setColumnFilter(colId, condition)` sets one column and keeps the others; `null` clears it.
+
+<Canvas of={Stories.OneColumn} />
+
+```ts
+grid.setColumnFilter('customer', { op: 'startsWith', value: 'an' });
+grid.setColumnFilter('vip', { op: 'in', values: [true] });
+grid.setColumnFilter('customer', null);
+```
+
+## Save and restore
+
+`getFilterModel()` returns plain JSON. `getState()` holds it as `filter` beside the quick filter
+and the advanced filter, `initialState.filter` starts a grid with one, and `persistState` keeps it
+in `localStorage`.
+
+<Canvas of={Stories.SaveRestore} />
+
+## Changing or refusing a filter
+
+`beforeFilter` fires before every filter change: column filters, the quick filter and the
+advanced filter alike. `e.cancel()` stops it; changing `e.filter`, `e.quickFilter` or
+`e.advancedFilter` filters by something else. `filterChanged` fires after.
+
+<Canvas of={Stories.BeforeFilter} />
+
+```ts
+grid.on('beforeFilter', (e) => {
+  if (e.filter.customer) return e.cancel();
+  e.filter = { ...e.filter, status: { op: 'notEquals', value: 'Cancelled' } };
+});
+```
+
+## Reference
+
+### Methods
+
+| Method                         | Description                                                                         |
+| ------------------------------ | ----------------------------------------------------------------------------------- |
+| `setFilterModel(model)`        | Replaces every column filter; `{}` clears them.                                     |
+| `getFilterModel()`             | The current column filters, keyed by column id.                                     |
+| `setColumnFilter(colId, cond)` | Sets one column's filter; `null` clears it.                                         |
+| `setQuickFilter(text)`         | See [Quick filter](?path=/docs/data-grid-sorting-filtering-quick-filter--docs).     |
+| `setAdvancedFilter(model)`     | See [Filter builder](?path=/docs/data-grid-sorting-filtering-filter-builder--docs). |
+
+### Events
+
+| Event           | Payload                                   | Cancelable                                                               |
+| --------------- | ----------------------------------------- | ------------------------------------------------------------------------ |
+| `beforeFilter`  | `filter`, `quickFilter`, `advancedFilter` | yes: `e.cancel()`, or change `filter` / `quickFilter` / `advancedFilter` |
+| `filterChanged` | `filter`, `quickFilter`, `advancedFilter` | no                                                                       |
+
+### Types
+
+```ts
+type FilterModel = Record<string, FilterCondition>;
+
+interface FilterCondition {
+  op: FilterOperator;
+  value?: unknown;
+  value2?: unknown;
+  values?: unknown[];
+  conditions?: FilterCondition[]; // and / or
+  filters?: Array<FilterCondition | null>; // multi
+}
+```
+
+With a `dataSource` the model is sent to the server as `filter` (see
+[Server rows](?path=/docs/data-grid-data-server-rows--docs)).

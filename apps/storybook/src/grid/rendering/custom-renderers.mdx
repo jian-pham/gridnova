@@ -1,0 +1,162 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './custom-renderers.stories';
+
+<Meta of={Stories} />
+
+# Custom renderers
+
+A column's `renderer` can be a function of your own. It gets the cell's params (`value`, `row`,
+`node`, `column`, `rowIndex`, `api`) and returns what the cell shows: text, a DOM node, markup in
+`{ html }`, or content that mounts itself. Classes and inline styles can be put on cells and rows
+without a renderer.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+columns: [
+  { field: 'code', renderer: (p) => `#${String(p.value).slice(3)}` }, // text
+  { field: 'status', renderer: (p) => ({ html: `<span class="badge">${esc(p.value)}</span>` }) },
+];
+```
+
+- A string is set as text: it is never parsed as HTML.
+- `{ html }` is inserted as markup and **is not sanitized**. Escape any value that comes from users.
+- Without a renderer, a column shows its formatted value (see
+  [Value formatting](?path=/docs/data-grid-rendering-value-formatting--docs)).
+
+## DOM nodes
+
+Return an element (or any `Node`) to put it in the cell as it is, with its listeners. A row of
+cells is redrawn when it scrolls back into view, so the renderer is called again.
+
+<Canvas of={Stories.DomNodes} />
+
+## Mounted content
+
+Return `{ mount(el) }` to fill the cell yourself: a chart, a widget, a component. The cleanup that
+`mount` returns runs when the cell is thrown away (scrolled out, redrawn, grid destroyed).
+
+<Canvas of={Stories.MountedContent} />
+
+```ts
+renderer: (p) => ({
+  mount(el) {
+    const widget = createWidget(el, p.value);
+    return () => widget.destroy();
+  },
+});
+```
+
+When a pushed value (`applyTransaction`, `applyRemoteChanges`) redraws a cell in place, the new
+content's optional `update(el)` is called first with the element the earlier content was mounted
+into. Show the new value there and return true to keep the earlier content (and its state);
+return false, or leave `update` out, to clean it up and mount again.
+
+### Components in cells (React, Vue)
+
+With the framework wrappers, `renderer` and `headerRenderer` return components; they are mounted
+this way for you. React renders them through portals inside `<GridNova>`, so context providers
+reach them; Vue renders vnodes with your app's plugins and provides.
+
+```tsx
+// React
+<GridNova
+  columns={[{ field: 'status', renderer: (p) => <StatusBadge value={p.value as string} /> }]}
+  rowData={rows}
+/>
+```
+
+```ts
+// Vue
+const columns: VueColumnDef<Order>[] = [
+  { field: 'status', renderer: (p) => h(StatusBadge, { value: p.value as string }) },
+];
+```
+
+Components mount when a cell is drawn and unmount when it leaves, so keep long-lived state
+outside the cell. The Svelte (`cell(Component, props)`) and Angular (`ngCell(Component, inputs)`)
+wrappers do the same. These wrappers have no stories here: this Storybook runs the plain
+TypeScript grid.
+
+## Classes and styles
+
+<Canvas of={Stories.ClassesAndStyles} />
+
+```ts
+createGrid(el, {
+  columns: [
+    { field: 'qty', cellClass: (p) => (p.value > 15 ? 'gn-cf-strong' : undefined) },
+    { field: 'status', cellStyle: (p) => ({ color: COLORS[p.value] }) },
+  ],
+  rowClass: (node) => (node.data?.status === 'cancelled' ? 'cancelled' : undefined),
+  rowStyle: (node) => (node.data?.vip ? { fontStyle: 'italic' } : undefined),
+});
+```
+
+`cellStyle` takes CSS properties in camelCase, or custom properties (`--my-color`). For rules
+that style cells by their value, see
+[Conditional formats](?path=/docs/data-grid-rendering-conditional-formats--docs).
+
+## Header renderer
+
+<Canvas of={Stories.HeaderRenderer} />
+
+`headerRenderer(column)` returns the header content in the same forms as `renderer`.
+`headerClass` puts a class on the header cell.
+
+## Named renderers
+
+`grid.registerRenderer(name, fn)` registers a renderer that columns pick by name. Do it from a
+plugin, so it is there before the first rows are drawn. A name used by a built-in renderer
+(`sparkline`, `bar`, `link`, `rating`, …) replaces it.
+
+<Canvas of={Stories.NamedRenderer} />
+
+```ts
+const badgePlugin: GridPlugin = {
+  name: 'badge',
+  init(grid) {
+    grid.registerRenderer('badge', (p) => ({ html: `<b>${esc(p.value)}</b>` }));
+  },
+};
+createGrid(el, { plugins: [badgePlugin], columns: [{ field: 'status', renderer: 'badge' }] });
+```
+
+`grid.addHook('cell', (cell, params) => …)` runs after every body cell is drawn, for classes or
+attributes on cells of any column; it returns a function that removes it.
+
+## Reference
+
+### Column options
+
+| Option           | Type                                                                     | Description                         |
+| ---------------- | ------------------------------------------------------------------------ | ----------------------------------- |
+| `renderer`       | `string \| (params) => string \| Node \| { html } \| { mount, update? }` | Cell content, or a registered name. |
+| `headerRenderer` | `(column) => string \| Node \| { html } \| { mount }`                    | Header content.                     |
+| `cellClass`      | `string \| (params) => string`                                           | Extra class on the cell.            |
+| `cellStyle`      | `style \| (params) => style`                                             | Inline styles on the cell.          |
+| `headerClass`    | `string`                                                                 | Extra class on the header cell.     |
+
+### Grid options
+
+| Option     | Type               | Description             |
+| ---------- | ------------------ | ----------------------- |
+| `rowClass` | `(node) => string` | Extra class on a row.   |
+| `rowStyle` | `(node) => style`  | Inline styles on a row. |
+| `plugins`  | `GridPlugin[]`     | Code run at creation.   |
+
+### Methods
+
+| Method                       | Description                                            |
+| ---------------------------- | ------------------------------------------------------ |
+| `registerRenderer(name, fn)` | A renderer columns pick with `renderer: name`.         |
+| `addHook('cell', fn)`        | Runs after each body cell is drawn; returns a remover. |
+| `refreshCells()`             | Draws the cells again.                                 |

@@ -1,0 +1,51 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './hiding-rows.stories';
+
+<Meta of={Stories} />
+
+# Hiding rows
+
+`hideRows(ids)` takes rows out of the view without filtering them, for a "hide this row" menu
+item or rows the user dismissed. It is not a filter: the filter model, the filter indicators
+and the saved state do not change, and clearing the filters does not bring the rows back.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+grid.hideRows(grid.getSelectedNodes().map((n) => n.id));
+grid.showRows([3]); // one back
+grid.showRows(); // all back
+```
+
+- Hidden rows stay in the data: `getRowData()` and the changes (`getChanges`, `save`) still
+  have them.
+- They are left out of `getDisplayedRows()`, the selection, the row numbers and the totals,
+  like filtered rows. A hidden tree parent hides its children; a group whose rows are all
+  hidden goes away.
+- Exports leave them out; `includeHiddenRows: true` (CSV, Excel, print, PDF) puts them back in
+  their place.
+- Ids of rows that are gone after `setRowData` are forgotten. Unknown ids are skipped.
+- Not saved by `getState()`, and only for rows in the grid (not with a `dataSource`).
+
+## Reference
+
+### Methods
+
+| Method            | Description                                     |
+| ----------------- | ----------------------------------------------- |
+| `hideRows(ids)`   | Hides rows by id.                               |
+| `showRows(ids?)`  | Shows those rows again; without ids, every one. |
+| `getHiddenRows()` | Ids of the hidden rows.                         |
+| `isRowHidden(id)` | Whether a row is hidden.                        |
+
+### Events
+
+| Event               | Payload                         | Cancelable |
+| ------------------- | ------------------------------- | ---------- |
+| `hiddenRowsChanged` | `rowIds` (every hidden row now) | no         |

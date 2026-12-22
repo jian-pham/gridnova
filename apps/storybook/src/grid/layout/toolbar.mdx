@@ -1,0 +1,131 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './toolbar.stories';
+
+<Meta of={Stories} />
+
+# Toolbar
+
+`toolbar` puts a bar above the grid (and above the group panel) with a quick search box and menus
+for columns, filters, density and export. Pick the built-in items and their order, and add buttons,
+menus or any content of your own.
+
+| Module    | Entry                      | In `gridnova` | In `gridnova/lite` |
+| --------- | -------------------------- | ------------- | ------------------ |
+| `toolbar` | `gridnova/modules/toolbar` | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+`toolbar: true` is `['search', 'spacer', 'columns', 'filterBuilder', 'density', 'export']`:
+
+- **search**: the quick filter over every shown column, 250 ms after the last key (`searchDelay`).
+  Escape clears it, ↓ moves on to the rows (see
+  [Quick filter](?path=/docs/data-grid-sorting-filtering-quick-filter--docs)).
+- **Columns**: a menu to show and hide columns.
+- **Filters** (`filterBuilder`): opens the filter builder, marked while a cross-column filter is
+  on.
+- **Density**: compact, standard or comfortable rows.
+- **Export**: CSV, Excel, PDF and print, and Word when the grid has `exportWord`.
+
+## Picking the items
+
+<Canvas of={Stories.PickItems} />
+
+```ts
+toolbar: ['search', 'spacer', 'undo', 'redo', 'separator', 'columns', 'print'];
+```
+
+Built-in items: `search`, `columns`, `filterBuilder`, `density`, `export`, `print`, `undo`, `redo`
+(disabled when there is nothing to undo or redo), `separator` and `spacer` (pushes the items after
+it to the far end).
+
+## Items of your own
+
+<Canvas of={Stories.OwnItems} />
+
+```ts
+toolbar: [
+  'search',
+  { id: 'refresh', label: 'Refresh', icon: refreshSvg, onClick: (api) => reload(api) },
+  { id: 'region', label: 'Region', items: () => regionMenuItems() },
+  'spacer',
+  { id: 'count', render: (api) => countElement },
+];
+```
+
+- A button: `{ id, label, icon, title, disabled, onClick(api) }`.
+- A button with a menu: `{ id, label, items }`, where `items` is a list of
+  [menu items](?path=/docs/data-grid-layout-menus--docs) or a function asked each time it opens.
+- Any content: `{ id, render(api) }` returns an element, `{ html }`, `{ mount }` or text. The grid
+  leaves its keyboard to that content.
+
+## Export menu
+
+The object form takes `items`, `exportFormats` (what the Export menu offers, in order) and
+`exportOptions` (passed to the export it runs: file names, PDF fonts, …).
+
+<Canvas of={Stories.ExportMenu} />
+
+```ts
+toolbar: {
+  items: ['search', 'spacer', 'export'],
+  exportFormats: ['excel', 'csv'],
+  exportOptions: { excel: { fileName: 'orders' } },
+},
+```
+
+## Density
+
+`density: 'compact' | 'standard' | 'comfortable'` scales `rowHeight` and `headerHeight` (0.75, 1,
+1.3) and adds `gn-density-compact` or `gn-density-comfortable` to the root. The toolbar's menu and
+`grid.setDensity(d)` change it and fire `densityChanged`; `setOptions({ density })` changes it
+without the event. The density is not part of `getState()`.
+
+<Canvas of={Stories.Density} />
+
+## Keyboard and accessibility
+
+The bar is a WAI-ARIA toolbar (`aria-label` from `localeText.toolbarLabel`) with one tab stop: ←
+and → move between the items, Home and End go to the first and last, ↓ opens a menu. Under 560 px
+the buttons show their icons only; their names stay for screen readers and tooltips.
+
+## Reference
+
+### Grid options
+
+| Option    | Type                                                                               | Default      | Description             |
+| --------- | ---------------------------------------------------------------------------------- | ------------ | ----------------------- |
+| `toolbar` | `boolean \| ToolbarItem[] \| { items, exportFormats, exportOptions, searchDelay }` | `false`      | The bar and its items.  |
+| `density` | `'compact' \| 'standard' \| 'comfortable'`                                         | `'standard'` | Row and header heights. |
+
+### `ToolbarButton`
+
+| Field      | Type                             | Description                               |
+| ---------- | -------------------------------- | ----------------------------------------- |
+| `id`       | `string`                         | Stable id, set as `data-id`.              |
+| `label`    | `string`                         | Text, also the accessible name.           |
+| `icon`     | `IconSpec`                       | SVG or HTML string, element, or function. |
+| `title`    | `string`                         | Tooltip; default `label`.                 |
+| `disabled` | `boolean`                        |                                           |
+| `onClick`  | `(api) => void`                  | Runs when pressed.                        |
+| `items`    | `MenuItem[] \| () => MenuItem[]` | A menu instead.                           |
+| `render`   | `(api) => content`               | Content instead of a button.              |
+
+### Methods
+
+| Method          | Description                               |
+| --------------- | ----------------------------------------- |
+| `setDensity(d)` | Sets the density; fires `densityChanged`. |
+| `getDensity()`  | The current density.                      |
+
+### Events
+
+| Event            | Payload   | Cancelable |
+| ---------------- | --------- | ---------- |
+| `densityChanged` | `density` | no         |
+
+### Styling
+
+`.gn-toolbar*` classes and `--gn-toolbar-height` (44px). Texts are in `localeText`
+(`toolbarSearch`, `toolbarColumns`, `densityCompact`, `exportCsv`, …).

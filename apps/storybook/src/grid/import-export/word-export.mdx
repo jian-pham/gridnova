@@ -1,0 +1,80 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './word-export.stories';
+
+<Meta of={Stories} />
+
+# Word export
+
+`exportWord` downloads a Word document (`.docx`) of the same table `print()` prints;
+`getWordBytes` returns its bytes. The grid writes it itself, with no dependency. Word,
+LibreOffice and Google Docs open it as an editable table.
+
+| Module   | Entry                     | In `gridnova` | In `gridnova/lite` |
+| -------- | ------------------------- | ------------- | ------------------ |
+| `word`   | `gridnova/modules/word`   | yes           | no                 |
+| `export` | `gridnova/modules/export` | yes           | yes                |
+
+## Basic
+
+The column headers are marked as header rows, so Word repeats them on each page; rows do not
+break across pages. Group rows are shaded and bold, the totals row bold under a rule. Cell
+formats go in by default.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+grid.exportWord({ fileName: 'orders', title: 'Orders' });
+```
+
+## Page and font
+
+Text wraps inside its cell, and any Unicode text works without a font file: the reader's Word
+draws it. `fontFamily` names the document font; Word substitutes a similar one when the reader
+lacks it.
+
+<Canvas of={Stories.Options} />
+
+```ts
+grid.exportWord({
+  title: 'Đơn hàng tháng Năm',
+  pageSize: 'letter',
+  orientation: 'landscape',
+  fontFamily: 'Arial',
+  pageNumbers: false,
+  columns: ['code', 'customer', 'qty'],
+});
+```
+
+## Bytes instead of a download
+
+<Canvas of={Stories.Bytes} />
+
+## Not exported
+
+Notes, conditional formats, `cellStyle`, cell renderers and images are not exported.
+
+## Reference
+
+### Options
+
+The [shared export options](?path=/docs/data-grid-import-export-csv-printing--docs)
+`onlySelected`, `columns` and `includeGroupRows`, plus:
+
+| Option               | Type                        | Default     | Description                                 |
+| -------------------- | --------------------------- | ----------- | ------------------------------------------- |
+| `fileName`           | `string`                    | `'export'`  | `exportWord` only; `.docx` is added.        |
+| `title`              | `string`                    |             | Heading above the table and document title. |
+| `pageSize`           | `'a4' \| 'letter'`          | `'a4'`      | Paper size.                                 |
+| `orientation`        | `'portrait' \| 'landscape'` | auto        | Portrait unless the columns would not fit.  |
+| `fontSize`           | `number`                    | `9`         | In points.                                  |
+| `margin`             | `number`                    | `34`        | Page margin in points.                      |
+| `fontFamily`         | `string`                    | `'Calibri'` | The document font.                          |
+| `pageNumbers`        | `boolean`                   | `true`      | "Page x of y" in the footer.                |
+| `includeCellFormats` | `boolean`                   | `true`      | Cell formats as Word formatting.            |
+
+### Methods
+
+| Method               | Returns      | Description   |
+| -------------------- | ------------ | ------------- |
+| `getWordBytes(opts)` | `Uint8Array` | The `.docx`.  |
+| `exportWord(opts)`   | `void`       | Downloads it. |

@@ -1,0 +1,71 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Spreadsheet/Overview" />
+
+# Spreadsheet
+
+The spreadsheet features make a grid work like a sheet, for users who know Excel: formulas with
+cell addresses and about 240 functions, column letters, a name box and a formula bar, inserting
+and deleting columns and rows, merged cells, frozen panes, named ranges, cell formats, sheet
+protection, and workbooks of several sheets. It is not a separate component: each feature is an
+option of the data grid, and `spreadsheet: true` turns on the look.
+
+```ts
+import { createGrid } from 'gridnova';
+
+createGrid(el, {
+  columns: [
+    { field: 'item' }, // A
+    { field: 'qty', type: 'number', formulas: true }, // B
+    { field: 'price', type: 'number', formulas: true }, // C
+    { field: 'total', type: 'number', formulas: true }, // D
+  ],
+  rowData: [{ item: 'Pen', qty: 3, price: 2, total: '=B1*C1' }],
+  editable: true,
+  spreadsheet: true,
+});
+```
+
+## Modules
+
+| Module         | Entry                             | In `gridnova` | In `gridnova/lite`                   | Holds                                                                                        |
+| -------------- | --------------------------------- | ------------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| formula-engine | `gridnova/modules/formula-engine` | yes           | yes                                  | The formula parser and evaluator: operators, references, names.                              |
+| formulas       | `gridnova/modules/formulas`       | yes           | no: add `formulaModule` to `modules` | The built-in functions (`SUM`, `IF`, `VLOOKUP`, …).                                          |
+| sheet          | `gridnova/modules/sheet`          | yes           | yes                                  | Spreadsheet mode: insert and delete columns and rows, the formula bar, the sheet menu items. |
+| excel          | `gridnova/modules/excel`          | yes           | no: add `excelModule` to `modules`   | Excel export and import, with formulas, formats, merges and protection.                      |
+| core           | —                                 | yes           | yes                                  | Merged cells, frozen panes, named ranges, cell formats, sheet protection, workbooks.         |
+
+With `gridnova/lite`, formulas work without the formulas module, but a built-in function name
+gives `#NAME?`:
+
+```ts
+import { createGrid } from 'gridnova/lite';
+import { formulaModule } from 'gridnova/modules/formulas';
+
+createGrid(el, { modules: [formulaModule], columns, rowData, spreadsheet: true });
+```
+
+## Pages
+
+| Page                                                                       | What it covers                                                             |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| [Formulas](?path=/docs/spreadsheet-formulas--docs)                         | Formula columns, typed formulas, cell addresses, the function reference.   |
+| [Spreadsheet mode](?path=/docs/spreadsheet-spreadsheet-mode--docs)         | Column letters, name box, formula bar; insert and delete columns and rows. |
+| [Merge cells](?path=/docs/spreadsheet-merge-cells--docs)                   | `mergeCells`, merging from the menu and from code.                         |
+| [Freeze panes](?path=/docs/spreadsheet-freeze-panes--docs)                 | `freeze`, `freezePanes`.                                                   |
+| [Named ranges & arrays](?path=/docs/spreadsheet-named-ranges-arrays--docs) | `names`, `LAMBDA` in a name, arrays and spilling.                          |
+| [Serial dates](?path=/docs/spreadsheet-serial-dates--docs)                 | Dates as Excel serial numbers in formulas.                                 |
+| [Cell formats](?path=/docs/spreadsheet-cell-formats--docs)                 | Bold, colors, fills, number format codes, borders, user formatting.        |
+| [Sheet protection](?path=/docs/spreadsheet-sheet-protection--docs)         | Locked cells, `protectSheet`, the `allow…` flags.                          |
+| [Workbooks](?path=/docs/spreadsheet-workbooks--docs)                       | Several sheets with tabs, references across sheets, `linkSheets`.          |
+
+## What it does not do
+
+- It is a data grid with sheet features, not a full spreadsheet: columns are defined by your
+  `columns`, and rows are your `rowData`. There is no empty infinite sheet; give the rows and
+  columns a sheet should have.
+- Pivot mode and server rows (`dataSource`) do not use cell addresses.
+- The spill range operator (`A1#`), optional `LAMBDA` parameters and `ISOMITTED` are not
+  supported.
+- Sheets of a workbook are separate grids, each with its own undo history.

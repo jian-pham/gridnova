@@ -1,0 +1,54 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './row-animation.stories';
+
+<Meta of={Stories} />
+
+# Row animation
+
+`animateRows: true` makes rows slide (300 ms) from where they were to where they land, so users
+can follow what changed. Off by default.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, { columns, rowData, getRowId: (r) => r.id, animateRows: true });
+```
+
+Rows slide after:
+
+- a sort;
+- a filter: column filters, the filter row, the quick filter, the filter builder;
+- opening or closing a group or tree row;
+- moving rows, by drag or `moveRows`;
+- adding or removing rows, and `setRowData`.
+
+## Adding, removing and replacing rows
+
+Rows are matched by id, so `getRowId` keeps the animation right when the data is replaced.
+
+<Canvas of={Stories.DataChanges} />
+
+- Only rows that were on screen before the change move. A row that comes from outside the
+  viewport, or a new row, appears in its place without moving.
+- After a push that moves rows (`applyTransaction` into a sorted column) the rows that stay in
+  view keep their elements and slide.
+- It uses the Web Animations API on the row elements (`transform`), so a scroll or a click
+  during the slide is not blocked. Detail panels, the range outline and sticky group rows take
+  their new place at once.
+- Nothing moves when the system asks for reduced motion (`prefers-reduced-motion: reduce`).
+
+For cells that light up when their value changes, see the cell flash guide.
+
+## Reference
+
+### Grid options
+
+| Option        | Type      | Default | Description                                  |
+| ------------- | --------- | ------- | -------------------------------------------- |
+| `animateRows` | `boolean` | `false` | Rows slide to their new place after changes. |

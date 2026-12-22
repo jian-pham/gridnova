@@ -1,0 +1,56 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './right-to-left.stories';
+
+<Meta of={Stories} />
+
+# Right to left
+
+`rtl: true` lays the grid out right to left for Arabic, Hebrew and Persian: columns run from the
+right, left-pinned columns sit at the right edge, the scrollbar moves to the left, and the arrow
+keys, resizing, column dragging and the side panel follow. The text in cells keeps its own
+direction.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, { columns, rowData, rtl: true });
+```
+
+The **Direction** picker in the Storybook toolbar sets `rtl: true` on every grid and
+`dir="rtl"` on the page around it, as an Arabic or Hebrew page would have.
+
+## Pinned columns and mixed text
+
+`pinned: 'left'` means the start side: the right edge in a right-to-left grid. Latin text in a
+cell still reads left to right.
+
+<Canvas of={Stories.PinnedColumns} />
+
+## Side panel
+
+<Canvas of={Stories.SidePanel} />
+
+## Keyboard
+
+Left and Right move toward the start and the end of the row as the reader sees it. In the header,
+Alt+Right and Alt+Left widen and narrow a column, swapped right to left (see
+[Keyboard](?path=/docs/data-grid-appearance-keyboard--docs)).
+
+## Not supported
+
+The PDF export does not shape right-to-left text. The file exports (Excel, PDF, Word) do not
+read `rtl`: their tables run left to right.
+
+## Reference
+
+### Options
+
+| Option | Type      | Default | Description           |
+| ------ | --------- | ------- | --------------------- |
+| `rtl`  | `boolean` | `false` | Right-to-left layout. |

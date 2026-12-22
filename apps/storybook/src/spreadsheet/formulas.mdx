@@ -1,0 +1,175 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './formulas.stories';
+
+<Meta of={Stories} />
+
+# Formulas
+
+A column can be worked out from the other fields of its row with `formula`, and with
+`formulas: true` users may type a formula into a cell, as in a spreadsheet. Formulas read other
+rows by cell address (`B3`, `C1:C10`) and use about 240 built-in functions. They are read by the
+grid's own parser and never run as JavaScript, so it is safe to let users type them.
+
+| Module         | Entry                             | In `gridnova` | In `gridnova/lite`                   |
+| -------------- | --------------------------------- | ------------- | ------------------------------------ |
+| formula-engine | `gridnova/modules/formula-engine` | yes           | yes                                  |
+| formulas       | `gridnova/modules/formulas`       | yes           | no: add `formulaModule` to `modules` |
+
+`formulaEngineModule` is the parser and evaluator: operators, references, names and functions
+added with `registerFunction`. `formulaModule` is the built-in functions (`SUM`, `IF`,
+`VLOOKUP`, …) and needs the engine. Without the functions, a built-in name gives `#NAME?`.
+
+## Formula columns
+
+`formula` on a column definition works it out from the other fields of its row. It is read-only;
+sorting, filtering, totals, copy and export use the result. A formula column may use another.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+{ colId: 'amount', type: 'number', formula: 'ROUND(qty * price, 2)' },
+{ colId: 'vat', type: 'number', formula: 'ROUND(amount * 0.1, 2)' },
+```
+
+## Typed formulas
+
+With `formulas: true` on a column, a cell that starts with `=` is a formula. The text is stored in
+the row as typed, the cell shows the result, and editing the cell shows the formula again.
+Validators check the result.
+
+<Canvas of={Stories.Typed} />
+
+- **Names:** a column id, a field (`customer.city` for nested fields) or a header in brackets
+  (`[Unit price]`).
+- **Values:** numbers, `50%`, `"text"` (`""` for a quote), `TRUE`, `FALSE`.
+- **Operators:** `+ - * / ^`, `&` to join text, `= <> < > <= >=` (text compares without case),
+  and the words `AND` / `OR`. A date plus a number moves it by days; a date minus a date gives
+  days.
+
+A formula that fails shows an error code, styled with `.gn-cell-formula-error`:
+
+| Code      | Meaning                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------- |
+| `#ERROR!` | Bad syntax.                                                                                                   |
+| `#NAME?`  | Unknown name or function.                                                                                     |
+| `#VALUE!` | Text where a number is needed.                                                                                |
+| `#DIV/0!` | Division by zero.                                                                                             |
+| `#NUM!`   | A number out of range.                                                                                        |
+| `#N/A`    | A lookup found nothing.                                                                                       |
+| `#REF!`   | An address past the last column, a deleted column, or a copy moved off the sheet.                             |
+| `#CYCLE!` | A formula that uses itself, directly or through other cells.                                                  |
+| `#CALC!`  | An empty array, or a `LAMBDA` left uncalled.                                                                  |
+| `#SPILL!` | A spilled result is blocked (see [Named ranges & arrays](?path=/docs/spreadsheet-named-ranges-arrays--docs)). |
+
+## Cell addresses
+
+Formulas may read other rows the way a spreadsheet does: `=B3 * C3`, `=SUM(D1:D10)`,
+`=VLOOKUP(A2, $F$1:$G$20, 2, FALSE)`.
+
+<Canvas of={Stories.CellAddresses} />
+
+- **Columns** are lettered A, B, C… in the order of the column definitions. Special columns
+  (row numbers, checkboxes) are not counted; hidden columns keep their letter; moving a column
+  does not change it.
+- **Rows** are numbered from 1 in the order of the data (`getRowData()`), not the order on
+  screen, so sorting or filtering never changes what a formula reads.
+- `$` marks an absolute part (`$B$3`, `B$3`). A range past the last row stops at the last row;
+  an address past the last column gives `#REF!`. Whole columns (`C:C`) work too.
+- A column or field of the row wins over an address spelled the same.
+- `ROW()` and `COLUMN()` without an argument give the formula's own row and column.
+- **Copying a formula** moves its references, as in Excel: the fill handle, `fillDown()` /
+  `fillRight()` (Ctrl+D / Ctrl+R in spreadsheet mode) and pasting the grid's own copy turn
+  `=B1*C1` one row down into `=B2*C2`; `$` parts stay. A cut moves the formula unchanged.
+- When a cell changes, every formula is worked out again. If you change rows in place outside the
+  grid, call `refreshCells()`.
+
+Pivot mode and the server row model do not use addresses. Excel export writes formulas with the
+addresses of the exported cells.
+
+## Functions of your own
+
+<Canvas of={Stories.CustomFunction} />
+
+```ts
+grid.registerFunction('tax', (amount, rate = 0.1) => amount * rate);
+// { colId: 'tax', formula: 'TAX(amount, 0.08)' }
+grid.evaluateFormula('=qty * price', row); // works out a formula against any row
+```
+
+`formulaFunctionNames()` lists the built-in names, for an autocomplete of your own.
+
+## Function reference
+
+<Canvas of={Stories.Gallery} />
+
+Arguments in `[brackets]` are optional. Dates are `Date` objects; a time of day is a fraction of
+a day (`0.5` is noon). Names may be in any case.
+
+| Group                       | Functions                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Math                        | `SUM`, `SUMSQ`, `PRODUCT`, `SUMPRODUCT(range1, range2…)`, `ABS`, `SIGN`, `SQRT`, `SQRTPI`, `POWER`, `EXP`, `LN`, `LOG(x, [base=10])`, `LOG10`, `PI`, `MOD`, `QUOTIENT`, `INT`, `TRUNC(x, [digits])`, `ROUND(x, [digits])`, `ROUNDUP`, `ROUNDDOWN`, `MROUND(x, multiple)`, `CEILING(x, [significance=1])`, `FLOOR(x, [significance=1])`, `CEILING.MATH` / `CEILING.PRECISE`, `FLOOR.MATH` / `FLOOR.PRECISE`, `EVEN`, `ODD`, `GCD`, `LCM`, `FACT`, `FACTDOUBLE`, `COMBIN`, `COMBINA`, `PERMUT`, `MULTINOMIAL`, `RAND`, `RANDBETWEEN`, `SIN`, `COS`, `TAN`, `ASIN`, `ACOS`, `ATAN`, `ATAN2(x, y)`, `SINH`, `COSH`, `TANH`, `DEGREES`, `RADIANS`, `SUBTOTAL(code, range…)` (1–11 and 101–111)                                                                                                                                                                               |
+| Conditional sums and counts | `SUMIF(range, criteria, [sum_range])`, `SUMIFS(sum_range, range1, criteria1, …)`, `COUNTIF`, `COUNTIFS`, `AVERAGEIF`, `AVERAGEIFS`, `MAXIFS`, `MINIFS`. Criteria: `5`, `">5"`, `"<>x"`, `"a*"` (`*` and `?` wildcards, `~` escapes them), `""` for blanks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Statistics                  | `AVERAGE` / `AVG`, `AVERAGEA`, `COUNT`, `COUNTA`, `COUNTBLANK`, `MIN`, `MAX`, `MINA`, `MAXA`, `MEDIAN`, `MODE.SNGL` / `MODE`, `LARGE(range, k)`, `SMALL`, `RANK.EQ(x, range, [ascending])` / `RANK`, `RANK.AVG`, `PERCENTILE.INC` / `PERCENTILE`, `PERCENTILE.EXC`, `QUARTILE.INC` / `QUARTILE`, `QUARTILE.EXC`, `PERCENTRANK.INC` / `PERCENTRANK`, `STDEV.S` / `STDEV`, `STDEV.P` / `STDEVP`, `STDEVA`, `STDEVPA`, `VAR.S` / `VAR`, `VAR.P` / `VARP`, `VARA`, `VARPA`, `AVEDEV`, `DEVSQ`, `GEOMEAN`, `HARMEAN`, `CORREL` / `PEARSON`, `COVARIANCE.P` / `COVAR`, `COVARIANCE.S`, `SLOPE(ys, xs)`, `INTERCEPT`, `RSQ`, `FORECAST.LINEAR(x, ys, xs)` / `FORECAST`, `STANDARDIZE`                                                                                                                                                                                          |
+| Text                        | `CONCAT` / `CONCATENATE`, `TEXTJOIN(separator, ignore_empty, …)`, `LEN`, `UPPER`, `LOWER`, `PROPER`, `TRIM`, `CLEAN`, `LEFT(text, [n=1])`, `RIGHT`, `MID(text, start, n)`, `FIND(find, within, [start])` (with case), `SEARCH` (without case, wildcards), `SUBSTITUTE(text, old, new, [nth])`, `REPLACE(text, start, n, new)`, `REPT`, `EXACT`, `TEXT(value, format)`, `VALUE`, `NUMBERVALUE(text, [decimal], [group])`, `FIXED(x, [decimals=2], [no_commas])`, `DOLLAR`, `CHAR`, `CODE`, `UNICHAR`, `UNICODE`, `T`, `N`, `TEXTBEFORE(text, delimiter, [instance=1], [match_mode 0 / 1], [match_end], [if_not_found])`, `TEXTAFTER`, `TEXTSPLIT(text, col_delimiter, [row_delimiter], [ignore_empty], [match_mode], [pad_with])` (a delimiter may be an array: `{",",";"}`), `COALESCE(…)` (the first value that is not blank), `HYPERLINK(url, [label])` (a link cell) |
+| Dates and times             | `DATE(y, m, d)`, `TIME(h, m, s)`, `TODAY`, `NOW`, `YEAR`, `MONTH`, `DAY`, `HOUR`, `MINUTE`, `SECOND`, `WEEKDAY(date, [type=1])`, `WEEKNUM(date, [type=1])`, `ISOWEEKNUM`, `EDATE(date, months)`, `EOMONTH(date, months)`, `DAYS(end, start)`, `DAYS360(start, end, [european])`, `DATEDIF(start, end, "Y" / "M" / "D" / "MD" / "YM" / "YD")`, `NETWORKDAYS(start, end, [holidays])`, `WORKDAY(start, days, [holidays])`, `YEARFRAC(start, end, [basis 0–4])`, `DATEVALUE`, `TIMEVALUE`                                                                                                                                                                                                                                                                                                                                                                                  |
+| Logic                       | `IF(test, then, [else])`, `IFS(test1, value1, …)`, `IFERROR(value, fallback)`, `IFNA`, `AND`, `OR`, `XOR`, `NOT`, `SWITCH(value, case1, result1, …, [default])`, `CHOOSE(index, value1, …)`, `TRUE()`, `FALSE()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Information                 | `ISBLANK`, `ISNUMBER`, `ISTEXT`, `ISNONTEXT`, `ISLOGICAL`, `ISERROR`, `ISERR`, `ISNA`, `ISEVEN`, `ISODD`, `NA()`, `ERROR.TYPE`, `TYPE`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Lookup                      | `VLOOKUP(value, table, column, [approximate=TRUE])`, `HLOOKUP`, `XLOOKUP(value, lookup, return, [if_not_found], [match_mode 0 / -1 / 1 / 2], [search_mode 1 / -1])`, `LOOKUP(value, lookup, [result])`, `MATCH(value, range, [type 1 / 0 / -1])`, `XMATCH(value, range, [match_mode], [search_mode])`, `INDEX(range, row, [column])`, `ROW([ref])`, `COLUMN([ref])`, `ROWS`, `COLUMNS`, `TRANSPOSE`, `UNIQUE`, `SORT(range, [index], [order])`, `FILTER(range, include, [if_empty])`, `SEQUENCE(rows, [columns], [start], [step])`, `INDIRECT(text, [a1=TRUE])`, `OFFSET(reference, rows, cols, [height], [width])`                                                                                                                                                                                                                                                     |
+| Finance                     | `PMT(rate, periods, pv, [fv], [type])`, `IPMT(rate, period, periods, pv, [fv], [type])`, `PPMT`, `FV(rate, periods, payment, [pv], [type])`, `PV`, `NPER`, `NPV(rate, values…)`, `IRR(values, [guess])`, `RATE(periods, payment, pv, [fv], [type], [guess])`, `SLN(cost, salvage, life)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Arrays                      | `TAKE(array, rows, [columns])` (negative counts from the end), `DROP(array, rows, [columns])`, `CHOOSEROWS(array, row1, …)`, `CHOOSECOLS(array, col1, …)`, `VSTACK(array1, …)`, `HSTACK(array1, …)`, `TOCOL(array, [ignore 0 / 1 blanks / 2 errors / 3], [by_column])`, `TOROW`, `WRAPROWS(vector, count, [pad_with])`, `WRAPCOLS`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| LET and LAMBDA              | `LET(name1, value1, …, result)`, `LAMBDA(param1, …, body)`, `MAP(array1, …, lambda)`, `REDUCE([initial], array, lambda(acc, value))`, `SCAN([initial], array, lambda(acc, value))`, `BYROW(array, lambda(row))`, `BYCOL(array, lambda(column))`, `MAKEARRAY(rows, columns, lambda(row, column))`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+
+- `TEXT` format codes: `0`, `0.00`, `#,##0.00`, `0%`, `0.00E+00`, a trailing `,` per thousand,
+  quoted text, up to three sections (`0;(0);"zero"`), and dates
+  `yyyy yy mmmm mmm mm m dddd ddd dd d hh h mm ss AM/PM`.
+- **`LET` and `LAMBDA`:** `=LET(x, B2 * 2, x + x)` names values inside one formula;
+  `=LAMBDA(x, y, x * y)(3, 4)` makes a function and calls it. A `LAMBDA` in a named range is
+  called like a function. Optional parameters (`[x]`) and `ISOMITTED` are not supported.
+- **`INDIRECT` and `OFFSET`** read cells known only when the formula runs:
+  `=INDIRECT("B" & A1)`, `=SUM(OFFSET(B1, 2, 0, 3))`. A grid using either works every formula
+  out again on any change.
+- **Array constants:** `{1,2;3,4}` is an array of two rows. An argument may be left empty, as in
+  Excel: `=TAKE(A1:C9,, 2)`.
+
+### Differences from a spreadsheet
+
+- `COUNT` of a value given directly (not a range) counts any value that is not blank.
+- Text compares to a number as text (`qty = "3"` holds for 3); `TRUE` joins as `true`.
+- Ranges skip text that does not read as a number, but read numeric text (`"12"`) as a number.
+- `NOW()`, `TODAY()` and `RAND()` change only when the grid works formulas out again (on a
+  change).
+- **Not written to Excel:** `COALESCE`, `ROW`, `COLUMN`, `ERROR.TYPE`, `CEILING.PRECISE`,
+  `FLOOR.PRECISE`. A formula using one keeps its value in the file; every other function is
+  written as Excel stores it.
+
+## Reference
+
+### Column options
+
+| Option     | Type      | Default | Description                                              |
+| ---------- | --------- | ------- | -------------------------------------------------------- |
+| `formula`  | `string`  |         | Works the column out from its row. Read-only.            |
+| `formulas` | `boolean` | `false` | Users may type a formula (`=…`) into the column's cells. |
+
+### Methods
+
+| Method                          | Description                                                                      |
+| ------------------------------- | -------------------------------------------------------------------------------- |
+| `registerFunction(name, fn)`    | Adds a function formulas can call.                                               |
+| `evaluateFormula(formula, row)` | Works a formula out against a row.                                               |
+| `getCellAddress(rowId, colId)`  | `'D1'`.                                                                          |
+| `getCellAt(address)`            | `{ rowId, colId }`, shown or not.                                                |
+| `fillDown()`, `fillRight()`     | Copies the first row (column) of the selection over the rest, moving references. |
+| `refreshCells()`                | Redraws after rows were changed in place outside the grid.                       |
+
+### Functions
+
+| Function                               | Description                                         |
+| -------------------------------------- | --------------------------------------------------- |
+| `formulaFunctionNames()`               | The built-in function names.                        |
+| `shiftReferences(formula, rows, cols)` | Moves the relative references, as a copy does.      |
+| `rewriteReferences(formula, fn)`       | Rewrites references, for formulas stored elsewhere. |
+
+Spreadsheet look and feel (column letters, name box, formula bar) is
+[Spreadsheet mode](?path=/docs/spreadsheet-spreadsheet-mode--docs). Other sheets:
+[Workbooks](?path=/docs/spreadsheet-workbooks--docs).

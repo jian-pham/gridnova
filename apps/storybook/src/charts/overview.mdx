@@ -1,0 +1,50 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Charts/Overview" />
+
+# Charts
+
+The charts module draws charts of a grid's cells: a range of cells (range charts) or a pivot
+(pivot charts). Charts are SVG drawn by the grid itself, with no chart library. They follow edits
+of the cells until closed, can filter the grid when clicked, and go into Excel and PDF exports.
+
+```ts
+import { createGrid } from 'gridnova';
+
+const grid = createGrid(el, { columns, rowData });
+const chart = grid.openChart({
+  type: 'bar',
+  range: { startRow: 0, endRow: 11, startCol: 0, endCol: 3 },
+});
+```
+
+| Module | Entry                     | In `gridnova` | In `gridnova/lite`                  |
+| ------ | ------------------------- | ------------- | ----------------------------------- |
+| charts | `gridnova/modules/charts` | yes           | no: add `chartsModule` to `modules` |
+
+With `gridnova/lite`:
+
+```ts
+import { createGrid } from 'gridnova/lite';
+import { chartsModule } from 'gridnova/modules/charts';
+
+const grid = createGrid(el, { modules: [chartsModule], columns, rowData });
+```
+
+## Pages
+
+| Page                                                                        | What it covers                                                        |
+| --------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| [Range charts](?path=/docs/charts-range-charts--docs)                       | `openChart`, the 16 types, series, second axis, format, cross-filter. |
+| [Charts in export](?path=/docs/charts-charts-in-export--docs)               | Charts in Excel (pictures or native charts) and PDF; SVG and PNG.     |
+| [Keyboard & accessibility](?path=/docs/charts-keyboard-accessibility--docs) | Arrow keys between the marks, what is read out.                       |
+| [Pivot charts](?path=/docs/pivot-pivot-charts--docs)                        | `openPivotChart`: charts of a pivot (needs the pivot module too).     |
+
+Sparklines and data bars inside cells are column renderers, not this module.
+
+## What it does not do
+
+- Charts are not a standalone component: they chart cells of a grid. To draw with a library of
+  your own instead, `getChartData` and `pivotChartData` give the numbers.
+- Native Excel charts cover the common kinds only; the others go into Excel as pictures (see
+  [Charts in export](?path=/docs/charts-charts-in-export--docs)).

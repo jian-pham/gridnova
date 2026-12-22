@@ -1,0 +1,86 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './pivot-charts.stories';
+
+<Meta of={Stories} />
+
+# Pivot charts
+
+`openPivotChart()` charts a pivot: the pivot rows are the categories and its value columns the
+series. It charts the grid's own pivot mode and follows it as it changes, or a pivot of its own
+over the grid's rows. Both follow edits of the rows.
+
+| Module | Entry                     | In `gridnova` | In `gridnova/lite`                  |
+| ------ | ------------------------- | ------------- | ----------------------------------- |
+| pivot  | `gridnova/modules/pivot`  | yes           | no: add `pivotModule` to `modules`  |
+| charts | `gridnova/modules/charts` | yes           | no: add `chartsModule` to `modules` |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+grid.setPivot({ rows: ['region'], columns: ['product'], values: ['qty'] });
+const chart = grid.openPivotChart({ type: 'stackedBar' }); // null when there is no pivot
+```
+
+- With column fields the Total columns are left out of the series; with several values a series
+  is named `Jan · Sum of Sales`.
+- It takes the options of `openChart` except `range`; its type buttons default to bar, stacked,
+  line, area and pie. Formats, the second axis, export and the keyboard work as for range charts:
+  see [Range charts](?path=/docs/charts-range-charts--docs).
+
+## A pivot of its own
+
+With `pivot`, the chart works that pivot out from the grid's rows, whatever the grid shows.
+`setPivot` on the chart changes it; `null` goes back to the grid's own.
+
+<Canvas of={Stories.OwnPivot} />
+
+```ts
+const chart = grid.openPivotChart({
+  pivot: { rows: ['date:year'], columns: ['region'], values: ['amount'] },
+  container: el,
+});
+chart.setPivot({ rows: ['product'], values: ['qty'] });
+pivotChartData(grid.computePivot(config)); // the same numbers, for your own chart library
+```
+
+## Cross-filter
+
+A category of a pivot chart is a pivot row, made of every row field (`North / Hanoi`). With
+`crossFilter: true`, a click (or Enter) on its mark sets an `in` filter on each of those fields;
+the same category again clears them, another one moves them, and filters on other columns stay.
+
+<Canvas of={Stories.CrossFilter} />
+
+- In pivot mode that filters the pivot's rows; subtotals and the footer add up the rows left.
+- With `pivot`, it filters the grid's own rows on the row fields that are columns of the grid. A
+  date interval field (`date:month`) is not one, and is left out.
+- The chart works its pivot out from every row, so it keeps showing every category.
+
+## Reference
+
+### Options
+
+| Option        | Type                               | Default                       | Description                                                |
+| ------------- | ---------------------------------- | ----------------------------- | ---------------------------------------------------------- |
+| `pivot`       | `PivotConfig`                      | the grid's pivot mode         | The pivot to chart.                                        |
+| `type`        | `RangeChartType`                   | `'bar'`                       | See [Range charts](?path=/docs/charts-range-charts--docs). |
+| `types`       | `RangeChartType[]`                 | bar, stacked, line, area, pie | The type buttons in the chart's head.                      |
+| `container`   | `HTMLElement`                      |                               | Draw into this element instead of a panel.                 |
+| `title`       | `string`                           | the series names              |                                                            |
+| `series`      | `Record<string, { type?, axis? }>` |                               | Per series: bars, line or area, and the axis.              |
+| `format`      | `ChartFormat`                      |                               | Legend, colors, labels, axes.                              |
+| `crossFilter` | `boolean`                          | `false`                       | A click filters on the category's row fields.              |
+| `tools`       | `boolean`                          | `true`                        | The Format and download buttons.                           |
+
+### Methods
+
+| Method                      | Description                                                   |
+| --------------------------- | ------------------------------------------------------------- |
+| `grid.openPivotChart(opts)` | Returns a `PivotChartHandle`, or null when there is no pivot. |
+| `chart.setPivot(config)`    | Charts another pivot; `null` goes back to the grid's own.     |
+| `pivotChartData(result)`    | `{ categories, series }` of a `computePivot` result.          |
+
+The handle has the methods of a range chart handle except `setRange`: `setType`, `setSeries`,
+`setFormat`, `getFormat`, `getData`, `toSvg`, `toPng`, `toCanvas`, `close`.

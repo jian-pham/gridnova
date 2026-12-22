@@ -1,0 +1,116 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './filter-builder.stories';
+
+<Meta of={Stories} />
+
+# Filter builder
+
+Column filters are joined by **and**, one condition per column. The advanced filter is a tree
+across columns: conditions on any columns, joined by `and` or `or`, with nested groups ("Region
+is North, or Qty above 15 and Product starts with M"). The filter builder is a dialog to edit
+it. A row must pass the advanced filter **and** the column filters **and** the
+[quick filter](?path=/docs/data-grid-sorting-filtering-quick-filter--docs).
+
+| Module          | Entry                             | In `gridnova` | In `gridnova/lite` |
+| --------------- | --------------------------------- | ------------- | ------------------ |
+| `filterBuilder` | `gridnova/modules/filter-builder` | yes           | yes                |
+
+The dialog is the module; `setAdvancedFilter` and `getAdvancedFilter` are core and work
+without it.
+
+## Basic
+
+`filterBuilder: true` adds **Filter builder…** to the header menu and to the side panel's
+filters panel. `openFilterBuilder()` opens the dialog from your own button.
+
+<Canvas of={Stories.Basic} />
+
+Each condition has a column, an operator (the same list as the
+[filter menu](?path=/docs/data-grid-sorting-filtering-filter-menu--docs) for the column's type)
+and one or two values. **+ Add condition** and **+ Add group** add items, **×** removes one, and
+the select at the top of each group switches between **Match all (and)** and **Match any
+(or)**. **OK** (or Enter in a value) applies, **Clear** removes the advanced filter, **Cancel**
+or Esc closes without changes. Conditions without a value are left out. A condition the dialog
+cannot show (an `in` list, nested `and` / `or` in one column) shows as **(custom condition)**
+and is kept unless you change it.
+
+The dialog is modal: focus moves into it, Tab stays inside, and focus goes back when it closes.
+
+## From code
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.setAdvancedFilter({
+  op: 'or',
+  conditions: [
+    { colId: 'region', op: 'equals', value: 'North' },
+    {
+      op: 'and',
+      conditions: [
+        { colId: 'qty', op: 'gt', value: 15 },
+        { colId: 'product', op: 'startsWith', value: 'M' },
+      ],
+    },
+  ],
+});
+grid.getAdvancedFilter(); // a copy, or null
+grid.setAdvancedFilter(null); // clears it
+```
+
+- An item with a `colId` is a condition: every operator of the column filters works, `in` and
+  nested `and` / `or` included. An item without one is a group.
+- Text conditions ignore case and read the shown text (the option label of `select` columns);
+  numbers and dates compare as values.
+- Conditions on columns the grid does not have are ignored; empty groups are dropped, and a
+  filter with nothing left is `null`.
+- With `groupBy` the groups show the rows that pass; with tree data the branches with a matching
+  row stay visible. It always tests rows, also with `groupAggFiltering`.
+- Pivot mode clears it, because its conditions name source columns; turning pivot off brings it
+  back.
+
+## In the toolbar
+
+The toolbar item `'filterBuilder'` (**Filters**) opens the dialog and is marked while an advanced
+filter is set. `initialState.advancedFilter` starts the grid with one, and `getState()` saves it.
+
+<Canvas of={Stories.InToolbar} />
+
+## Reference
+
+### Grid options
+
+| Option                        | Type                     | Default | Description                                                     |
+| ----------------------------- | ------------------------ | ------- | --------------------------------------------------------------- |
+| `filterBuilder`               | `boolean`                | `false` | The **Filter builder…** item in the header menu and side panel. |
+| `initialState.advancedFilter` | `AdvancedFilter \| null` |         | The advanced filter to start with.                              |
+
+### Methods
+
+| Method                     | Description                                 |
+| -------------------------- | ------------------------------------------- |
+| `setAdvancedFilter(model)` | Sets the advanced filter; `null` clears it. |
+| `getAdvancedFilter()`      | A copy of it, or `null`.                    |
+| `openFilterBuilder()`      | Opens the dialog (needs the module).        |
+| `closeFilterBuilder()`     | Closes it.                                  |
+
+### Events
+
+| Event           | Payload                                   | Cancelable                                      |
+| --------------- | ----------------------------------------- | ----------------------------------------------- |
+| `beforeFilter`  | `filter`, `quickFilter`, `advancedFilter` | yes: `e.cancel()`, or change `e.advancedFilter` |
+| `filterChanged` | `filter`, `quickFilter`, `advancedFilter` | no                                              |
+
+Both carry `advancedFilter` on every filter change, also when only a column filter changed.
+With a `dataSource` the server gets it as `advancedFilter` in the request (see
+[Server rows](?path=/docs/data-grid-data-server-rows--docs)).
+
+### Types
+
+```ts
+type AdvancedFilter = {
+  op: 'and' | 'or';
+  conditions: Array<AdvancedFilter | AdvancedFilterCondition>;
+};
+type AdvancedFilterCondition = FilterCondition & { colId: string };
+```

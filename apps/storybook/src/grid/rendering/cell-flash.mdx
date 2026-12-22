@@ -1,0 +1,85 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './cell-flash.stories';
+
+<Meta of={Stories} />
+
+# Cell flash
+
+A cell lights up for a moment when its value changes, whatever changed it: typing, paste, fill,
+undo, `setValue`, `updateRow` or data pushed with `applyTransaction`. Numbers that went up flash
+green, numbers that went down red, anything else in the accent color. Useful for live prices and
+other data that changes while the user watches.
+
+| Module  | Entry                    | In `gridnova` | In `gridnova/lite` |
+| ------- | ------------------------ | ------------- | ------------------ |
+| `flash` | `gridnova/modules/flash` | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+Pushing data is covered in [Transactions](?path=/docs/data-grid-data-transactions--docs).
+
+```ts
+const grid = createGrid(el, { columns, rowData, getRowId: (r) => r.id, flashChanges: true });
+socket.onmessage = (m) => grid.applyTransaction({ update: JSON.parse(m.data) });
+```
+
+A cell that scrolls out and back while it flashes continues where it was.
+
+## Per column
+
+`flash` on a column turns flashing on or off for that column, over the grid's `flashChanges`.
+`flashDuration` sets how long a flash lasts (1000 ms by default).
+
+<Canvas of={Stories.PerColumn} />
+
+```ts
+createGrid(el, {
+  flashChanges: true,
+  flashDuration: 400,
+  columns: [{ field: 'price' }, { field: 'volume', flash: false }],
+});
+```
+
+## On demand
+
+`flashCells({ rows, columns })` flashes cells now: both lists are optional (all shown rows, all
+data columns). The `flash` option of `applyTransaction` flashes the cells that changed and the rows
+added by that push, whatever `flashChanges` says.
+
+<Canvas of={Stories.OnDemand} />
+
+```ts
+grid.flashCells({ rows: [7], columns: ['price'] });
+grid.applyTransaction({ update: rows }, { flash: true });
+```
+
+To slide rows to their new place after a sort or filter instead, see
+[Row animation](?path=/docs/data-grid-rows-row-animation--docs).
+
+## Reference
+
+### Grid options
+
+| Option          | Type      | Default | Description                              |
+| --------------- | --------- | ------- | ---------------------------------------- |
+| `flashChanges`  | `boolean` | `false` | Cells light up when their value changes. |
+| `flashDuration` | `number`  | `1000`  | Milliseconds a flash lasts.              |
+
+### Column options
+
+| Option  | Type      | Description                                           |
+| ------- | --------- | ----------------------------------------------------- |
+| `flash` | `boolean` | Flash this column; default the grid's `flashChanges`. |
+
+### Methods
+
+| Method                            | Description                                  |
+| --------------------------------- | -------------------------------------------- |
+| `flashCells({ rows?, columns? })` | Flashes cells now.                           |
+| `applyTransaction(tx, { flash })` | `flash` flashes the cells this push changed. |
+
+### Theming
+
+`--gn-flash-up`, `--gn-flash-down`, `--gn-flash-change`.

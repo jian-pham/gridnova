@@ -1,0 +1,78 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './find-replace.stories';
+
+<Meta of={Stories} />
+
+# Find & replace
+
+Ctrl+F opens a find bar over the grid, Ctrl+H the same with a replace field. Matching cells are
+highlighted and the current one is focused. The search covers every displayed row (all pages),
+by the text the cells show, so a formatted number or an option's label is found as it reads.
+
+| Module | Entry                   | In `gridnova` | In `gridnova/lite` |
+| ------ | ----------------------- | ------------- | ------------------ |
+| `find` | `gridnova/modules/find` | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+| Keys (in the bar)   | Action                |
+| ------------------- | --------------------- |
+| Enter / Shift+Enter | Next / previous match |
+| Escape              | Close the bar         |
+
+The bar has options for matching case and the whole cell. Its keys are the actions `find` and
+`replace`: move them with `keyBindings`.
+
+## From code
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+const matches = grid.find('hanoi', { matchCase: false, wholeCell: false }); // [{ rowId, colId }]
+grid.findNext(); // or findNext(-1)
+grid.replace('Ha Noi'); // the current match; returns the cells changed
+grid.replace('Ha Noi', { all: true }); // every match
+```
+
+Without `wholeCell`, only the matching part of the text is replaced. Only editable cells change,
+and undo restores them.
+
+## Limit replacements
+
+Replacements go through `beforeCellValueChange` with `source: 'replace'`, and through the
+column's checks, like any other write.
+
+<Canvas of={Stories.Guard} />
+
+## Turn the bar off
+
+`findBar: false` leaves Ctrl+F and Ctrl+H to the browser. The methods still work.
+
+<Canvas of={Stories.Off} />
+
+## Reference
+
+### Grid options
+
+| Option    | Type      | Default | Description                                         |
+| --------- | --------- | ------- | --------------------------------------------------- |
+| `findBar` | `boolean` | `true`  | Ctrl+F opens the find bar, Ctrl+H find and replace. |
+
+### Methods
+
+| Method                                  | Description                                                                                    |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `openFind(query?, { replace })`         | Opens the bar (with the replace field).                                                        |
+| `closeFind()`                           | Closes it.                                                                                     |
+| `find(query, { matchCase, wholeCell })` | Highlights matches and focuses the first; returns `{ rowId, colId }[]`. An empty query clears. |
+| `findNext(1 \| -1)`                     | Next or previous match.                                                                        |
+| `replace(text, { all })`                | Replaces the current match, or all; returns the cells changed.                                 |
+
+### Events
+
+| Event                   | Payload                        | Cancelable                    |
+| ----------------------- | ------------------------------ | ----------------------------- |
+| `beforeCellValueChange` | `changes`, `source: 'replace'` | yes; edit or remove `changes` |
+| `cellValuesChanged`     | `changes`, `source: 'replace'` | no                            |

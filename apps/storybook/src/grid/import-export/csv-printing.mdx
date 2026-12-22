@@ -1,0 +1,103 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './csv-printing.stories';
+
+<Meta of={Stories} />
+
+# CSV & printing
+
+`exportCsv` downloads the displayed rows as a CSV file and `getCsv` returns the same text.
+`print` prints every row, not only the ones in view, through a hidden frame, with the column
+headers repeated at the top of each printed page. Both follow the current sort, filters and
+grouping.
+
+The export module also builds the sheet that the Excel, PDF and Word modules write, so those
+need it as well.
+
+| Module   | Entry                     | In `gridnova` | In `gridnova/lite` |
+| -------- | ------------------------- | ------------- | ------------------ |
+| `export` | `gridnova/modules/export` | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+grid.exportCsv({ fileName: 'orders' }); // downloads orders.csv
+const text = grid.getCsv(); // the same text
+```
+
+## Export options
+
+The options are shared by every export. CSV writes formatted text by default (`formatted:
+true`); `formatted: false` writes the raw values.
+
+<Canvas of={Stories.Options} />
+
+```ts
+grid.getCsv({ columns: ['code', 'price'] });
+grid.getCsv({ separator: ';' });
+grid.getCsv({ onlySelected: true }); // the selected range
+```
+
+## Group rows
+
+Group rows are written by default. `includeGroupRows: false` leaves them out.
+
+<Canvas of={Stories.Groups} />
+
+## Printing
+
+`print()` resolves when the print dialog closes. Group rows and the totals row are included and
+numbers stay right-aligned. `includeCellFormats: true` prints the [cell formats](?path=/docs/data-grid-appearance-styling--docs)
+too (default false). `getPrintHtml()` returns the page, for printing your own way.
+
+<Canvas of={Stories.Printing} />
+
+```ts
+await grid.print({ title: 'Orders, May', orientation: 'landscape', fontSize: 10 });
+const html = grid.getPrintHtml({ onlySelected: true });
+```
+
+The print page sets no `style` attribute and works under a strict
+[Content Security Policy](?path=/docs/data-grid-advanced-content-security-policy--docs).
+
+The toolbar's Export menu (`toolbar: true`) offers CSV, print and the file formats whose module
+the grid has.
+
+## Reference
+
+### Export options
+
+| Option              | Type       | Default | Description                                 |
+| ------------------- | ---------- | ------- | ------------------------------------------- |
+| `fileName`          | `string`   |         | Download name (`exportCsv`).                |
+| `columns`           | `string[]` | visible | Column ids to export.                       |
+| `onlySelected`      | `boolean`  | `false` | Only the selected range.                    |
+| `formatted`         | `boolean`  | `true`  | Formatted text instead of raw values (CSV). |
+| `separator`         | `string`   | `,`     | The CSV separator.                          |
+| `includeGroupRows`  | `boolean`  | `true`  | Group rows.                                 |
+| `includeHiddenRows` | `boolean`  | `false` | Rows hidden by `hideRows`, in their place.  |
+
+### Print options
+
+The export options except `fileName`, `separator` and `formatted`, plus:
+
+| Option               | Type                        | Default          | Description              |
+| -------------------- | --------------------------- | ---------------- | ------------------------ |
+| `title`              | `string`                    |                  | Heading above the table. |
+| `orientation`        | `'portrait' \| 'landscape'` | browser's choice | Page orientation.        |
+| `fontSize`           | `number`                    | `11`             | Text size in px.         |
+| `includeCellFormats` | `boolean`                   | `false`          | Print the cell formats.  |
+
+### Methods
+
+| Method               | Description                                    |
+| -------------------- | ---------------------------------------------- |
+| `getCsv(opts)`       | The CSV text of the displayed rows.            |
+| `exportCsv(opts)`    | Downloads it.                                  |
+| `print(opts)`        | Prints; resolves when the print dialog closes. |
+| `getPrintHtml(opts)` | The page `print()` prints, as HTML.            |
+
+Excel, PDF and Word: see [Excel export](?path=/docs/data-grid-import-export-excel-export--docs),
+[PDF export](?path=/docs/data-grid-import-export-pdf-export--docs) and
+[Word export](?path=/docs/data-grid-import-export-word-export--docs).

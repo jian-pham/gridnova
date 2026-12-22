@@ -1,0 +1,108 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './master-detail.stories';
+
+<Meta of={Stories} />
+
+# Master–detail
+
+`detailRenderer` turns rows into master rows: a toggle opens a panel under the row. The panel
+spans the visible width and holds whatever you return: an element, `{ html }`, `{ mount }`
+(another grid, a chart, a framework component) or text.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns,
+  rowData: orders,
+  detailHeight: 'auto',
+  detailRenderer: ({ data }) => {
+    const p = document.createElement('p');
+    p.textContent = `${data.customer} ordered ${data.qty} × ${data.product}`;
+    return p;
+  },
+});
+```
+
+The toggle sits in the first data column, or the column with `detailToggle: true`. The panel is
+`detailHeight` tall: a number (default `240`), `'auto'` to fit the content, or a function of
+the row.
+
+## A grid in the panel
+
+`{ mount(host) }` puts anything into the panel's element and returns a cleanup. The cleanup runs
+when the panel is thrown away: when its row closes or scrolls out of view. `isRowMaster(row)`
+says which rows can open; the others get no toggle.
+
+<Canvas of={Stories.NestedGrid} />
+
+```ts
+createGrid(el, {
+  columns,
+  rowData: orders,
+  isRowMaster: (order) => order.lines.length > 0,
+  detailRenderer: ({ data }) => ({
+    mount: (host) => {
+      const lines = createGrid(host, { columns: lineColumns, rowData: data.lines });
+      return () => lines.destroy();
+    },
+  }),
+});
+```
+
+- A panel stays while its row is in view, even when the row is redrawn after an edit.
+- Clicks and keys inside a panel belong to its content, not to the outer grid.
+- `{ html }` is inserted as markup and is not sanitized: escape values that come from users.
+
+## From code
+
+`setDetailOpen(id, open)` opens or closes one row's panel (it toggles without `open`);
+`setAllDetailsOpen(open)` does every row. From the keyboard, → and ← on the toggle column open
+and close. Open panels are part of the saved state (`details`).
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.setDetailOpen(2, true);
+grid.setAllDetailsOpen(false);
+grid.on('rowDetailToggled', (e) => console.log(e.node.id, e.open));
+```
+
+Style the panels with `.gn-detail` (the padding is on `.gn-detail-inner`).
+
+## Reference
+
+### Grid options
+
+| Option           | Type                                             | Default   | Description               |
+| ---------------- | ------------------------------------------------ | --------- | ------------------------- |
+| `detailRenderer` | `({ data, node }) => content`                    |           | Content of a row's panel. |
+| `detailHeight`   | `number \| 'auto' \| ({ data, node }) => number` | `240`     | Height of a panel.        |
+| `isRowMaster`    | `(row) => boolean`                               | every row | Which rows can open.      |
+
+### Column options
+
+| Option         | Type      | Default | Description                     |
+| -------------- | --------- | ------- | ------------------------------- |
+| `detailToggle` | `boolean` | `false` | Puts the toggle in this column. |
+
+### Methods
+
+| Method                     | Description                                       |
+| -------------------------- | ------------------------------------------------- |
+| `setDetailOpen(id, open?)` | Opens or closes a panel; toggles without `open`.  |
+| `isDetailOpen(id)`         | Whether a row's panel is open.                    |
+| `setAllDetailsOpen(open)`  | Opens or closes every panel.                      |
+| `getDetailElement(id)`     | The panel's element while it is open and in view. |
+
+### Events
+
+| Event              | Payload        | Cancelable |
+| ------------------ | -------------- | ---------- |
+| `rowDetailToggled` | `node`, `open` | no         |

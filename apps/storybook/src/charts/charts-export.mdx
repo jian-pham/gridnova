@@ -1,0 +1,92 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './charts-export.stories';
+
+<Meta of={Stories} />
+
+# Charts in export
+
+An open chart (range or pivot) can go into an Excel file or a PDF with the rows, or out on its own
+as SVG or PNG.
+
+| Module | Entry                     | In `gridnova` | In `gridnova/lite`                  |
+| ------ | ------------------------- | ------------- | ----------------------------------- |
+| charts | `gridnova/modules/charts` | yes           | no: add `chartsModule` to `modules` |
+| excel  | `gridnova/modules/excel`  | yes           | no: add `excelModule` to `modules`  |
+| pdf    | `gridnova/modules/pdf`    | yes           | no: add `pdfModule` to `modules`    |
+
+## Basic
+
+`charts` in the export options takes open chart handles. In Excel they are pictures under the
+rows, at their size on screen; in a PDF they go on pages after the table.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+await grid.exportExcel({ fileName: 'sales', charts: [chart] });
+await grid.exportPdf({ title: 'Sales', charts: [chart] });
+const bytes = await grid.getPdfBytesAsync({ charts: [chart] });
+```
+
+- Pictures do not follow edits made in Excel.
+- Only the async calls draw pictures. The sync ones (`getExcelBytes`, `getPdfBytes`) cannot, and
+  leave the charts out.
+- PNG and PDF need a canvas: they work in a browser, not in Node.
+
+## Native Excel charts
+
+With `chartFormat: 'native'`, bar, line, area, scatter, pie, doughnut, combo, stacked bar, 100%
+bar and stacked area range charts become Excel charts over the exported cells. They follow edits
+made in Excel and can be restyled there. No canvas is needed, so the sync `getExcelBytes` writes
+them too.
+
+<Canvas of={Stories.Native} />
+
+```ts
+await grid.exportExcel({ charts: [chart], chartFormat: 'native' });
+const bytes = grid.getExcelBytes({ charts: [chart], chartFormat: 'native' });
+```
+
+- Carried over: the title, series names and colors, hidden series, per-series `type` and
+  `axis: 'secondary'`, the legend's place, data labels, axis titles, `yMin` and `yMax`.
+- Pie and doughnut slices follow the grid: more than eight fold into one "Other" slice, which
+  reads a hidden `Chart data` sheet whose formulas point at the cells.
+- **Stay pictures** (async exports only): histogram, waterfall, treemap, heatmap, radar and box
+  plot; pivot charts (their values are not cells); charts of another grid than the sheet's; and
+  charts whose rows are not one run of the file's rows in the chart's order, or whose columns
+  are not exported. With `formatted` the cells are text, so every chart stays a picture.
+
+## SVG and PNG
+
+<Canvas of={Stories.Images} />
+
+```ts
+chart.toSvg(); // a standalone SVG document, colors and fonts written on each element
+await chart.toPng(2); // a PNG Blob at twice the size on screen
+await chart.toCanvas(2); // the canvas
+```
+
+The keyboard focus outline is left out of `toSvg`, `toPng` and the exports.
+
+## Reference
+
+### Export options
+
+| Option        | Type                    | Default     | Description                                           |
+| ------------- | ----------------------- | ----------- | ----------------------------------------------------- |
+| `charts`      | `ExportChart[]`         |             | Open charts, or anything with `toCanvas(scale)`.      |
+| `chartFormat` | `'picture' \| 'native'` | `'picture'` | Excel only: pictures, or Excel charts over the cells. |
+
+### Methods
+
+| Method                             | Description                                            |
+| ---------------------------------- | ------------------------------------------------------ |
+| `grid.exportExcel(options)`        | Downloads the .xlsx; draws pictures.                   |
+| `grid.getExcelBytes(options)`      | Sync: native charts only.                              |
+| `grid.getExcelBytesAsync(options)` | The bytes, with pictures.                              |
+| `grid.exportPdf(options)`          | Downloads the PDF, charts after the table.             |
+| `grid.getPdfBytesAsync(options)`   | The bytes, with charts. `getPdfBytes` leaves them out. |
+| `chart.toSvg()`                    | A standalone SVG document.                             |
+| `chart.toPng(scale?)`              | A PNG `Blob`; default scale 2.                         |
+| `chart.toCanvas(scale?)`           | The chart drawn on a canvas.                           |
+
+Only Excel and PDF are documented to take charts; Word export is not covered here.

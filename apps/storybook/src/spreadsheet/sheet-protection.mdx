@@ -1,0 +1,122 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './sheet-protection.stories';
+
+<Meta of={Stories} />
+
+# Sheet protection
+
+As Excel's Protect Sheet: while the sheet is protected, the user can change only the cells whose
+format has `locked: false`. Every cell is locked unless it says so, as in Excel, so unlock the
+input cells first, then protect.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+const grid = createGrid(el, {
+  editable: true,
+  userFormatting: true,
+  protection: false, // not protected yet, but "Locked" is in the format menu
+});
+grid.setCellFormat({ startRow: 0, endRow: 5, startCol: 1, endCol: 4 }, { locked: false });
+grid.protectSheet({ allowSort: true, allowFilter: true });
+grid.on('protectionBlocked', (e) => toast(`${e.colId} is protected`));
+```
+
+- **Locked cells** refuse typing, F2, double-click, the formula bar, the row form, paste, fill,
+  Delete and find and replace. A cut over a locked cell is refused whole. The refusal is read out
+  (`protectedCell` in `localeText`) and reported once per operation by `protectionBlocked`.
+- Enter on a locked cell moves on quietly. A cell that is read-only for another reason stays
+  read-only when unlocked.
+- Merging and unmerging are refused while protected; freezing panes, selecting, copying, pinning
+  and moving columns stay allowed.
+- **Code is not stopped**: `setValue`, `applyTransaction`, `setCellFormat`, `insertColumn`,
+  `setSortModel` and the rest work as before. `setOptions({ protection: false })` takes the
+  protection off without a password.
+
+## Protect and unprotect
+
+`protection: false` leaves the sheet unprotected and adds **Locked** (a check item) to the cell
+menu of `userFormatting`, shown while the sheet is not protected. `protection: true` (or an
+object) protects it from the start.
+
+<Canvas of={Stories.ProtectUnprotect} />
+
+```ts
+grid.protectSheet({ password: 'secret' });
+grid.unprotectSheet('wrong'); // false: still protected
+grid.isSheetProtected();
+grid.getSheetProtection(); // the flags and the password's hash, never the password
+```
+
+`protectSheet` starts a new undo list, as Excel does.
+
+**A password is not security.** Only its hash is kept (SHA-512 over a random salt, 100 000 rounds,
+as Excel writes it; setting or checking one takes about half a second). But the grid runs in the
+user's browser, where any script can call `setOptions`, and anyone with an exported file can take
+its protection out. Like Excel's, it keeps users from changing cells by mistake. Check changes on
+the server.
+
+## What stays allowed
+
+The `allow…` flags are the check boxes of Excel's dialog, all false by default.
+
+<Canvas of={Stories.Allow} />
+
+| Flag                 | Allows                                                                           |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `allowFormatCells`   | Ctrl+B / I / U, the format menu, and the formats of a paste with `pasteFormats`. |
+| `allowFormatColumns` | Resize, autosize, hide and show columns from the header.                         |
+| `allowFormatRows`    | Hide and show rows from the row numbers.                                         |
+| `allowInsertColumns` | Insert columns (spreadsheet cell menu).                                          |
+| `allowInsertRows`    | Insert rows (spreadsheet cell and row number menus).                             |
+| `allowDeleteColumns` | Delete columns.                                                                  |
+| `allowDeleteRows`    | Delete rows.                                                                     |
+| `allowSort`          | Sort: header click, keys and menu.                                               |
+| `allowFilter`        | Filter: filter button and popup, filter row, filter builder.                     |
+| `allowNotes`         | Add, edit and delete notes (Excel's "Edit objects").                             |
+
+## Excel
+
+Excel export writes the protection with its flags and hash, and `locked: false` as the cell
+style's protection, so Excel and LibreOffice protect the same cells. An import with
+`protection: true` protects the grid as the sheet was, with its flags and password hash.
+
+## Reference
+
+### Options
+
+| Option       | Type                         | Default       | Description                                                    |
+| ------------ | ---------------------------- | ------------- | -------------------------------------------------------------- |
+| `protection` | `boolean \| SheetProtection` | no protection | `true` or an object protects; `false` adds Locked to the menu. |
+
+### `SheetProtection`
+
+| Setting    | Type             | Description                                            |
+| ---------- | ---------------- | ------------------------------------------------------ |
+| `password` | `string`         | Kept as a hash only.                                   |
+| `hash`     | `ProtectionHash` | A hash as a file holds it (an Excel import gives one). |
+| `allow…`   | `boolean`        | See the table above.                                   |
+
+### Methods
+
+| Method                      | Description                                             |
+| --------------------------- | ------------------------------------------------------- |
+| `protectSheet(protection?)` | Protects the sheet.                                     |
+| `unprotectSheet(password?)` | False, and still protected, when the password is wrong. |
+| `isSheetProtected()`        | True while protected.                                   |
+| `getSheetProtection()`      | The flags and the hash, or null.                        |
+
+### Events
+
+| Event               | Payload                    | Cancelable |
+| ------------------- | -------------------------- | ---------- |
+| `protectionChanged` | `protected`                | no         |
+| `protectionBlocked` | `action`, `rowId`, `colId` | no         |
+
+`action` is `edit`, `paste`, `fill`, `cut`, `clear` or `replace`.

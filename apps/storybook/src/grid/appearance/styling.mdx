@@ -1,0 +1,142 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './styling.stories';
+
+<Meta of={Stories} />
+
+# Styling
+
+The look of the grid is CSS: custom properties for colors, fonts and outlines, and a `gn-` class
+on every part it draws. Restyle it from the page's own CSS, loaded after `gridnova/style.css`.
+Data-driven looks (a class per row or cell) are column and grid options.
+
+| Module | Entry                | In `gridnova` | In `gridnova/lite` |
+| ------ | -------------------- | ------------- | ------------------ |
+| core   | `gridnova/style.css` | yes           | yes                |
+
+## Custom properties
+
+Set the variables on `.gn-root`, or on a class of your own passed as `theme`:
+
+```css
+.my-theme {
+  --gn-accent: #0f766e;
+  --gn-header-bg: #f0fdfa;
+  --gn-font-size: 14px;
+}
+```
+
+<Canvas of={Stories.Basic} />
+
+The focused cell and a range of several cells each have one outline, 1px by default.
+`--gn-focus-border` and `--gn-range-border` take any CSS `border` value;
+`--gn-focus-border-blur` is the focus outline color while the grid does not have the keyboard.
+The active cell of a range stays unfilled, as in Excel; `--gn-range-active-bg:
+var(--gn-accent-soft)` fills it too.
+
+Some of the variables:
+
+| Variable                                                                               | What it colors or sizes     |
+| -------------------------------------------------------------------------------------- | --------------------------- |
+| `--gn-accent`, `--gn-accent-soft`, `--gn-accent-fg`                                    | Selection, focus, buttons   |
+| `--gn-bg`, `--gn-bg-alt`, `--gn-fg`, `--gn-fg-muted`                                   | Surfaces and text           |
+| `--gn-border`, `--gn-border-strong`, `--gn-grid-line`                                  | Lines                       |
+| `--gn-header-bg`, `--gn-header-fg`, `--gn-header-font-size`, `--gn-header-font-weight` | The header                  |
+| `--gn-font`, `--gn-font-size`                                                          | The text                    |
+| `--gn-hover`, `--gn-selected`, `--gn-pinned-bg`, `--gn-group-bg`, `--gn-footer-bg`     | Row states and areas        |
+| `--gn-changed`, `--gn-added`, `--gn-deleted`, `--gn-invalid`                           | Change and validation marks |
+| `--gn-radius`, `--gn-radius-sm`, `--gn-shadow-lg`                                      | Corners and pop-up shadows  |
+| `--gn-chart-1` … `--gn-chart-8`                                                        | Chart series                |
+
+The full list is in `gridnova/style.css`.
+
+## Styling the parts
+
+Every element the grid draws has a class starting with `gn-`. Menus, drop-downs, calendars and
+dialogs open inside the grid's root, so they are styled the same way. To style one grid of
+several, give it an `id` (or a class in `theme`) and start the selectors with it.
+
+<Canvas of={Stories.Parts} />
+
+```ts
+createGrid(host, { id: 'orders', columns, rowData });
+```
+
+```css
+#orders .gn-header-cell {
+  font-weight: 700;
+  text-transform: uppercase;
+}
+#orders .gn-row-odd {
+  background: #f8fafc;
+}
+#orders .gn-cell[data-col-id='price'] {
+  color: #0f766e;
+}
+```
+
+Cells and headers carry `data-col-id`; rows carry `data-row-id`.
+
+| Part                   | Class                                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------- |
+| Grid                   | `.gn-root`, `.gn-scroller`, `.gn-content`                                                   |
+| Header                 | `.gn-header`, `.gn-header-cell`, `.gn-header-leaf`, `.gn-header-group`                      |
+| Rows and cells         | `.gn-row` (`.gn-row-odd`, `.gn-row-even`, `.gn-row-selected`, `.gn-row-group`), `.gn-cell`  |
+| Pinned panes and rows  | `.gn-pane-left`, `.gn-pane-center`, `.gn-pane-right`, `.gn-pinned-top`, `.gn-pinned-bottom` |
+| Footer                 | `.gn-footer`, `.gn-footer-cell`                                                             |
+| Overlays               | `.gn-overlay`, `.gn-loading`                                                                |
+| Bars                   | `.gn-toolbar`, `.gn-statusbar`, `.gn-pager`, `.gn-group-panel`                              |
+| Side panel             | `.gn-side`, `.gn-side-tabs`, `.gn-side-body`                                                |
+| Menus and filter menu  | `.gn-menu`, `.gn-menu-item`, `.gn-filter-menu`                                              |
+| Dialogs                | `.gn-dialog`, `.gn-form`, `.gn-filter-builder`                                              |
+| Editors and drop-downs | `.gn-editor`, `.gn-select`, `.gn-list`, `.gn-calendar`                                      |
+| Notes and tooltips     | `.gn-note-editor`, `.gn-tooltip`                                                            |
+
+The browser's developer tools show the class of any other part.
+
+## Classes from the data
+
+`rowClass` gives a row classes, a column's `cellClass` and `cellStyle` give its cells classes or
+inline styles, and `headerClass` gives its header a class.
+
+<Canvas of={Stories.DataClasses} />
+
+```ts
+createGrid(el, {
+  rowClass: (node) => (node.data.status === 'cancelled' ? 'is-cancelled' : undefined),
+  columns: [
+    { field: 'qty', cellClass: (p) => (p.value > 15 ? 'is-large' : undefined) },
+    { field: 'customer', cellStyle: (p) => (p.row.vip ? { fontStyle: 'italic' } : undefined) },
+  ],
+});
+```
+
+Looks that follow rules on the values are the column's `conditionalFormats`.
+
+## Forced colors
+
+In a forced-colors mode (Windows High Contrast) the browser replaces every color with a few
+system colors and drops shadows. Under `@media (forced-colors: active)` the stylesheet draws the
+focus ring, the focused cell and range outline, selected rows and cells, check boxes, grid lines
+and icons again in system colors (`Highlight`, `HighlightText`, `GrayText`, `CanvasText`). It
+applies on its own, in every theme. A theme that sets `--gn-focus-border` or
+`--gn-range-border` should set them inside `@media (forced-colors: none)`, so the system outline
+still wins.
+
+## Reference
+
+### Options
+
+| Option     | Type                               | Default | Description             |
+| ---------- | ---------------------------------- | ------- | ----------------------- |
+| `theme`    | `string`                           |         | Classes on the root.    |
+| `id`       | `string`                           |         | The root's `id`.        |
+| `rowClass` | `(node) => string \| undefined`    |         | Classes of a row.       |
+| `rowStyle` | `(node) => CellStyle \| undefined` |         | Inline styles of a row. |
+
+### Column options
+
+| Option        | Type                                              | Description                    |
+| ------------- | ------------------------------------------------- | ------------------------------ |
+| `cellClass`   | `string \| (params) => string \| undefined`       | Classes of the column's cells. |
+| `cellStyle`   | `CellStyle \| (params) => CellStyle \| undefined` | Inline styles of its cells.    |
+| `headerClass` | `string`                                          | A class on its header.         |

@@ -1,0 +1,99 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './conditional-formats.stories';
+
+<Meta of={Stories} />
+
+# Conditional formats
+
+`conditionalFormats` on a column styles its cells by rules, as in a spreadsheet. Each rule has a
+test (`condition`, `formula` or `when`) and what to apply (`className`, `style`, or a
+`colorScale`). The rules run again whenever a value changes, so the look follows edits and
+pushed data.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+`condition` is a filter condition on the cell value: any filter operator (`gt`, `lt`, `between`,
+`contains`, `blank`, …).
+
+<Canvas of={Stories.Basic} />
+
+```ts
+{
+  field: 'qty', type: 'number',
+  conditionalFormats: [
+    { condition: { op: 'gt', value: 15 }, className: 'gn-cf-good' },
+    { condition: { op: 'lt', value: 3 }, className: 'gn-cf-bad' },
+  ],
+}
+```
+
+Built-in classes, themed for light and dark: `gn-cf-good`, `gn-cf-bad`, `gn-cf-warn`,
+`gn-cf-strong`.
+
+## Color scale
+
+`colorScale.colors` runs from the lowest value (first color) to the highest (last), through the
+middle color when there are three. The range is the column's, over the rows that pass the
+filters, unless `min` and `max` are set. Cells redraw when an edit changes the range.
+
+<Canvas of={Stories.ColorScale} />
+
+```ts
+conditionalFormats: [
+  { colorScale: { colors: ['#fca5a5', '#ffffff', '#86efac'], min: -40, max: 100 } },
+];
+```
+
+For a bar instead of a fill, see data bars on the
+[Renderers](?path=/docs/data-grid-rendering-renderers--docs) page.
+
+## Rules on the row
+
+`formula` is a formula on the row, with fields by name. `when(params)` is code: it gets the same
+params as a renderer.
+
+<Canvas of={Stories.FormulaAndCode} />
+
+```ts
+conditionalFormats: [
+  { formula: 'qty > 10 AND region = "North"', className: 'gn-cf-strong' },
+  { when: ({ row }) => row.vip, style: { fontStyle: 'italic' } },
+];
+```
+
+## Stopping
+
+Every rule that applies is used, in order, until one with `stop: true`.
+
+<Canvas of={Stories.StopRule} />
+
+## Precedence and export
+
+- A cell format the user set (bold, fill, … with `userFormatting`) wins over conditional formats;
+  the column's `cellStyle` wins over both.
+- `exportExcel({ conditionalFormats: 'rules' })` writes the rules as Excel conditional formatting
+  (see [Excel export](?path=/docs/data-grid-import-export-excel-export--docs)).
+
+## Reference
+
+### Rule (`ConditionalFormat`)
+
+| Field        | Type                                                      | Description                                        |
+| ------------ | --------------------------------------------------------- | -------------------------------------------------- |
+| `condition`  | `FilterCondition`                                         | A test on the cell value: `{ op, value, value2 }`. |
+| `formula`    | `string`                                                  | A test on the row as a formula.                    |
+| `when`       | `(params) => boolean`                                     | A test in code.                                    |
+| `className`  | `string`                                                  | Class added to the cell.                           |
+| `style`      | `CellStyle`                                               | Inline styles for the cell.                        |
+| `colorScale` | `{ colors: [low, high] \| [low, mid, high], min?, max? }` | Background from the value's place in the range.    |
+| `stop`       | `boolean`                                                 | No rule after this one applies when it does.       |
+
+### Column options
+
+| Option               | Type                  | Description          |
+| -------------------- | --------------------- | -------------------- |
+| `conditionalFormats` | `ConditionalFormat[]` | The rules, in order. |

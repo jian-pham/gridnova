@@ -1,0 +1,101 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './column-types.stories';
+
+<Meta of={Stories} />
+
+# Column types
+
+A column's `type` says what kind of value it holds: `text`, `number`, `date`, `boolean` or
+`select`. The type picks the default sorting, the filter input and conditions, the editor, the
+alignment and the cell type in exports, so one property sets up most of a column. Without a
+`type` a column is `text`, or what `inferTypes` finds.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+columns: [
+  { field: 'customer' }, // text
+  { field: 'qty', type: 'number' },
+  { field: 'date', type: 'date' }, // Date objects or ISO strings such as '2026-05-01'
+  { field: 'vip', type: 'boolean' },
+  { field: 'status', type: 'select', options: [{ value: 'new', label: 'New' }, 'paid'] },
+];
+```
+
+| Type      | Sorts                        | Aligned | Editor     |
+| --------- | ---------------------------- | ------- | ---------- |
+| `text`    | as text, with the `locale`   | start   | `text`     |
+| `number`  | as numbers                   | right   | `number`   |
+| `date`    | as dates                     | start   | `date`     |
+| `boolean` | false before true            | center  | `checkbox` |
+| `select`  | by the stored value, as text | start   | `select`   |
+
+`align` on a column overrides the alignment. Editors are covered in the editing guides; a
+column only edits with `editable: true` (on the column, or the grid's `editable`).
+
+## Number and date formats
+
+`numberFormat` and `dateFormat` take `Intl.NumberFormatOptions` and
+`Intl.DateTimeFormatOptions`. They change the text only: sorting, filters and exports still see
+the number or date. `numberFormat` also sets the number format of the Excel export.
+
+<Canvas of={Stories.Formats} />
+
+```ts
+{ field: 'price', type: 'number', numberFormat: { style: 'currency', currency: 'USD' } }
+{ field: 'date', type: 'date', dateFormat: { year: 'numeric', month: 'long', day: 'numeric' } }
+```
+
+For text the formats cannot express, use `formatter(value, params)`, which returns the
+display text.
+
+## Inferred types
+
+`inferTypes: true` gives each column without a `type` one from its values in the first 20 rows
+(`inferTypes: 50` looks at 50). A column becomes `number` (finite numbers), `boolean`, `date`
+(`Date` objects or ISO date strings) or stays `text`. Every non-blank value must agree. The
+data is never converted, so strings of digits stay text.
+
+<Canvas of={Stories.Inferred} />
+
+```ts
+const grid = createGrid(el, { inferTypes: true, columns: [{ field: 'qty' }], rowData });
+grid.getColumnType('qty'); // 'number'
+```
+
+- It is worked out again when the rows (`setRowData`) or the columns change, and when
+  `inferTypes` changes through `setOptions`.
+- A column with `type`, `options`, `lookup`, `formula` or `formulas` is left alone.
+- With a `dataSource` there are no rows to look at: set `type`.
+
+## Reference
+
+### Column options
+
+| Option         | Type                                                    | Default  | Description                            |
+| -------------- | ------------------------------------------------------- | -------- | -------------------------------------- |
+| `type`         | `'text' \| 'number' \| 'date' \| 'boolean' \| 'select'` | `'text'` | The kind of value.                     |
+| `options`      | `Array<{ value, label } \| string \| number>`           |          | Choices of a `select` column.          |
+| `align`        | `'left' \| 'center' \| 'right'`                         | by type  | Overrides the type's alignment.        |
+| `numberFormat` | `Intl.NumberFormatOptions`                              |          | Display (and Excel) format of numbers. |
+| `dateFormat`   | `Intl.DateTimeFormatOptions`                            |          | Display format of dates.               |
+| `formatter`    | `(value, params) => string`                             |          | Display text, for anything else.       |
+
+### Grid options
+
+| Option       | Type                | Default | Description                                                    |
+| ------------ | ------------------- | ------- | -------------------------------------------------------------- |
+| `inferTypes` | `boolean \| number` | `false` | Columns without `type` take one from the first 20 (or n) rows. |
+| `locale`     | `string`            |         | Locale of number and date text, e.g. `vi-VN`.                  |
+
+### Methods
+
+| Method                 | Description                                       |
+| ---------------------- | ------------------------------------------------- |
+| `getColumnType(colId)` | The `type`, else the inferred one, else `'text'`. |

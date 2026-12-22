@@ -1,0 +1,132 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './state.stories';
+
+<Meta of={Stories} />
+
+# Saving the state
+
+`getState()` returns what the user changed, as plain JSON: column order, widths, visibility and
+pinning, sort, filters, quick filter, advanced filter, grouping, open groups and tree rows,
+selected rows, focused cell, page, scroll position and merged cells. `setState(state)` applies it
+back in one render; only the parts it is given change, and unknown column ids are skipped.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+The rows themselves are not part of the state: saving edits is on the editing pages.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+const layout = grid.getState();
+// later, or in another session
+grid.setState(layout);
+```
+
+## Kept in localStorage
+
+`persistState: 'key'` keeps the state in `localStorage` under that key: restored when the grid
+is created, saved 300 ms after a change and when the grid is destroyed. What was saved wins over
+`initialState`. Unreadable or full storage is ignored. To reset, remove the key and create the
+grid again.
+
+<Canvas of={Stories.PersistState} />
+
+```ts
+createGrid(el, { columns, rowData, persistState: 'orders-grid' });
+createGrid(el, {
+  columns,
+  rowData,
+  persistState: { key: 'orders-grid', parts: ['columns'], storage: sessionStorage },
+});
+```
+
+`persistState` keeps `pivot`, `columns`, `columnGroups`, `sort`, `filter`, `quickFilter`,
+`advancedFilter`, `groupBy`, `expanded`, `details`, `pageSize` and `merges` unless `parts` says
+otherwise. Open rows are restored when rows arrive later with `setRowData` too. Selection, focus
+and scroll need the rows to be there, so restore those with `setState` after loading data.
+
+## Initial state
+
+`initialState` is a state to start with, e.g. one loaded from a server. It takes the same shape
+as `getState()` returns, and any part of it.
+
+<Canvas of={Stories.InitialState} />
+
+```ts
+createGrid(el, {
+  columns,
+  rowData,
+  initialState: {
+    sort: [{ colId: 'qty', dir: 'desc' }],
+    filter: { region: { op: 'equals', value: 'North' } },
+    groupBy: ['product'],
+    columns: [
+      { colId: 'code', pinned: 'left' },
+      { colId: 'customer', hidden: true },
+    ],
+  },
+});
+```
+
+## Saving it yourself
+
+To keep the layout somewhere else (a server, the URL), listen to `stateChanged`: it fires 300 ms
+after the last change to what `getState` returns, with the state. `getState(parts)` returns only
+the parts named.
+
+<Canvas of={Stories.StateChanged} />
+
+```ts
+createGrid(el, { columns, rowData, initialState: await loadLayout() });
+grid.on('stateChanged', (e) => saveLayout(e.state));
+grid.getState(['columns', 'sort']);
+```
+
+## Reference
+
+### Parts
+
+| Part             | Holds                                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------------- |
+| `columns`        | `[{ colId, width, hidden, pinned }]` for data columns, in order. Columns not listed go last. |
+| `columnGroups`   | Open state of the collapsible header groups by id; only when there are such groups.          |
+| `sort`           | As `getSortModel()`.                                                                         |
+| `filter`         | As `getFilterModel()`, including filter-popup filters.                                       |
+| `quickFilter`    | The quick filter text.                                                                       |
+| `advancedFilter` | As `getAdvancedFilter()`, or `null`.                                                         |
+| `groupBy`        | Grouped column ids.                                                                          |
+| `pivot`          | Pivot mode's settings, or `null` when off. Functions are not kept.                           |
+| `expanded`       | Ids of the open group rows and tree rows. On restore the others are closed.                  |
+| `details`        | Ids of the rows whose detail panel is open (master–detail).                                  |
+| `selectedRows`   | Ids of the selected rows.                                                                    |
+| `focusedCell`    | `{ rowId, colId }` or `null`.                                                                |
+| `page`           | The current page, from 0.                                                                    |
+| `pageSize`       | Rows per page.                                                                               |
+| `scroll`         | `{ top, left }` in pixels.                                                                   |
+| `merges`         | Merged areas by ids; only when there are any, or in spreadsheet mode.                        |
+
+### Grid options
+
+| Option         | Type                                  | Description                                                       |
+| -------------- | ------------------------------------- | ----------------------------------------------------------------- |
+| `initialState` | `GridState`                           | State to start with.                                              |
+| `persistState` | `string \| { key, parts?, storage? }` | Keeps the state in `localStorage` (or `storage`) and restores it. |
+
+### Methods
+
+| Method             | Description                                      |
+| ------------------ | ------------------------------------------------ |
+| `getState(parts?)` | The state, or only the parts named.              |
+| `setState(state)`  | Applies a state in one render; only given parts. |
+
+### Events
+
+| Event          | Payload | Cancelable |
+| -------------- | ------- | ---------- |
+| `stateChanged` | `state` | no         |
+
+Not in the state: rows hidden with `hideRows`, and the rows and their changes.

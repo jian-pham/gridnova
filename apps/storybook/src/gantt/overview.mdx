@@ -1,0 +1,39 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Timeline from './timeline.stories';
+
+<Meta title="Gantt/Overview" />
+
+# Gantt
+
+The Gantt view is built on the grid, as a module. Its first step is the **timeline column**: a
+column that draws each row as a bar on a date axis, beside the grid's own columns. Tasks are
+rows, phases are tree parents, and the task's dates are ordinary columns, so sorting, filtering,
+editing, undo, change tracking and saving work as they do in the grid.
+
+<Canvas of={Timeline.Basic} />
+
+| Module           | Entry                       | In `gridnova` | In `gridnova/lite` |
+| ---------------- | --------------------------- | ------------- | ------------------ |
+| `timelineModule` | `gridnova/modules/timeline` | yes           | no                 |
+
+## Pages
+
+- [Timeline column](?path=/docs/gantt-timeline-column--docs): bars, milestones, summary bars,
+  dragging, zoom, colours.
+
+## Status
+
+| Feature                                           | Status    |
+| ------------------------------------------------- | --------- |
+| Task bars, progress, milestones                   | built     |
+| Summary bars of tree parents                      | built     |
+| Dragging a bar or its ends, as one undoable edit  | built     |
+| Date scale in the header, zoom by range and scale | built     |
+| Dependency arrows between tasks                   | not built |
+| Critical path                                     | not built |
+| Working days and holidays                         | not built |
+| Moving bars from the keyboard                     | not built |
+| Bars in Excel or PDF export                       | not built |
+
+The Gantt view becomes a package of its own (`@gridnova/gantt`) once it outgrows a module. See
+the [Roadmap](?path=/docs/introduction-roadmap--docs).

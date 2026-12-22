@@ -7,7 +7,8 @@ import '../src/stories.css';
 import { cleanupStory, gridSource, LOCALES } from '../src/support';
 
 const preview: Preview = {
-  tags: ['autodocs'],
+  // no generated docs pages: each feature has a written guide (an .mdx beside its stories),
+  // and the showcase stories ask for a generated one themselves
   parameters: {
     layout: 'padded',
     controls: { expanded: true, sort: 'requiredFirst' },
@@ -23,7 +24,38 @@ const preview: Preview = {
     },
     options: {
       storySort: {
-        order: ['Grid', 'Editing', 'Data', 'Spreadsheet', 'More'],
+        // one section per product module, the planned ones too, so a new product slots in
+        order: [
+          'Introduction',
+          ['Welcome', 'Getting started', 'Modules', 'Frameworks', 'Roadmap'],
+          'Data Grid',
+          [
+            'Overview',
+            'Columns',
+            'Rows',
+            'Sorting & filtering',
+            'Selection & clipboard',
+            'Editing',
+            'Data',
+            'Rendering',
+            'Layout',
+            'Import & export',
+            'Appearance',
+            'Advanced',
+          ],
+          'Pivot',
+          ['Overview', '*'],
+          'Charts',
+          ['Overview', '*'],
+          'Spreadsheet',
+          ['Overview', 'Formulas', 'Spreadsheet mode', '*', 'Workbooks'],
+          'Gantt',
+          ['Overview', '*'],
+          'Scheduler',
+          'Kanban',
+          'Event',
+          'Showcase',
+        ],
       },
     },
   },

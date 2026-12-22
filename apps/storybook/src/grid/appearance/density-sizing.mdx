@@ -1,0 +1,90 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './density-sizing.stories';
+
+<Meta of={Stories} />
+
+# Density & sizing
+
+Row and header heights are options, not CSS, because the grid draws only the rows in view and
+must know their heights to place them. `rowHeight` (default 34) and `headerHeight` (default 38)
+set them in pixels; `density` scales both.
+
+| Module    | Entry                      | In `gridnova` | In `gridnova/lite` |
+| --------- | -------------------------- | ------------- | ------------------ |
+| core      | —                          | yes           | yes                |
+| `toolbar` | `gridnova/modules/toolbar` | yes           | yes                |
+
+The toolbar module only adds the Density menu; `density` and `setDensity` are core.
+
+## Basic
+
+`compact` is 0.75 times `rowHeight` and `headerHeight`, `standard` the heights as given,
+`comfortable` 1.3 times.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, { columns, rowData, density: 'compact' });
+grid.setDensity('comfortable'); // fires densityChanged
+```
+
+## Row and header heights
+
+<Canvas of={Stories.Heights} />
+
+```ts
+createGrid(el, { columns, rowData, rowHeight: 40, headerHeight: 48 });
+```
+
+The header's text stays on one line; a column's `wrapHeaderText` and `autoHeaderHeight` let it
+wrap or grow.
+
+## Height per row
+
+`getRowHeight` returns a height for a row, or nothing for the default. It runs again when the
+data changes. `grid.setRowHeight(id, 80)` sets one row's height; `null` takes it back.
+
+<Canvas of={Stories.PerRow} />
+
+## Wrapping text
+
+A column with `autoHeight: true` grows each row to fit its content; `wrapText` wraps long text.
+Rows are measured as they come into view, so the scrollbar settles as you scroll. Call
+`resetRowHeights()` when content changed size without the grid knowing (a font loaded late).
+
+<Canvas of={Stories.AutoHeight} />
+
+## Reference
+
+### Options
+
+| Option         | Type                                       | Default      | Description                |
+| -------------- | ------------------------------------------ | ------------ | -------------------------- |
+| `rowHeight`    | `number`                                   | `34`         | Row height in pixels.      |
+| `headerHeight` | `number`                                   | `38`         | Height of each header row. |
+| `density`      | `'compact' \| 'standard' \| 'comfortable'` | `'standard'` | Scales both heights.       |
+| `getRowHeight` | `({ data, node }) => number \| undefined`  |              | Height of one row.         |
+
+### Column options
+
+| Option             | Type      | Description                                 |
+| ------------------ | --------- | ------------------------------------------- |
+| `wrapText`         | `boolean` | Long text wraps inside the cell.            |
+| `autoHeight`       | `boolean` | The row grows to fit this column's content. |
+| `wrapHeaderText`   | `boolean` | The header text wraps.                      |
+| `autoHeaderHeight` | `boolean` | The header row grows to fit the text.       |
+
+### Methods
+
+| Method                 | Description                             |
+| ---------------------- | --------------------------------------- |
+| `setDensity(density)`  | Changes the density.                    |
+| `getDensity()`         | The current density.                    |
+| `setRowHeight(id, px)` | One row's height; `null` takes it back. |
+| `resetRowHeights()`    | Measures the auto-height rows again.    |
+
+### Events
+
+| Event            | Payload   | Cancelable |
+| ---------------- | --------- | ---------- |
+| `densityChanged` | `density` | no         |

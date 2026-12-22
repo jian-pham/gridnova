@@ -1,0 +1,87 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './quick-filter.stories';
+
+<Meta of={Stories} />
+
+# Quick filter
+
+The quick filter is one search text for the whole grid. The text is split into words at spaces,
+and a row is kept when every word appears, ignoring case, in the shown text of one of its
+shown columns. Hidden columns are not searched. The toolbar has a search box for it, or call
+`setQuickFilter` from a box of your own.
+
+| Module    | Entry                      | In `gridnova` | In `gridnova/lite` |
+| --------- | -------------------------- | ------------- | ------------------ |
+| core      | —                          | yes           | yes                |
+| `toolbar` | `gridnova/modules/toolbar` | yes           | yes                |
+
+The quick filter itself is core; only the toolbar's search box comes from the `toolbar` module.
+
+## Basic
+
+`toolbar: ['search']` shows a toolbar with only the search box. It filters 250 ms after the
+last key (`searchDelay`); Escape clears it and ↓ moves on to the rows.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns,
+  rowData,
+  toolbar: ['search'],
+  // or: toolbar: { items: ['search', 'spacer', 'export'], searchDelay: 400 },
+});
+```
+
+## From code
+
+`setQuickFilter(text)` sets the text; an empty string clears it. It fires `beforeFilter` and
+`filterChanged` like any other filter, with the text in `quickFilter`. Debounce your own input:
+every call filters the rows again.
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+let timer;
+input.addEventListener('input', () => {
+  clearTimeout(timer);
+  timer = setTimeout(() => grid.setQuickFilter(input.value), 150);
+});
+```
+
+## With column filters
+
+A row must pass the column filters, the advanced filter (see
+[Filter builder](?path=/docs/data-grid-sorting-filtering-filter-builder--docs)) and the quick
+filter. `initialState.quickFilter` starts the grid with a search text, and `getState()` saves it.
+
+<Canvas of={Stories.WithColumnFilters} />
+
+## Reference
+
+### Grid options
+
+| Option                     | Type                                                    | Default | Description                                       |
+| -------------------------- | ------------------------------------------------------- | ------- | ------------------------------------------------- |
+| `toolbar`                  | `boolean \| ToolbarItem[] \| { items, searchDelay, … }` | `false` | `'search'` is the quick-filter box.               |
+| `toolbar.searchDelay`      | `number`                                                | `250`   | Milliseconds after the last key before filtering. |
+| `initialState.quickFilter` | `string`                                                |         | The search text to start with.                    |
+
+### Methods
+
+| Method                 | Description                           |
+| ---------------------- | ------------------------------------- |
+| `setQuickFilter(text)` | Sets the search text; `''` clears it. |
+
+There is no getter of its own: `getState().quickFilter` and the `filterChanged` event carry the
+current text.
+
+### Events
+
+| Event           | Payload                                   | Cancelable                                   |
+| --------------- | ----------------------------------------- | -------------------------------------------- |
+| `beforeFilter`  | `filter`, `quickFilter`, `advancedFilter` | yes: `e.cancel()`, or change `e.quickFilter` |
+| `filterChanged` | `filter`, `quickFilter`, `advancedFilter` | no                                           |
+
+With a `dataSource` the text is sent to the server as `quickFilter`; the grid does not search
+rows it has not loaded.
