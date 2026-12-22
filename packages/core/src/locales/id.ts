@@ -396,6 +396,7 @@ export const id: LocaleText = {
   calendarNow: 'Sekarang',
   calendarHours: 'Jam',
   calendarMinutes: 'Menit',
+  calendarSeconds: 'Detik',
   multiSelectPlaceholder: 'Pilih…',
   tagsMore: '+{count}',
   tagsRemove: 'Hapus {label}',

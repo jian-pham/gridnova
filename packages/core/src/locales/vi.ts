@@ -399,6 +399,7 @@ export const vi: LocaleText = {
   calendarNow: 'Bây giờ',
   calendarHours: 'Giờ',
   calendarMinutes: 'Phút',
+  calendarSeconds: 'Giây',
   multiSelectPlaceholder: 'Chọn…',
   tagsMore: '+{count}',
   tagsRemove: 'Bỏ {label}',

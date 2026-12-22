@@ -397,6 +397,7 @@ export const nl: LocaleText = {
   calendarNow: 'Nu',
   calendarHours: 'Uren',
   calendarMinutes: 'Minuten',
+  calendarSeconds: 'Seconden',
   multiSelectPlaceholder: 'Kiezen…',
   tagsMore: '+{count}',
   tagsRemove: '{label} verwijderen',

@@ -488,7 +488,7 @@ export const Controls: StoryObj<ControlsArgs> = {
     slowUpload: cat('File'),
   },
   parameters: params(
-    "The grid's own controls, in one table. Qty and Price take only a number (the locale's decimal separator; Alt+↑/↓ steps). Ordered opens the calendar (type a date or pick one: arrows, PageUp/PageDown for months, Shift for years); Pickup adds the time; Stay picks a range of days. Opens picks a time of day from a list every 15 minutes, or takes a typed one (14:30, 2:30 pm). Labels is a multi select drawn as chips (Space or a click toggles, Backspace removes the last). Place picks from a tree (type to search). Rating: click a star, or type a digit on the cell. Done: a slider in the editor, a progress bar in the cell. Picture and Owner show an image and an avatar; File uploads (pretend) with a progress bar. Turn on nativeControls for the browser's own controls.",
+    "The grid's own controls, in one table. Qty and Price take only a number (the locale's decimal separator; Alt+↑/↓ steps). Ordered opens the calendar (type a date or pick one: arrows, PageUp/PageDown for months, Shift for years); Pickup adds the time; Stay picks a range of days. Opens takes a time of day in hours, minutes and seconds boxes: digits move on by themselves, Up/Down step (minutes by 5), a pasted time fills them all. Labels is a multi select drawn as chips (Space or a click toggles, Backspace removes the last). Place picks from a tree (type to search). Rating: click a star, or type a digit on the cell. Done: a slider in the editor, a progress bar in the cell. Picture and Owner show an image and an avatar; File uploads (pretend) with a progress bar. Turn on nativeControls for the browser's own controls.",
     [{ nativeControls: true }, { editType: 'row', treeMultiple: true }],
   ),
   render: (args, ctx) =>
@@ -517,7 +517,7 @@ export const Controls: StoryObj<ControlsArgs> = {
           field: 'opens',
           header: 'Opens',
           editor: 'time',
-          timeInput: { step: 15 },
+          timeInput: { step: 5 },
           width: 110,
         },
         {

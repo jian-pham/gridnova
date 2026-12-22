@@ -396,6 +396,7 @@ export const ja: LocaleText = {
   calendarNow: '現在',
   calendarHours: '時',
   calendarMinutes: '分',
+  calendarSeconds: '秒',
   multiSelectPlaceholder: '選択…',
   tagsMore: '+{count}',
   tagsRemove: '{label} を削除',

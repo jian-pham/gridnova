@@ -398,6 +398,7 @@ export const fr: LocaleText = {
   calendarNow: 'Maintenant',
   calendarHours: 'Heures',
   calendarMinutes: 'Minutes',
+  calendarSeconds: 'Secondes',
   multiSelectPlaceholder: 'Choisir…',
   tagsMore: '+{count}',
   tagsRemove: 'Retirer {label}',

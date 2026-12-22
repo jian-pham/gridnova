@@ -283,7 +283,7 @@ export interface ColumnDef<T = RowData> {
   numberInput?: NumberInputOptions;
   /** Options of the `date`, `datetime` and `daterange` editors: `min`, `max`, `hour12`… */
   dateInput?: DateEditorOptions;
-  /** Options of the `time` editor: `step` (minutes between listed times), `min`, `max`, `hour12`. */
+  /** Options of the `time` editor: `step` (minutes Up / Down add), `min`, `max`, `hour12`. */
   timeInput?: TimeEditorOptions;
   /** Options of `editor: 'multiselect'`: `max`, `search`, `creatable`, `colors`. */
   multiSelect?: MultiSelectEditorOptions;

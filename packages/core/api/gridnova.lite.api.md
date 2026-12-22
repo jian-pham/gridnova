@@ -1184,6 +1184,7 @@ export const DEFAULT_LOCALE_TEXT: {
     calendarNow: string;
     calendarHours: string;
     calendarMinutes: string;
+    calendarSeconds: string;
     multiSelectPlaceholder: string;
     tagsMore: string;
     tagsRemove: string;

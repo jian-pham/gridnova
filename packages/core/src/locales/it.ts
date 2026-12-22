@@ -397,6 +397,7 @@ export const it: LocaleText = {
   calendarNow: 'Adesso',
   calendarHours: 'Ore',
   calendarMinutes: 'Minuti',
+  calendarSeconds: 'Secondi',
   multiSelectPlaceholder: 'Scegli…',
   tagsMore: '+{count}',
   tagsRemove: 'Rimuovi {label}',
