@@ -256,6 +256,38 @@ describe('header menu', () => {
     expect(host.querySelectorAll('.gn-menu')).toHaveLength(1);
   });
 
+  it('keeps folded groups folded the next time the column list opens', () => {
+    grid = make({
+      columns: [
+        { field: 'name' },
+        { header: 'Details', groupId: 'details', children: [{ field: 'team' }, { field: 'qty' }] },
+      ],
+    });
+    const openList = () => {
+      rightClick(header('name'));
+      item('columns').click();
+      return host.querySelectorAll<HTMLElement>('.gn-menu')[1];
+    };
+    const shown = (sub: HTMLElement) =>
+      [...sub.querySelectorAll<HTMLElement>(':scope > .gn-menu-item')].map((r) => r.dataset.id);
+    const toggle = (sub: HTMLElement) =>
+      item('columnGroup:details', sub).querySelector<HTMLElement>('.gn-menu-toggle')!;
+
+    toggle(openList()).click();
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(menu()).toBeNull();
+
+    let sub = openList();
+    expect(shown(sub)).toEqual(['column:name', 'columnGroup:details', 'showAll']);
+    expect(item('columnGroup:details', sub).getAttribute('aria-expanded')).toBe('false');
+
+    // unfolded again, it stays unfolded
+    toggle(sub).click();
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    sub = openList();
+    expect(shown(sub)).toContain('column:team');
+  });
+
   it('does not let a group hide the last columns shown', () => {
     grid = make({
       columns: [
