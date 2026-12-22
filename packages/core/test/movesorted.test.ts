@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGrid, type ColumnDef, type FilterModel, type Grid, type SortItem } from '../src';
-import { RowModel } from '../src/model/RowModel';
+import { RowPipeline } from '../src/model/rowPipeline/RowPipeline';
 
 // A push into a sorted or filtered column moves only the rows it changed (round 5, item 79).
 // Each case pushes random values, reads the rows shown, then makes the grid work every row
@@ -139,7 +139,7 @@ const PUSHES = 6;
 
 describe('a push into a sorted or filtered column', () => {
   it('shows the same rows as a full pass (random pushes, sorts and filters)', () => {
-    const moved = vi.spyOn(RowModel.prototype as any, 'moveChanged');
+    const moved = vi.spyOn(RowPipeline.prototype as any, 'moveChanged');
     let checks = 0;
     for (let seed = 1; seed <= SEEDS; seed++) {
       const r = random(seed);
