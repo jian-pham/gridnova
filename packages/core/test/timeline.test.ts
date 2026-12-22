@@ -514,3 +514,518 @@ describe('drawing and removing links', () => {
     expect(host.querySelector('.gn-timeline-link-hit')).toBeNull();
   });
 });
+
+describe('auto-scheduling', () => {
+  const AUTO: Partial<TimelineOptions<Task>> = {
+    ...MARCH,
+    dependsOn: 'deps',
+    label: 'name',
+    autoSchedule: true,
+  };
+  const dates = (id: number) => {
+    const r = grid.getNode(id)!.data;
+    return [r.start, r.end];
+  };
+  const chain = (): Task[] => [
+    { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04', deps: [] },
+    { id: 2, name: 'Pour', start: '2026-03-06', end: '2026-03-08', deps: [1] },
+    { id: 3, name: 'Cure', start: '2026-03-09', end: '2026-03-12', deps: [2] },
+  ];
+  const barOf = (id: number) =>
+    host.querySelector<HTMLElement>(`.gn-row[data-row-id="${id}"] .gn-timeline-bar`)!;
+
+  it('moves the tasks that wait along the chain, with the drag, as one undo step', () => {
+    make(chain(), AUTO);
+    drag(barOf(1), 140); // Dig 4 days later: 3-06 to 3-08
+    expect(dates(1)).toEqual(['2026-03-06', '2026-03-08']);
+    expect(dates(2)).toEqual(['2026-03-09', '2026-03-11']); // starts the day after Dig ends
+    expect(dates(3)).toEqual(['2026-03-12', '2026-03-15']);
+    grid.undo();
+    expect([dates(1), dates(2), dates(3)]).toEqual([
+      ['2026-03-02', '2026-03-04'],
+      ['2026-03-06', '2026-03-08'],
+      ['2026-03-09', '2026-03-12'],
+    ]);
+    grid.redo();
+    expect(dates(3)).toEqual(['2026-03-12', '2026-03-15']);
+  });
+
+  it('moves only as far as needed, and never earlier', () => {
+    make(chain(), AUTO);
+    drag(barOf(1), 120); // Dig 3-04 to 3-06: Pour (from 3-06) must start 3-07
+    expect(dates(2)).toEqual(['2026-03-07', '2026-03-09']);
+    expect(dates(3)).toEqual(['2026-03-10', '2026-03-13']);
+    drag(barOf(1), 80); // Dig back 2 days: the others stay
+    expect(dates(1)).toEqual(['2026-03-02', '2026-03-04']);
+    expect(dates(2)).toEqual(['2026-03-07', '2026-03-09']);
+  });
+
+  it('does not hold back a task moved by hand', () => {
+    make(chain(), AUTO);
+    drag(barOf(2), 60); // Pour 4 days earlier, before Dig ends: it stays, late
+    expect(dates(2)).toEqual(['2026-03-02', '2026-03-04']);
+    expect(barOf(2).classList.contains('gn-timeline-late')).toBe(true);
+  });
+
+  it('follows typed dates and new links', () => {
+    make(chain(), AUTO);
+    grid.setValue(1, 'end', '2026-03-07');
+    expect(dates(2)).toEqual(['2026-03-08', '2026-03-10']);
+    grid.undo();
+    expect(dates(2)).toEqual(['2026-03-06', '2026-03-08']);
+    // Cure now also waits for a task that ends on 3-14
+    grid.setValue(3, 'deps', [2, 1]);
+    grid.setValue(1, 'end', '2026-03-14');
+    expect(dates(3)).toEqual(['2026-03-18', '2026-03-21']); // after Pour, pushed to 3-15..3-17
+  });
+
+  it('moves a task after the tasks a new link makes it wait for', () => {
+    const rows = chain();
+    rows[1] = { id: 2, name: 'Pour', start: '2026-03-03', end: '2026-03-04', deps: [] };
+    make(rows, AUTO);
+    grid.setValue(2, 'deps', [1]);
+    expect(dates(2)).toEqual(['2026-03-05', '2026-03-06']);
+    grid.undo();
+    expect(grid.getNode(2)!.data.deps).toEqual([]);
+    expect(dates(2)).toEqual(['2026-03-03', '2026-03-04']);
+  });
+
+  it('leaves tasks on a loop in the data where they are', () => {
+    const rows = chain();
+    rows[1].deps = [1, 3]; // Pour waits for Cure, which waits for Pour
+    make(rows, AUTO);
+    drag(barOf(1), 140);
+    expect(dates(2)).toEqual(['2026-03-06', '2026-03-08']);
+    expect(dates(3)).toEqual(['2026-03-09', '2026-03-12']);
+  });
+
+  it('keeps Date objects, and the time of day', () => {
+    make(
+      [
+        { id: 1, name: 'A', start: new Date(2026, 2, 2), end: new Date(2026, 2, 4), deps: [] },
+        {
+          id: 2,
+          name: 'B',
+          start: new Date(2026, 2, 5, 9, 30),
+          end: new Date(2026, 2, 6, 17, 0),
+          deps: [1],
+        },
+      ],
+      AUTO,
+    );
+    grid.setValue(1, 'end', new Date(2026, 2, 7));
+    // A ends with the 7th: B may start at 3-08 00:00, 2 days and 14.5 hours later
+    expect(dates(2)).toEqual([new Date(2026, 2, 8, 0, 0), new Date(2026, 2, 9, 7, 30)]);
+  });
+
+  it('does nothing without autoSchedule, and stops on a loop in the data', () => {
+    make(chain(), { ...AUTO, autoSchedule: false });
+    drag(barOf(1), 140);
+    expect(dates(2)).toEqual(['2026-03-06', '2026-03-08']);
+    grid.destroy();
+    host.remove();
+
+    const loop = chain();
+    loop[0].deps = [3];
+    make(loop, AUTO);
+    drag(barOf(1), 140);
+    expect(dates(1)).toEqual(['2026-03-06', '2026-03-08']);
+    // Pour and Cure wait for Dig through the loop: they follow once, Dig is not moved again
+    expect(dates(2)).toEqual(['2026-03-09', '2026-03-11']);
+    expect(dates(3)).toEqual(['2026-03-12', '2026-03-15']);
+  });
+});
+
+describe('auto-scheduling as soon as possible', () => {
+  const ASAP: Partial<TimelineOptions<Task>> = {
+    ...MARCH,
+    dependsOn: 'deps',
+    label: 'name',
+    autoSchedule: 'asap',
+  };
+  const dates = (id: number) => {
+    const r = grid.getNode(id)!.data;
+    return [r.start, r.end];
+  };
+  const chain = (): Task[] => [
+    { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04', deps: [] },
+    { id: 2, name: 'Pour', start: '2026-03-06', end: '2026-03-08', deps: [1] },
+    { id: 3, name: 'Cure', start: '2026-03-09', end: '2026-03-12', deps: [2] },
+  ];
+  const barOf = (id: number) =>
+    host.querySelector<HTMLElement>(`.gn-row[data-row-id="${id}"] .gn-timeline-bar`)!;
+
+  it('pulls the tasks that wait earlier when a task moves earlier, closing gaps', () => {
+    make(chain(), ASAP);
+    drag(barOf(1), 90); // Dig moves 1 day earlier, to 3-01..3-03
+    expect(dates(1)).toEqual(['2026-03-01', '2026-03-03']);
+    expect(dates(2)).toEqual(['2026-03-04', '2026-03-06']); // the day after Dig ends
+    expect(dates(3)).toEqual(['2026-03-07', '2026-03-10']);
+    grid.undo();
+    expect(dates(3)).toEqual(['2026-03-09', '2026-03-12']);
+  });
+
+  it('still pushes later, and leaves a task that waits for nothing', () => {
+    make(chain(), ASAP);
+    drag(barOf(1), 120); // Dig 2 days later, to 3-04..3-06
+    expect(dates(2)).toEqual(['2026-03-07', '2026-03-09']);
+    expect(dates(3)).toEqual(['2026-03-10', '2026-03-13']);
+    grid.updateRow(2, { deps: [] });
+    expect(dates(2)).toEqual(['2026-03-07', '2026-03-09']);
+    expect(dates(3)).toEqual(['2026-03-10', '2026-03-13']);
+  });
+
+  it('pulls a task earlier when the link it waited on is removed', () => {
+    make(
+      [
+        { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-02', deps: [] },
+        { id: 4, name: 'Order', start: '2026-03-02', end: '2026-03-06', deps: [] },
+        { id: 2, name: 'Pour', start: '2026-03-07', end: '2026-03-08', deps: [1, 4] },
+      ],
+      ASAP,
+    );
+    grid.updateRow(2, { deps: [1] });
+    expect(dates(2)).toEqual(['2026-03-03', '2026-03-04']);
+  });
+
+  it('keeps a task moved by hand where it was put', () => {
+    make(chain(), ASAP);
+    drag(barOf(2), 130); // Pour 3 days later, leaving a gap after Dig
+    expect(dates(2)).toEqual(['2026-03-09', '2026-03-11']);
+    expect(dates(3)).toEqual(['2026-03-12', '2026-03-15']); // follows, with no gap
+  });
+});
+
+describe('critical path', () => {
+  const CRIT: Partial<TimelineOptions<Task>> = {
+    ...MARCH,
+    dependsOn: 'deps',
+    label: 'name',
+    criticalPath: true,
+  };
+  const plan = (): Task[] => [
+    { id: 1, name: 'A', start: '2026-03-02', end: '2026-03-04', deps: [] },
+    { id: 2, name: 'B', start: '2026-03-05', end: '2026-03-07', deps: [1] },
+    { id: 3, name: 'C', start: '2026-03-02', end: '2026-03-03', deps: [] },
+    { id: 4, name: 'D', start: '2026-03-08', end: '2026-03-10', deps: [2, 3] },
+    { id: 5, name: 'E', start: '2026-03-02', end: '2026-03-03', deps: [] },
+  ];
+  const barOf = (id: number) =>
+    host.querySelector<HTMLElement>(`.gn-row[data-row-id="${id}"] .gn-timeline-bar`)!;
+  const critical = () =>
+    [...host.querySelectorAll<HTMLElement>('.gn-body .gn-timeline-critical')].map(
+      (b) => b.closest<HTMLElement>('.gn-row')!.dataset.rowId,
+    );
+  const arrowCritical = (from: number, to: number) =>
+    host
+      .querySelector(`.gn-timeline-link[data-from="${from}"][data-to="${to}"]`)!
+      .parentElement!.classList.contains('gn-timeline-arrow-critical');
+
+  it('marks the tasks without slack and the links between them', () => {
+    make(plan(), CRIT);
+    expect(critical()).toEqual(['1', '2', '4']);
+    expect(arrowCritical(1, 2)).toBe(true);
+    expect(arrowCritical(2, 4)).toBe(true);
+    expect(arrowCritical(3, 4)).toBe(false);
+    expect(barOf(2).getAttribute('aria-label')).toBe(
+      'B: Mar 5, 2026 – Mar 7, 2026; after A; critical',
+    );
+    expect(barOf(3).getAttribute('aria-label')).not.toContain('critical');
+  });
+
+  it('leaves out a task with a gap after it, and follows the dates', () => {
+    const rows = plan();
+    rows[1] = { ...rows[1], start: '2026-03-06', end: '2026-03-07' }; // a day after A ends
+    make(rows, CRIT);
+    expect(critical()).toEqual(['2', '4']);
+    expect(arrowCritical(1, 2)).toBe(false);
+    drag(barOf(3), 140); // C 4 days later: ends 3-07, D starts 3-08
+    expect(critical()).toEqual(['2', '3', '4']);
+    expect(arrowCritical(3, 4)).toBe(true);
+  });
+
+  it('is off by default', () => {
+    make(plan(), { ...CRIT, criticalPath: false });
+    expect(critical()).toEqual([]);
+    expect(host.querySelector('.gn-timeline-arrow-critical')).toBeNull();
+  });
+});
+
+describe('link types and lags', () => {
+  const OPTS: Partial<TimelineOptions<Task>> = { ...MARCH, dependsOn: 'deps', label: 'name' };
+  const A: Task = { id: 1, name: 'A', start: '2026-03-02', end: '2026-03-04', deps: [] };
+  const pathOf = (from: number, to: number) =>
+    host
+      .querySelector(`.gn-timeline-link[data-from="${from}"][data-to="${to}"]`)
+      ?.getAttribute('d');
+  const headOf = () => host.querySelector('.gn-timeline-head')!.getAttribute('d');
+  const barOf = (id: number) =>
+    host.querySelector<HTMLElement>(`.gn-row[data-row-id="${id}"] .gn-timeline-bar`)!;
+
+  it('reads types and lags from text and from objects', async () => {
+    const { parseLinks, linkText } = await import('../src/features/timeline/fields');
+    const read = (v: unknown) => parseLinks(v).map(({ id, type, lag }) => [id, type, lag]);
+    expect(read('3, 7SS;9FF+2 11SF - 1.5 d')).toEqual([
+      ['3', 'FS', 0],
+      ['7', 'SS', 0],
+      ['9', 'FF', 2],
+      ['11', 'SF', -1.5],
+    ]);
+    expect(read('T-12')).toEqual([['T-12', 'FS', 0]]); // a dash is not a lag without a type
+    expect(read([1, '2SS', { id: 4, type: 'ff', lag: 2 }])).toEqual([
+      ['1', 'FS', 0],
+      ['2', 'SS', 0],
+      ['4', 'FF', 2],
+    ]);
+    expect(linkText({ id: '4', type: 'FF', lag: -1 })).toBe('4FF-1');
+  });
+
+  it('draws start to start from the start, and finish to finish into the end', () => {
+    make(
+      [{ ...A }, { id: 2, name: 'B', start: '2026-03-04', end: '2026-03-06', deps: '1SS+2' }],
+      OPTS,
+    );
+    expect(pathOf(1, 2)).toBe('M10 17H2V51H30');
+    expect(host.querySelector('.gn-timeline-link')!.getAttribute('data-type')).toBe('SS');
+    expect(barOf(2).classList.contains('gn-timeline-late')).toBe(false);
+    grid.destroy();
+    host.remove();
+
+    make(
+      [{ ...A }, { id: 2, name: 'B', start: '2026-03-03', end: '2026-03-04', deps: '1FF' }],
+      OPTS,
+    );
+    expect(pathOf(1, 2)).toBe('M40 17H48V51H40');
+    expect(headOf()).toBe('M40 51l5 -4v8z'); // pointing left, into the end
+    grid.destroy();
+    host.remove();
+
+    make(
+      [{ ...A }, { id: 2, name: 'B', start: '2026-03-01', end: '2026-03-01', deps: '1SF' }],
+      OPTS,
+    );
+    expect(pathOf(1, 2)).toBe('M10 17H2V34H18V51H10');
+  });
+
+  it('counts the lag when a task is late, and names the link', () => {
+    make(
+      [{ ...A }, { id: 2, name: 'B', start: '2026-03-06', end: '2026-03-07', deps: '1FS+2' }],
+      OPTS,
+    );
+    expect(barOf(2).classList.contains('gn-timeline-late')).toBe(true);
+    expect(barOf(2).getAttribute('aria-label')).toBe(
+      'B: Mar 6, 2026 – Mar 7, 2026; after A (FS+2); starts too early',
+    );
+  });
+
+  it('schedules and finds the critical path by type', () => {
+    make(
+      [{ ...A }, { id: 2, name: 'B', start: '2026-03-03', end: '2026-03-04', deps: ['1SS+1'] }],
+      { ...OPTS, autoSchedule: true, criticalPath: true },
+    );
+    drag(barOf(1), 130); // A starts 3-05: B may start a day later, 3-06
+    expect([grid.getNode(2)!.data.start, grid.getNode(2)!.data.end]).toEqual([
+      '2026-03-06',
+      '2026-03-07',
+    ]);
+    grid.destroy();
+    host.remove();
+
+    // finish to finish, both ending on the 4th: both critical, the link too
+    make([{ ...A }, { id: 2, name: 'B', start: '2026-03-03', end: '2026-03-04', deps: '1FF' }], {
+      ...OPTS,
+      criticalPath: true,
+    });
+    expect(host.querySelectorAll('.gn-body .gn-timeline-critical')).toHaveLength(2);
+    expect(host.querySelector('.gn-timeline-arrow-critical')).not.toBeNull();
+  });
+
+  it('keeps the other links as they were when one is removed', () => {
+    make(
+      [
+        { ...A },
+        { id: 3, name: 'C', start: '2026-03-02', end: '2026-03-02', deps: [] },
+        { id: 2, name: 'B', start: '2026-03-10', end: '2026-03-12', deps: ['3SS+1', 1] },
+      ],
+      OPTS,
+    );
+    const hit = host.querySelector<SVGPathElement>(
+      '.gn-timeline-link-hit[data-from="1"][data-to="2"]',
+    )!;
+    hit.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    host.querySelector<HTMLElement>('.gn-menu-item[data-id="removeLink"]')!.click();
+    expect(grid.getNode(2)!.data.deps).toEqual(['3SS+1']);
+  });
+});
+
+describe('working days and holidays', () => {
+  const WEEK: Partial<TimelineOptions<Task>> = {
+    ...MARCH,
+    dependsOn: 'deps',
+    label: 'name',
+    workingDays: [1, 2, 3, 4, 5],
+  };
+  const dates = (id: number) => {
+    const r = grid.getNode(id)!.data;
+    return [r.start, r.end];
+  };
+  const barOf = (id: number) =>
+    host.querySelector<HTMLElement>(`.gn-row[data-row-id="${id}"] .gn-timeline-bar`)!;
+
+  it('maps dates onto working time and back', async () => {
+    const { calendarOf } = await import('../src/features/timeline/calendar');
+    const { dayOf } = await import('../src/features/timeline/time');
+    const cal = calendarOf<Task>({
+      start: 's',
+      workingDays: [1, 2, 3, 4, 5],
+      holidays: ['2026-03-04'],
+    });
+    const day = (s: string) => dayOf(s)!;
+    expect(cal.working(day('2026-03-03'))).toBe(true);
+    expect(cal.working(day('2026-03-04'))).toBe(false); // the holiday
+    expect(cal.working(day('2026-03-07'))).toBe(false); // Saturday
+    // Monday the 2nd to Monday the 9th: four working days (the 4th is off)
+    expect(cal.toWork(day('2026-03-09')) - cal.toWork(day('2026-03-02'))).toBe(4);
+    // a weekend day maps to the Monday after it
+    expect(cal.toWork(day('2026-03-08'))).toBe(cal.toWork(day('2026-03-09')));
+    for (const d of ['2026-03-02', '2026-03-05', '2026-03-09', '1969-07-21', '2031-01-03'])
+      expect(cal.fromWork(cal.toWork(day(d)))).toBe(day(d));
+    expect(cal.fromWork(cal.toWork(day('2026-03-02')) + 2)).toBe(day('2026-03-05'));
+    expect(cal.fromWork(cal.toWork(day('2026-03-03')) + 0.5)).toBe(day('2026-03-03') + 0.5);
+  });
+
+  it('shades the days off behind the bars, and in a scale of days', () => {
+    make([{ id: 1, name: 'A', start: '2026-03-02', end: '2026-03-04' }], {
+      ...WEEK,
+      holidays: ['2026-03-04'],
+      scale: 'day',
+    });
+    const box = host.querySelector<HTMLElement>('.gn-body .gn-timeline')!;
+    const off = box.style.getPropertyValue('--gn-timeline-off-days');
+    expect(off).toContain('var(--gn-timeline-off) 0px 10px'); // Sunday the 1st
+    expect(off).toContain('var(--gn-timeline-off) 30px 40px'); // the holiday
+    expect(off).toContain('var(--gn-timeline-off) 60px 80px'); // the weekend
+    const offTicks = [...host.querySelectorAll('.gn-timeline-lower .gn-timeline-tick')]
+      .filter((t) => t.classList.contains('gn-timeline-off'))
+      .map((t) => t.textContent);
+    expect(offTicks.slice(0, 4)).toEqual(['1', '4', '7', '8']);
+    grid.destroy();
+    host.remove();
+
+    make([{ id: 1, name: 'A', start: '2026-03-02', end: '2026-03-04' }], MARCH);
+    expect(
+      host
+        .querySelector<HTMLElement>('.gn-body .gn-timeline')!
+        .style.getPropertyValue('--gn-timeline-off-days'),
+    ).toBe('');
+  });
+
+  it('schedules over weekends and holidays, keeping the working days of each task', () => {
+    make(
+      [
+        { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04', deps: [] },
+        { id: 2, name: 'Pour', start: '2026-03-05', end: '2026-03-06', deps: [1] },
+        { id: 3, name: 'Cure', start: '2026-03-09', end: '2026-03-11', deps: [2] },
+      ],
+      { ...WEEK, holidays: ['2026-03-10'], autoSchedule: true },
+    );
+    drag(barOf(1), 110); // Dig a day later: Tue 3-03 to Thu 3-05
+    expect(dates(1)).toEqual(['2026-03-03', '2026-03-05']);
+    // Pour: Friday, and Monday after the weekend (two working days)
+    expect(dates(2)).toEqual(['2026-03-06', '2026-03-09']);
+    // Cure: two working days (the holiday inside it never counted), not starting on the
+    // holiday: Wednesday and Thursday
+    expect(dates(3)).toEqual(['2026-03-11', '2026-03-12']);
+  });
+
+  it('counts lags and slack in working days', () => {
+    const rows = (): Task[] => [
+      { id: 1, name: 'A', start: '2026-03-06', end: '2026-03-06', deps: [] },
+      { id: 2, name: 'B', start: '2026-03-09', end: '2026-03-09', deps: '1FS+1' },
+    ];
+    make(rows(), { ...WEEK, criticalPath: true });
+    // a working day after Friday is Monday: B must start Tuesday
+    expect(barOf(2).classList.contains('gn-timeline-late')).toBe(true);
+    grid.destroy();
+    host.remove();
+
+    make(rows(), { ...MARCH, dependsOn: 'deps', label: 'name' });
+    expect(barOf(2).classList.contains('gn-timeline-late')).toBe(false); // Saturday counts
+    grid.destroy();
+    host.remove();
+
+    // Friday then Monday: no working day between them, so both are critical
+    const plain = rows().map((r) => ({ ...r, deps: r.id === 2 ? [1] : [] }));
+    make(plain, { ...WEEK, criticalPath: true });
+    expect(host.querySelectorAll('.gn-body .gn-timeline-critical')).toHaveLength(2);
+    grid.destroy();
+    host.remove();
+    make(plain, { ...MARCH, dependsOn: 'deps', criticalPath: true });
+    expect(host.querySelectorAll('.gn-body .gn-timeline-critical')).toHaveLength(1);
+  });
+});
+
+describe('moving bars from the keyboard', () => {
+  const press = (k: string, init: KeyboardEventInit = {}) => {
+    const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
+    grid.elements.scroller.dispatchEvent(e);
+    return e;
+  };
+  const dates = (id: number) => {
+    const r = grid.getNode(id)!.data;
+    return [r.start, r.end];
+  };
+
+  it('moves the focused bar with Alt+arrows, and its end with Alt+Shift+arrows', () => {
+    vi.useFakeTimers();
+    try {
+      make([{ id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04' }], {
+        ...MARCH,
+        label: 'name',
+      });
+      grid.setFocusedCell(0, 'plan');
+      expect(press('ArrowRight', { altKey: true }).defaultPrevented).toBe(true);
+      expect(dates(1)).toEqual(['2026-03-03', '2026-03-05']);
+      vi.advanceTimersByTime(1000);
+      expect(host.querySelector('.gn-live')!.textContent).toBe('Dig: Mar 3, 2026 – Mar 5, 2026');
+      press('ArrowLeft', { altKey: true, shiftKey: true });
+      press('ArrowLeft', { altKey: true, shiftKey: true });
+      expect(dates(1)).toEqual(['2026-03-03', '2026-03-03']);
+      // a bar keeps a day: the key is taken (Alt+← is Back), nothing moves
+      expect(press('ArrowLeft', { altKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+      expect(dates(1)).toEqual(['2026-03-03', '2026-03-03']);
+      press('ArrowRight', { altKey: true, shiftKey: true });
+      expect(dates(1)).toEqual(['2026-03-03', '2026-03-04']);
+      grid.undo();
+      expect(dates(1)).toEqual(['2026-03-03', '2026-03-03']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves the keys alone where a drag could not change the bar', () => {
+    make([{ id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04' }], {
+      ...MARCH,
+      draggable: false,
+    });
+    grid.setFocusedCell(0, 'plan');
+    press('ArrowRight', { altKey: true });
+    expect(dates(1)).toEqual(['2026-03-02', '2026-03-04']);
+    grid.setFocusedCell(0, 'name');
+    press('ArrowRight', { altKey: true });
+    expect(dates(1)).toEqual(['2026-03-02', '2026-03-04']);
+  });
+
+  it('moves the tasks that wait, as a drag would', () => {
+    make(
+      [
+        { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04', deps: [] },
+        { id: 2, name: 'Pour', start: '2026-03-05', end: '2026-03-06', deps: [1] },
+      ],
+      { ...MARCH, dependsOn: 'deps', autoSchedule: true },
+    );
+    grid.setFocusedCell(0, 'plan');
+    press('ArrowRight', { altKey: true });
+    expect(dates(2)).toEqual(['2026-03-06', '2026-03-07']);
+  });
+});

@@ -430,6 +430,8 @@ export const DEFAULT_LOCALE_TEXT = {
   timelineLinkFrom: 'Drag to the task that waits for this one',
   /** The menu item of a timeline arrow that removes the link. */
   timelineRemoveLink: 'Remove link {from} → {to}',
+  /** A timeline bar on the critical path (`criticalPath`), for screen readers. */
+  timelineCritical: 'critical',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

@@ -3580,6 +3580,55 @@
   opacity: 0.4;
 }
 
+/* the tree of header groups: each level one step further in */
+.gn-side-item[style*='--gn-side-level'] {
+  padding-inline-start: calc(4px + var(--gn-side-level) * 16px);
+}
+
+.gn-side-branch .gn-side-name {
+  font-weight: 600;
+}
+
+/* the button that folds a header group and its columns */
+.gn-side-fold {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--gn-fg-subtle);
+  cursor: pointer;
+}
+
+.gn-side-fold:hover {
+  background: var(--gn-border);
+  color: var(--gn-fg);
+}
+
+.gn-side-fold::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  -webkit-mask: var(--gn-icon-chevron) center / contain no-repeat;
+  mask: var(--gn-icon-chevron) center / contain no-repeat;
+  transition: transform 0.12s;
+}
+
+.gn-side-fold.gn-open::before {
+  transform: rotate(90deg);
+}
+
+/* the chevron points the way the text runs */
+.gn-rtl .gn-side-fold:not(.gn-open)::before {
+  transform: rotate(180deg);
+}
+
 .gn-side-grip {
   width: 8px;
   height: 14px;
@@ -3935,6 +3984,38 @@ gn-grid {
   box-shadow: 0 0 0 2px var(--gn-accent);
 }
 
+/* days off (`workingDays`, `holidays`): one gradient per row, drawn by the renderer */
+.gn-root {
+  --gn-timeline-off: color-mix(in srgb, var(--gn-fg) 6%, transparent);
+}
+
+.gn-timeline {
+  background-image: var(--gn-timeline-off-days, none);
+}
+
+.gn-timeline-tick.gn-timeline-off {
+  background: var(--gn-timeline-off);
+}
+
+/* the critical path: a ring round the bar (the bar keeps its colour), bold arrows */
+.gn-root {
+  --gn-timeline-critical: var(--gn-deleted);
+}
+
+.gn-timeline-critical {
+  outline: 2px solid var(--gn-timeline-critical);
+  outline-offset: 1px;
+}
+
+.gn-timeline-arrow-critical .gn-timeline-link {
+  stroke: var(--gn-timeline-critical);
+  stroke-width: 2;
+}
+
+.gn-timeline-arrow-critical .gn-timeline-head {
+  fill: var(--gn-timeline-critical);
+}
+
 .gn-timeline-tier {
   position: absolute;
   left: 0;
@@ -4020,6 +4101,18 @@ gn-grid {
 
   .gn-timeline-link-target {
     outline: 2px solid Highlight;
+  }
+
+  .gn-timeline-critical {
+    outline-color: Mark;
+  }
+
+  .gn-timeline-arrow-critical .gn-timeline-link {
+    stroke: Mark;
+  }
+
+  .gn-timeline-arrow-critical .gn-timeline-head {
+    fill: Mark;
   }
 
   .gn-timeline-head.gn-timeline-link-late {
@@ -7217,6 +7310,7 @@ a.gn-file-name:hover {
   .gn-toggle::before,
   .gn-menu-check::before,
   .gn-menu-mixed::before,
+  .gn-side-fold::before,
   .gn-menu-item[aria-expanded] .gn-menu-toggle::before,
   .gn-menu-parent::after,
   .gn-filter-btn::before,

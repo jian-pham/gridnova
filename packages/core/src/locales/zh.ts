@@ -426,6 +426,7 @@ export const zh: LocaleText = {
   timelineLate: '开始过早',
   timelineLinkFrom: '拖到等待此任务的任务上',
   timelineRemoveLink: '删除链接 {from} → {to}',
+  timelineCritical: '关键',
 };
 
 /** For the `locale` option: numbers and dates as written in mainland China. */

@@ -134,12 +134,41 @@ export interface TimelineOptions<T = RowData> {
   /** The row's property with the share done, 0 to 100: a darker part of the bar. */
   progress?: string;
   /**
-   * The row's property with the ids of the tasks it waits for (finish to start): an array, or
-   * text such as `'3, 7'`. An arrow runs from the end of each to the start of this one, red
-   * when this one starts before the other ends. Links are drawn from the dot past a bar's end
-   * to the task that waits, and removed from an arrow's menu; no task moves on its own.
+   * The row's property with the tasks it waits for: an array, or text such as `'3, 7SS+2'`.
+   * An entry is an id, an id with a link type (`FS` finish to start, the default; `SS` start
+   * to start; `FF` finish to finish; `SF` start to finish) and a lag in days (`7FF-1`), or
+   * `{ id, type?, lag? }`. An arrow runs between the two ends the type links, red when this
+   * task is earlier than the link lets it be. Links are drawn from the dot past a bar's end to
+   * the task that waits (finish to start), and removed from an arrow's menu.
    */
   dependsOn?: string;
+  /**
+   * With `dependsOn`: when a task ends later (a drag, a typed date, a paste, a new link), the
+   * tasks that wait for it move later too, keeping their length, so each starts when every
+   * task it waits for has ended, along the whole chain. They are written with the change that
+   * caused it, as one undo step. With `true` tasks are never moved earlier; with `'asap'` they
+   * are, so each starts as soon as its links let it and gaps close (a task that waits for
+   * nothing keeps its dates). A task moved by hand is not held back.
+   * @defaultValue false
+   */
+  autoSchedule?: boolean | 'asap';
+  /**
+   * Marks the critical path: the tasks that cannot end later without the plan ending later
+   * (no slack between their dates and the plan's end, through the tasks that wait for them),
+   * and the arrows between them.
+   * @defaultValue false
+   */
+  criticalPath?: boolean;
+  /**
+   * The days of the week work is done on, 0 (Sunday) to 6 (Saturday), such as
+   * `[1, 2, 3, 4, 5]`. Default: every day. With it or `holidays`, the other days are shaded,
+   * and links count working days: auto-scheduling moves a task to start on a working day,
+   * keeping its number of working days (a weekend inside it makes it longer), a lag is in
+   * working days, and so is the critical path's slack. A drag moves a bar by calendar days.
+   */
+  workingDays?: number[];
+  /** Days off on top of `workingDays`: dates, timestamps or text (`'2026-12-25'`). */
+  holidays?: Array<Date | string | number>;
   /** Text in the bar: a property of the row, or a function of it. */
   label?: string | ((row: T) => string);
   /** The bar's colour: a CSS colour, or a function of the row. Default: the theme's accent. */
@@ -157,7 +186,8 @@ export interface TimelineOptions<T = RowData> {
    * Bars can be dragged to move them, and their ends dragged to change the start or end,
    * by whole days, as one undoable edit. The drag writes through the columns of `start` and
    * `end` (hidden ones count), so they must be there and editable; `editable: false` on
-   * the timeline column turns dragging off too.
+   * the timeline column turns dragging off too. The same goes for the keys: Alt+→ / Alt+←
+   * move a focused bar a day, Alt+Shift+→ / Alt+Shift+← its end.
    * @defaultValue true
    */
   draggable?: boolean;

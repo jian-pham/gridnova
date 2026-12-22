@@ -15,8 +15,39 @@ import {
   type Range,
   type Span,
 } from './time';
-import { columnOf, labelOf, nameOf, predecessorIds } from './fields';
+import { columnOf, labelOf, nameOf, parseLinks } from './fields';
+import { isLate, typeText } from './linkMath';
 import { canLinkTo, startLink } from './linkEdit';
+import { criticalOf } from './critical';
+import { calendarOf, hasCalendar, toWorkSpan, type Calendar } from './calendar';
+
+/** Below this many pixels a day, days off are not shaded: the stripes would be noise. */
+const OFF_MIN = 3;
+
+const offKnown = new WeakMap<Calendar, { key: string; image: string }>();
+
+/**
+ * The days off over a range, as a background (one gradient, the same for every row): no
+ * element per day. Empty when every day in the range works.
+ */
+function offDays(cal: Calendar, range: Range, perDay: number): string {
+  const key = `${range.from}:${range.to}:${perDay}`;
+  const known = offKnown.get(cal);
+  if (known?.key === key) return known.image;
+  const stops: string[] = [];
+  for (let d = range.from; d < range.to; d++) {
+    if (cal.working(d)) continue;
+    let e = d + 1;
+    while (e < range.to && !cal.working(e)) e++;
+    const a = Math.round((d - range.from) * perDay * 10) / 10;
+    const b = Math.round((e - range.from) * perDay * 10) / 10;
+    stops.push(`transparent ${a}px`, `var(--gn-timeline-off) ${a}px ${b}px`, `transparent ${b}px`);
+    d = e;
+  }
+  const image = stops.length ? `linear-gradient(to right, ${stops.join(', ')})` : '';
+  offKnown.set(cal, { key, image });
+  return image;
+}
 
 /** Draws the bar of one row: `renderer: 'timeline'`. */
 export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null {
@@ -33,6 +64,10 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
     if (today >= range.from && today < range.to)
       el('div', 'gn-timeline-today', box).style.left = `${x(today)}px`;
   }
+  if (hasCalendar(o) && perDay >= OFF_MIN) {
+    const off = offDays(calendarOf(o), range, perDay);
+    if (off) box.style.setProperty('--gn-timeline-off-days', off);
+  }
   const span = spanOf(o, p.node);
   if (!span) return box;
 
@@ -47,6 +82,8 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
   const notes = [dates];
   if (after?.names.length) notes.push(g.text('timelineAfter', { tasks: after.names.join(', ') }));
   if (after?.late) notes.push(g.text('timelineLate'));
+  const critical = !span.summary && !!criticalOf(g, col)?.tasks.has(p.node);
+  if (critical) notes.push(g.text('timelineCritical'));
 
   const bar = el('div', 'gn-timeline-bar', box);
   bar.setAttribute('role', 'img');
@@ -54,6 +91,7 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
   bar.setAttribute('aria-label', label ? `${label}: ${text}` : text);
   bar.title = [label, ...notes].filter(Boolean).join('\n');
   if (after?.late) bar.classList.add('gn-timeline-late');
+  if (critical) bar.classList.add('gn-timeline-critical');
   if (color) bar.style.setProperty('--gn-timeline-color', color);
   if (span.milestone) {
     bar.classList.add('gn-timeline-milestone');
@@ -101,12 +139,14 @@ function waitsFor<T>(
 ): { names: string[]; late: boolean } {
   const names: string[] = [];
   let late = false;
-  for (const id of predecessorIds(getPath(node.data, o.dependsOn!))) {
+  const cal = calendarOf(o);
+  for (const { id, type, lag } of parseLinks(getPath(node.data, o.dependsOn!))) {
     const other = g.rows.get(id);
     if (!other || other === node) continue;
-    names.push(nameOf(o, other));
+    const how = typeText(type, lag);
+    names.push(how ? `${nameOf(o, other)} (${how})` : nameOf(o, other));
     const s = spanOf(o, other);
-    if (s && span.start < s.end) late = true;
+    if (s && isLate(type, lag, toWorkSpan(cal, s), toWorkSpan(cal, span))) late = true;
   }
   return { names, late };
 }
@@ -141,6 +181,54 @@ function draggable<T>(g: GridCore<T>, p: CellParams<T>, o: TimelineOptions<T>): 
 }
 
 type Mode = 'move' | 'start' | 'end';
+
+/** Moves a task's dates (both, or one end) by whole days, as one edit. */
+function shiftDates<T>(
+  g: GridCore<T>,
+  o: TimelineOptions<T>,
+  node: RowNode<T>,
+  mode: Mode,
+  delta: number,
+): void {
+  const values: Record<string, unknown> = {};
+  const shift = (field: string | undefined) => {
+    if (!field) return;
+    const old = getPath(node.data, field);
+    const n = dayOf(old);
+    if (n !== null) values[field] = writeLike(old, n + delta);
+  };
+  if (mode !== 'end') shift(o.start);
+  if (mode !== 'start') shift(o.end);
+  g.data.updateRow(node.id, values as Partial<T>);
+}
+
+/**
+ * The bar from the keyboard, on a focused timeline cell that a drag could change: Alt+→ and
+ * Alt+← move it a day later or earlier, Alt+Shift+→ and Alt+Shift+← its end (a bar keeps a
+ * day). The new dates are announced. Returns whether the key was taken.
+ */
+export function timelineKey<T>(g: GridCore<T>, p: CellParams<T>, e: KeyboardEvent): boolean {
+  const o = p.column.def.renderer === 'timeline' ? p.column.def.timeline : undefined;
+  if (!o || !e.altKey || e.ctrlKey || e.metaKey) return false;
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return false;
+  const span = spanOf(o, p.node);
+  if (!span || span.summary || !draggable(g, p, o)) return false;
+  let delta = e.key === 'ArrowRight' ? 1 : -1;
+  const mode: Mode = e.shiftKey && !span.milestone && o.end ? 'end' : 'move';
+  // (Alt+← is also the browser's Back: taken, even when the end can go no further)
+  e.preventDefault();
+  if (mode === 'end' && delta < 0 && span.end - span.start <= 1) delta = 0;
+  if (delta) shiftDates(g, o, p.node, mode, delta);
+  const now = spanOf(o, p.node);
+  if (now) {
+    const label = labelOf(o, p.node.data);
+    const dates = now.milestone
+      ? dateText(now.start, g.opts.locale)
+      : `${dateText(now.start, g.opts.locale)} – ${dateText(lastDay(now), g.opts.locale)}`;
+    g.announcer.announce(label ? `${label}: ${dates}` : dates);
+  }
+  return true;
+}
 
 /**
  * Follows a press on a bar: the middle moves it, an end handle moves that end. Whole days,
@@ -202,16 +290,7 @@ function startDrag<T>(
       show();
       return;
     }
-    const values: Record<string, unknown> = {};
-    const shift = (field: string | undefined) => {
-      if (!field) return;
-      const old = getPath(node.data, field);
-      const n = dayOf(old);
-      if (n !== null) values[field] = writeLike(old, n + delta);
-    };
-    if (mode !== 'end') shift(o.start);
-    if (mode !== 'start') shift(o.end);
-    g.data.updateRow(node.id, values as Partial<T>);
+    shiftDates(g, o, node, mode, delta);
   };
   const up = () => end(true);
   const cancel = () => end(false);

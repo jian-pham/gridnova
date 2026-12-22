@@ -426,6 +426,7 @@ export const th: LocaleText = {
   timelineLate: 'เริ่มเร็วเกินไป',
   timelineLinkFrom: 'ลากไปยังงานที่รองานนี้',
   timelineRemoveLink: 'ลบลิงก์ {from} → {to}',
+  timelineCritical: 'เส้นทางวิกฤต',
 };
 
 /** For the `locale` option: numbers and dates as written in Thailand. */

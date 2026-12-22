@@ -60,12 +60,19 @@ export interface Span {
   summary: boolean;
 }
 
+/** Reads a row's field: its value now, or the one it is about to get (auto-scheduling). */
+export type ReadField<T> = (node: RowNode<T>, field: string) => unknown;
+
 /** The span of a row: its own dates, else the span of its children (tree data). */
-export function spanOf<T>(o: TimelineOptions<T>, node: RowNode<T>): Span | null {
+export function spanOf<T>(
+  o: TimelineOptions<T>,
+  node: RowNode<T>,
+  read: ReadField<T> = (n, field) => getPath(n.data, field),
+): Span | null {
   if (node.group || node.total) return null;
-  const start = dayOf(getPath(node.data, o.start));
+  const start = dayOf(read(node, o.start));
   if (start !== null) {
-    const stored = o.end ? dayOf(getPath(node.data, o.end)) : null;
+    const stored = o.end ? dayOf(read(node, o.end)) : null;
     if (stored === null) return { start, end: start, milestone: true, summary: false };
     const end = stored === Math.floor(stored) ? stored + 1 : stored;
     return { start, end: Math.max(start, end), milestone: false, summary: false };
@@ -73,7 +80,7 @@ export function spanOf<T>(o: TimelineOptions<T>, node: RowNode<T>): Span | null 
   let lo = Infinity;
   let hi = -Infinity;
   for (const child of node.children ?? []) {
-    const s = spanOf(o, child);
+    const s = spanOf(o, child, read);
     if (!s) continue;
     lo = Math.min(lo, s.start);
     hi = Math.max(hi, s.end);

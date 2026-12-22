@@ -166,6 +166,57 @@ export const Collapsible: StoryObj = {
     }),
 };
 
+export const ColumnList: StoryObj = {
+  name: 'Groups in the column list',
+  parameters: params(
+    "The Columns panel at the right, the toolbar's Columns menu and Columns in any header menu all show groups as a tree above their columns: a group's mark is on, off or mixed (Price starts hidden, so Line and Order are mixed); click a group to show or hide all its columns. The chevron folds a group, and it stays folded. In the menu, keyboard: Right unfolds, Left folds or goes to the parent. The log shows columnVisible.",
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        columns: [
+          { field: 'customer', header: 'Customer', width: 170 },
+          {
+            header: 'Order',
+            groupId: 'order',
+            children: [
+              { field: 'code', header: 'Code', width: 120 },
+              {
+                header: 'Line',
+                groupId: 'line',
+                children: [
+                  { field: 'product', header: 'Product', width: 120 },
+                  { field: 'qty', header: 'Qty', width: 80, type: 'number' },
+                  {
+                    field: 'price',
+                    header: 'Price',
+                    width: 110,
+                    type: 'number',
+                    numberFormat: money,
+                    hidden: true,
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            header: 'Delivery',
+            groupId: 'delivery',
+            children: [
+              { field: 'date', header: 'Date', width: 120, type: 'date' },
+              { field: 'status', header: 'Status', width: 110, type: 'select', options: STATUSES },
+            ],
+          },
+        ],
+        rowData: makeOrders(100),
+        getRowId: (r) => r.id,
+        toolbar: ['search', 'spacer', 'columns'],
+        sidePanel: { panels: ['columns'], open: 'columns' },
+      });
+      grid.on('columnVisible', (e) => s.log(`columnVisible ${e.colId} → ${e.visible}`));
+    }),
+};
+
 export const HeaderHeight: StoryObj = {
   name: 'Header height and wrapping',
   parameters: params(

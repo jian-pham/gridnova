@@ -429,6 +429,7 @@ export const es: LocaleText = {
   timelineLate: 'empieza demasiado pronto',
   timelineLinkFrom: 'Arrastre a la tarea que espera a esta',
   timelineRemoveLink: 'Quitar vínculo {from} → {to}',
+  timelineCritical: 'crítica',
 };
 
 /** For the `locale` option: numbers and dates as written in Spain. */

@@ -428,6 +428,7 @@ export const pl: LocaleText = {
   timelineLate: 'zaczyna się za wcześnie',
   timelineLinkFrom: 'Przeciągnij na zadanie, które czeka na to',
   timelineRemoveLink: 'Usuń powiązanie {from} → {to}',
+  timelineCritical: 'krytyczne',
 };
 
 /** For the `locale` option: numbers and dates as written in Poland. */

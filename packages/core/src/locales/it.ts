@@ -428,6 +428,7 @@ export const it: LocaleText = {
   timelineLate: 'inizia troppo presto',
   timelineLinkFrom: 'Trascina sull’attività che attende questa',
   timelineRemoveLink: 'Rimuovi collegamento {from} → {to}',
+  timelineCritical: 'critica',
 };
 
 /** For the `locale` option: numbers and dates as written in Italy. */
