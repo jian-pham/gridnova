@@ -39,7 +39,7 @@ interface Known<T> {
 }
 
 export class TimelineLinks<T> {
-  /** The layer of each timeline column with links, by column id. */
+  /** The layers of each timeline column with links, by column id (and `\u0000frozen` for the band). */
   private readonly layers = new Map<string, SVGSVGElement>();
   private readonly known = new Map<string, Known<T>>();
 
@@ -52,12 +52,13 @@ export class TimelineLinks<T> {
       (c) => c.def.renderer === 'timeline' && c.def.timeline?.dependsOn,
     );
     const ids = new Set(cols.map((c) => c.colId));
-    for (const [id, layer] of this.layers)
-      if (!ids.has(id)) {
-        layer.remove();
-        this.layers.delete(id);
-        this.known.delete(id);
-      }
+    for (const [key, layer] of this.layers) {
+      const id = key.split('\u0000')[0];
+      if (ids.has(id)) continue;
+      layer.remove();
+      this.layers.delete(key);
+      this.known.delete(id);
+    }
     for (const col of cols) this.drawColumn(col);
   }
 
@@ -67,38 +68,92 @@ export class TimelineLinks<T> {
     this.known.clear();
   }
 
+  /** The layer of a column in a place: the body's rows, or the frozen rows' band. */
+  private layerOf(col: Column<T>, where: 'body' | 'frozen'): SVGSVGElement {
+    const key = where === 'body' ? col.colId : `${col.colId}\u0000frozen`;
+    let layer = this.layers.get(key);
+    if (!layer) {
+      layer = document.createElementNS(SVG, 'svg');
+      layer.setAttribute(
+        'class',
+        where === 'body' ? 'gn-timeline-links' : 'gn-timeline-links gn-timeline-links-frozen',
+      );
+      layer.setAttribute('aria-hidden', 'true');
+      this.listen(layer, col.colId);
+      this.layers.set(key, layer);
+    }
+    const pane = this.g.frame[where][this.g.columns.paneOf(col)];
+    if (layer.parentNode !== pane) pane.appendChild(layer);
+    return layer;
+  }
+
   private drawColumn(col: Column<T>): void {
     const { g } = this;
     const o = col.def.timeline!;
     const links = this.linksOf(col, o);
     const [r0, r1] = g.frame.visibleRowRange();
-    let layer = this.layers.get(col.colId);
-    const pane = g.frame.body[g.columns.paneOf(col)];
-    if (!links.length || r1 <= r0) {
-      layer?.remove();
-      return;
-    }
-    if (!layer) {
-      layer = document.createElementNS(SVG, 'svg');
-      layer.setAttribute('class', 'gn-timeline-links');
-      layer.setAttribute('aria-hidden', 'true');
-      this.listen(layer, col.colId);
-      this.layers.set(col.colId, layer);
-    }
-    if (layer.parentNode !== pane) pane.appendChild(layer);
-
     const { heights } = g;
-    const top = heights.top(r0);
-    const height = heights.top(r1 - 1) + heights.heightOf(r1 - 1) - top;
+    // the frozen rows (`freeze.rows`) are drawn again in a band over the body's top: the
+    // arrows that touch them are drawn there too, over it
+    const frozen = Math.min(g.sheetSvc.frozenRows, g.display.rows.length);
+    const band = this.layers.get(`${col.colId}\u0000frozen`);
+    if (!links.length || !frozen) band?.remove();
+    if (!links.length || r1 <= r0) {
+      this.layers.get(col.colId)?.remove();
+      if (!links.length) return;
+    } else {
+      const layer = this.layerOf(col, 'body');
+      const top = heights.top(r0);
+      const height = heights.top(r1 - 1) + heights.heightOf(r1 - 1) - top;
+      layer.style.left = `${col.left}px`;
+      layer.style.top = `${top}px`;
+      layer.setAttribute('width', String(col.width));
+      layer.setAttribute('height', String(height));
+      this.paint(
+        layer,
+        col,
+        links,
+        (lo, hi) => hi >= r0 && lo < r1,
+        (i) => heights.top(i) - top,
+      );
+    }
+    if (!frozen) return;
+    const layer = this.layerOf(col, 'frozen');
+    const height = heights.top(frozen);
+    const scrolled = g.frame.scroller.scrollTop;
     layer.style.left = `${col.left}px`;
-    layer.style.top = `${top}px`;
+    layer.style.top = '0px';
     layer.setAttribute('width', String(col.width));
     layer.setAttribute('height', String(height));
+    // a row below the band is where it shows on screen, under it: the arrow runs out of
+    // the band's bottom edge, and on in the body's layer
+    this.paint(
+      layer,
+      col,
+      links,
+      (lo) => lo < frozen,
+      (i) => (i < frozen ? heights.top(i) : heights.top(i) - scrolled),
+    );
+  }
 
+  /**
+   * Draws the links between rows that `shown` keeps (by their first and last row) into a
+   * layer, with each row's top in the layer given by `rowTop`.
+   */
+  private paint(
+    layer: SVGSVGElement,
+    col: Column<T>,
+    links: Link<T>[],
+    shown: (lo: number, hi: number) => boolean,
+    rowTop: (i: number) => number,
+  ): void {
+    const { g } = this;
+    const o = col.def.timeline!;
+    const { heights } = g;
     const range = rangeOf(g, col);
     const perDay = dayWidth(range, col.width);
     const x = (n: number) => Math.round((n - range.from) * perDay * 10) / 10;
-    const middle = (i: number) => heights.top(i) + heights.heightOf(i) / 2 - top;
+    const middle = (i: number) => rowTop(i) + heights.heightOf(i) / 2;
 
     const critical = criticalOf(g, col);
     const cal = calendarOf(o);
@@ -106,7 +161,7 @@ export class TimelineLinks<T> {
     for (const link of links) {
       const lo = Math.min(link.fromIndex, link.toIndex);
       const hi = Math.max(link.fromIndex, link.toIndex);
-      if (hi < r0 || lo >= r1) continue; // the arrow does not cross the rows in view
+      if (!shown(lo, hi)) continue; // the arrow does not cross the rows drawn here
       const a = spanOf(o, link.from);
       const b = spanOf(o, link.to);
       if (!a || !b) continue;
@@ -134,10 +189,7 @@ export class TimelineLinks<T> {
       let d: string;
       if (across !== null) d = `M${x1} ${y1}H${across}V${y2}H${x2}`;
       else {
-        const turn =
-          link.toIndex > link.fromIndex
-            ? heights.top(link.toIndex) - top
-            : heights.top(link.fromIndex) - top;
+        const turn = link.toIndex > link.fromIndex ? rowTop(link.toIndex) : rowTop(link.fromIndex);
         d = `M${x1} ${y1}H${xa}V${turn}H${xb}V${y2}H${x2}`;
       }
       const wa = toWorkSpan(cal, a);

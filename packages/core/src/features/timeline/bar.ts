@@ -21,6 +21,9 @@ import { canLinkTo, startLink } from './linkEdit';
 import { criticalOf } from './critical';
 import { calendarOf, hasCalendar, toWorkSpan, type Calendar } from './calendar';
 
+/** The connector dot's width (`.gn-timeline-connector`). */
+const DOT = 10;
+
 /** Below this many pixels a day, days off are not shaded: the stripes would be noise. */
 const OFF_MIN = 3;
 
@@ -116,7 +119,9 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
   if (!span.summary && o.dependsOn && linkable(g, col)) {
     // a dot past the end: drawn from, it links a task that waits for this one
     const dot = el('span', 'gn-timeline-connector', box);
-    dot.style.left = `${x(span.end) + (span.milestone ? 8 : 2)}px`;
+    // past the end; inside it when the end is at the column's edge, where it would be cut off
+    const past = x(span.end) + (span.milestone ? 8 : 2);
+    dot.style.left = `${past + DOT <= col.width ? past : Math.max(0, col.width - DOT - 1)}px`;
     dot.title = g.text('timelineLinkFrom');
     dot.setAttribute('aria-hidden', 'true');
     dot.addEventListener('pointerdown', (e) => startLink(g, col, p.node, dot, e));
