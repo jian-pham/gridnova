@@ -424,6 +424,8 @@ export const zh: LocaleText = {
   linkOpenHint: '按 Ctrl 并单击或按 Ctrl+Enter 打开链接',
   timelineAfter: '在 {tasks} 之后',
   timelineLate: '开始过早',
+  timelineLinkFrom: '拖到等待此任务的任务上',
+  timelineRemoveLink: '删除链接 {from} → {to}',
 };
 
 /** For the `locale` option: numbers and dates as written in mainland China. */

@@ -424,6 +424,8 @@ export const th: LocaleText = {
   linkOpenHint: 'Ctrl+คลิก หรือ Ctrl+Enter เพื่อเปิดลิงก์',
   timelineAfter: 'หลัง {tasks}',
   timelineLate: 'เริ่มเร็วเกินไป',
+  timelineLinkFrom: 'ลากไปยังงานที่รองานนี้',
+  timelineRemoveLink: 'ลบลิงก์ {from} → {to}',
 };
 
 /** For the `locale` option: numbers and dates as written in Thailand. */

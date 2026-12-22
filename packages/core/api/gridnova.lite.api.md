@@ -1214,6 +1214,8 @@ export const DEFAULT_LOCALE_TEXT: {
     linkOpenHint: string;
     timelineAfter: string;
     timelineLate: string;
+    timelineLinkFrom: string;
+    timelineRemoveLink: string;
 };
 
 // @public

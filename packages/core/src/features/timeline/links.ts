@@ -1,24 +1,22 @@
 // The timeline's dependency arrows: finish to start, from the end of the task a row waits for
 // to the start of the row. They cross rows, so they are drawn in one layer over the column's
-// rows in view, not in the cells.
+// rows in view, not in the cells. An arrow whose waiting row can be written is pressed to open
+// a menu that removes the link.
 import type { GridCore } from '../../core/GridCore';
 import type { Column } from '../../model/ColumnModel';
 import type { RowNode, TimelineOptions } from '../../types';
-import { getPath, isBlank } from '../../utils/value';
+import { getPath } from '../../utils/value';
 import { dayWidth, rangeOf, spanOf } from './time';
+import { nameOf, predecessorIds } from './fields';
+import { canLinkTo, removeLink } from './linkEdit';
+
+export { predecessorIds };
 
 const SVG = 'http://www.w3.org/2000/svg';
 /** How far an arrow runs out of a bar before it turns, in pixels. */
 const STUB = 8;
 /** Half the width of a milestone's diamond: arrows meet its points, not its middle. */
 const DIAMOND = 6;
-
-/** The ids of the tasks a row waits for: an array, or text with commas, semicolons or spaces. */
-export function predecessorIds(value: unknown): string[] {
-  if (isBlank(value)) return [];
-  const list = Array.isArray(value) ? value : String(value).split(/[,;\s]+/);
-  return list.filter((v) => !isBlank(v)).map((v) => String(v).trim());
-}
 
 /** A link between two rows shown: their places in the display rows. */
 interface Link<T> {
@@ -79,6 +77,7 @@ export class TimelineLinks<T> {
       layer = document.createElementNS(SVG, 'svg');
       layer.setAttribute('class', 'gn-timeline-links');
       layer.setAttribute('aria-hidden', 'true');
+      this.listen(layer, col.colId);
       this.layers.set(col.colId, layer);
     }
     if (layer.parentNode !== pane) pane.appendChild(layer);
@@ -121,6 +120,9 @@ export class TimelineLinks<T> {
         d = `M${x1} ${y1}H${x1 + STUB}V${turn}H${x2 - STUB}V${y2}H${x2}`;
       }
       const late = b.start < a.end;
+      const arrow = document.createElementNS(SVG, 'g');
+      arrow.setAttribute('class', 'gn-timeline-arrow');
+      layer.appendChild(arrow);
       const path = document.createElementNS(SVG, 'path');
       path.setAttribute(
         'class',
@@ -129,15 +131,56 @@ export class TimelineLinks<T> {
       path.setAttribute('d', d);
       path.dataset.from = link.from.id;
       path.dataset.to = link.to.id;
-      layer.appendChild(path);
+      arrow.appendChild(path);
       const head = document.createElementNS(SVG, 'path');
       head.setAttribute(
         'class',
         late ? 'gn-timeline-head gn-timeline-link-late' : 'gn-timeline-head',
       );
       head.setAttribute('d', `M${x2} ${y2}l-5 -4v8z`);
-      layer.appendChild(head);
+      arrow.appendChild(head);
+      if (canLinkTo(g, col, link.to)) {
+        // a wide, unseen stroke over the line: what the pointer presses to remove the link
+        const hit = document.createElementNS(SVG, 'path');
+        hit.setAttribute('class', 'gn-timeline-link-hit');
+        hit.setAttribute('d', d);
+        hit.dataset.from = link.from.id;
+        hit.dataset.to = link.to.id;
+        arrow.appendChild(hit);
+      }
     }
+  }
+
+  /** A press on an arrow opens its menu: Remove link. */
+  private listen(layer: SVGSVGElement, colId: string): void {
+    const { g } = this;
+    const open = (e: MouseEvent) => {
+      const hit = (e.target as Element).closest?.('.gn-timeline-link-hit') as SVGElement | null;
+      const col = g.columns.get(colId);
+      const from = hit && g.rows.get(hit.dataset.from ?? '');
+      const to = hit && g.rows.get(hit.dataset.to ?? '');
+      if (!col?.def.timeline || !from || !to) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const o = col.def.timeline;
+      g.menu.open(
+        [
+          {
+            id: 'removeLink',
+            label: g.text('timelineRemoveLink', { from: nameOf(o, from), to: nameOf(o, to) }),
+            action: () => removeLink(g, col, from, to),
+          },
+        ],
+        e.clientX,
+        e.clientY,
+      );
+    };
+    layer.addEventListener('click', open);
+    layer.addEventListener('contextmenu', open);
+    // the body's own press (selection, range drag) must not start under an arrow
+    layer.addEventListener('mousedown', (e) => {
+      if ((e.target as Element).closest?.('.gn-timeline-link-hit')) e.stopPropagation();
+    });
   }
 
   /** The links between rows shown, from each row's `dependsOn`. */

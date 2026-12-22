@@ -427,6 +427,8 @@ export const ptBR: LocaleText = {
   linkOpenHint: 'Ctrl+clique ou Ctrl+Enter para abrir o link',
   timelineAfter: 'depois de {tasks}',
   timelineLate: 'começa cedo demais',
+  timelineLinkFrom: 'Arraste até a tarefa que espera por esta',
+  timelineRemoveLink: 'Remover vínculo {from} → {to}',
 };
 
 /** For the `locale` option: numbers and dates as written in Brazil. */

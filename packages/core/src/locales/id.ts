@@ -425,6 +425,8 @@ export const id: LocaleText = {
   linkOpenHint: 'Ctrl+klik atau Ctrl+Enter untuk membuka tautan',
   timelineAfter: 'setelah {tasks}',
   timelineLate: 'mulai terlalu awal',
+  timelineLinkFrom: 'Seret ke tugas yang menunggu tugas ini',
+  timelineRemoveLink: 'Hapus tautan {from} → {to}',
 };
 
 /** For the `locale` option: numbers and dates as written in Indonesia. */
