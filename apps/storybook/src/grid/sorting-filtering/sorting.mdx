@@ -1,0 +1,78 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './sorting.stories';
+
+<Meta of={Stories} />
+
+# Sorting
+
+Click a header to sort by that column: ascending, then descending, then no sort. Shift+click (or
+Ctrl+click) adds the column to the sort, so rows are ordered by several columns at once. The
+column's `type` picks how values compare: numbers as numbers, dates as dates, text with the
+grid's `locale`.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+## Sorting from code
+
+`setSortModel` takes a list of `{ colId, dir }`, first column first. An empty list clears the
+sort. `initialState.sort` sorts the grid when it is created.
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.setSortModel([
+  { colId: 'region', dir: 'asc' },
+  { colId: 'qty', dir: 'desc' },
+]);
+grid.getSortModel(); // [{ colId: 'region', dir: 'asc' }, { colId: 'qty', dir: 'desc' }]
+```
+
+## Custom order
+
+A column's `comparator(a, b, rowA, rowB)` returns a negative number, zero or a positive number,
+as `Array.prototype.sort` expects. `sortable: false` keeps a column from being sorted.
+
+<Canvas of={Stories.CustomComparator} />
+
+Without a `comparator` the grid ranks values with counting sorts, with no comparison callback;
+a `comparator` brings back a comparison sort, which is slower on large data.
+
+## Refusing a sort
+
+`beforeSort` fires before every sort, from a click or from code. `e.cancel()` stops it; changing
+`e.sort` sorts by something else.
+
+<Canvas of={Stories.CancelSort} />
+
+## Reference
+
+### Column options
+
+| Option       | Type                                                    | Default  | Description                         |
+| ------------ | ------------------------------------------------------- | -------- | ----------------------------------- |
+| `sortable`   | `boolean`                                               | `true`   | The header click sorts this column. |
+| `comparator` | `(a, b, rowA, rowB) => number`                          |          | The order of two values.            |
+| `type`       | `'text' \| 'number' \| 'date' \| 'boolean' \| 'select'` | `'text'` | Picks the default comparison.       |
+
+### Methods
+
+| Method                | Description                                                |
+| --------------------- | ---------------------------------------------------------- |
+| `setSortModel(model)` | Sorts by `[{ colId, dir: 'asc' \| 'desc' }]`; `[]` clears. |
+| `getSortModel()`      | The current sort, in the same shape.                       |
+
+### Events
+
+| Event         | Payload | Cancelable                            |
+| ------------- | ------- | ------------------------------------- |
+| `beforeSort`  | `sort`  | yes: `e.cancel()`, or change `e.sort` |
+| `sortChanged` |         | no                                    |
+
+With a `dataSource` the sort is sent to the server instead (see
+[Server rows](?path=/docs/data-grid-data-server-rows--docs)).

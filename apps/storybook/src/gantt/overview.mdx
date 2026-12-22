@@ -1,0 +1,24 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Gantt/Overview" />
+
+# Gantt
+
+**Status: first step built, not merged.** The Gantt view starts as `timelineModule`
+(`gridnova/modules/timeline`), a column that draws each row as a bar on a date axis. It is on the
+`feat/timeline-module` branch and is not in a release yet, so this build of the docs has no demo
+of it. Its pages appear here once that branch is merged.
+
+What the timeline column does on that branch:
+
+- `renderer: 'timeline'` with `timeline: { start, end }` draws a bar from each row's start to
+  its end, on an axis that fills the column; the header shows the dates.
+- A row without an end is a milestone. A tree parent without dates of its own is a summary bar
+  over its children.
+- Bars are dragged to move them, their ends to change a date, as one undoable edit written
+  through the start and end columns.
+
+Not built: dependency arrows, a critical path, working days and holidays, moving bars with the
+keyboard, bars in Excel or PDF export.
+
+See the [Roadmap](?path=/docs/introduction-roadmap--docs).

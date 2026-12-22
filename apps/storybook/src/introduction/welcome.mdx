@@ -1,0 +1,44 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Introduction/Welcome" />
+
+# gridnova
+
+A fast, free (MIT) data grid for the web. The core is plain TypeScript with no dependencies;
+thin wrappers make it a React, Vue, Angular or Svelte component, or a custom element.
+
+It is built for large, editable business sheets: virtual scrolling over 100,000+ rows,
+Excel-style keyboard and clipboard, inline editing with change tracking, validation, undo,
+grouping, tree data, totals, pivot, charts, formulas and export to Excel, PDF and Word.
+
+## How these docs are organised
+
+Every feature lives in a **module**. The sidebar follows the modules: one section per product,
+one page per feature, and each page says which module brings it and how to import it.
+
+| Section                                                        | What it covers                                                                                        | Status                 |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------- |
+| [Introduction](?path=/docs/introduction-getting-started--docs) | Install, first grid, modules and bundles, framework wrappers, roadmap                                 | —                      |
+| [Data Grid](?path=/docs/data-grid-overview--docs)              | Columns, rows, sorting and filtering, selection, editing, data, rendering, layout, export, appearance | built                  |
+| [Pivot](?path=/docs/pivot-overview--docs)                      | Pivot tables, date intervals, shares and ranks, drill-down, server pivot                              | built                  |
+| [Charts](?path=/docs/charts-overview--docs)                    | Charts of a cell range or a pivot, in the page and in exports                                         | built                  |
+| [Spreadsheet](?path=/docs/spreadsheet-overview--docs)          | Formulas, merged cells, freeze panes, cell formats, protection, workbooks                             | built                  |
+| [Gantt](?path=/docs/gantt-overview--docs)                      | A timeline column: task bars on a date axis                                                           | first step, not merged |
+| [Scheduler](?path=/docs/scheduler-overview--docs)              | Resource scheduling                                                                                   | not built              |
+| [Kanban](?path=/docs/kanban-overview--docs)                    | Cards in columns                                                                                      | not built              |
+| [Event](?path=/docs/event-overview--docs)                      | —                                                                                                     | not built              |
+| Showcase                                                       | Large demos that combine many features (the stories from before these docs)                           | —                      |
+
+## Every page has
+
+1. **What the feature does**, in a few lines.
+2. **The module table**: the module, its entry point, and whether `gridnova` and
+   `gridnova/lite` already register it.
+3. **Live demos.** "Show code" under a demo gives the `createGrid` call with the options the
+   demo used.
+4. **Reference**: the options, methods and events of the feature.
+
+The full reference of every option, method and event is `docs/API.md` in the repository, and
+the generated TypeScript reference is published next to this Storybook.
+
+Start with [Getting started](?path=/docs/introduction-getting-started--docs).

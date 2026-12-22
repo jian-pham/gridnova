@@ -14,7 +14,8 @@ import {
   type Row,
 } from '../support';
 
-const meta: Meta = { title: 'More' };
+// the id keeps the story ids (and the e2e tests' URLs) from before the docs moved
+const meta: Meta = { title: 'Showcase/More', id: 'more', tags: ['autodocs'] };
 export default meta;
 
 // ------------------------------------------------------------------ theming

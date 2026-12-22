@@ -13,7 +13,8 @@ import {
   type Scope,
 } from '../support';
 
-const meta: Meta = { title: 'Editing' };
+// the id keeps the story ids (and the e2e tests' URLs) from before the docs moved
+const meta: Meta = { title: 'Showcase/Editing', id: 'editing', tags: ['autodocs'] };
 export default meta;
 
 const PORTS: Record<string, { value: string; label: string }[]> = {

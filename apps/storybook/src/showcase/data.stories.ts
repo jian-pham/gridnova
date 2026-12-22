@@ -26,7 +26,8 @@ import {
   withoutFields,
 } from '../support';
 
-const meta: Meta = { title: 'Data' };
+// the id keeps the story ids (and the e2e tests' URLs) from before the docs moved
+const meta: Meta = { title: 'Showcase/Data', id: 'data', tags: ['autodocs'] };
 export default meta;
 
 const cat = (category: string, extra: Record<string, unknown> = {}) => ({

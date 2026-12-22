@@ -10,7 +10,7 @@ packages/angular  gridnova-angular (built with ng-packagr)
 packages/svelte   gridnova-svelte (built with svelte-package)
 packages/element  gridnova-element (custom element)
 apps/playground   Vite demo that runs the core from source
-apps/storybook    Storybook: a few stories with controls that cover every documented feature
+apps/storybook    Storybook: the user guide, a page with demos for every feature, by module
 apps/e2e          Playwright browser tests run against the Storybook build
 docs/             API reference
 ```
@@ -91,33 +91,38 @@ pnpm --filter gridnova-storybook test   # smoke test: every story renders a grid
 
 The smoke test is part of `pnpm test`, and CI builds the static site.
 
-The stories are few and broad: five sidebar groups (Grid, Editing, Data, Spreadsheet, More), about
-fourteen stories, each a grid whose features are switched on and off in Controls rather than a
-story per feature. `Grid › Playground` holds most options, by Controls section; stories whose
-modes need other data or several grids (Layouts, Group, tree & pivot, Server data…) have a mode
-control, and `argTypes.*.if` hides the controls that do not apply to the mode picked. The
-Storybook toolbar has **Grid theme**, **Language** and **Direction**: they apply to every grid of
-every story. The docs "Show code" panel prints the `createGrid` call with the options the grids
-got from the current controls (`gridSource` in `src/support.ts`).
+The Storybook is the user guide, organised by module like the docs of other grids: one sidebar
+section per product (Introduction, Data Grid, Pivot, Charts, Spreadsheet, and Gantt, Scheduler,
+Kanban, Event as they come), one page per feature. A feature page is two files side by side:
 
-To add a feature, give it a control in the story of its area (a new story only when it needs its
-own data or layout), and build the grid through `mount` from `src/support.ts`:
+```text
+src/grid/<area>/<feature>.stories.ts   small stories, one idea each (title 'Data Grid/<Area>/<Feature>')
+src/grid/<area>/<feature>.mdx          the guide: what it does, the module table, demos, reference
+```
+
+Other products have a top-level folder (`src/pivot`, `src/charts`, `src/spreadsheet`, `src/gantt`).
+`src/grid/sorting-filtering/sorting.*` is the template: an intro, the module table (module, entry,
+in `gridnova`, in `gridnova/lite`), sections with `<Canvas of={Stories.X} />`, then a reference
+of the options, methods and events. A product that is not built has an `overview.mdx` that says so
+and no demo. Link pages with `[text](?path=/docs/<id>--docs)`; the id is the title in lower case
+with every run of other characters turned into `-`.
+
+`src/showcase` keeps the large demos from before the guide (Playground, Editing, Spreadsheet…).
+Their `meta.id` keeps their story ids, which `apps/e2e` opens. The Storybook toolbar has **Grid
+theme**, **Language** and **Direction**: they apply to every grid of every story. "Show code" prints
+the `createGrid` call with the options the grids got (`gridSource` in `src/support.ts`).
+
+Build every story's grid through `mount` from `src/support.ts`:
 
 ```ts
-export const MyArea: StoryObj<{ pagination: boolean; pageSize: number }> = {
-  args: { pagination: true, pageSize: 50 }, // shown in Controls
-  argTypes: { pageSize: { if: { arg: 'pagination' } } }, // only when pagination is on
+export const FromCode: StoryObj = {
+  name: 'From code',
   // what it shows and what to try, then other args the smoke test also renders the story with
-  parameters: params('What it shows and what to try.', [{ pagination: false }]),
-  render: (args, ctx) =>
+  parameters: params('What it shows and what to try.'),
+  render: (_args, ctx) =>
     mount(ctx, (s) => {
       const bar = s.toolbar();
-      const grid = s.grid({
-        columns: orderColumns,
-        rowData: makeOrders(500),
-        pagination: args.pagination || undefined, // undefined: the grid's default
-        pageSize: args.pageSize,
-      });
+      const grid = s.grid({ columns: orderColumns, rowData: makeOrders(500), pagination: true });
       s.button(bar, 'Next page', () => grid.setPage(grid.getPage() + 1));
     }),
 };
@@ -128,8 +133,8 @@ options left `undefined` are dropped, so the grid's defaults apply. Register oth
 (timers, channels, listeners) with `s.onCleanup` or `s.every`, and explain a mode with `s.note`.
 The smoke test renders every story with its default args, with each of its `variants`, and in
 Vietnamese, right to left and dark. Keep stories self-contained: data from `src/support.ts` and
-helpers from `src/demos`, no imports from the playground. A new feature in `docs/API.md` should
-get a control.
+helpers from `src/demos`, no imports from the playground. A new feature in `docs/API.md` gets a
+page, or a section in the page of its area.
 
 ## Browser tests
 

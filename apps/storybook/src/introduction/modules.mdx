@@ -1,0 +1,112 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Introduction/Modules" />
+
+# Modules
+
+gridnova is split into modules. A module does one thing, and an app pays for it in bundle size
+only when it imports it.
+
+There are two entry points:
+
+| Entry           | Holds                                                                                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gridnova`      | Every module, registered when it is imported. Nothing else to do.                                                                                           |
+| `gridnova/lite` | The grid without the heavy modules. Rows, columns, sorting, filters, selection, editing, keyboard, grouping, tree data, server data, CSV and printing stay. |
+
+```ts
+import { createGrid } from 'gridnova/lite';
+import { excelModule } from 'gridnova/modules/excel';
+import { pdfModule } from 'gridnova/modules/pdf';
+
+const grid = createGrid(el, { columns, rowData, modules: [excelModule, pdfModule] });
+```
+
+- `modules` adds modules to one grid. `registerModules(...modules)` adds them to every grid
+  created afterwards.
+- **A missing module throws** an error that names the import to add, for example
+  `the pdf module (PDF export) is not registered for this grid. Add import { pdfModule } from 'gridnova/modules/pdf'`.
+- Importing `gridnova` anywhere in an app registers every module, for lite grids too.
+- The framework wrappers (`gridnova-react`, `-vue`, `-angular`, `-svelte`, `-element`) import
+  `gridnova`, so they have every module.
+- `gridnova/lite` and the modules are ES modules only.
+
+## Modules not in `gridnova/lite`
+
+Pass these in `modules` (or `registerModules`) when using `gridnova/lite`.
+
+| Module                | Entry                             | Brings                                                         | Docs                                                                   |
+| --------------------- | --------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `excelModule`         | `gridnova/modules/excel`          | Excel export and workbooks, `.xlsx` import                     | [Excel export](?path=/docs/data-grid-import-export-excel-export--docs) |
+| `pdfModule`           | `gridnova/modules/pdf`            | PDF export                                                     | [PDF export](?path=/docs/data-grid-import-export-pdf-export--docs)     |
+| `wordModule`          | `gridnova/modules/word`           | Word export                                                    | [Word export](?path=/docs/data-grid-import-export-word-export--docs)   |
+| `chartsModule`        | `gridnova/modules/charts`         | Range charts and pivot charts                                  | [Charts](?path=/docs/charts-overview--docs)                            |
+| `pivotModule`         | `gridnova/modules/pivot`          | Pivot mode, server pivot, drill-down                           | [Pivot](?path=/docs/pivot-overview--docs)                              |
+| `formulaModule`       | `gridnova/modules/formulas`       | The built-in functions (SUM, IF, VLOOKUP, …)                   | [Formulas](?path=/docs/spreadsheet-formulas--docs)                     |
+| `clipboardHtmlModule` | `gridnova/modules/clipboard-html` | Copy and paste of HTML tables with their formats               | [Clipboard](?path=/docs/data-grid-selection-clipboard-clipboard--docs) |
+| `aiModule`            | `gridnova/modules/ai`             | AI columns, smart paste, natural-language queries, agent tools | [AI](?path=/docs/data-grid-advanced-ai--docs)                          |
+
+## Modules that `gridnova/lite` registers
+
+These were part of the grid before it was split. `gridnova/lite` registers them so that apps on
+it keep them; each still has an entry of its own.
+
+| Module                | Entry                             | Brings                                                                                            |
+| --------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `rowFormModule`       | `gridnova/modules/row-form`       | The row form (`openRowForm`, `editType: 'form'`)                                                  |
+| `importModule`        | `gridnova/modules/import`         | `importFile`, `importRows`, the import dialog                                                     |
+| `findModule`          | `gridnova/modules/find`           | Find and replace (Ctrl+F, Ctrl+H)                                                                 |
+| `exportModule`        | `gridnova/modules/export`         | CSV, printing, and the sheet the Excel, PDF and Word writers read                                 |
+| `sheetModule`         | `gridnova/modules/sheet`          | Insert and delete rows and columns, the formula bar                                               |
+| `serverRowsModule`    | `gridnova/modules/server-rows`    | `dataSource`: rows loaded in blocks from a server                                                 |
+| `flashModule`         | `gridnova/modules/flash`          | Cells that flash when their value changes                                                         |
+| `alignedGridsModule`  | `gridnova/modules/aligned-grids`  | Grids that scroll and size their columns together                                                 |
+| `responsiveModule`    | `gridnova/modules/responsive`     | Columns that hide on narrow screens                                                               |
+| `lazyTreeModule`      | `gridnova/modules/lazy-tree`      | Tree children loaded when a row opens                                                             |
+| `filterBuilderModule` | `gridnova/modules/filter-builder` | The filter builder dialog                                                                         |
+| `columnWidthModule`   | `gridnova/modules/column-width`   | The "Column width…" dialog                                                                        |
+| `noteEditorModule`    | `gridnova/modules/note-editor`    | Editing cell notes                                                                                |
+| `sidePanelModule`     | `gridnova/modules/side-panel`     | The side panel                                                                                    |
+| `toolbarModule`       | `gridnova/modules/toolbar`        | The toolbar                                                                                       |
+| `groupPanelModule`    | `gridnova/modules/group-panel`    | The group panel                                                                                   |
+| `statusBarModule`     | `gridnova/modules/status-bar`     | The status bar                                                                                    |
+| `liveViewportModule`  | `gridnova/modules/live-viewport`  | Live values for the rows in view                                                                  |
+| `filterMenuModule`    | `gridnova/modules/filter-menu`    | The filter popup of a column                                                                      |
+| `editorsModule`       | `gridnova/modules/editors`        | Calendar, date-time, date range, time, multi select, tree select, file, rating and slider editors |
+| `renderersModule`     | `gridnova/modules/renderers`      | Rating, progress, image, avatar, tags, file and tree select renderers                             |
+| `formulaEngineModule` | `gridnova/modules/formula-engine` | The formula parser and evaluator                                                                  |
+
+Everything not listed is the core: the views, the row and column models, sorting, filters,
+selection, editing, keyboard, ARIA, themes and translations. The split goes on: features still
+in the core are moving into modules (see `docs/MODULES.md` in the repository).
+
+## Product modules
+
+The grid is the first product. The others are built as modules on the same contract, and get a
+section of their own in these docs:
+
+| Product   | Status                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------ |
+| Pivot     | Built: `pivotModule`                                                                       |
+| Charts    | Built: `chartsModule`                                                                      |
+| Gantt     | First step built as `timelineModule`, on the `feat/timeline-module` branch, **not merged** |
+| Scheduler | Not built                                                                                  |
+| Kanban    | Not built                                                                                  |
+| Event     | Not built                                                                                  |
+
+See the [Roadmap](?path=/docs/introduction-roadmap--docs).
+
+## How modules are built
+
+A module is an object with a `name`, and optionally the modules it builds on (`requires`), a
+service it creates for each grid, and what it adds to the core's extension points (renderers,
+editors, header renderers, menu items, layout slots).
+
+Two rules keep modules independent: the core imports no module, and a module imports only the
+core and shared code, never another module's files. A module that builds on another says so,
+and registering it without that module throws.
+
+**Not public yet.** The module contract is internal: module names are a closed list, and the
+fields above are marked `@internal`. Product modules are written inside this repository for now.
+To add behaviour from an app, use plugins and the registries (see
+[Extending](?path=/docs/data-grid-advanced-extending--docs)).
