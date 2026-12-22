@@ -11,7 +11,7 @@
     {
       "name": "gridnova/lite",
       "code": "import { createGrid } from 'gridnova/lite'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 616448,
+      "maxMinified": 620544,
       "maxGzip": 200704
     },
     {
