@@ -5464,6 +5464,67 @@ gn-grid {
   color: var(--gn-invalid);
 }
 
+/* The time editor (editing/timeEditor.ts): a text box over a list of times. */
+.gn-editor-time {
+  padding: 0;
+  overflow: hidden;
+}
+
+.gn-editor-time-input {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0 10px;
+  padding-inline-end: 30px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+/* a clock mark at the end: a ring with two hands */
+.gn-editor-time::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 8px;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  box-sizing: border-box;
+  background:
+    linear-gradient(currentColor, currentColor) 5.25px 2px / 1.5px 4.5px no-repeat,
+    linear-gradient(currentColor, currentColor) 5.25px 5.25px / 3.5px 1.5px no-repeat;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.gn-cell-editing:has(> .gn-editor-time) {
+  container-type: inline-size;
+}
+
+@container (max-width: 90px) {
+  .gn-editor-time::after {
+    display: none;
+  }
+
+  .gn-editor-time-input {
+    padding: 0 6px;
+  }
+}
+
+.gn-editor-time.gn-time-invalid .gn-editor-time-input {
+  color: var(--gn-invalid);
+}
+
+.gn-time-list .gn-time-option {
+  font-variant-numeric: tabular-nums;
+}
+
 /* The grid's date box outside cells (ui/DateField.ts): the classes it is given (gn-input,
    gn-filter-input, gn-fm-value, …) draw the box; the text box inside is bare, the calendar
    button sits at its end. */

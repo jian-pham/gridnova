@@ -244,7 +244,7 @@ const FEATURE: Record<GridModuleName, string> = {
   liveViewport: 'live values for the rows in view (viewportSource)',
   filterMenu: 'the filter popup (filterMenu, openFilterMenu)',
   editors:
-    'the calendar and the rich editors (datetime, daterange, multiselect, treeselect, file, rating, slider)',
+    'the calendar and the rich editors (datetime, daterange, time, multiselect, treeselect, file, rating, slider)',
   renderers: 'the renderers by name (rating, progress, image, avatar, tags, file, treeselect)',
 };
 

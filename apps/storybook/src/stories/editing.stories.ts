@@ -488,7 +488,7 @@ export const Controls: StoryObj<ControlsArgs> = {
     slowUpload: cat('File'),
   },
   parameters: params(
-    "The grid's own controls, in one table. Qty and Price take only a number (the locale's decimal separator; Alt+↑/↓ steps). Ordered opens the calendar (type a date or pick one: arrows, PageUp/PageDown for months, Shift for years); Pickup adds the time; Stay picks a range of days. Labels is a multi select drawn as chips (Space or a click toggles, Backspace removes the last). Place picks from a tree (type to search). Rating: click a star, or type a digit on the cell. Done: a slider in the editor, a progress bar in the cell. Picture and Owner show an image and an avatar; File uploads (pretend) with a progress bar. Turn on nativeControls for the browser's own controls.",
+    "The grid's own controls, in one table. Qty and Price take only a number (the locale's decimal separator; Alt+↑/↓ steps). Ordered opens the calendar (type a date or pick one: arrows, PageUp/PageDown for months, Shift for years); Pickup adds the time; Stay picks a range of days. Opens picks a time of day from a list every 15 minutes, or takes a typed one (14:30, 2:30 pm). Labels is a multi select drawn as chips (Space or a click toggles, Backspace removes the last). Place picks from a tree (type to search). Rating: click a star, or type a digit on the cell. Done: a slider in the editor, a progress bar in the cell. Picture and Owner show an image and an avatar; File uploads (pretend) with a progress bar. Turn on nativeControls for the browser's own controls.",
     [{ nativeControls: true }, { editType: 'row', treeMultiple: true }],
   ),
   render: (args, ctx) =>
@@ -513,6 +513,13 @@ export const Controls: StoryObj<ControlsArgs> = {
         { field: 'ordered', header: 'Ordered', type: 'date', width: 120 },
         { field: 'pickup', header: 'Pickup', type: 'date', editor: 'datetime', width: 160 },
         { field: 'stay', header: 'Stay', editor: 'daterange', type: 'date', width: 200 },
+        {
+          field: 'opens',
+          header: 'Opens',
+          editor: 'time',
+          timeInput: { step: 15 },
+          width: 110,
+        },
         {
           field: 'labels',
           header: 'Labels',
@@ -600,6 +607,8 @@ export const Controls: StoryObj<ControlsArgs> = {
                   isoDay(new Date(today.getFullYear(), today.getMonth(), 1 + (i % 20))),
                   isoDay(new Date(today.getFullYear(), today.getMonth(), 3 + (i % 20))),
                 ],
+          opens:
+            i % 5 === 4 ? null : `${String(7 + (i % 4)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`,
           labels: TAGS.filter((_, k) => (i + k) % 3 === 0).map((t) => t.value),
           place: args.treeMultiple ? [CITIES[i % CITIES.length]] : CITIES[i % CITIES.length],
           rating: i % 6,

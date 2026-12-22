@@ -7,6 +7,7 @@ import type { FilterCondition, FilterPart } from './filter';
 import type { AiColumnOptions } from './ai';
 import type { NumberInputOptions } from '../editing/numberInput';
 import type { DateEditorOptions } from '../editing/dateEditors';
+import type { TimeEditorOptions } from '../editing/timeEditor';
 import type { MultiSelectEditorOptions } from '../editing/multiSelect';
 import type { TreeSelectOptions } from '../editing/treeSelect';
 import type { FileEditorOptions } from '../editing/fileInput';
@@ -282,6 +283,8 @@ export interface ColumnDef<T = RowData> {
   numberInput?: NumberInputOptions;
   /** Options of the `date`, `datetime` and `daterange` editors: `min`, `max`, `hour12`… */
   dateInput?: DateEditorOptions;
+  /** Options of the `time` editor: `step` (minutes between listed times), `min`, `max`, `hour12`. */
+  timeInput?: TimeEditorOptions;
   /** Options of `editor: 'multiselect'`: `max`, `search`, `creatable`, `colors`. */
   multiSelect?: MultiSelectEditorOptions;
   /** Options of `renderer: 'tags'`: `max` chips, then "+N"; `colors` by value. */

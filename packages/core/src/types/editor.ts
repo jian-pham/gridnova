@@ -31,6 +31,7 @@ export type BuiltinEditor =
   | 'date'
   | 'datetime'
   | 'daterange'
+  | 'time'
   | 'select'
   | 'multiselect'
   | 'treeselect'
