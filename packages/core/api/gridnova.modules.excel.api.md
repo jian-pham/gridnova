@@ -299,6 +299,7 @@ export interface XlsxReadSheet {
         col: number;
         runs: RichTextRun[];
     }>;
+    summaryRows?: number[];
 }
 
 // @public (undocumented)
@@ -345,6 +346,7 @@ export interface XlsxSheet {
     protection?: SheetProtection;
     // (undocumented)
     rows: XlsxCell[][];
+    summaryRows?: number[];
     validations?: Array<{
         col: number;
         list: string[];
@@ -354,10 +356,10 @@ export interface XlsxSheet {
 
 // Warnings were encountered during analysis:
 //
-// dist/find-CYoa2Z8T.d.ts:588:5 - (ae-forgotten-export) The symbol "CellFormat" needs to be exported by the entry point excel.d.ts
-// dist/modules/excel.d.ts:105:9 - (ae-forgotten-export) The symbol "RichTextRun" needs to be exported by the entry point excel.d.ts
-// dist/modules/excel.d.ts:185:9 - (ae-forgotten-export) The symbol "AnyGrid" needs to be exported by the entry point excel.d.ts
-// dist/modules/excel.d.ts:186:9 - (ae-forgotten-export) The symbol "ImportResult" needs to be exported by the entry point excel.d.ts
+// dist/find-_xXAhxMA.d.ts:594:5 - (ae-forgotten-export) The symbol "CellFormat" needs to be exported by the entry point excel.d.ts
+// dist/modules/excel.d.ts:110:9 - (ae-forgotten-export) The symbol "RichTextRun" needs to be exported by the entry point excel.d.ts
+// dist/modules/excel.d.ts:190:9 - (ae-forgotten-export) The symbol "AnyGrid" needs to be exported by the entry point excel.d.ts
+// dist/modules/excel.d.ts:191:9 - (ae-forgotten-export) The symbol "ImportResult" needs to be exported by the entry point excel.d.ts
 
 // (No @packageDocumentation comment for this package)
 

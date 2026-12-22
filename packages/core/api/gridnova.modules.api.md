@@ -478,6 +478,7 @@ export interface XlsxReadSheet {
         col: number;
         runs: RichTextRun[];
     }>;
+    summaryRows?: number[];
 }
 
 // @public (undocumented)
@@ -524,6 +525,7 @@ export interface XlsxSheet {
     protection?: SheetProtection;
     // (undocumented)
     rows: XlsxCell[][];
+    summaryRows?: number[];
     validations?: Array<{
         col: number;
         list: string[];
@@ -533,8 +535,8 @@ export interface XlsxSheet {
 
 // Warnings were encountered during analysis:
 //
-// dist/modules/excel.d.ts:185:9 - (ae-forgotten-export) The symbol "AnyGrid" needs to be exported by the entry point modules.d.ts
-// dist/modules/excel.d.ts:186:9 - (ae-forgotten-export) The symbol "ImportResult" needs to be exported by the entry point modules.d.ts
+// dist/modules/excel.d.ts:190:9 - (ae-forgotten-export) The symbol "AnyGrid" needs to be exported by the entry point modules.d.ts
+// dist/modules/excel.d.ts:191:9 - (ae-forgotten-export) The symbol "ImportResult" needs to be exported by the entry point modules.d.ts
 
 // (No @packageDocumentation comment for this package)
 

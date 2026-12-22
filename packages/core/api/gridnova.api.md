@@ -4115,6 +4115,7 @@ export interface XlsxReadSheet {
         col: number;
         runs: RichTextRun[];
     }>;
+    summaryRows?: number[];
 }
 
 // @public (undocumented)
@@ -4161,6 +4162,7 @@ export interface XlsxSheet {
     protection?: SheetProtection;
     // (undocumented)
     rows: XlsxCell[][];
+    summaryRows?: number[];
     validations?: Array<{
         col: number;
         list: string[];

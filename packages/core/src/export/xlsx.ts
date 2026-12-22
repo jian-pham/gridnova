@@ -1,5 +1,6 @@
 import type { CellFormat, RichTextRun, SheetProtection } from '../types/cells';
 import { cleanRuns } from '../utils/richText';
+import { SUMMARY_ROWS_NAME, summaryRowsFormulas } from './summaryRows';
 import { zip, type ZipEntry } from './zip';
 import { toSerial } from '../utils/value';
 import { safeUrl } from '../utils/url';
@@ -90,6 +91,12 @@ export interface XlsxSheet {
   rows: XlsxCell[][];
   /** Rows (0-based in `rows`) drawn bold, e.g. group rows and totals. */
   boldRows?: number[];
+  /**
+   * Rows (0-based in `rows`) that are not data: group rows, group total rows and the footer
+   * totals. Hidden defined names (`SUMMARY_ROWS_NAME`) list them, so that importing the file
+   * leaves them out; Excel shows nothing of it.
+   */
+  summaryRows?: number[];
   /** Outline level per row, for grouped data. */
   outline?: number[];
   /**
@@ -1027,9 +1034,10 @@ const METADATA_XML =
 /**
  * The `<definedNames>` of the workbook part: each sheet's own names with its `localSheetId`;
  * a `workbook` name once for the file when every sheet giving it agrees, else per sheet.
- * The first of the same name and scope wins.
+ * The first of the same name and scope wins. Then each sheet's `summaryRows`, as hidden names
+ * of the sheet with its name in the file (`names`).
  */
-function definedNamesXml(sheets: XlsxSheet[]): string {
+function definedNamesXml(sheets: XlsxSheet[], names: string[]): string {
   const out: string[] = [];
   const shared = new Map<string, Array<{ sheet: number; name: XlsxDefinedName }>>();
   const seen = new Set<string>();
@@ -1060,6 +1068,18 @@ function definedNamesXml(sheets: XlsxSheet[]): string {
       out.push(`<definedName name="${esc(n.name)}">${esc(n.formula)}</definedName>`);
     } else for (const x of list) local(x.sheet, x.name);
   }
+  sheets.forEach((s, i) => {
+    if (!s.summaryRows?.length) return;
+    // file rows from 1: under the header rows
+    const top = (s.headerRows ?? [s.columns]).length;
+    const rows = s.summaryRows.filter((r) => r >= 0 && r < s.rows.length).map((r) => top + r + 1);
+    summaryRowsFormulas(names[i], rows).forEach((formula, k) => {
+      const name = k ? `${SUMMARY_ROWS_NAME}${k + 1}` : SUMMARY_ROWS_NAME;
+      out.push(
+        `<definedName name="${name}" localSheetId="${i}" hidden="1">${esc(formula)}</definedName>`,
+      );
+    });
+  });
   return out.length ? `<definedNames>${out.join('')}</definedNames>` : '';
 }
 
@@ -1201,7 +1221,7 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
     formulas = true;
   }
   const styleRel = allNames.length + 1;
-  const definedNames = definedNamesXml(sheets);
+  const definedNames = definedNamesXml(sheets, names);
   // Excel 365 reads a formula as a dynamic array only with this part (see dynamicArrayXml)
   if (dynamic) parts.push({ name: 'xl/metadata.xml', data: METADATA_XML });
   return zip([
