@@ -636,6 +636,66 @@ describe('auto-scheduling', () => {
   });
 });
 
+describe('auto-scheduling as soon as possible', () => {
+  const ASAP: Partial<TimelineOptions<Task>> = {
+    ...MARCH,
+    dependsOn: 'deps',
+    label: 'name',
+    autoSchedule: 'asap',
+  };
+  const dates = (id: number) => {
+    const r = grid.getNode(id)!.data;
+    return [r.start, r.end];
+  };
+  const chain = (): Task[] => [
+    { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04', deps: [] },
+    { id: 2, name: 'Pour', start: '2026-03-06', end: '2026-03-08', deps: [1] },
+    { id: 3, name: 'Cure', start: '2026-03-09', end: '2026-03-12', deps: [2] },
+  ];
+  const barOf = (id: number) =>
+    host.querySelector<HTMLElement>(`.gn-row[data-row-id="${id}"] .gn-timeline-bar`)!;
+
+  it('pulls the tasks that wait earlier when a task moves earlier, closing gaps', () => {
+    make(chain(), ASAP);
+    drag(barOf(1), 90); // Dig moves 1 day earlier, to 3-01..3-03
+    expect(dates(1)).toEqual(['2026-03-01', '2026-03-03']);
+    expect(dates(2)).toEqual(['2026-03-04', '2026-03-06']); // the day after Dig ends
+    expect(dates(3)).toEqual(['2026-03-07', '2026-03-10']);
+    grid.undo();
+    expect(dates(3)).toEqual(['2026-03-09', '2026-03-12']);
+  });
+
+  it('still pushes later, and leaves a task that waits for nothing', () => {
+    make(chain(), ASAP);
+    drag(barOf(1), 120); // Dig 2 days later, to 3-04..3-06
+    expect(dates(2)).toEqual(['2026-03-07', '2026-03-09']);
+    expect(dates(3)).toEqual(['2026-03-10', '2026-03-13']);
+    grid.updateRow(2, { deps: [] });
+    expect(dates(2)).toEqual(['2026-03-07', '2026-03-09']);
+    expect(dates(3)).toEqual(['2026-03-10', '2026-03-13']);
+  });
+
+  it('pulls a task earlier when the link it waited on is removed', () => {
+    make(
+      [
+        { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-02', deps: [] },
+        { id: 4, name: 'Order', start: '2026-03-02', end: '2026-03-06', deps: [] },
+        { id: 2, name: 'Pour', start: '2026-03-07', end: '2026-03-08', deps: [1, 4] },
+      ],
+      ASAP,
+    );
+    grid.updateRow(2, { deps: [1] });
+    expect(dates(2)).toEqual(['2026-03-03', '2026-03-04']);
+  });
+
+  it('keeps a task moved by hand where it was put', () => {
+    make(chain(), ASAP);
+    drag(barOf(2), 130); // Pour 3 days later, leaving a gap after Dig
+    expect(dates(2)).toEqual(['2026-03-09', '2026-03-11']);
+    expect(dates(3)).toEqual(['2026-03-12', '2026-03-15']); // follows, with no gap
+  });
+});
+
 describe('critical path', () => {
   const CRIT: Partial<TimelineOptions<Task>> = {
     ...MARCH,
