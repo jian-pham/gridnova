@@ -1,0 +1,95 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './icons-content.stories';
+
+<Meta of={Stories} />
+
+# Icons & custom content
+
+The grid's own icons come from its stylesheet; `icons` replaces them with icons from any set:
+SVG markup or elements, icon fonts, or functions that build a node. Cells show what a column's
+`renderer` returns: text, a DOM node or HTML.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+The renderers picked by name (`rating`, `progress`, `image`, `avatar`, `tags`, …) are the
+`renderers` module (`gridnova/modules/renderers`, in `gridnova/lite` too); functions as
+renderers are core.
+
+## Custom icons
+
+SVG, as markup or an element, is drawn as a mask in the current text color, like the built-in
+icons, so it follows the theme. `sort` points up and is turned for descending, unless `sortDesc`
+is given.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+import { createElement, ArrowUp } from 'lucide'; // or any other icon set
+
+createGrid(el, {
+  columns,
+  rowData,
+  icons: {
+    sort: createElement(ArrowUp),
+    filter: '<svg viewBox="0 0 24 24">…</svg>',
+  },
+});
+```
+
+## Markup and functions
+
+Other markup (an icon font, an image, a colored SVG wrapped in a `span`) is put in the page as
+it is; a non-SVG element is cloned for each use; a function is called for each use.
+
+<Canvas of={Stories.IconFont} />
+
+```ts
+icons: {
+  toggle: '<i class="fa-solid fa-chevron-right"></i>',
+  empty: () => myIllustration(),
+}
+```
+
+The React, Vue, Svelte and Angular wrappers also take icon components here; they are rendered
+once to markup.
+
+## Cell renderers
+
+A renderer returns text (never parsed as HTML), a DOM node, or `{ html }`. The grid does not
+sanitize `{ html }`: escape user values inside it.
+
+<Canvas of={Stories.Renderers} />
+
+```ts
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+columns: [
+  { field: 'customer', renderer: (p) => ({ html: `<b>${esc(p.value)}</b>` }) },
+  { field: 'vip', renderer: (p) => (p.value ? createElement(Crown) : '') },
+];
+```
+
+To use one renderer in several columns by name, register it (see
+[Extending](?path=/docs/data-grid-advanced-extending--docs)).
+
+## Reference
+
+### Options
+
+| Option  | Type                                      | Description       |
+| ------- | ----------------------------------------- | ----------------- |
+| `icons` | `Partial<Record<GridIconName, IconSpec>>` | Icons to replace. |
+
+The icon names are `sort`, `sortDesc`, `toggle`, `check`, `indeterminate`, `empty` and
+`filter`. An `IconSpec` is a string, an `Element` or a function returning a `Node`.
+
+### Column options
+
+| Option     | Type                                       | Description                                  |
+| ---------- | ------------------------------------------ | -------------------------------------------- |
+| `renderer` | `string \| (params) => CellRendererResult` | A registered renderer's name, or a function. |
+
+`CellRendererResult` is text, a number, a `Node`, `{ html }`, `{ mount }` (a component that
+mounts itself) or nothing.

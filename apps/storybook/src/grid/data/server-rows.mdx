@@ -1,0 +1,183 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './server-rows.stories';
+
+<Meta of={Stories} />
+
+# Server rows
+
+For tables too big to send to the browser, give a `dataSource` instead of `rowData`. The grid
+asks it for blocks of rows as they scroll into view, and sends the sort, the filters, the quick
+filter and the advanced filter along; the server answers with the rows and, if it knows it, the
+total. Sorting, filtering and grouping then happen on the server.
+
+| Module             | Entry                          | In `gridnova` | In `gridnova/lite` |
+| ------------------ | ------------------------------ | ------------- | ------------------ |
+| `serverRowsModule` | `gridnova/modules/server-rows` | yes           | yes                |
+
+For an OData, REST or GraphQL server, [Data adapters](?path=/docs/data-grid-data-data-adapters--docs)
+write `getRows` and the save handler for you.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns,
+  getRowId: (r) => r.id,
+  dataSource: {
+    async getRows({ startRow, endRow, sort, filter, quickFilter, signal }) {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        body: JSON.stringify({ startRow, endRow, sort, filter, quickFilter }),
+        signal, // aborted when the sort or filter changes before the answer
+      });
+      const { rows, total, totals } = await res.json();
+      return { rows, rowCount: total, totals }; // totals: the footer, for every matching row
+    },
+  },
+});
+```
+
+- Rows not loaded yet show as grey placeholders. Blocks of `serverBlockSize` rows (100) load
+  two at a time (`serverMaxRequests`), the ones on screen first; blocks scrolled past before they
+  start are not asked for.
+- `sort` is `[{ colId, dir }]` and `filter` is the filter model: the filter row, the filter popup
+  and `setFilterModel` all end up there. A new sort or filter reloads from the top, and answers
+  to the old query are dropped.
+- Without `rowCount`, the first block that comes back shorter than asked is the last one, and
+  the scrollbar grows as rows load.
+- The filter popup lists values only for columns with `filterValues` (the grid does not have
+  every row); conditions work for every column.
+- In React, keep the `dataSource` object stable (`useMemo`): a new object reloads the rows.
+
+## Cache and refresh
+
+Loaded blocks stay in a cache of `serverMaxBlocks` blocks (100). When it is full the blocks seen
+longest ago are dropped first and load again if they scroll back; blocks on screen are never
+dropped.
+
+<Canvas of={Stories.CacheAndRefresh} />
+
+```ts
+grid.refreshServerRows(); // every level again: placeholders until the answers come
+grid.refreshServerRows({ purge: false }); // keep the rows on screen, replace them as they come
+grid.refreshServerRows({ route: ['North'] }); // one group level (its groupKeys), and the levels below
+grid.refreshServerRows({ parentId: 'folder-7' }); // one tree level
+```
+
+Every refresh keeps the scroll position and the open groups and tree rows. `route` or `parentId`
+reloads that level only and returns `false` when it has not loaded.
+
+## Server transactions
+
+When the server says what changed (a WebSocket message, say), `applyServerTransaction` changes
+the loaded blocks without a reload. It returns `{ status: 'applied' | 'notLoaded', added,
+updated, removed, notFound }`.
+
+<Canvas of={Stories.ServerTransactions} />
+
+```ts
+grid.applyServerTransaction(
+  { route: ['North'], add: [newOrder], addIndex: 0, update: [{ id: 12, qty: 4 }], remove: [31] },
+  { flash: true },
+);
+```
+
+- It changes one level, the top one unless `route` (group keys) or `parentId` (tree) names
+  another. `remove` moves the rows after it up; `add` puts rows at `addIndex` (default: the end).
+  Where a block can no longer be filled from the next loaded one, it loads again when it shows,
+  so tell the server first.
+- `update` works as in [Transactions](?path=/docs/data-grid-data-transactions--docs): the user's
+  unsaved values win and conflicts are marked.
+- A level that has not loaded gives `status: 'notLoaded'` and nothing changes.
+- Nothing becomes a change or an undo step; `transactionApplied` fires.
+
+## Grouping on the server
+
+With `groupBy`, the server groups. Each request says which level it wants: `groupBy` lists the
+grouped column ids and `groupKeys` the keys of the open groups above. While `groupKeys` is
+shorter than `groupBy`, answer with one row per group, like `GROUP BY`: the group column's value
+and the totals of the aggregate columns under their column ids. At the last level answer with
+the data rows of that group.
+
+<Canvas of={Stories.GroupingOnTheServer} />
+
+```ts
+// groupBy: ['region', 'product']
+// { groupKeys: [] }                → [{ region: 'North', qty: 120, count: 40 }, …]
+// { groupKeys: ['North'] }         → [{ product: 'Pens', qty: 30, count: 12 }, …]
+// { groupKeys: ['North', 'Pens'] } → the 12 order rows
+createGrid(el, {
+  columns,
+  dataSource,
+  groupBy: ['region', 'product'],
+  getChildCount: (group) => group.count, // next to the label; sizes the list before it loads
+});
+```
+
+- Group rows load in blocks like data rows, and opening a group loads its rows the same way.
+  `rowCount` at a group level is the number of groups.
+- Open groups stay open across a new sort or filter. Group row ids are `__sgroup:` followed by
+  the JSON array of keys, e.g. `__sgroup:["North","Pens"]`.
+- Group rows cannot be selected as a whole, and their totals come from the server; edits do not
+  change them until the rows load again.
+
+## Load errors
+
+A failed request leaves its rows as placeholders, shows a "Could not load rows" chip and fires
+`rowsLoadError`. `refreshServerRows()` tries again.
+
+<Canvas of={Stories.LoadErrors} />
+
+## What works with a data source
+
+- Editing, undo, validation, change tracking and `save()` work on loaded rows. Changed rows keep
+  their edits when they load again. New rows go on top. After a save the rows load again.
+- [Pagination](?path=/docs/data-grid-data-pagination--docs): each page loads the blocks it needs.
+- [Tree levels](?path=/docs/data-grid-data-lazy-tree-children--docs) with `treeData.isParent`.
+- Not available: `hideDeletedRows`, and `treeData` without `isParent`. Export and
+  `getRowData()` cover the loaded rows only; export on the server for the whole table.
+
+## Reference
+
+### Grid options
+
+| Option              | Type                   | Default | Description                                      |
+| ------------------- | ---------------------- | ------- | ------------------------------------------------ |
+| `dataSource`        | `{ getRows(params) }`  |         | Rows from a server, loaded in blocks.            |
+| `serverBlockSize`   | `number`               | `100`   | Rows per request.                                |
+| `serverMaxBlocks`   | `number`               | `100`   | Blocks kept in memory.                           |
+| `serverMaxRequests` | `number`               | `2`     | Requests at the same time.                       |
+| `getChildCount`     | `(groupRow) => number` |         | With `groupBy`: the row count of a server group. |
+
+### `getRows(params)`
+
+| Param                  | Description                                                  |
+| ---------------------- | ------------------------------------------------------------ |
+| `startRow`, `endRow`   | The block wanted, `endRow` excluded.                         |
+| `sort`                 | `[{ colId, dir }]`                                           |
+| `filter`               | The filter model, by column id.                              |
+| `quickFilter`          | The quick filter text.                                       |
+| `advancedFilter`       | The cross-column filter, when one is set.                    |
+| `groupBy`, `groupKeys` | The grouped columns and the keys of the open groups above.   |
+| `parentId`             | Tree data: the id of the open row whose children are wanted. |
+| `signal`               | Aborted when the grid no longer needs the block.             |
+
+It returns `{ rows, rowCount?, totals? }`.
+
+### Methods
+
+| Method                                             | Description                                    |
+| -------------------------------------------------- | ---------------------------------------------- |
+| `refreshServerRows({ purge?, route?, parentId? })` | Loads rows again, keeping the scroll position. |
+| `applyServerTransaction(tx, { flash })`            | Changes loaded rows without a reload.          |
+| `refreshChildren(id)`                              | Reloads one group or tree level.               |
+
+### Events
+
+| Event                | Payload                                                   | Cancelable |
+| -------------------- | --------------------------------------------------------- | ---------- |
+| `rowsLoaded`         | `startRow`, `endRow`, `rowCount`, `groupKeys`, `parentId` | no         |
+| `rowsLoadError`      | `startRow`, `endRow`, `groupKeys`, `parentId`, `error`    | no         |
+| `transactionApplied` | `added`, `updated`, `removed`                             | no         |

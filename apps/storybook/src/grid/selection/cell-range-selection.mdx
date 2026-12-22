@@ -1,0 +1,101 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './cell-range-selection.stories';
+
+<Meta of={Stories} />
+
+# Cell & range selection
+
+One cell has the focus, and a range of cells around it is selected, as in a spreadsheet. Drag
+over cells, Shift+click or Shift+arrows to grow the range; Ctrl+A selects the whole sheet. The
+range is what copy, paste, Delete, the fill handle and the status bar's numbers act on. The grid
+holds one range at a time; Ctrl+click does not add a second one.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+The status bar that shows the range's numbers is the `statusBar` module
+(`gridnova/modules/status-bar`), registered by both entries.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+| Keys                                                          | Action                           |
+| ------------------------------------------------------------- | -------------------------------- |
+| Arrows, Tab / Shift+Tab                                       | Move the focus                   |
+| Shift + arrows, Shift+click, drag                             | Grow the range                   |
+| Ctrl + arrows, Home / End, Ctrl+Home / End, PageUp / PageDown | Jump                             |
+| Ctrl+A                                                        | Select all                       |
+| Delete / Backspace                                            | Clear the range (editable cells) |
+
+Ctrl is Cmd on a Mac. The stories here set `rowSelection: 'none'`: by default a click also
+selects the row (see [Row selection](?path=/docs/data-grid-selection-clipboard-row-selection--docs)).
+
+## From code
+
+A range is `{ startRow, endRow, startCol, endCol }`: indexes of the rows on the current page and
+of the columns as shown (pinned and special columns count).
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.setSelectedRange({ startRow: 2, endRow: 6, startCol: 4, endCol: 5 });
+grid.setSelectedRange(null); // clears it
+grid.setFocusedCell(10, 'customer'); // row index, column id or index
+grid.getSelectedRange(); // { startRow, startCol, endRow, endCol } or null
+grid.getFocusedCell(); // { rowIndex, colIndex, rowId, colId } or null
+```
+
+## Range summary
+
+`getRangeSummary(range?)` gives the numbers the status bar shows, for the selected range or one
+you pass. `statusBar: { aggregates: [...] }` picks which ones the bar shows.
+
+<Canvas of={Stories.Summary} />
+
+```ts
+const { cells, count, numbers, sum, avg, min, max } = grid.getRangeSummary();
+```
+
+`cells` counts the data cells of data rows, `count` those that are not blank, `numbers` those
+holding a number; `sum`, `avg`, `min` and `max` cover the numbers (`avg`, `min` and `max` are
+`null` when there are none).
+
+## Events
+
+<Canvas of={Stories.Events} />
+
+## Single cell only
+
+`enableRangeSelection: false` keeps the selection to the focused cell: no drag, no Shift, no
+Ctrl+A over the sheet, and no fill handle.
+
+<Canvas of={Stories.SingleCell} />
+
+## Reference
+
+### Grid options
+
+| Option                 | Type                                      | Default | Description                                    |
+| ---------------------- | ----------------------------------------- | ------- | ---------------------------------------------- |
+| `enableRangeSelection` | `boolean`                                 | `true`  | Ranges of cells by drag, Shift and Ctrl+A.     |
+| `statusBar`            | `boolean \| { rows, aggregates, panels }` | `false` | A bar under the grid with the range's numbers. |
+
+### Methods
+
+| Method                     | Description                                              |
+| -------------------------- | -------------------------------------------------------- |
+| `getSelectedRange()`       | The range, or `null`.                                    |
+| `setSelectedRange(range)`  | Selects a range; `null` clears it.                       |
+| `getFocusedCell()`         | The focused cell with its row and column ids, or `null`. |
+| `setFocusedCell(row, col)` | Focuses a cell by row index and column id or index.      |
+| `getRangeSummary(range?)`  | `{ cells, count, numbers, sum, avg, min, max }`.         |
+| `clearRange()`             | Clears the values in the range.                          |
+
+### Events
+
+| Event          | Payload                          | Cancelable |
+| -------------- | -------------------------------- | ---------- |
+| `rangeChanged` | `range: CellRange \| null`       | no         |
+| `focusChanged` | `position: CellPosition \| null` | no         |

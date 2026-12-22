@@ -1,0 +1,130 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './workbooks.stories';
+
+<Meta of={Stories} />
+
+# Workbooks
+
+`createWorkbook` makes a grid per sheet and a tab strip under them, as in Excel. Formulas read
+other sheets as `Sheet2!B3` or `'Q1 sales'!A1:C4`, and a change in one sheet works out the
+formulas of the others again.
+
+| Module         | Entry                             | In `gridnova` | In `gridnova/lite`                 |
+| -------------- | --------------------------------- | ------------- | ---------------------------------- |
+| core           | —                                 | yes           | yes                                |
+| formula-engine | `gridnova/modules/formula-engine` | yes           | yes                                |
+| excel          | `gridnova/modules/excel`          | yes           | no: add `excelModule` to `modules` |
+
+`createWorkbook` and `linkSheets` are exported by both entries. The excel module is needed only
+to export the workbook.
+
+## Basic
+
+Click a tab to show its sheet; double-click it (or F2) to rename it; the arrow keys move between
+tabs. Renaming a sheet rewrites the references to it.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+import { createWorkbook } from 'gridnova';
+
+const book = createWorkbook(el, {
+  sheets: [
+    { name: 'Orders', options: { columns, rowData: orders, spreadsheet: true, editable: true } },
+    { name: 'Rates', options: { columns: rateColumns, rowData: rates } },
+  ],
+  names: { Discount: 'Rates!$B$2' }, // shared by every sheet
+});
+// in Orders: gross: '=D1*(1+Rates!B1)', discounted: '=E1*(1-Discount)'
+book.setActiveSheet('Rates');
+book.renameSheet('Rates', 'Tax rates'); // references follow: 'Tax rates'!B1
+```
+
+A sheet's own `names` win over the workbook's.
+
+## Adding and removing sheets
+
+`newSheet` gives the options of a sheet the user adds with the + tab; without it there is no +
+tab, and returning null hides it.
+
+<Canvas of={Stories.AddSheets} />
+
+```ts
+book.addSheet('Extra', options); // returns its grid
+book.removeSheet('Extra'); // the last sheet cannot be removed; removing destroys its grid
+```
+
+## Linking grids without tabs
+
+`linkSheets` links grids made elsewhere, with no tab strip, and returns the linking object
+(`link`, `unlink`, `rename`, `defineName`, `dispose`). A reference to a sheet that is not linked
+gives `#REF!`.
+
+<Canvas of={Stories.Linked} />
+
+```ts
+const links = linkSheets({ Orders: ordersGrid, Rates: ratesGrid });
+links.defineName('Discount', 'Rates!$B$2');
+links.dispose();
+```
+
+## Copy and paste between sheets
+
+Copying in one sheet and pasting in another moves formulas as a paste inside one sheet does:
+`=B1*2` copied from Rates!B2 to Orders!C3 is `=C2*2` of Orders. A cut keeps reading the same
+cells: references without a sheet name get the source sheet's (`=Rates!B1*2`), and references to
+the cut cells in other sheets follow them, as in Excel.
+
+## Export
+
+<Canvas of={Stories.Export} />
+
+```ts
+book.exportExcel('book'); // one .xlsx, a sheet per grid
+book.getExcelBytes({ Orders: { onlySelected: true } }); // export options by sheet name
+```
+
+To open an `.xlsx` file as a workbook, with its formulas across sheets, see `importWorkbook` in
+Import & export.
+
+## What it does not do
+
+Sheets stay separate grids: each has its own options, undo history and change tracking. There is
+no workbook-wide undo. `rewriteReferences(formula, fn)` is exported for apps that store formulas
+elsewhere.
+
+## Reference
+
+### `WorkbookOptions`
+
+| Option        | Type                            | Default   | Description                                                                     |
+| ------------- | ------------------------------- | --------- | ------------------------------------------------------------------------------- |
+| `sheets`      | `{ name, options }[]`           |           | A grid per sheet.                                                               |
+| `activeSheet` | `string \| number`              | the first | The sheet shown first.                                                          |
+| `names`       | `Record<string, string>`        |           | Names every sheet can use.                                                      |
+| `tabs`        | `boolean`                       | `true`    | The tab strip under the sheets.                                                 |
+| `newSheet`    | `(name) => GridOptions \| null` |           | Options of a sheet added with the + tab.                                        |
+| `localeText`  | `Partial<LocaleText>`           |           | `workbookTabs`, `workbookAddSheet`, `workbookRenameSheet`, `workbookSheetName`. |
+
+### Workbook members
+
+| Member                                                        | Description                                               |
+| ------------------------------------------------------------- | --------------------------------------------------------- |
+| `sheets()`, `getSheet(name)`, `activeSheet`, `activeGrid`     | The sheets and their grids; names match without case.     |
+| `setActiveSheet(name)`                                        | Shows a sheet.                                            |
+| `addSheet(name?, options)`, `removeSheet(name)`               | Adds or removes a sheet.                                  |
+| `renameSheet(from, to)`                                       | Rewrites references to the sheet in every sheet and name. |
+| `defineName(name, formula)`, `getNames()`                     | The workbook's names.                                     |
+| `getExcelBytes(options?)`, `exportExcel(fileName?, options?)` | Export options by sheet name.                             |
+| `destroy()`                                                   | Destroys every grid.                                      |
+
+### Events (`book.on`)
+
+| Event            | Payload      |
+| ---------------- | ------------ |
+| `sheetActivated` | `name`       |
+| `sheetAdded`     | `name`       |
+| `sheetRemoved`   | `name`       |
+| `sheetRenamed`   | `from`, `to` |
+
+`on` returns a function that unsubscribes.

@@ -1,0 +1,184 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Introduction/Frameworks" />
+
+# Frameworks
+
+The core works in any page. Each wrapper makes it a component of a framework, passes options and
+events through, and lets cells hold the framework's own components. Each re-exports the core's
+API and types. The demos in these docs use the core directly, so they show what every wrapper
+renders.
+
+| Package            | What                                                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------- |
+| `gridnova`         | The grid, no dependencies: `createGrid(el, options)`                                     |
+| `gridnova-react`   | `<GridNova>` component; JSX in cells through portals                                     |
+| `gridnova-vue`     | `<GridNova>` component for Vue 3; vnodes in cells                                        |
+| `gridnova-angular` | `<gn-grid>` standalone component; `ngCell(Component, inputs)` in cells                   |
+| `gridnova-svelte`  | `<GridNova>` component for Svelte 5; `cell(Component, props)` in cells                   |
+| `gridnova-element` | `<gridnova-grid>` custom element, for any page; a one-file script-tag build with the CSS |
+
+The wrappers import `gridnova`, so they have every module; they have no lite build.
+
+## Vanilla
+
+```ts
+import { createGrid } from 'gridnova';
+import 'gridnova/style.css';
+
+const grid = createGrid(el, { columns, rowData, getRowId: (r) => r.id, editable: true });
+grid.on('cellValueChanged', (e) => console.log(e.colId, e.newValue));
+```
+
+## React
+
+```tsx
+import { useMemo, useRef } from 'react';
+import { GridNova, type GridApi, type ColumnDef } from 'gridnova-react';
+import 'gridnova/style.css';
+
+export function Orders({ rows }: { rows: Order[] }) {
+  const grid = useRef<GridApi<Order>>(null);
+  const columns = useMemo<ColumnDef<Order>[]>(
+    () => [
+      { field: 'code', header: 'Order', pinned: 'left' },
+      { field: 'qty', header: 'Qty', type: 'number', aggregate: 'sum' },
+    ],
+    [],
+  );
+  return (
+    <div style={{ height: 500 }}>
+      <GridNova<Order>
+        ref={grid}
+        columns={columns}
+        rowData={rows}
+        getRowId={(r) => r.id}
+        editable
+        onCellValueChanged={(e) => console.log(e.colId, e.newValue)}
+      />
+    </div>
+  );
+}
+```
+
+Every option is a prop and every event an `on…` prop. Keep `columns` and `rowData`
+referentially stable: a new array replaces them.
+
+## Vue
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+import { GridNova } from 'gridnova-vue';
+import 'gridnova/style.css';
+
+const grid = ref();
+const columns = [
+  { field: 'code', header: 'Order', pinned: 'left' },
+  { field: 'qty', header: 'Qty', type: 'number', aggregate: 'sum' },
+];
+const rows = ref([{ id: 1, code: 'SO-1', qty: 3 }]);
+</script>
+
+<template>
+  <div style="height: 500px">
+    <GridNova
+      ref="grid"
+      :columns="columns"
+      :row-data="rows"
+      :options="{ editable: true, getRowId: (r) => r.id }"
+      @cell-value-changed="(e) => console.log(e)"
+    />
+  </div>
+</template>
+```
+
+`columns` and `rowData` are props, the other options go in `options`, events are kebab-case.
+The grid API is `api` on the component ref.
+
+## Angular
+
+```ts
+import { Component } from '@angular/core';
+import { GnGridComponent, type NgColumnDef, type NgGridOptions } from 'gridnova-angular';
+
+@Component({
+  selector: 'app-orders',
+  imports: [GnGridComponent],
+  template: `
+    <gn-grid
+      #grid
+      style="height: 500px"
+      [columns]="columns"
+      [rowData]="rows"
+      [options]="options"
+      (cellValueChanged)="onChange($event)"
+    />
+    <button (click)="grid.api?.save()">Save</button>
+  `,
+})
+export class OrdersComponent {
+  rows = [{ id: 1, code: 'SO-1', qty: 3 }];
+  columns: NgColumnDef<(typeof this.rows)[number]>[] = [
+    { field: 'code', header: 'Order', pinned: 'left' },
+    { field: 'qty', header: 'Qty', type: 'number', aggregate: 'sum' },
+  ];
+  options: NgGridOptions<(typeof this.rows)[number]> = { getRowId: (r) => r.id, editable: true };
+  onChange(e: { colId: string; newValue: unknown }) {
+    console.log(e.colId, e.newValue);
+  }
+}
+```
+
+Add the stylesheet once: `@import 'gridnova/style.css';` in the global styles.
+
+## Svelte
+
+```svelte
+<script lang="ts">
+  import { GridNova, type Grid } from 'gridnova-svelte';
+  import 'gridnova/style.css';
+
+  let api = $state<Grid<Order> | null>(null);
+  let rows = $state.raw<Order[]>([{ id: 1, code: 'SO-1', qty: 3 }]);
+  const columns = [
+    { field: 'code', header: 'Order', pinned: 'left' },
+    { field: 'qty', header: 'Qty', type: 'number', aggregate: 'sum' },
+  ];
+</script>
+
+<div style="height: 500px">
+  <GridNova bind:api {columns} rowData={rows} getRowId={(r) => r.id} editable />
+</div>
+```
+
+## Custom element
+
+```html
+<gridnova-grid id="orders" row-numbers editable style="height: 500px"></gridnova-grid>
+
+<script type="module">
+  import 'gridnova-element/define';
+  import 'gridnova/style.css';
+
+  const grid = document.getElementById('orders');
+  grid.columns = [
+    { field: 'code', header: 'Order', pinned: 'left' },
+    { field: 'qty', header: 'Qty', type: 'number', aggregate: 'sum' },
+  ];
+  grid.rowData = [{ id: 1, code: 'SO-1', qty: 3 }];
+  grid.addEventListener('gn-cell-value-changed', (e) => console.log(e.detail.newValue));
+</script>
+```
+
+Without a bundler, `gridnova-element.global.js` holds the grid, the element and the CSS in one
+file.
+
+## Server rendering
+
+Every package imports on Node without a DOM. Each component renders on the server to an empty
+element of class `gn-host`, and the grid is created in the browser after hydration. Give that
+element a height with CSS so the page does not jump. Tested with the frameworks' own server
+renderers, not inside Next.js, Nuxt, SvelteKit or Angular SSR builds.
+
+Each package's README in the repository has its full API.

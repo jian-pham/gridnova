@@ -1,0 +1,72 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './keyboard.stories';
+
+<Meta of={Stories} />
+
+# Keyboard & accessibility
+
+The SVG of a chart is one image to assistive technology, so the chart adds its own way in: the
+plot is one Tab stop, the arrow keys move between the marks, and the focused mark's tooltip is
+read out. The same works for range charts and pivot charts.
+
+| Module | Entry                     | In `gridnova` | In `gridnova/lite`                  |
+| ------ | ------------------------- | ------------- | ----------------------------------- |
+| charts | `gridnova/modules/charts` | yes           | no: add `chartsModule` to `modules` |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+| Key           | Does                                                                        |
+| ------------- | --------------------------------------------------------------------------- |
+| Tab           | Focuses the plot (`role="group"`), one stop for the whole chart.            |
+| Left / Right  | Along a series: the next or previous category.                              |
+| Up / Down     | Across the series of one category.                                          |
+| Home / End    | The first and last mark.                                                    |
+| Enter / Space | With `crossFilter`: filters on the category, or clears it, as a click does. |
+
+- The focused mark is outlined (`.gn-chart-focus`) and its tooltip is read by a polite live
+  region (`.gn-chart-live`).
+- The keys stay in the chart: they do not reach the grid.
+- The outline is left out of `toSvg`, `toPng` and the exports.
+
+## Heatmap
+
+A heatmap's categories are rows, so the keys turn round: Up / Down go down the rows of a series,
+Left / Right across the series of a row.
+
+<Canvas of={Stories.Heatmap} />
+
+## Marks without a series
+
+Pie slices, treemap tiles, waterfall steps, histogram bins and boxes go in drawing order with any
+arrow key.
+
+<Canvas of={Stories.Slices} />
+
+## Labels and texts
+
+- The plot is labelled by `chartMarks`, or `chartMarksFilter` when it cross-filters. Filtering
+  says so with `chartFiltered` and `chartUnfiltered`. These are keys of `localeText`.
+- The SVG's `aria-label` lists every series; each mark has a tooltip with its value.
+- A secondary-axis series is marked `(→)` in the legend and drawn dashed, so the axis is never told
+  by color alone.
+- Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme.
+
+## Reference
+
+### `localeText` keys
+
+| Key                | Used for                                |
+| ------------------ | --------------------------------------- |
+| `chartMarks`       | The plot's label.                       |
+| `chartMarksFilter` | The plot's label when it cross-filters. |
+| `chartFiltered`    | Read out when Enter filters.            |
+| `chartUnfiltered`  | Read out when Enter clears the filter.  |
+
+### CSS classes
+
+| Class             | Element                               |
+| ----------------- | ------------------------------------- |
+| `.gn-chart-focus` | The outline of the focused mark.      |
+| `.gn-chart-live`  | The live region that reads marks out. |

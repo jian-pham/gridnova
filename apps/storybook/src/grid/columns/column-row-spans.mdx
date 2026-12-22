@@ -1,0 +1,77 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './column-row-spans.stories';
+
+<Meta of={Stories} />
+
+# Column & row spans
+
+A cell can run over the columns to its right (`colSpan`) or the rows below it (`rowSpan`): a
+section title across a row, an order over its lines. A third option, `merge`, only draws equal
+neighbours as one box. All three are column options, worked out per cell.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+Merged cells chosen by the user, as in a spreadsheet, belong to spreadsheet mode and are not
+on this page.
+
+## Column spans
+
+`colSpan(params)` returns how many columns the cell covers, itself included.
+
+<Canvas of={Stories.ColSpan} />
+
+```ts
+{ field: 'customer', colSpan: (p) => (p.row.section ? 4 : 1) }
+```
+
+- A span stops at the edge of its pinned side.
+- The covered cells are not drawn; the arrows step over them, and a range that touches the
+  spanning cell takes all of it.
+- Copy and export still see every column's value.
+
+## Row spans
+
+`rowSpan(params)` returns how many rows the cell covers. Unlike `merge`, a row span is one real
+cell: it shows, edits and validates the value of its first row.
+
+<Canvas of={Stories.RowSpan} />
+
+```ts
+{ field: 'order', rowSpan: (p) => p.row.lineCount ?? 1 }
+```
+
+- **Where it stops.** Before a group row, a loading row (server data), a cell under a
+  `colSpan`, and at the end of the page. It works in pinned columns. On the same column
+  `rowSpan` wins over `merge`.
+- **Scrolling.** The cell is drawn while any of its rows is in view.
+- **Keyboard and mouse.** One focus stop: a click anywhere on it, and Up / Down, land on its
+  first row; Down goes on below the whole span.
+- **The covered cells** are not drawn (`aria-hidden`), are read-only (paste, fill and Delete
+  skip them) and copy as blank.
+- **Export.** Excel gets a merged cell; CSV has the value on the first row and blanks under it;
+  print uses `rowspan`; the PDF draws one box per span and page.
+- **Accessibility.** The cell has `aria-rowspan`.
+- Pinned rows (`pinnedTopRowData`, `pinnedBottomRowData`) do not span.
+
+## Merging equal values
+
+`merge: true` draws neighbouring rows with the same value as one box; `merge: (a, b) => boolean`
+decides which rows go together. It is visual only: each row keeps its own value, and blanks
+and group rows never merge.
+
+<Canvas of={Stories.Merge} />
+
+## Reference
+
+### Column options
+
+| Option    | Type                           | Description                                        |
+| --------- | ------------------------------ | -------------------------------------------------- |
+| `colSpan` | `(params) => number`           | Columns the cell covers, within its pinned side.   |
+| `rowSpan` | `(params) => number`           | Rows the cell covers: one real, editable cell.     |
+| `merge`   | `boolean \| (a, b) => boolean` | Draws equal neighbours down the column as one box. |
+
+`params` is the cell's `{ value, row, node, column, rowIndex, api }`; in exports `rowIndex` is the
+row's place in the exported rows.

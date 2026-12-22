@@ -1,0 +1,142 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './menus.stories';
+
+<Meta of={Stories} />
+
+# Menus
+
+The grid draws its own menus, themed with the rest of it: the header menu, the group header menu
+and, when a feature needs one, the cell menu. Each takes a function that gets the built-in items
+and returns the menu to show, so you can drop, reorder or add items. `openMenu` shows a menu of
+your own anywhere.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+- **Header menu** (right-click a header): sort, pin, move left / right, column width, autosize,
+  group by, hide, and a **Columns** submenu to show or hide columns.
+- **Group header menu** (right-click a column with `children`): pin, autosize and hide all the
+  group's columns at once, and the same **Columns** submenu.
+- Arrow keys, Enter and Escape work in every menu. Shift+F10 or the Menu key opens the menu of
+  the focused header or cell. **Move left / right** and **Column width…** are the keyboard ways to
+  reorder and resize columns without a drag.
+
+## Header menu items
+
+`headerMenu({ column, items })` returns the items to show. Built-in items have ids, so a filter
+finds them.
+
+<Canvas of={Stories.HeaderMenu} />
+
+```ts
+headerMenu: ({ column, items }) => [
+  ...items.filter((i) => i === 'separator' || i.id !== 'groupBy'), // drop an item by id
+  'separator',
+  { label: 'Copy header', icon: copyIcon, action: () => navigator.clipboard.writeText(column.header) },
+],
+```
+
+Header item ids: `sortAsc`, `sortDesc`, `clearSort`, `filter`, `pinLeft`, `pinRight`, `unpin`,
+`moveLeft`, `moveRight`, `columnWidth`, `autosize`, `autosizeAll`, `groupBy`, `hide`, `columns`.
+The group menu uses `pinLeft`, `pinRight`, `unpin`, `autosize`, `autosizeAll`, `hide` and
+`columns`; change it with `headerGroupMenu({ group, columns, items })`.
+
+## Cell menu
+
+Cells have a built-in menu only when a feature needs one: `notes` (`addNote` / `editNote`,
+`deleteNote`), `userFormatting` (`bold`, `italic`, `underline`, `textColor`, `fillColor`, `align`,
+`clearFormats`), spreadsheet mode (row insert and delete), and **Fill series** when the fill
+handle is on. Without any of them, a right click on a cell shows the browser's menu.
+
+`cellMenu(params)` gets the cell (`node`, `column`, `value`, `rowIndex`, …), the `event` and the
+built-in `items`, and returns the items to show. It runs for every cell, so it can add a menu to
+cells that have none; an empty list leaves the browser's menu.
+
+<Canvas of={Stories.CellMenu} />
+
+```ts
+cellMenu: ({ node, column, items }) =>
+  node.group
+    ? []
+    : [
+        ...items,
+        'separator',
+        { id: 'copy', label: 'Copy', hint: 'Ctrl+C', action: () => grid.copySelection() },
+        { id: 'editRow', label: 'Edit row…', action: () => grid.openRowForm(node.id) },
+      ],
+```
+
+## A menu of your own
+
+A `cellContextMenu` (or `headerContextMenu`, `headerGroupContextMenu`) handler that calls
+`event.preventDefault()` replaces the built-in menu. `openMenu(items, { x, y })` shows any items in
+the grid's style. Right-clicking inside the selected range keeps the range, so Copy takes all of
+it.
+
+<Canvas of={Stories.OwnMenu} />
+
+```ts
+grid.on('cellContextMenu', (e) => {
+  e.event.preventDefault();
+  grid.openMenu([{ label: 'Copy', hint: 'Ctrl+C', action: () => grid.copySelection() }], {
+    x: e.event.clientX,
+    y: e.event.clientY,
+  });
+});
+```
+
+## Turning menus off
+
+`headerMenu: false` turns the header and group header menus off; `cellMenu: false` turns the
+built-in cell items off. The context menu events still fire.
+
+<Canvas of={Stories.Off} />
+
+## Reference
+
+### `MenuItem`
+
+`'separator'`, or:
+
+| Field       | Type         | Description                                      |
+| ----------- | ------------ | ------------------------------------------------ |
+| `id`        | `string`     | Stable id, so a menu function can find the item. |
+| `label`     | `string`     | Text.                                            |
+| `icon`      | `IconSpec`   | SVG or HTML string, element, or function.        |
+| `hint`      | `string`     | Text on the right, e.g. a shortcut.              |
+| `checked`   | `boolean`    | Shows a check mark.                              |
+| `disabled`  | `boolean`    |                                                  |
+| `className` | `string`     | Extra class on the item.                         |
+| `action`    | `() => void` | Runs when chosen; the menu closes first.         |
+| `items`     | `MenuItem[]` | A submenu.                                       |
+
+### Grid options
+
+| Option            | Type                                                                         | Default | Description                                              |
+| ----------------- | ---------------------------------------------------------------------------- | ------- | -------------------------------------------------------- |
+| `headerMenu`      | `boolean \| ({ column, items }) => MenuItem[]`                               | `true`  | The header menu.                                         |
+| `headerGroupMenu` | `boolean \| ({ group, columns, items }) => MenuItem[]`                       | `true`  | The group header menu; off with `headerMenu: false` too. |
+| `cellMenu`        | `boolean \| ({ node, column, value, rowIndex, event, items }) => MenuItem[]` | `true`  | The cell menu's items.                                   |
+
+### Methods
+
+| Method                       | Description                                                          |
+| ---------------------------- | -------------------------------------------------------------------- |
+| `openMenu(items, { x, y })`  | Opens a menu at viewport coordinates.                                |
+| `openHeaderMenu(colId, at?)` | Opens a column's header menu, below its header unless `at` is given. |
+| `closeMenu()`                | Closes the open menu.                                                |
+
+### Events
+
+| Event                    | Payload                     | Cancelable                                       |
+| ------------------------ | --------------------------- | ------------------------------------------------ |
+| `cellContextMenu`        | cell params, `event`        | `event.preventDefault()` hides the built-in menu |
+| `headerContextMenu`      | `column`, `event`           | `event.preventDefault()` hides the built-in menu |
+| `headerGroupContextMenu` | `group`, `columns`, `event` | `event.preventDefault()` hides the built-in menu |
+
+Menu texts are in `localeText` (`menuSortAsc`, …).

@@ -1,0 +1,113 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './row-form.stories';
+
+<Meta of={Stories} />
+
+# Row form
+
+A dialog that edits one row, or adds one, with a field per column. Open it from code with
+`openRowForm`, or make it what editing opens with `editType: 'form'`. The form checks the row
+as a whole before it closes, and writes it as one change.
+
+| Module    | Entry                       | In `gridnova` | In `gridnova/lite` |
+| --------- | --------------------------- | ------------- | ------------------ |
+| `rowForm` | `gridnova/modules/row-form` | yes           | yes                |
+
+## Basic
+
+With `editType: 'form'`, Enter, F2, typing a character, a double click and `startEditing()`
+open the form on the cell's row, where that cell could be edited. Paste, fill, Delete and
+`setValue` still write cells directly.
+
+<Canvas of={Stories.Basic} />
+
+The form is a modal `<dialog>` named by its title: Tab stays inside it, Escape cancels, and the
+keyboard starts in the field of the cell that opened it. A key typed on the cell goes into that
+field.
+
+## Add and edit from code
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+await grid.openRowForm(rowId); // edit: resolves with the saved row, or null when cancelled
+await grid.openRowForm(null, { initial: { id: crypto.randomUUID() } }); // add
+await grid.openRowForm(rowId, { focus: 'qty', title: 'Change quantity', layout: { columns: 1 } });
+```
+
+A new row goes in through `addRows` (one undo step; `beforeRowsAdd` can refuse it, and the form
+then resolves with null). An edit writes the changed fields in one undo step, with source
+`'form'`; `beforeCellValueChange` sees them.
+
+## Layout and groups
+
+Every shown data column gets a field, in column order; `form: false` on a column leaves it out.
+A column with `editable: false` shows its value, read-only. A column hidden in the grid shows
+only in the form when the layout lists it or it has its own `form` settings.
+
+<Canvas of={Stories.Layout} />
+
+```ts
+form: {
+  columns: 3, // fields per line, 1 to 4 (default 2)
+  fields: ['code', 'customer'], // these first; the others follow in column order
+  groups: [
+    { title: 'Shipping', fields: ['country', 'port', 'due'] },
+    { title: 'Notes', fields: ['note', 'internalNote'], columns: 1 },
+  ],
+},
+columns: [{ field: 'note', form: { span: 2, placeholder: 'Optional' } }],
+```
+
+- A group is a `<fieldset>` with its title as `<legend>`; fields in no group come after the
+  groups. Titles are your own text: translate them yourself.
+- `form.span` on a column is how many of the form's columns its field takes.
+- A window narrower than 520 px stacks every field in one column.
+
+## Editors and checks
+
+Columns without an `editor` get the form's own fields: a text box, the number box, a drop-down,
+a check box, the date box, and a search box for `lookup` columns. A column that names another
+editor (`textarea`, `multiselect`, `treeselect`, `datetime`, `rating`, a custom one…) gets that
+editor in its field, with the form's draft as its `row`. Lists that depend on the row follow
+the draft (see [Dependent options](?path=/docs/data-grid-editing-dependent-options-server-lookups--docs)).
+
+<Canvas of={Stories.Checks} />
+
+Save checks every field's `required`, `rules` and `validator` against the draft, and
+`rowValidator`. Messages show under their fields and the keyboard goes to the first one. Then
+the form asks every `asyncValidator` at once and waits (`localeText.formChecking`); a refusal
+shows on its field and the form stays open. Closing the form aborts those checks.
+
+## Reference
+
+### Grid options
+
+| Option     | Type                             | Default  | Description                                      |
+| ---------- | -------------------------------- | -------- | ------------------------------------------------ |
+| `editType` | `'cell' \| 'row' \| 'form'`      | `'cell'` | `'form'` opens the row form when editing starts. |
+| `form`     | `{ fields?, groups?, columns? }` |          | The form's layout.                               |
+
+### Column options
+
+| Option | Type                               | Description                                             |
+| ------ | ---------------------------------- | ------------------------------------------------------- |
+| `form` | `false \| { span?, placeholder? }` | `false` leaves the column out; `span` widens its field. |
+
+### Methods
+
+| Method                                                   | Description                                                       |
+| -------------------------------------------------------- | ----------------------------------------------------------------- |
+| `openRowForm(rowId?, { title, initial, focus, layout })` | Opens the form; `null` adds. Resolves with the saved row or null. |
+
+### Events
+
+| Event           | Payload                             | Cancelable |
+| --------------- | ----------------------------------- | ---------- |
+| `beforeRowForm` | `node` (null when adding), `colId`  | yes        |
+| `rowFormOpen`   | `node`                              | no         |
+| `rowFormSaved`  | `node`, `row`, `isNew`              | no         |
+| `rowFormClose`  | `node`, `row` (null when cancelled) | no         |
+
+Texts: `formAddTitle`, `formEditTitle`, `formSave`, `formCancel`, `formChecking`,
+`formLookupNoResults` and `formLookupNoMatch` in `localeText`.

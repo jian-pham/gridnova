@@ -1,0 +1,119 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './cell-formats.stories';
+
+<Meta of={Stories} />
+
+# Cell formats
+
+Formats on single cells, as in a spreadsheet: bold, italic, underline, text color, fill,
+alignment, number format codes, borders and fonts. Users set them with Ctrl+B / I / U and the cell
+menu; code sets them with `cellFormats` and `setCellFormat`.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+Writing formats into Excel files needs the excel module, which `gridnova/lite` does not register.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  cellFormats: [{ rowId: 7, colId: 'q1', format: { bold: true, background: '#fef9c3' } }],
+});
+```
+
+Precedence: the column's `align` and `conditionalFormats` < the cell format < the column's
+`cellStyle` (code has the last word). Formats are drawn as inline styles (alignment as the
+`gn-align-*` class), and the cell gets `gn-cell-formatted`.
+
+## User formatting
+
+`userFormatting: true` lets the user format the selected range: Ctrl+B / I / U, and the cell
+menu (bold, italic, underline, text color, fill color, align, clear formats). An object picks the
+menu's colors: `{ textColors, fillColors }`.
+
+<Canvas of={Stories.UserFormatting} />
+
+Ctrl+B / I / U turn the style on for the whole range, or off when the focused cell already has
+it, as Excel does.
+
+## Number formats, borders and fonts
+
+<Canvas of={Stories.NumberFormats} />
+
+- `numberFormat` is an Excel number format code (`#,##0.00`, `0%`, `d mmm yyyy`): the cell shows
+  its number or date through it instead of the column's format. Colors (`[Red]`), padding (`_)`)
+  and fill (`*`) are left out of the text.
+- Borders are CSS borders (`1px solid #000`): `borderTop`, `borderRight`, `borderBottom`,
+  `borderLeft`, and the diagonals `borderDiagonalDown` (top left to bottom right) and
+  `borderDiagonalUp`.
+- `fontFamily` is a font name, `fontSize` a size in points.
+- `gradient` is a CSS `linear-gradient()` or `radial-gradient(circle at x% y%, …)` of hex or
+  `rgb()` stops, drawn over `background`.
+- The cell menu sets none of these; an Excel import with `includeCellFormats: 'full'` does, and
+  the Excel export writes them back.
+
+## From code
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.setCellFormat([{ rowId: 7, colId: 'price' }], { color: '#dc2626', bold: null }); // null removes
+grid.setCellFormat({ startRow: 0, endRow: 4, startCol: 1, endCol: 2 }, { align: 'center' });
+grid.setCellFormat(cells, null); // clears the whole format
+grid.on('cellFormatChanged', () => api.saveFormats(grid.getCellFormats()));
+```
+
+- Formats belong to the row id and column id, are undoable, do not mark rows changed, are not
+  sent by `save()` and are **not part of `getState()`**: save them yourself, as above.
+- `setRowData` keeps the formats of rows still there; `commitChanges` drops those of deleted
+  rows.
+- Group, pinned and pivot rows cannot be formatted.
+- Copy puts the formats on the clipboard as HTML; a paste takes them with `pasteFormats`. The
+  fill handle moves values only.
+- `exportExcel` and `exportWorkbook` write formats as cell styles. Print and PDF draw them with
+  `includeCellFormats: true`, Word by default.
+
+## Reference
+
+### Options
+
+| Option           | Type                                                          | Default | Description                                        |
+| ---------------- | ------------------------------------------------------------- | ------- | -------------------------------------------------- |
+| `userFormatting` | `boolean \| { textColors?: string[], fillColors?: string[] }` | `false` | Ctrl+B / I / U and the cell menu.                  |
+| `cellFormats`    | `CellFormatEntry[]` (`{ rowId, colId, format }`)              |         | Formats to start with.                             |
+| `pasteFormats`   | `boolean`                                                     | `false` | A paste takes the formats in the clipboard's HTML. |
+
+### `CellFormat`
+
+| Setting                                                  | Type                            | Description                                                             |
+| -------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------- |
+| `bold`, `italic`, `underline`                            | `boolean`                       |                                                                         |
+| `color`, `background`                                    | `string`                        | CSS colors.                                                             |
+| `gradient`                                               | `string`                        | A CSS gradient over `background`.                                       |
+| `align`                                                  | `'left' \| 'center' \| 'right'` |                                                                         |
+| `numberFormat`                                           | `string`                        | An Excel number format code.                                            |
+| `borderTop`, `borderRight`, `borderBottom`, `borderLeft` | `string`                        | CSS borders.                                                            |
+| `borderDiagonalUp`, `borderDiagonalDown`                 | `string`                        | CSS borders.                                                            |
+| `fontFamily`                                             | `string`                        | A font name.                                                            |
+| `fontSize`                                               | `number`                        | Points.                                                                 |
+| `locked`                                                 | `boolean`                       | See [Sheet protection](?path=/docs/spreadsheet-sheet-protection--docs). |
+
+### Methods
+
+| Method                         | Description                                                                                               |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `setCellFormat(cells, format)` | `cells`: `{ rowId, colId }[]` or a range. A value sets, null removes, a missing key keeps; `null` clears. |
+| `getCellFormat(rowId, colId)`  | The cell's format, or null.                                                                               |
+| `getCellFormats()`             | Every format of the rows the grid has.                                                                    |
+
+### Events
+
+| Event               | Payload                                                    | Cancelable |
+| ------------------- | ---------------------------------------------------------- | ---------- |
+| `cellFormatChanged` | `changes: { rowId, colId, oldFormat, format }[]`, `source` | no         |
+
+`source` is `edit`, `api`, `paste`, `undo` or `redo`; the event fires once per operation.

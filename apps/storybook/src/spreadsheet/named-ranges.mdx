@@ -1,0 +1,91 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './named-ranges.stories';
+
+<Meta of={Stories} />
+
+# Named ranges & arrays
+
+Names let formulas read a range or a constant by name, as Excel's Name Manager does. Arrays let a
+formula work on ranges cell by cell, and spill a result of several cells into the cells around
+it, as in Excel 365.
+
+| Module         | Entry                             | In `gridnova` | In `gridnova/lite`                   |
+| -------------- | --------------------------------- | ------------- | ------------------------------------ |
+| formula-engine | `gridnova/modules/formula-engine` | yes           | yes                                  |
+| formulas       | `gridnova/modules/formulas`       | yes           | no: add `formulaModule` to `modules` |
+
+`names` and `defineName` are in the core; the functions (`SUM`, `SORT`, …) are the formulas
+module.
+
+## Named ranges
+
+`names` maps a name to a reference or to any formula, with or without `=`.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  names: { Prices: 'B1:B5', TaxRate: '0.1', Rates: 'Sheet2!$A$1:$B$5' },
+});
+// =SUM(Prices) * TaxRate
+grid.defineName('TaxRate', '0.2'); // add or change
+grid.defineName('TaxRate', null); // remove
+grid.getNames();
+```
+
+- A name starts with a letter or `_` and must not read as a cell address (`B2` is refused:
+  `defineName` throws).
+- A column or field spelled the same wins over a name; an unknown name still reads as an empty
+  field.
+- Typing a name into the name box selects its range.
+- In a workbook, names can point at other sheets and the workbook has names of its own: see
+  [Workbooks](?path=/docs/spreadsheet-workbooks--docs).
+
+## LAMBDA in a name
+
+A name holding a `LAMBDA` is called like a built-in function, and may call itself.
+
+<Canvas of={Stories.Lambda} />
+
+```ts
+names: { Tax: 'LAMBDA(amount, ROUND(amount * 0.07, 2))' },
+// =Tax(B2)
+// =LET(total, B3 * C3, total + Tax(total))
+```
+
+`LET` names win over a column, field or named range spelled the same. Optional parameters
+(`[x]`) and `ISOMITTED` are not supported.
+
+## Arrays and spilling
+
+Arithmetic, `&` and comparisons work cell by cell on ranges: `=SUM(B1:B3*C1:C3)`,
+`=FILTER(A1:A9, C1:C9 > 15)`. A single value, row or column is repeated to the other range's
+size; cells past the smaller range give `#N/A`.
+
+<Canvas of={Stories.Spill} />
+
+A formula whose result has more than one cell (`=SEQUENCE(3, 2)`, `=SORT(A1:A9)`, `=B1:B3*2`)
+shows its first value and **spills** the rest into the cells below and to the right.
+
+- Spilled cells show the values but stay empty: their raw value is unchanged and the formula bar
+  shows nothing.
+- The formula gives `#SPILL!` when a cell in the way holds a value, belongs to a `formula`
+  column, is claimed by another spill, or lies past the last row or column.
+- **Not supported:** the spill range operator (`A1#`); spilled cells are not outlined.
+
+Array constants are written `{1,2;3,4}` (values split by `,`, rows by `;`).
+
+## Reference
+
+### Options
+
+| Option  | Type                     | Default | Description                  |
+| ------- | ------------------------ | ------- | ---------------------------- |
+| `names` | `Record<string, string>` |         | Name → reference or formula. |
+
+### Methods
+
+| Method                      | Description                                |
+| --------------------------- | ------------------------------------------ |
+| `defineName(name, formula)` | Adds or changes a name; `null` removes it. |
+| `getNames()`                | The grid's names.                          |

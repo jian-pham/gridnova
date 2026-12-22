@@ -1,0 +1,123 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './lazy-tree.stories';
+
+<Meta of={Stories} />
+
+# Lazy tree children
+
+A tree too big to send at once can load each row's children when it opens. With rows in memory,
+give `treeData.getChildren`; with a `dataSource`, the data source gets the open row's id as
+`parentId`. Either way `treeData.isParent` says which rows can open before their children are
+known.
+
+| Module                                   | Entry                          | In `gridnova` | In `gridnova/lite` |
+| ---------------------------------------- | ------------------------------ | ------------- | ------------------ |
+| `lazyTreeModule`                         | `gridnova/modules/lazy-tree`   | yes           | yes                |
+| `serverRowsModule` (with a `dataSource`) | `gridnova/modules/server-rows` | yes           | yes                |
+
+The tree itself is on [Tree data](?path=/docs/data-grid-data-tree-data--docs).
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns: [
+    { field: 'name', tree: true },
+    { field: 'size', type: 'number' },
+  ],
+  rowData: await fetchTop(),
+  getRowId: (r) => r.id,
+  treeData: {
+    isParent: (r) => r.hasChildren,
+    getChildren: (parent, { signal }) =>
+      fetch(`/api/folders/${parent.id}/children`, { signal }).then((r) => r.json()),
+  },
+});
+```
+
+- Opening a row with `isParent` true and no children calls `getChildren` once; a loading row
+  (grey bars, `aria-busy` on the parent) shows until it resolves. Closing and opening again does
+  not ask again. A row whose children come back empty becomes a leaf.
+- The children are the server's rows: no row state (I/U/D), no undo step, as with
+  `applyTransaction`. The user can still edit, add and delete them as usual.
+- Rows open by default (`defaultExpanded`) or restored open load as soon as they show.
+- Filters and sort work on the rows loaded so far.
+
+## Errors and retry
+
+On failure the parent shows an error row, "Could not load the rows", with a **Retry** button
+(Enter on the row does the same), and `childrenLoadError` fires. `node.childrenState` is
+`'loading'`, `'error'` or `'loaded'`. `refreshChildren(id)` loads a row's children again.
+
+<Canvas of={Stories.Errors} />
+
+## Expand all
+
+`expandAll()` opens every row that `isParent` says can open and loads its children; rows that
+arrive after it open and load too, until `collapseAll()` or new data. In memory that loads the
+whole tree, one request per parent. `collapseAll()` keeps the loaded children.
+
+<Canvas of={Stories.ExpandAll} />
+
+## From a data source
+
+With a `dataSource`, `treeData.isParent` and no `groupBy`, each open row's children load in
+blocks of `serverBlockSize`, with `parentId` set (and the sort and filters); the top level comes
+without it. `getChildCount(row)` can size a level before it loads. Open rows stay open across a
+new sort or filter, and are part of the saved state.
+
+<Canvas of={Stories.FromDataSource} />
+
+```ts
+createGrid(el, {
+  columns,
+  getRowId: (r) => r.id,
+  treeData: { isParent: (r) => r.hasChildren },
+  dataSource: {
+    async getRows({ parentId, startRow, endRow, sort, filter }) {
+      const { rows, total } = await api.children(parentId ?? null, {
+        startRow,
+        endRow,
+        sort,
+        filter,
+      });
+      return { rows, rowCount: total };
+    },
+  },
+});
+```
+
+With a data source, `refreshChildren(id)` reloads that level and forgets the levels below it
+(also for a group row's id). `expandAll()` loads only the blocks in view.
+
+## Reference
+
+### Grid options
+
+| Option                 | Type                                         | Description                                         |
+| ---------------------- | -------------------------------------------- | --------------------------------------------------- |
+| `treeData.isParent`    | `(row) => boolean`                           | Rows that can open before their children are known. |
+| `treeData.getChildren` | `(parent, { node, signal }) => Promise<T[]>` | Loads a row's children (rows in memory).            |
+| `dataSource`           | `{ getRows(params) }`                        | Gets `parentId` for a tree level.                   |
+| `getChildCount`        | `(row) => number`                            | Sizes a level before it loads (data source).        |
+
+### Methods
+
+| Method                          | Description                                              |
+| ------------------------------- | -------------------------------------------------------- |
+| `refreshChildren(id)`           | Loads one row's children again.                          |
+| `expandAll()` / `collapseAll()` | Opens every parent and loads its children / closes them. |
+
+### Events
+
+| Event               | Payload                                      | Cancelable |
+| ------------------- | -------------------------------------------- | ---------- |
+| `childrenLoaded`    | `node`, `children`                           | no         |
+| `childrenLoadError` | `node`, `error`                              | no         |
+| `rowsLoaded`        | `startRow`, `endRow`, `rowCount`, `parentId` | no         |
+| `rowsLoadError`     | `startRow`, `endRow`, `parentId`, `error`    | no         |
+
+Texts are `childrenLoadError` and `childrenRetry` in `localeText`; classes `gn-children-error`
+and `gn-children-retry`.

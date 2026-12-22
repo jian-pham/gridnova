@@ -1,0 +1,104 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './localization.stories';
+
+<Meta of={Stories} />
+
+# Localization
+
+The grid's own texts (menus, filters, the status bar, messages) are in English. Fifteen
+translations ship with the package, each as its own entry point, so an app loads only the
+language it imports. `locale` picks how numbers and dates are written, separately from the texts.
+
+| Module | Entry                     | In `gridnova` | In `gridnova/lite` |
+| ------ | ------------------------- | ------------- | ------------------ |
+| core   | `gridnova/locales/<code>` | yes           | yes                |
+
+Column headers, options and messages of your own are your texts: the grid does not translate
+them.
+
+## Basic
+
+Each translation exports its texts under the language code and a `locale` for numbers and dates.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+import { createGrid } from 'gridnova';
+import { vi, locale } from 'gridnova/locales/vi';
+
+createGrid(el, { columns, rowData, localeText: vi, locale });
+```
+
+| Import                   | Language              | Export | `locale` |
+| ------------------------ | --------------------- | ------ | -------- |
+| `gridnova/locales/vi`    | Vietnamese            | `vi`   | `vi-VN`  |
+| `gridnova/locales/ja`    | Japanese              | `ja`   | `ja-JP`  |
+| `gridnova/locales/zh`    | Chinese (simplified)  | `zh`   | `zh-CN`  |
+| `gridnova/locales/ko`    | Korean                | `ko`   | `ko-KR`  |
+| `gridnova/locales/fr`    | French                | `fr`   | `fr-FR`  |
+| `gridnova/locales/de`    | German                | `de`   | `de-DE`  |
+| `gridnova/locales/es`    | Spanish               | `es`   | `es-ES`  |
+| `gridnova/locales/pt-BR` | Portuguese (Brazil) ¹ | `ptBR` | `pt-BR`  |
+| `gridnova/locales/it`    | Italian ¹             | `it`   | `it-IT`  |
+| `gridnova/locales/nl`    | Dutch ¹               | `nl`   | `nl-NL`  |
+| `gridnova/locales/pl`    | Polish ¹              | `pl`   | `pl-PL`  |
+| `gridnova/locales/ru`    | Russian ¹             | `ru`   | `ru-RU`  |
+| `gridnova/locales/tr`    | Turkish ¹             | `tr`   | `tr-TR`  |
+| `gridnova/locales/id`    | Indonesian ¹          | `id`   | `id-ID`  |
+| `gridnova/locales/th`    | Thai ¹                | `th`   | `th-TH`  |
+
+¹ Not yet reviewed by a native speaker. Corrections are welcome.
+
+The **Language** picker in the Storybook toolbar applies a translation to every story.
+
+## Switching at run time
+
+<Canvas of={Stories.AtRunTime} />
+
+```ts
+import { DEFAULT_LOCALE_TEXT } from 'gridnova';
+
+grid.setOptions({ localeText: ja, locale: 'ja-JP' });
+grid.setOptions({ localeText: DEFAULT_LOCALE_TEXT, locale: 'en-US' }); // back to English
+```
+
+## Changing a few texts
+
+A translation is a full `LocaleText`. Spread it and change the texts you want; `localeText` also
+takes a partial object over the English texts.
+
+<Canvas of={Stories.Override} />
+
+```ts
+createGrid(el, { localeText: { ...vi, noRows: 'Chưa có đơn hàng' }, locale });
+createGrid(el, { localeText: { noRows: 'No orders yet' } }); // English, one text changed
+```
+
+Texts with `{placeholders}` keep the same names in every language. The package's tests check
+that each translation has exactly the English keys and the same placeholders.
+
+## Numbers and dates
+
+`locale` alone changes how numbers and dates are written (through `Intl`) and how text sorts,
+not the grid's texts.
+
+<Canvas of={Stories.NumberLocale} />
+
+Right-to-left languages also need `rtl: true`: see
+[Right to left](?path=/docs/data-grid-appearance-right-to-left--docs).
+
+## Reference
+
+### Options
+
+| Option       | Type                  | Default   | Description                                 |
+| ------------ | --------------------- | --------- | ------------------------------------------- |
+| `localeText` | `Partial<LocaleText>` | English   | The grid's texts.                           |
+| `locale`     | `string`              | browser's | Locale for numbers, dates and text sorting. |
+
+### Exports
+
+| Export                | Description                     |
+| --------------------- | ------------------------------- |
+| `DEFAULT_LOCALE_TEXT` | The English texts.              |
+| `LocaleText`          | The type of a full translation. |

@@ -1,0 +1,78 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './date-intervals.stories';
+
+<Meta of={Stories} />
+
+# Date intervals
+
+A field followed by `:` and an interval groups dates by that interval, in `rows`, `columns` and
+`groupBy` alike, so no helper column is needed: `'date:year'`, `'date:quarter'`.
+
+| Module | Entry                    | In `gridnova` | In `gridnova/lite`                 |
+| ------ | ------------------------ | ------------- | ---------------------------------- |
+| pivot  | `gridnova/modules/pivot` | yes           | no: add `pivotModule` to `modules` |
+
+Intervals in `groupBy` need no module beyond the core.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+grid.setPivot({
+  rows: ['date:year', 'date:quarter'],
+  columns: ['region'],
+  values: ['amount'],
+});
+```
+
+## Repeating parts
+
+`year`, `quarter`, `month`, `week` and `day` cut the timeline: March 2025 and March 2026 are two
+groups. `quarterOfYear`, `monthOfYear` and `dayOfWeek` repeat: every March is one group, to
+compare years side by side.
+
+<Canvas of={Stories.RepeatingParts} />
+
+## Every interval
+
+<Canvas of={Stories.PickInterval} />
+
+| Interval        | Key                              | Label               |
+| --------------- | -------------------------------- | ------------------- |
+| `year`          | 1 January of the year (a `Date`) | `2026`              |
+| `quarter`       | first day of the quarter         | `Q1 2026`           |
+| `month`         | first day of the month           | `Jan 2026` (locale) |
+| `week`          | Monday of the ISO week           | `W5 2026`           |
+| `day`           | the day, without time            | the locale's date   |
+| `quarterOfYear` | `1`–`4`                          | `Q1`                |
+| `monthOfYear`   | `1`–`12`                         | `January` (locale)  |
+| `dayOfWeek`     | `1` (Monday) – `7` (Sunday)      | `Monday` (locale)   |
+
+- Keys sort in time order; filters on the pivot's row field test the key.
+- Values that are not dates fall in the blank group. ISO weeks belong to the year of their
+  Thursday, so 1 January 2027 is in `W53 2026`.
+- The header is `Date (month)`. The texts are `intervalHeader` and the `interval…` keys of
+  `localeText`; month and day names follow the grid's `locale`.
+- The side panel's Pivot tab has an interval picker on the chips of date fields.
+
+## Grouping rows by interval
+
+The same names work in `groupBy` and `setGroupBy`, outside pivot mode.
+
+<Canvas of={Stories.GroupBy} />
+
+```ts
+grid.setGroupBy(['date:year', 'date:month']);
+```
+
+## Reference
+
+### Types
+
+| Type           | Values                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| `DateInterval` | `'year' \| 'quarter' \| 'month' \| 'week' \| 'day' \| 'quarterOfYear' \| 'monthOfYear' \| 'dayOfWeek'` |
+
+With a `dataSource` the name is sent as it is (`groupBy: ['date:month']`); `serverPivot`
+understands it. See [Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs).

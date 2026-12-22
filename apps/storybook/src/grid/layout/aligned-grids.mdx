@@ -1,0 +1,76 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './aligned-grids.stories';
+
+<Meta of={Stories} />
+
+# Aligned grids
+
+`alignedGrids` keeps the columns of several grids lined up: a totals grid under the main grid, a
+second header band above it, or two grids compared one above the other. Horizontal scroll, column
+widths, order, visibility and pinning of one follow in the others.
+
+| Module         | Entry                            | In `gridnova` | In `gridnova/lite` |
+| -------------- | -------------------------------- | ------------- | ------------------ |
+| `alignedGrids` | `gridnova/modules/aligned-grids` | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+const main = createGrid(el, { columns, rowData });
+const totals = createGrid(totalsEl, {
+  columns,
+  rowData: [totalsRow],
+  headerHeight: 0,
+  alignedGrids: [main],
+});
+totals.elements.scroller.style.overflowX = 'hidden'; // scrolls with the main grid
+```
+
+- **Both ways.** Linking `totals` to `main` links `main` to `totals` too. A grid passes a change on
+  to the grids it is linked with, so chains (A–B–C) work.
+- **Shared columns only.** Columns are matched by `colId`. A column only one grid has keeps its
+  place there; the shared columns take the other grid's order around it.
+- **Widths.** A copied width counts as set by hand (`fitColumns` and `flex` leave it alone in that
+  grid). Aligned grids have the class `gn-aligned`, which keeps room for the vertical scrollbar, so
+  a grid with few rows has the same column area as one that scrolls.
+
+For a totals row inside one grid, without a second grid, see
+[Totals](?path=/docs/data-grid-data-totals--docs) or
+[Pinned rows](?path=/docs/data-grid-rows-pinned-rows--docs).
+
+## Linking from code
+
+A grid created with `alignedGrids`, or given them with `setAlignedGrids(grids)`, first takes the
+layout and scroll position of the first grid listed. `setAlignedGrids([])` unlinks it;
+`getAlignedGrids()` lists the links; destroying a grid unlinks it.
+
+<Canvas of={Stories.SideBySide} />
+
+```ts
+b.setAlignedGrids([a]); // link
+b.setAlignedGrids([]); // unlink
+```
+
+## What is not shared
+
+Vertical scroll, sorting and filters are not shared. The grid that follows fires no column events
+(`columnResized`, `columnMoved`, …) for the changes it copies: listen on the grid where they
+happen.
+
+## Reference
+
+### Grid options
+
+| Option         | Type     | Description                                                           |
+| -------------- | -------- | --------------------------------------------------------------------- |
+| `alignedGrids` | `Grid[]` | Grids whose columns and horizontal scroll follow this one, both ways. |
+
+### Methods
+
+| Method                   | Description                                                          |
+| ------------------------ | -------------------------------------------------------------------- |
+| `setAlignedGrids(grids)` | Links to these grids; `[]` unlinks.                                  |
+| `getAlignedGrids()`      | The grids this one is linked with.                                   |
+| `elements`               | `root`, `scroller`, `header`, `body`, `footer`: to hide a scrollbar. |

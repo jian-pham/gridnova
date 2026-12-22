@@ -1,0 +1,106 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './renderers.stories';
+
+<Meta of={Stories} />
+
+# Renderers
+
+Built-in renderers draw a cell as something other than text: tags, stars, a progress bar, a
+picture, an avatar, a sparkline or a data bar. Pick one by name with `renderer: '<name>'`; its
+options go on the column under the same name (`rating: { max: 5 }`). The value in the row stays
+plain data, so sorting, filtering, copy and the exports see the value, not the drawing.
+
+| Module      | Entry                        | In `gridnova` | In `gridnova/lite` |
+| ----------- | ---------------------------- | ------------- | ------------------ |
+| `renderers` | `gridnova/modules/renderers` | yes           | yes                |
+| core        | —                            | yes           | yes                |
+
+The `renderers` module brings `tags`, `rating`, `progress`, `image`, `avatar`, `file` and
+`treeselect`. `sparkline`, `bar` and `link` are in the core and need no module.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+columns: [
+  { field: 'labels', type: 'select', options: TAGS, renderer: 'tags', tags: { max: 2 } },
+  { field: 'rating', type: 'number', renderer: 'rating', rating: { max: 5, readOnly: true } },
+  { field: 'done', type: 'number', renderer: 'progress', progress: { min: 0, max: 100 } },
+];
+```
+
+- `tags` draws an array of values as chips, labelled by the column's `options`. A chip's color is
+  `tags.colors[value]`, else the option's `color`, else a slot of the theme palette. `tags.max`
+  folds the rest into one "+N" chip.
+- `rating` draws stars; with the `rating` editor (`editor: 'rating'`) a click on a star or a typed
+  digit sets the value. `readOnly: true` only draws.
+- `progress` draws a bar from `min` to `max` (0 to 100 by default), with the value unless
+  `showValue: false`. The `slider` editor edits it.
+
+Editing these values (the `rating`, `slider` and `multiselect` editors) is under
+[Editors](?path=/docs/data-grid-editing-editors--docs).
+
+## Image and avatar
+
+<Canvas of={Stories.ImageAndAvatar} />
+
+```ts
+{ field: 'picture', renderer: 'image', image: { height: 26, radius: 4 } },
+{ field: 'owner', renderer: 'avatar', avatar: { size: 24, shape: 'circle' } },
+```
+
+`image` takes a URL (`width`, `height`, `fit`, `radius`, `alt`, `fallback`). `avatar` takes a
+name and draws its initials, or a picture from `avatar.src(params)`; `showName` sets whether the
+name shows beside it.
+
+## Sparklines
+
+`renderer: 'sparkline'` draws the numbers of a cell: an array (`[12, 18, 9]`) or text
+(`"12, 18, 9"`). A blank entry leaves a gap.
+
+<Canvas of={Stories.Sparklines} />
+
+```ts
+{ field: 'trend', renderer: 'sparkline', sparkline: { type: 'area', labels: MONTHS } }
+```
+
+Each row is scaled on its own values unless `min` and `max` are set.
+
+## Data bars
+
+`renderer: 'bar'` draws a bar behind a number, like Excel's data bars. The scale runs from 0 (or
+the lowest negative value) to the highest value of the column, over the rows that pass the
+filters.
+
+<Canvas of={Stories.DataBars} />
+
+```ts
+{ field: 'margin', type: 'number', renderer: 'bar', dataBar: { negativeColor: '#dc2626' } }
+```
+
+Registering a renderer under one of these names (see
+[Custom renderers](?path=/docs/data-grid-rendering-custom-renderers--docs)) replaces the built-in
+one.
+
+## Reference
+
+### Column options
+
+| Option      | Applies to  | Fields                                                                                                                |
+| ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| `renderer`  | all         | `'tags' \| 'rating' \| 'progress' \| 'image' \| 'avatar' \| 'sparkline' \| 'bar' \| 'link'`, or your own name         |
+| `tags`      | `tags`      | `max`, `colors`                                                                                                       |
+| `rating`    | `rating`    | `max`, `allowHalf`, `color`, `readOnly`                                                                               |
+| `progress`  | `progress`  | `min`, `max`, `showValue`, `color`                                                                                    |
+| `image`     | `image`     | `width`, `height`, `fit: 'cover' \| 'contain'`, `radius`, `alt`, `fallback`                                           |
+| `avatar`    | `avatar`    | `src`, `name`, `size`, `shape: 'circle' \| 'square'`, `showName`                                                      |
+| `sparkline` | `sparkline` | `type: 'line' \| 'area' \| 'bar' \| 'winloss'`, `color`, `negativeColor`, `min`, `max`, `height`, `markers`, `labels` |
+| `dataBar`   | `bar`       | `min`, `max`, `color`, `negativeColor`, `showValue`                                                                   |
+
+### Theming
+
+| CSS variable          | Used by            |
+| --------------------- | ------------------ |
+| `--gn-spark-color`    | sparkline          |
+| `--gn-spark-negative` | sparkline negative |

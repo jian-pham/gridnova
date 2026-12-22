@@ -1,0 +1,75 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './pinned-rows.stories';
+
+<Meta of={Stories} />
+
+# Pinned rows
+
+Pinned rows stay under the header (`pinnedTopRowData`) or above the bottom edge
+(`pinnedBottomRowData`) while the other rows scroll. Use them for targets, a summary or a
+second totals line. They are rows you give, not rows the grid computes: for totals the grid
+works out itself, see the footer and total rows in the grouping guides.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns,
+  rowData,
+  pinnedTopRowData: [{ id: 'target', code: 'Target', qty: 3000 }],
+  pinnedBottomRowData: [{ id: 'total', code: 'Total', qty: 5120 }],
+});
+```
+
+Pinned rows use the columns' formats, renderers and classes. They are left out of sorting,
+filters, pages, selection, editing, export and `getRowData()`, and they do not take part in
+`rowSpan`.
+
+## Styling pinned rows
+
+Their nodes carry `node.pinned` (`'top'` or `'bottom'`), for `rowClass`, `cellClass` and
+renderers.
+
+<Canvas of={Stories.Styled} />
+
+```ts
+rowClass: (node) => (node.pinned ? 'my-summary-row' : ''),
+```
+
+## From code
+
+`setPinnedRows({ top, bottom })` replaces them; a side left out keeps its rows.
+`getPinnedRows()` returns `{ top, bottom }`.
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.on('filterChanged', () => {
+  const shown = grid.getDisplayedRows();
+  grid.setPinnedRows({ bottom: [{ code: 'Total', qty: sum(shown, 'qty') }] });
+});
+```
+
+To keep columns in view instead, see [Pinning](?path=/docs/data-grid-columns-pinning--docs).
+
+## Reference
+
+### Grid options
+
+| Option                | Type  | Default | Description                           |
+| --------------------- | ----- | ------- | ------------------------------------- |
+| `pinnedTopRowData`    | `T[]` |         | Rows that stay under the header.      |
+| `pinnedBottomRowData` | `T[]` |         | Rows that stay above the bottom edge. |
+
+### Methods
+
+| Method                           | Description               |
+| -------------------------------- | ------------------------- |
+| `setPinnedRows({ top, bottom })` | Replaces the pinned rows. |
+| `getPinnedRows()`                | `{ top, bottom }`.        |

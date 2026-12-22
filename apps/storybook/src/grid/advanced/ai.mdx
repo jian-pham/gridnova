@@ -1,0 +1,200 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './ai.stories';
+
+<Meta of={Stories} />
+
+# AI
+
+Hooks for the app's own language model: questions that become a view, columns filled by a model,
+free text pasted as rows, and the grid's actions as tools for an agent. The grid ships no
+provider, no key and makes no network call. It calls the app's function, checks what comes back,
+and shows it.
+
+| Module | Entry                 | In `gridnova` | In `gridnova/lite` |
+| ------ | --------------------- | ------------- | ------------------ |
+| `ai`   | `gridnova/modules/ai` | yes           | no                 |
+
+With `gridnova/lite`, `queryAssistant`, `smartPaste` and a column with `ai` throw at creation
+until `aiModule` is passed in. The question input sits in the status bar (the `status-bar`
+module, in `gridnova/lite` too).
+
+Every assistant on this page is a few rules running in the browser, standing in for a model call.
+
+## Natural-language queries
+
+`queryAssistant(question, context)` answers with a `GridQuery`. The grid checks it before
+anything changes (unknown columns or operators, sorting a column with `sortable: false`, unknown
+parts reject the whole answer) and applies it as one undo step.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns,
+  rowData,
+  statusBar: true,
+  async queryAssistant(question, { columns, current, today, signal }) {
+    const res = await fetch('/api/grid-query', {
+      method: 'POST',
+      body: JSON.stringify({ question, columns, current, today }),
+      signal, // aborted when a newer question is asked
+    });
+    return res.json(); // { sort?, filter?, advancedFilter?, quickFilter?, groupBy?, pivot?, message? }
+  },
+});
+
+const result = await grid.ask('group by region, largest amount first');
+// { question, query, applied, errors }
+```
+
+| `GridQuery` part | Shape                                          | Meaning                               |
+| ---------------- | ---------------------------------------------- | ------------------------------------- |
+| `sort`           | `[{ colId, dir }]`                             | The sort.                             |
+| `filter`         | `{ [colId]: { op, value, value2?, values? } }` | Column filters; replaces all of them. |
+| `advancedFilter` | `{ op: 'and' \| 'or', conditions }`            | The cross-column filter.              |
+| `quickFilter`    | `string`                                       | The quick filter text.                |
+| `groupBy`        | `colId[]`                                      | Grouping.                             |
+| `pivot`          | `{ rows, columns?, values }`                   | Pivot mode.                           |
+| `message`        | `string`                                       | Shown next to the input once applied. |
+
+A part left out stays as it is; `null` clears it. `context` holds `columns` (id, header, type,
+options, …), `current` (the view now), `locale` and `today`; row data is not included. A newer
+question aborts the older one. With a `dataSource` the answer goes to the server like any sort or
+filter change. `queryBar: false` leaves the input out.
+
+## Applying a query from code
+
+<Canvas of={Stories.ApplyQuery} />
+
+```ts
+const errors = grid.applyQuery({ sort: [{ colId: 'qty', dir: 'desc' }] }); // [] when applied
+const view = grid.getQuery();
+```
+
+## AI columns
+
+A column with `ai` gets its values from the app's `fill` function. Rows drawn without a value
+are sent in batches (`batchSize`, default 20; at most `concurrency` calls at once, default 2);
+rows out of view are not asked until they are drawn, or until `fillAiColumn(colId)`.
+
+<Canvas of={Stories.AiColumn} />
+
+```ts
+{
+  field: 'sentiment',
+  ai: {
+    prompt: 'Is the customer happy, neutral or angry? One word.',
+    dependsOn: ['comment'],
+    async fill({ rows, prompt, columns, signal }) {
+      const res = await fetch('/api/fill', {
+        method: 'POST',
+        body: JSON.stringify({ prompt, columns, rows: rows.map((r) => r.data) }),
+        signal,
+      });
+      return res.json(); // values in the order of rows, or { [rowId]: value }
+    },
+  },
+}
+```
+
+- An `Error` or `{ error }` for a row marks only that cell failed; a thrown error marks the whole
+  batch. `undefined` leaves the row for the next time it is drawn.
+- A filled row is not asked again until a column in `dependsOn` changes (default any other
+  column; `[]` never), `refillAiColumn`, `setAiPrompt` or the header menu's Fill again.
+- The written values are data, not edits: no undo step, no change for `save()`. Save them from
+  `aiColumnFilled` if they should be stored.
+- With a `dataSource`, `fillServer` lets the server fill and store the values instead, with a
+  progress bar in the header (`report({ done, total })`) and `cancelAiFill` to stop.
+
+## Smart paste
+
+`smartPaste(text, context)` turns free text (an e-mail, an address block) into rows: objects
+keyed by column id or field. The grid parses the values as it parses a paste and writes them
+through the usual checks.
+
+<Canvas of={Stories.SmartPaste} />
+
+```ts
+await grid.smartPaste(); // the clipboard
+await grid.smartPaste({ text: mailBody, into: 'rows' }); // from the focused row down
+```
+
+Ctrl+Shift+V (key action `smartPaste`) and the cell menu's Smart paste use the clipboard.
+`into: 'new'` (default) adds rows; `'rows'` writes from the focused row down as one paste.
+
+## Agent tools
+
+`getAgentTools(options)` returns the grid's actions as tool definitions with JSON Schemas, in the
+shape the Model Context Protocol lists tools; `runAgentTool(name, input, options)` runs a call.
+The app wires them to its own agent loop or MCP server.
+
+<Canvas of={Stories.AgentTools} />
+
+```ts
+import { agentToolsAs } from 'gridnova';
+
+const options = { edits: true, prefix: 'orders_' };
+const tools = agentToolsAs(grid.getAgentTools(options), 'anthropic'); // or 'openai', 'mcp'
+// for each tool call in the model's answer:
+const result = await grid.runAgentTool(call.name, call.input, options);
+// { content: [{ type: 'text', text }], structuredContent, isError? }
+```
+
+| Tool               | Does                                                                     |
+| ------------------ | ------------------------------------------------------------------------ |
+| `describe_grid`    | Columns, rows shown and in all, the current view.                        |
+| `read_rows`        | Rows as shown: `offset`, `limit`, `columns`, `formatted`.                |
+| `summarize_column` | Count, blanks, distinct, most common values; sum, average, min, max.     |
+| `set_view`         | Sort, filters, quick filter, grouping, pivot; checked as `ask()` checks. |
+| `reset_view`       | Clears sort, filters, grouping and pivot.                                |
+| `update_cells`     | With `edits: true`: `changes: [{ rowId, colId, value }]`.                |
+| `add_rows`         | With `edits: true`: `rows` keyed by column id.                           |
+| `delete_rows`      | With `edits: true`: `rowIds`.                                            |
+
+Bad input, an unknown column or a refused view comes back with `isError: true` and the reason, so
+the model can correct itself; nothing throws. Edits go through the same checks as the user's.
+Row data reaches the model only through `read_rows` and `summarize_column`.
+
+## Reference
+
+### Options
+
+| Option           | Type                | Description                                         |
+| ---------------- | ------------------- | --------------------------------------------------- |
+| `queryAssistant` | `QueryAssistant`    | Turns a question into a `GridQuery`.                |
+| `queryBar`       | `boolean`           | The question input in the status bar. Default true. |
+| `smartPaste`     | `SmartPasteHandler` | Turns free text into rows.                          |
+
+### Column options
+
+| Option           | Type                          | Default | Description                            |
+| ---------------- | ----------------------------- | ------- | -------------------------------------- |
+| `ai.fill`        | `(request) => values`         |         | Values for a batch of rows.            |
+| `ai.fillServer`  | `(request) => values \| void` |         | With a `dataSource`: the server fills. |
+| `ai.prompt`      | `string`                      |         | Passed to `fill`.                      |
+| `ai.batchSize`   | `number`                      | `20`    | Rows per call.                         |
+| `ai.concurrency` | `number`                      | `2`     | Calls at once per column.              |
+| `ai.dependsOn`   | `string[]`                    | others  | Columns whose change asks again.       |
+
+### Methods
+
+| Method                            | Description                                       |
+| --------------------------------- | ------------------------------------------------- |
+| `ask(question)`                   | Asks `queryAssistant` and applies the answer.     |
+| `applyQuery(query)`               | Checks and applies a `GridQuery`; returns errors. |
+| `getQuery()`                      | The current view as a `GridQuery`.                |
+| `fillAiColumn(colId)`             | Fills every row without a value.                  |
+| `refillAiColumn(colId, rowIds?)`  | Asks again.                                       |
+| `setAiPrompt(colId, prompt)`      | Changes the prompt and fills again.               |
+| `cancelAiFill(colId)`             | Stops a fill; false when none was running.        |
+| `smartPaste(opts)`                | Smart paste of `text` or the clipboard.           |
+| `getAgentTools(opts)`             | The tool definitions.                             |
+| `runAgentTool(name, input, opts)` | Runs a tool call.                                 |
+
+### Events
+
+| Event            | Payload                                  | Cancelable |
+| ---------------- | ---------------------------------------- | ---------- |
+| `queryAnswered`  | `question`, `query`, `applied`, `errors` | no         |
+| `aiColumnFilled` | `colId`, `rowIds`, `errors`              | no         |
+| `smartPasted`    | `rows`, `rowIds`, `skipped`, `errors`    | no         |

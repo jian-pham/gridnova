@@ -1,0 +1,88 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './accessibility.stories';
+
+<Meta of={Stories} />
+
+# Accessibility
+
+The grid follows the WAI-ARIA grid pattern. Only the rows in view exist in the page, so the grid
+states its full size and each row and cell its place; the keyboard focus stays on the grid
+element and `aria-activedescendant` points at the focused cell, so screen readers read each cell
+as the arrows move. Every drag has a keyboard path.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+The scroller inside the root (`.gn-scroller`, `grid.elements.scroller`) is the `grid` and the Tab
+stop; it holds only the header, the rows and the footer. Toolbars, the status bar and pop-ups
+sit beside it in the root. Name it with `ariaLabel`.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, { columns, rowData, ariaLabel: 'Orders' });
+```
+
+- The grid states `aria-rowcount` and `aria-colcount`; rows and cells carry `aria-rowindex` and
+  `aria-colindex`. Header group rows come first, then the column headers, then the filter row.
+- Column group headers are `columnheader`s with `aria-colspan` over their columns, so a screen
+  reader names a cell's groups with its column.
+- Selected cells and rows carry `aria-selected`, sorted columns `aria-sort`.
+- Check boxes, progress bars and editors are named after their column.
+- The default themes keep text at 4.5:1 contrast or more. Escape hides a tooltip.
+
+## Announcements
+
+A polite live region beside the grid (`.gn-live`, visually hidden) reads out what a change did,
+which a screen reader cannot hear from `aria-sort` or `aria-rowcount`: "Sorted by Price,
+descending", "3 filters, 120 of 4,000 rows", "Grouped by Region". A keyboard column resize and a
+keyboard row move are read too. Changes that come in a burst are read once, 300 ms after the
+last.
+
+<Canvas of={Stories.Announcements} />
+
+The texts are in `localeText` (`announce*`), so they are translated with the grid.
+
+## Announcements off
+
+<Canvas of={Stories.Silent} />
+
+## Groups as a treegrid
+
+With tree data or grouping the grid is a `treegrid`, and tree and group rows carry `aria-level`
+and `aria-expanded`.
+
+<Canvas of={Stories.Tree} />
+
+## Keyboard and pointer alternatives
+
+Every drag has a keyboard path: column resize (Alt+Left / Alt+Right on a header), grouping (the
+header menu, and the group panel's chips), the fill handle (`fillSeries`, the cell menu's Fill
+series) and row drag (Alt+Shift+Up / Down). Every drag also has a single-pointer way through a
+menu. See [Keyboard](?path=/docs/data-grid-appearance-keyboard--docs).
+
+## Testing
+
+A browser test runs axe-core (WCAG 2.2 A and AA rules) over every story and the pop-ups, in
+Chromium, Firefox and WebKit, and checks forced-colors mode with each browser's emulation. The
+conformance report is `docs/ACCESSIBILITY.md`, a self-assessment in the VPAT layout. The grid
+has **not** been tested with screen readers.
+
+## Reference
+
+### Options
+
+| Option          | Type      | Default | Description                             |
+| --------------- | --------- | ------- | --------------------------------------- |
+| `ariaLabel`     | `string`  |         | The grid's accessible name.             |
+| `announcements` | `boolean` | `true`  | Read view changes out in a live region. |
+
+### Properties
+
+| Property                 | Description                                        |
+| ------------------------ | -------------------------------------------------- |
+| `grid.elements.root`     | The root; `root.focus()` passes focus to the grid. |
+| `grid.elements.scroller` | The `grid` element and Tab stop.                   |

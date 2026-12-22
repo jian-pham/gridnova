@@ -1,0 +1,57 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Pivot/Overview" />
+
+# Pivot
+
+The pivot module turns a grid's rows around, as a spreadsheet's pivot table does: one row per
+value of the `rows` fields, one column per value of the `columns` fields, and the `values`
+combined in each cell. It is not a separate component: it is a mode of the data grid, turned on
+with the `pivot` option or `setPivot`, and the grid's own rows stay underneath.
+
+```ts
+import { createGrid } from 'gridnova';
+
+const grid = createGrid(el, {
+  columns,
+  rowData,
+  pivot: { rows: ['region'], columns: ['date:year'], values: ['amount'] },
+});
+```
+
+| Module | Entry                    | In `gridnova` | In `gridnova/lite`                 |
+| ------ | ------------------------ | ------------- | ---------------------------------- |
+| pivot  | `gridnova/modules/pivot` | yes           | no: add `pivotModule` to `modules` |
+
+With `gridnova/lite`:
+
+```ts
+import { createGrid } from 'gridnova/lite';
+import { pivotModule } from 'gridnova/modules/pivot';
+
+createGrid(el, { modules: [pivotModule], columns, rowData, pivot });
+```
+
+Without the module, setting a pivot (the option or `setPivot`) throws an error naming the
+import. Pivot charts need the charts module too.
+
+## Pages
+
+| Page                                                                                   | What it covers                                                            |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [Pivot table](?path=/docs/pivot-pivot-table--docs)                                     | Rows, columns and values, aggregates, totals, `setPivot`, `computePivot`. |
+| [Date intervals](?path=/docs/pivot-date-intervals--docs)                               | `date:year`, `date:quarter`, `date:monthOfYear` and the other intervals.  |
+| [Show values as](?path=/docs/pivot-show-values-as--docs)                               | Shares, running totals, differences from another item, ranks.             |
+| [Calculated values & drill-down](?path=/docs/pivot-calculated-values-drill-down--docs) | Values worked out from other values; the source rows behind a number.     |
+| [Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs)                     | `dataSource`, `serverPivot`, `pivotSupport`, `PivotCache`.                |
+| [Pivot charts](?path=/docs/pivot-pivot-charts--docs)                                   | `openPivotChart`, cross-filter.                                           |
+
+## What it does not do
+
+- The pivot is read-only: its cells cannot be edited. Edit the rows (with pivot mode off, or in
+  another grid over the same rows) and the pivot follows.
+- Formula cell addresses (`B3`, `C1:C10`) do not work in pivot mode: the pivot has no sheet.
+  Calculated values use value ids instead.
+- The spreadsheet bar (name box, formula bar) is hidden in pivot mode.
+- With a `dataSource`, shares, calculated values and drill-down are worked out only when the
+  server says it can (`pivotSupport`).

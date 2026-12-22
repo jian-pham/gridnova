@@ -1,0 +1,88 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './performance.stories';
+
+<Meta of={Stories} />
+
+# Performance
+
+The grid draws only the rows and columns in view (plus `rowBuffer` rows above and below), so the
+page holds the same number of elements for a hundred rows or a million. Sorting, filtering,
+grouping and totals run over all the rows in memory; the numbers below are what they cost.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+For data too large to send to the browser, load it in blocks from a server (`dataSource`, the
+`server-rows` module).
+
+## A hundred thousand rows
+
+<Canvas of={Stories.Basic} />
+
+The buttons time the work in this browser. In Storybook the grid runs from its sources, not a
+production build: take the numbers as a rough guide.
+
+## Frequent updates
+
+`applyTransaction({ update })` changes rows by id. A row whose values change but whose place does
+not is drawn in place, and the footer totals follow.
+
+<Canvas of={Stories.Updates} />
+
+```ts
+grid.applyTransaction({ update: [{ id: 42, price: 101.5 }] });
+```
+
+## What makes it fast
+
+- Sorting without a custom `comparator` reads every value once, turns it into a number (text
+  through one shared collator) and orders the rows with counting sorts: no comparison callback.
+  A `comparator` brings back a comparison sort, which is slower on large data.
+- Built-in totals (`sum`, `avg`, `min`, `max`) are worked out in one pass and kept while only the
+  order changes.
+- Number and date formatting reuses one `Intl` formatter per column and remembers recent
+  results.
+- Under `treeData: { aggregateParents: true }`, an edit moves the totals of the row's parents
+  instead of working the whole tree out again (unless a sort or filter is active).
+
+## Benchmarks
+
+`pnpm --filter gridnova bench` runs the benchmark (Node 20 with jsdom, one laptop). Median
+milliseconds at 1,000,000 rows and six columns:
+
+| Case                           |    ms |
+| ------------------------------ | ----: |
+| create grid                    | 1,026 |
+| sort text                      |   253 |
+| sort select                    |   184 |
+| sort whole numbers             |   152 |
+| sort date                      |   207 |
+| quick filter, first key        | 3,249 |
+| quick filter, next keys        |   107 |
+| column filter on + off         |   459 |
+| group by + ungroup             |   551 |
+| setValue one cell while sorted |   633 |
+| getCsv                         | 7,750 |
+| getExcelBytes                  | 7,714 |
+
+`pnpm --filter gridnova-e2e bench` scrolls a page of 1,000,000 rows in headless Chromium for 300
+frames: the median frame is 16.7 ms (60 fps) for smooth scrolling, flings, jumps and sideways
+scrolling over 40 columns, with at most one dropped frame. Headless Chromium paints without a
+GPU, so paint time is not in that number. Firefox and WebKit runs are in `docs/API.md`
+(Performance).
+
+## Reference
+
+### Options
+
+| Option        | Type      | Default | Description                                |
+| ------------- | --------- | ------- | ------------------------------------------ |
+| `rowBuffer`   | `number`  | `6`     | Extra rows drawn above and below the view. |
+| `animateRows` | `boolean` | `false` | Rows slide to their new place.             |
+
+### Methods
+
+| Method                 | Description                           |
+| ---------------------- | ------------------------------------- |
+| `applyTransaction(tx)` | Adds, updates and removes rows by id. |

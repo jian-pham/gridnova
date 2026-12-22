@@ -1,0 +1,112 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './tree-data.stories';
+
+<Meta of={Stories} />
+
+# Tree data
+
+`treeData` shows rows that contain other rows: an org chart, a folder tree, a bill of materials.
+The rows can be nested (each row's children in a `children` array) or flat (each row names its
+parent). Filters keep the parents of the rows that pass, and sorting sorts each level on its own.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+Children loaded when a row opens are on
+[Lazy tree children](?path=/docs/data-grid-data-lazy-tree-children--docs). Parents that total
+their children are on [Totals](?path=/docs/data-grid-data-totals--docs).
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns: [
+    { field: 'name', tree: true },
+    { field: 'budget', type: 'number' },
+  ],
+  rowData: [{ id: 1, name: 'Company', children: [{ id: 2, name: 'Engineering' }] }],
+  getRowId: (r) => r.id,
+  treeData: { defaultExpanded: true },
+});
+```
+
+`tree: true` puts the toggle in that column (default: the first data column). `childrenField`
+names another field than `children`. `treeData: true` takes the defaults.
+
+## Flat rows
+
+With `parentIdField`, the rows are a flat list and each names its parent's id; `idField` (default
+`id`) is the field the parent id refers to. Rows whose parent is not in the list are top-level
+rows.
+
+<Canvas of={Stories.FlatRows} />
+
+```ts
+treeData: { parentIdField: 'parentId', defaultExpanded: 1 },
+```
+
+## Opening rows
+
+`defaultExpanded` opens every level (`true`) or that many levels (a number) when the rows load.
+`expandAll()`, `collapseAll()` and `toggleNode(node or id, expanded?)` do it from code. The open
+rows are part of the saved state (`expanded`, see
+[Saving the state](?path=/docs/data-grid-data-saving-the-state--docs)).
+
+<Canvas of={Stories.FromCode} />
+
+## Moving rows
+
+Give the tree column `rowDrag: true` and its cells get a handle. Dropping on the middle of a row
+moves the dragged rows into it, as its last children; `moveRows(ids, targetId, 'before' |
+'after' | 'inside')` does it from code. Moves can be undone. With nested data the parent's
+`children` array changes; with `parentIdField` the parent field changes and the rows count as
+changed, so `save()` sends them.
+
+<Canvas of={Stories.MovingRows} />
+
+There is no handle while the grid is sorted or grouped, or when rows come from a `dataSource`. A
+row cannot go inside itself or one of its own children. `beforeRowMove` can cancel a move.
+
+## Reference
+
+### Grid options
+
+| Option                      | Type                                         | Default      | Description                                            |
+| --------------------------- | -------------------------------------------- | ------------ | ------------------------------------------------------ |
+| `treeData`                  | `boolean \| object`                          |              | Tree rows; `true` takes the defaults below.            |
+| `treeData.childrenField`    | `string`                                     | `'children'` | Field with the child rows (nested data).               |
+| `treeData.parentIdField`    | `string`                                     |              | Field with the parent's id (flat data).                |
+| `treeData.idField`          | `string`                                     | `'id'`       | Field the parent id refers to.                         |
+| `treeData.defaultExpanded`  | `boolean \| number`                          |              | Opens every level, or that many levels.                |
+| `treeData.aggregateParents` | `boolean`                                    | `false`      | Parents total their leaves (see Totals).               |
+| `treeData.isParent`         | `(row) => boolean`                           |              | Rows that can open before their children are known.    |
+| `treeData.getChildren`      | `(parent, { node, signal }) => Promise<T[]>` |              | Loads children when a row opens.                       |
+| `stickyGroupRows`           | `boolean`                                    | `false`      | Parent rows of the rows in view stay under the header. |
+
+### Column options
+
+| Option    | Type      | Description                     |
+| --------- | --------- | ------------------------------- |
+| `tree`    | `boolean` | Puts the toggle in this column. |
+| `rowDrag` | `boolean` | A drag handle to move rows.     |
+
+### Methods
+
+| Method                              | Description                                    |
+| ----------------------------------- | ---------------------------------------------- |
+| `toggleNode(node, expanded?)`       | Opens or closes one row (node or id).          |
+| `expandAll()` / `collapseAll()`     | Opens or closes every row.                     |
+| `moveRows(ids, targetId, position)` | `'before'`, `'after'` or `'inside'`; undoable. |
+| `addRows(rows, { parentId })`       | Adds rows as children of a row.                |
+
+### Events
+
+| Event            | Payload                       | Cancelable        |
+| ---------------- | ----------------------------- | ----------------- |
+| `rowToggled`     | `node`, `expanded`            | no                |
+| `allRowsToggled` | `expanded`                    | no                |
+| `beforeRowMove`  | `nodes`, `target`, `position` | yes: `e.cancel()` |
+| `rowsMoved`      | `nodes`, `target`, `position` | no                |

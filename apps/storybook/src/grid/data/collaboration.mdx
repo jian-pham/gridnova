@@ -1,0 +1,106 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './collaboration.stories';
+
+<Meta of={Stories} />
+
+# Collaboration
+
+The grid does not ship a server. It gives an app what it needs to let several people work on the
+same rows over its own channel (a WebSocket, a CRDT library, `BroadcastChannel`): an event with
+the user's own edits to send, `applyRemoteChanges` to write what the others sent, and
+`setPresence` to show where they are.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+Ordering and merging edits from several people (last write wins, operational transforms, CRDTs)
+is the app's or the server's job; the grid does not do it.
+
+## Two people
+
+<Canvas of={Stories.Basic} />
+
+```ts
+const channel = new WebSocket('wss://example.com/orders');
+const others = new Map<string, PresenceUser>();
+
+// send: the user's own edits (remote values arrive without this event, so nothing echoes)
+grid.on('cellValuesChanged', ({ changes }) =>
+  channel.send(
+    JSON.stringify({
+      type: 'cells',
+      changes: changes.map((c) => ({ rowId: c.node.id, colId: c.colId, value: c.newValue })),
+    }),
+  ),
+);
+// send: where the user is
+grid.on('focusChanged', () => {
+  const f = grid.getFocusedCell();
+  channel.send(
+    JSON.stringify({ type: 'presence', user: { ...me, rowId: f?.rowId, colId: f?.colId } }),
+  );
+});
+// receive
+channel.onmessage = ({ data }) => {
+  const msg = JSON.parse(data);
+  if (msg.type === 'cells') grid.applyRemoteChanges(msg.changes, { flash: true });
+  if (msg.type === 'presence') {
+    others.set(msg.user.id, msg.user);
+    grid.setPresence([...others.values()]);
+  }
+};
+```
+
+- `applyRemoteChanges(changes, { flash })` writes cell values like an `applyTransaction` update:
+  they are not the user's changes (no I/U/D, no undo step, no `cellValueChanged`), sorting,
+  filters and totals follow, and `transactionApplied` fires.
+- The user's unsaved value of a cell wins: the cell keeps it and is marked as a conflict
+  (`gn-cell-conflict`, the `cellConflict` event, the other value in the tooltip), as in
+  [Transactions](?path=/docs/data-grid-data-transactions--docs).
+- An open editor stays open. If the user has typed in it, a value that lands under it marks a
+  conflict. If not, the editor is outlined (`gn-editor-stale`, the new value in its title) and
+  closing it keeps the remote value instead of writing the old one back.
+- Changes for unknown rows or columns, and for columns without a top-level `field`, are skipped
+  and listed in `skipped`; send those as `applyTransaction` updates of the whole field.
+
+## Presence
+
+`setPresence(users)` shows the others: `{ id, name, color?, rowId?, colId?, editing? }`. A cell
+gets an outline in the person's color and their name in its corner (dashed while `editing`);
+without `colId` their row is tinted. The tooltip and `aria-description` say who is there. Each
+call replaces the list; `[]` clears it. `getPresence()` returns it.
+
+<Canvas of={Stories.Presence} />
+
+## Reference
+
+### Methods
+
+| Method                                   | Description                                                            |
+| ---------------------------------------- | ---------------------------------------------------------------------- |
+| `applyRemoteChanges(changes, { flash })` | Writes `[{ rowId, colId, value }]`; `{ updated, conflicts, skipped }`. |
+| `setPresence(users)`                     | Shows other people on cells or rows; `[]` clears.                      |
+| `getPresence()`                          | The list last given to `setPresence`.                                  |
+
+### `PresenceUser`
+
+| Field     | Type               | Description                                         |
+| --------- | ------------------ | --------------------------------------------------- |
+| `id`      | `string`           | Stable id: the same person keeps the same color.    |
+| `name`    | `string`           | Shown on the cell and read out in its tooltip.      |
+| `color`   | `string`           | CSS color. Default: picked from the id.             |
+| `rowId`   | `string \| number` | The row they are on.                                |
+| `colId`   | `string`           | The cell they are on; without it the row is tinted. |
+| `editing` | `boolean`          | They are typing in that cell: drawn dashed.         |
+
+### Events
+
+| Event                | Payload                                      | Cancelable |
+| -------------------- | -------------------------------------------- | ---------- |
+| `cellValuesChanged`  | `changes`, `source` (the user's own edits)   | no         |
+| `focusChanged`       |                                              | no         |
+| `cellConflict`       | `node`, `colId`, `localValue`, `serverValue` | no         |
+| `transactionApplied` | `added`, `updated`, `removed`                | no         |
+
+Texts are `presenceHere` and `presenceEditing` in `localeText`.

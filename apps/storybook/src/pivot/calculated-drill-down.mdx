@@ -1,0 +1,122 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './calculated-drill-down.stories';
+
+<Meta of={Stories} />
+
+# Calculated values & drill-down
+
+A calculated value is worked out in each cell from the other values of the same cell, as
+Excel's calculated fields. Drill-down opens the source rows behind a pivot number.
+
+| Module | Entry                    | In `gridnova` | In `gridnova/lite`                 |
+| ------ | ------------------------ | ------------- | ---------------------------------- |
+| pivot  | `gridnova/modules/pivot` | yes           | no: add `pivotModule` to `modules` |
+
+Expressions are read by the formula parser (`formulaEngine`, in both entries).
+
+## Calculated values
+
+A value with `calculate` reads the other values by their `id` (default: their `field`). A
+`hidden` value is worked out but gets no column.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+values: [
+  'amount',
+  { field: 'cost', hidden: true },
+  { id: 'margin', header: 'Margin', calculate: (v) => (v.amount ?? 0) - (v.cost ?? 0) },
+],
+```
+
+- `v` holds every plain value and the calculated values listed before this one, as numbers or
+  null.
+- Subtotals and totals calculate again from the totals of those values: the total margin rate
+  is the total margin over the total amount, not a sum of rates.
+- A `calculate` that throws, or gives `Infinity` or `NaN`, shows a blank. `showAs` works on
+  calculated values too.
+
+## As an expression
+
+`calculate` can be an expression in the formula syntax instead of a function. It is never run
+with `eval`.
+
+<Canvas of={Stories.Expression} />
+
+```ts
+{ id: 'margin', calculate: 'amount - cost' },
+{ id: 'rate', calculate: 'IF(amount = 0, 0, margin / amount)', numberFormat: { style: 'percent' } },
+```
+
+- Names match the ids without case; write `[Sum of x]` for ids that are not plain names.
+  Functions include the grid's own.
+- An unknown name, a syntax error or an error result (`#DIV/0!`) shows a blank.
+- Functions cannot be saved: `getState` leaves calculated values given as functions out (the
+  values after them move up one index). Expressions are kept, and can be sent to a data source.
+
+## Drill-down
+
+`pivotDrillDown: true` lets a double-click (or Enter) on a pivot number open the rows behind it,
+in a dialog with a read-only grid of the grid's own columns. It works on value cells, subtotals
+of row groups and footer totals; Esc or × closes it.
+
+<Canvas of={Stories.DrillDown} />
+
+```ts
+grid.getPivotCellRows(rowId, 'pivot:0:*'); // the rows, without opening anything
+grid.openPivotDrillDown(null, 'pivot:0:*'); // null: the footer total
+grid.closePivotDrillDown();
+```
+
+A subtotal gives the rows of its pivot rows that pass the filters; the footer those of every
+pivot row shown. The dialog's texts are `pivotDrillTitle` (`{cell}: {count} rows`),
+`pivotDrillAll` and `pivotDrillClose`.
+
+## Drill-down of your own
+
+A function receives the rows instead, to show them its own way.
+
+<Canvas of={Stories.CustomDrillDown} />
+
+```ts
+pivotDrillDown: ({ rows, rowKeys, columnKeys, value, cellValue }) => openMyDialog(rows),
+```
+
+## Reference
+
+### Options
+
+| Option           | Type                          | Default | Description                                |
+| ---------------- | ----------------------------- | ------- | ------------------------------------------ |
+| `pivotDrillDown` | `boolean \| (params) => void` | `false` | The dialog, or your function, on a number. |
+
+### `PivotValue` settings
+
+| Setting     | Type                            | Description                                                 |
+| ----------- | ------------------------------- | ----------------------------------------------------------- |
+| `id`        | `string`                        | The name `calculate` uses; required for a calculated value. |
+| `calculate` | `string \| (values) => unknown` | An expression or a function over the other values.          |
+| `hidden`    | `boolean`                       | Worked out, not shown.                                      |
+
+### Drill-down parameters
+
+| Field        | Description                                                           |
+| ------------ | --------------------------------------------------------------------- |
+| `rows`       | The source rows behind the cell.                                      |
+| `colId`      | The generated column id.                                              |
+| `value`      | The value's settings; undefined for a row field column.               |
+| `rowKeys`    | Values of the row fields (fewer for a subtotal, none for the footer). |
+| `columnKeys` | Values of the column fields; null for a Total column.                 |
+| `cellValue`  | The number as shown.                                                  |
+| `dataSource` | With a data source, a source that asks the server for the rows.       |
+
+### Methods
+
+| Method                             | Description                                          |
+| ---------------------------------- | ---------------------------------------------------- |
+| `getPivotCellRows(rowId, colId)`   | The rows behind a cell; `rowId` null for the footer. |
+| `openPivotDrillDown(rowId, colId)` | Opens the drill-down, as a double-click does.        |
+| `closePivotDrillDown()`            | Closes the built-in dialog.                          |
+
+With a `dataSource`, calculated values, `hidden` values and drill-down need `pivotSupport`: see
+[Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs).

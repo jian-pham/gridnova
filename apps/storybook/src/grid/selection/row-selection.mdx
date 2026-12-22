@@ -1,0 +1,93 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './row-selection.stories';
+
+<Meta of={Stories} />
+
+# Row selection
+
+Selected rows are a set of whole rows, apart from the
+[cell range](?path=/docs/data-grid-selection-clipboard-cell-range-selection--docs). By default a
+click on a cell selects its row and Ctrl+click adds or removes one; a checkbox column gives each
+row a box instead. Read the rows with `getSelectedRows()` and listen to `selectionChanged`.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+`rowSelection` is `'multiple'` by default. Without a checkbox column the selected row follows the
+focus: a click or an arrow key selects the focused cell's row. Dragging a range of cells selects
+no row. Space toggles the focused row.
+
+<Canvas of={Stories.Basic} />
+
+## Checkbox column
+
+`checkboxColumn: true` adds a pinned column of check boxes, and a click on a cell no longer
+selects the row. Drag down the boxes to tick (or untick) every row passed over; Shift+click ticks
+from the last row clicked. The header box selects every row that passes the filter. A group
+row's box selects all its rows.
+
+<Canvas of={Stories.CheckboxColumn} />
+
+```ts
+createGrid(el, { columns, rowData, checkboxColumn: true });
+```
+
+## Single row
+
+`rowSelection: 'single'` keeps one row selected; `'none'` turns row selection off.
+
+<Canvas of={Stories.Single} />
+
+## Row numbers
+
+`rowNumbers: true` adds a pinned column of row numbers. A click on a number selects the whole
+row as a cell range (Shift+click: several rows), which is what copy, Delete and the fill handle
+act on. It does not change the row selection.
+
+<Canvas of={Stories.RowNumbers} />
+
+## From code
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.selectRows([10, 11, 12]); // ids or row objects
+grid.selectRows([3], false); // unselect
+grid.selectAll(); // every row that passes the filter
+grid.deselectAll();
+grid.getSelectedRows(); // the row objects
+grid.getSelectedNodes(); // the row nodes
+```
+
+`getState()` saves the selected ids as `selectedRows`, and `initialState.selectedRows` restores
+them.
+
+## Reference
+
+### Grid options
+
+| Option                      | Type                               | Default      | Description                                                  |
+| --------------------------- | ---------------------------------- | ------------ | ------------------------------------------------------------ |
+| `rowSelection`              | `'none' \| 'single' \| 'multiple'` | `'multiple'` | How many rows can be selected.                               |
+| `checkboxColumn`            | `boolean`                          | `false`      | A pinned checkbox column for row selection.                  |
+| `rowNumbers`                | `boolean`                          | `false`      | A pinned row-number column; a click selects the row's cells. |
+| `initialState.selectedRows` | `string[]`                         |              | Ids of the rows to start selected.                           |
+
+### Methods
+
+| Method                       | Description                                                   |
+| ---------------------------- | ------------------------------------------------------------- |
+| `selectRows(ids, selected?)` | Selects (or with `false` unselects) rows by id or row object. |
+| `selectAll()`                | Selects every row that passes the filter (`'multiple'` only). |
+| `deselectAll()`              | Clears the selection.                                         |
+| `getSelectedRows()`          | The selected row objects.                                     |
+| `getSelectedNodes()`         | The selected row nodes.                                       |
+
+### Events
+
+| Event              | Payload         | Cancelable |
+| ------------------ | --------------- | ---------- |
+| `selectionChanged` | `selected: T[]` | no         |

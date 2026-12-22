@@ -6,7 +6,8 @@ const core = (path: string) =>
 
 export default defineMain({
   framework: { name: '@storybook/html-vite', options: {} },
-  stories: ['../src/**/*.stories.ts'],
+  // the guides (MDX, one beside each feature's stories) and the stories they show
+  stories: ['../src/**/*.mdx', '../src/**/*.stories.ts'],
   addons: ['@storybook/addon-docs'],
   core: { disableTelemetry: true },
   // the core sources, as in the playground, so stories show edits without a build

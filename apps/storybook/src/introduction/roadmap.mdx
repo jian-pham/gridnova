@@ -1,0 +1,34 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Introduction/Roadmap" />
+
+# Roadmap: product modules
+
+The data grid is the first product. Each further product is a module on the same contract as
+the grid's own features: released with the grid, imported only by the apps that use it. A
+product becomes a package of its own (`@gridnova/<name>`, in this repository) once it has users
+and outgrows a module.
+
+Each product has a section in the sidebar from the start, so the docs keep one shape as the
+products arrive. A section whose product is not built says so, and has no demo.
+
+| Product   | Section                                           | Status           | What exists                                                                                            |
+| --------- | ------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------ |
+| Data Grid | [Data Grid](?path=/docs/data-grid-overview--docs) | built            | The grid and its feature modules                                                                       |
+| Pivot     | [Pivot](?path=/docs/pivot-overview--docs)         | built            | `pivotModule`                                                                                          |
+| Charts    | [Charts](?path=/docs/charts-overview--docs)       | built            | `chartsModule`: range charts and pivot charts                                                          |
+| Gantt     | [Gantt](?path=/docs/gantt-overview--docs)         | first step built | `timelineModule`: a timeline column with task bars, milestones, summary bars of tree parents, dragging |
+| Scheduler | [Scheduler](?path=/docs/scheduler-overview--docs) | not built        | Nothing. It needs an events model (many events on one row) that the grid does not have.                |
+| Kanban    | [Kanban](?path=/docs/kanban-overview--docs)       | not built        | Nothing                                                                                                |
+| Event     | [Event](?path=/docs/event-overview--docs)         | not built        | Nothing; its scope is not written down yet                                                             |
+
+## Gantt: what is planned after the timeline column
+
+Not built yet: dependency arrows between tasks, a critical path, working days and holidays,
+moving bars with the keyboard, and drawing the bars in Excel or PDF export.
+
+## Splitting the grid itself
+
+The grid is still being split into modules, so that `gridnova/lite` holds only what it needs to
+display a table. The plan, the rules and the progress are in `docs/MODULES.md` in the
+repository.

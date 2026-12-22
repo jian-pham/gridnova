@@ -1,0 +1,179 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './range-charts.stories';
+
+<Meta of={Stories} />
+
+# Range charts
+
+`grid.openChart()` charts a range of cells: in a panel over the grid that can be moved and
+resized, or in an element of your own. The first column of the range names the rows when it holds
+text (otherwise row numbers do); each number column is a series. The chart follows edits of its
+cells until it is closed. Charts are drawn as SVG by the grid itself, with no chart library.
+
+| Module | Entry                     | In `gridnova` | In `gridnova/lite`                  |
+| ------ | ------------------------- | ------------- | ----------------------------------- |
+| charts | `gridnova/modules/charts` | yes           | no: add `chartsModule` to `modules` |
+
+## Basic
+
+`range` picks the cells by display position; `container` draws into an element instead of a
+panel.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+const chart = grid.openChart({
+  type: 'bar',
+  title: 'Sales by region',
+  range: { startRow: 0, endRow: 11, startCol: 0, endCol: 3 },
+  container: document.querySelector('#chart'),
+});
+chart.close();
+```
+
+## Chart the selection
+
+Without `range`, the chart takes the selected cells; `openChart` returns null when nothing is
+selected. `types` picks the type buttons in the chart's head.
+
+<Canvas of={Stories.ChartSelection} />
+
+```ts
+const chart = grid.openChart({ type: 'line', types: ['bar', 'line', 'area', 'pie'] });
+chart?.setRange({ startRow: 0, endRow: 5, startCol: 0, endCol: 2 });
+```
+
+## Chart types
+
+<Canvas of={Stories.Types} />
+
+| `type`        | Draws                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------- |
+| `bar`         | Bars side by side, one per series (default)                                                    |
+| `line`        | One line per series; a missing value leaves a gap                                              |
+| `area`        | Lines filled down to zero                                                                      |
+| `stackedBar`  | One bar per category, the series stacked (negatives below zero)                                |
+| `percentBar`  | Stacked bars scaled to 100% per category; tooltips show the value and its share                |
+| `stackedArea` | Areas stacked on each other                                                                    |
+| `combo`       | The first series as bars, the others as lines (change it per series with `series`)             |
+| `scatter`     | The first series as x against the others as y (with one series, the row number against it)     |
+| `pie`         | The first series; more than eight slices put the rest in "Other"                               |
+| `doughnut`    | A pie with a hole, the total in it                                                             |
+| `histogram`   | Counts of the first series' values in bins on round edges                                      |
+| `waterfall`   | The first series as steps from one total to the next, ending with the total                    |
+| `treemap`     | A box per category, its area the first series' value (negatives and blanks left out)           |
+| `heatmap`     | Every value as a colored cell: categories down, series across                                  |
+| `radar`       | Each series as a shape round the categories                                                    |
+| `boxPlot`     | One box per series: quartiles, the median, whiskers at 1.5 × the interquartile range, outliers |
+
+`chart.setType(type)` changes it from code.
+
+## Combo and second axis
+
+`series` sets, per column id, how a series is drawn (`'bar'`, `'line'` or `'area'`) and on which
+value axis. It does not apply to the stacked types. A series with `axis: 'secondary'` is drawn
+against its own scale at the right.
+
+<Canvas of={Stories.SecondAxis} />
+
+```ts
+grid.openChart({
+  type: 'combo',
+  series: { margin: { type: 'line', axis: 'secondary' } },
+});
+chart.setSeries({ margin: { axis: 'secondary' } }); // later
+```
+
+Two scales on one plot are easy to misread, so use it for two measures read together. A
+secondary series is marked `(→)` in the legend and drawn dashed, so the axis is never told by
+color alone.
+
+## Format
+
+The Format button opens a panel beside the plot: which series are shown, their colors, the
+legend's place, data labels, axis titles and the value axis range. `format` and `setFormat` do
+the same from code.
+
+<Canvas of={Stories.Format} />
+
+```ts
+chart.setFormat({
+  hidden: ['south'], // series by column id
+  colors: { north: '#0f766e' }, // by series; pie and treemap by category
+  legend: 'bottom', // 'top', 'right', 'bottom', 'none'
+  dataLabels: true,
+  xTitle: 'Month',
+  yTitle: 'Units',
+  yMin: 0,
+  yMax: 300, // values past it are cut at the plot's edge
+});
+chart.getFormat(); // to store and pass back as `format`
+chart.setFormat({ yTitle: undefined }); // undefined removes a setting
+```
+
+A hidden series keeps its color slot, so the others do not change color. In a waterfall,
+`colors` takes `increase`, `decrease` and `total`; in a heatmap, `heat`.
+
+## Cross-filter
+
+With `crossFilter: true`, a click on a bar, slice, point, box or heatmap cell filters the grid to
+that category's value (an `in` filter on the range's first, text column). A click on the same
+category clears it, on another one moves it; the other categories are dimmed.
+
+<Canvas of={Stories.CrossFilter} />
+
+The chart keeps the rows it was opened on, so it still shows every category while the grid is
+filtered. Ranges without a text column do not cross-filter.
+
+## Data for your own chart library
+
+<Canvas of={Stories.ChartData} />
+
+```ts
+grid.getChartData(range); // { categories, series: [{ colId, name, values }] }
+```
+
+## Reference
+
+### Options
+
+| Option        | Type                               | Default                  | Description                                                             |
+| ------------- | ---------------------------------- | ------------------------ | ----------------------------------------------------------------------- |
+| `type`        | `RangeChartType`                   | `'bar'`                  | See the table above.                                                    |
+| `range`       | `CellRange`                        | the selection            | Cells to chart.                                                         |
+| `container`   | `HTMLElement`                      |                          | Draw into this element instead of a panel.                              |
+| `title`       | `string`                           | the series names         |                                                                         |
+| `series`      | `Record<string, { type?, axis? }>` |                          | Per column id: `'bar' \| 'line' \| 'area'`, `'primary' \| 'secondary'`. |
+| `types`       | `RangeChartType[]`                 | `['bar', 'line', 'pie']` | The type buttons in the chart's head.                                   |
+| `format`      | `ChartFormat`                      |                          | How it looks.                                                           |
+| `crossFilter` | `boolean`                          | `false`                  | A click on a category filters the grid.                                 |
+| `tools`       | `boolean`                          | `true`                   | The Format and download buttons in the head.                            |
+
+### `ChartFormat`
+
+| Setting            | Type                                     | Description                                                    |
+| ------------------ | ---------------------------------------- | -------------------------------------------------------------- |
+| `hidden`           | `string[]`                               | Series (by column id) left out.                                |
+| `colors`           | `Record<string, string>`                 | CSS colors by series (or category, or waterfall/heatmap part). |
+| `legend`           | `'top' \| 'right' \| 'bottom' \| 'none'` | Default `top` (`right` for pies).                              |
+| `dataLabels`       | `boolean`                                | Writes the values on the marks.                                |
+| `xTitle`, `yTitle` | `string`                                 | Axis titles.                                                   |
+| `yMin`, `yMax`     | `number`                                 | Fixes the value axis.                                          |
+
+### Methods
+
+| Method                      | Description                                                  |
+| --------------------------- | ------------------------------------------------------------ |
+| `grid.openChart(options)`   | A `RangeChartHandle`, or null when there is no range.        |
+| `grid.getChartData(range?)` | `{ categories, series }` of a range (default the selection). |
+| `chart.setType(type)`       | Changes the type.                                            |
+| `chart.setRange(range?)`    | Charts another range (default the selected one).             |
+| `chart.setSeries(series)`   | Changes how series are drawn.                                |
+| `chart.setFormat(format)`   | Merged into the current format.                              |
+| `chart.getFormat()`         | The format now.                                              |
+| `chart.getData()`           | The chart's categories and series.                           |
+| `chart.close()`             | Removes the chart.                                           |
+
+Images and files: see [Charts in export](?path=/docs/charts-charts-in-export--docs). Colors are
+the theme's `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme. Texts are
+the `chart…` keys of `localeText`.

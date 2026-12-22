@@ -1,0 +1,84 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './pagination.stories';
+
+<Meta of={Stories} />
+
+# Pagination
+
+`pagination: true` shows `pageSize` rows at a time (default 100) and a page bar under the grid:
+rows per page, "1–100 of 5,000", first / previous / next / last, and a page number box. Without
+it the grid scrolls through every row, drawing only the rows in view.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+const grid = createGrid(el, { columns, rowData, pagination: true, pageSize: 50 });
+```
+
+## Pages from code
+
+Pages count from 0. `setPage`, `setPageSize`, `getPage`, `getPageSize` and `getPageCount` work
+the bar from code; `pageSizes` sets the choices in it (`[]` hides them). `pageChanged` fires when
+the page, the page size or the page count changes.
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.setPage(2); // the third page
+grid.on('pageChanged', (e) => console.log(e.page, e.pageCount, e.rowCount));
+```
+
+## Pages and grouping
+
+Pages cut the displayed rows (after filter, sort and grouping), group rows included. Sorting,
+filtering and grouping go back to the first page. When rows go away the page is clamped.
+
+<Canvas of={Stories.WithGrouping} />
+
+- Row indexes in the API (`getNodeAt`, `setFocusedCell`, ranges, `startEditing`) are positions on
+  the current page. `getDisplayedRows()`, `getDisplayedRowCount()`, footer totals and export
+  cover every page (`onlySelected` exports the selected cells of the page on screen).
+- Undo, `addRows` and `validate` switch to the page of the row they focus.
+
+## With a data source
+
+With a `dataSource` each page loads the blocks it needs (see
+[Server rows](?path=/docs/data-grid-data-server-rows--docs)).
+
+<Canvas of={Stories.WithDataSource} />
+
+## Reference
+
+### Grid options
+
+| Option       | Type       | Default              | Description                               |
+| ------------ | ---------- | -------------------- | ----------------------------------------- |
+| `pagination` | `boolean`  | `false`              | Rows a page at a time, with a page bar.   |
+| `pageSize`   | `number`   | `100`                | Rows per page.                            |
+| `pageSizes`  | `number[]` | `[20, 50, 100, 500]` | Choices in the page bar; `[]` hides them. |
+
+### Methods
+
+| Method           | Description               |
+| ---------------- | ------------------------- |
+| `setPage(page)`  | Goes to a page, from 0.   |
+| `getPage()`      | The current page, from 0. |
+| `getPageCount()` | The number of pages.      |
+| `setPageSize(n)` | Rows per page.            |
+| `getPageSize()`  | Rows per page.            |
+
+### Events
+
+| Event         | Payload                                     | Cancelable |
+| ------------- | ------------------------------------------- | ---------- |
+| `pageChanged` | `page`, `pageSize`, `pageCount`, `rowCount` | no         |
+
+The page and page size are part of the saved state (`page`, `pageSize`; see
+[Saving the state](?path=/docs/data-grid-data-saving-the-state--docs)). The page bar is themed
+with `--gn-pager-height`, and its texts are in `localeText` (`pagerPageSize`, `pagerRange`, …).

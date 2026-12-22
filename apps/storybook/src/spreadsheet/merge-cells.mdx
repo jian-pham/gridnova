@@ -1,0 +1,101 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './merge-cells.stories';
+
+<Meta of={Stories} />
+
+# Merge cells
+
+Merged cells join an area into one box, as Excel's Merge Cells: a title over every column, a
+heading over two. The box shows, edits and validates the value of its top-left cell.
+
+| Module | Entry                    | In `gridnova` | In `gridnova/lite` |
+| ------ | ------------------------ | ------------- | ------------------ |
+| core   | —                        | yes           | yes                |
+| sheet  | `gridnova/modules/sheet` | yes           | yes                |
+
+The `mergeCells` option and methods are in the core. The Merge and Unmerge items of the cell menu
+come with spreadsheet mode (the sheet module).
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  mergeCells: [
+    { rowId: 'title', colId: 'label', rowSpan: 1, colSpan: 6 },
+    { rowId: 'head', colId: 'q1', rowSpan: 1, colSpan: 2 },
+  ],
+});
+```
+
+- The covered cells are not drawn, are read-only (paste, fill and Delete skip them) and copy as
+  blank, as Excel keeps only the top-left value; their data is not cleared.
+- A selection that touches a box grows to hold all of it; arrow keys step over it.
+- An area is kept by the ids of its rows and columns (`rowIds`, `colIds`). It is drawn over
+  those that show, when they are next to each other on one pinned side: a filtered-out row
+  leaves the rest merged; a sort that parts its rows hides the area until they are back. Excel
+  refuses to sort merged ranges; the grid does not.
+- Merging a range across a pinned edge, or with group rows, is refused (`false`).
+
+## From code
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.mergeCells(); // the selected range
+grid.mergeCells({ startRow: 0, endRow: 0, startCol: 0, endCol: 5 });
+grid.unmergeCells();
+grid.getMergedCells(); // [{ rowId, colId, rowSpan, colSpan, rowIds, colIds }]
+grid.setMergedCells([]);
+```
+
+- Merging and unmerging (menu, `mergeCells`, `unmergeCells`) are undo steps; `setMergedCells`
+  and the option are not.
+- Areas are the `merges` part of `getState` (and of `persistState` by default);
+  `setState({ merges })` replaces them.
+- Merging and unmerging are refused while the sheet is protected.
+
+## Export, import and paste
+
+- Excel export writes merged cells; an Excel import with `merges: true` reads them back. CSV,
+  print, PDF and Word do not merge.
+- A paste with `pasteMerges: true` merges the areas of the pasted table (Excel, LibreOffice
+  Calc, Google Sheets and the grid write them as `colspan` / `rowspan`).
+- Inserting a column or row inside an area takes it in; deleting a column takes it out of the
+  areas over it.
+
+## Reference
+
+### Options
+
+| Option        | Type          | Default | Description                                   |
+| ------------- | ------------- | ------- | --------------------------------------------- |
+| `mergeCells`  | `MergeArea[]` |         | Areas merged from the start.                  |
+| `pasteMerges` | `boolean`     | `false` | A paste with merged areas merges those cells. |
+
+### `MergeArea`
+
+| Setting   | Type                      | Description                                       |
+| --------- | ------------------------- | ------------------------------------------------- |
+| `rowId`   | `string \| number`        | Row id of the top-left cell.                      |
+| `colId`   | `string`                  | Column id of the top-left cell.                   |
+| `rowSpan` | `number`                  | Rows covered, counting the first.                 |
+| `colSpan` | `number`                  | Columns covered, counting the first.              |
+| `rowIds`  | `Array<string \| number>` | The rows covered; given, they define the area.    |
+| `colIds`  | `string[]`                | The columns covered; given, they define the area. |
+
+### Methods
+
+| Method                 | Description                                                 |
+| ---------------------- | ----------------------------------------------------------- |
+| `mergeCells(range?)`   | Merges a range (default the selection). False when refused. |
+| `unmergeCells(range?)` | Unmerges the areas a range touches.                         |
+| `getMergedCells()`     | Every merged area.                                          |
+| `setMergedCells(list)` | Replaces every merged area.                                 |
+
+### Events
+
+| Event                | Payload  | Cancelable |
+| -------------------- | -------- | ---------- |
+| `mergedCellsChanged` | `merges` | no         |

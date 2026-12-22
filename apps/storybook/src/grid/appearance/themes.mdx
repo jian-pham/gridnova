@@ -1,0 +1,99 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './themes.stories';
+
+<Meta of={Stories} />
+
+# Themes & presets
+
+A theme is a class on the grid's root (`theme` option). `gridnova/style.css` holds the default
+theme and three variants; three complete presets ship as their own stylesheets, so a page loads
+only the one it uses. Everything a theme sets is a CSS custom property, so a theme of your own
+is a class that sets them (see [Styling](?path=/docs/data-grid-appearance-styling--docs)).
+
+| Module | Entry                                         | In `gridnova` | In `gridnova/lite` |
+| ------ | --------------------------------------------- | ------------- | ------------------ |
+| core   | `gridnova/style.css`, `gridnova/themes/*.css` | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+import 'gridnova/style.css';
+
+createGrid(el, { columns, rowData }); // the default theme
+```
+
+The **Grid theme** picker in the Storybook toolbar applies the variants and presets to every
+story.
+
+## Built-in variants
+
+`gn-theme-dark`, `gn-theme-striped` and `gn-theme-borderless` combine in `theme`, separated by
+spaces.
+
+<Canvas of={Stories.Variants} />
+
+```ts
+createGrid(el, { columns, rowData, theme: 'gn-theme-dark gn-theme-striped' });
+```
+
+## Presets
+
+Load the preset's stylesheet after `gridnova/style.css` and put its class in `theme`.
+
+<Canvas of={Stories.Presets} />
+
+```ts
+import 'gridnova/style.css';
+import 'gridnova/themes/ledger.css';
+
+createGrid(el, { theme: 'gn-theme-ledger', columns, rowData });
+```
+
+| Class             | Stylesheet                   | Look                                                                     |
+| ----------------- | ---------------------------- | ------------------------------------------------------------------------ |
+| `gn-theme-ledger` | `gridnova/themes/ledger.css` | Neutral business: warm greys, ink-blue accent, square corners.           |
+| `gn-theme-paper`  | `gridnova/themes/paper.css`  | Lifted by a shadow, no vertical lines, 14px type, teal accent.           |
+| `gn-theme-ticker` | `gridnova/themes/ticker.css` | Data-dense: 12px type, uppercase headers, tabular figures, amber accent. |
+
+Row and header heights are options, not CSS: give Ticker `density: 'compact'` and Paper
+`rowHeight: 40, headerHeight: 44` (see [Density & sizing](?path=/docs/data-grid-appearance-density-sizing--docs)).
+The striped and borderless variants combine with the presets.
+
+## Dark presets
+
+Add `gn-theme-dark` to a preset's class for its dark variant.
+
+<Canvas of={Stories.DarkPresets} />
+
+```ts
+createGrid(el, { theme: 'gn-theme-ledger gn-theme-dark', columns, rowData });
+```
+
+Every preset, light and dark, keeps text at 4.5:1 contrast and passes axe (WCAG 2.2 AA) in the
+browser tests.
+
+## Your own theme from a preset
+
+Copy the preset's file from `node_modules/gridnova/dist/themes/`, rename the class and change the
+values. Keep the dark variant as the same class plus `gn-theme-dark`, and set
+`--gn-focus-border` and `--gn-range-border` inside `@media (forced-colors: none)` so that
+[forced colors](?path=/docs/data-grid-appearance-styling--docs) still win. To change a few values
+of a preset instead, override them after it with a selector at least as specific as the
+preset's:
+
+```css
+.gn-root.gn-theme-ledger {
+  --gn-accent: #7c2d12;
+}
+```
+
+## Reference
+
+### Options
+
+| Option  | Type     | Default | Description                                     |
+| ------- | -------- | ------- | ----------------------------------------------- |
+| `theme` | `string` |         | Classes added to the root, separated by spaces. |
+| `id`    | `string` |         | The root's `id`, to style one grid of several.  |

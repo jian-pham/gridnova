@@ -1,0 +1,117 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './responsive-list-view.stories';
+
+<Meta of={Stories} />
+
+# Responsive & list view
+
+Two ways to fit a grid into a narrow space, such as a phone or a side panel. **Responsive
+columns** hide columns that do not fit and show their values under the row. **List view** draws
+each row as a card with your own renderer. Both follow the grid's own width, not the window's.
+
+| Module       | Entry                         | In `gridnova` | In `gridnova/lite` |
+| ------------ | ----------------------------- | ------------- | ------------------ |
+| `responsive` | `gridnova/modules/responsive` | yes           | yes                |
+
+The one module does both: it measures the grid and switches columns or cards. Without it,
+`responsive` and `listView` do nothing.
+
+## Responsive columns
+
+`responsive: true`: when the columns do not fit, they hide one by one, and a **+** column at the
+start opens a panel under the row with the hidden columns' names and values.
+
+<Canvas of={Stories.Responsive} />
+
+```ts
+createGrid(el, {
+  responsive: true,
+  columns: [
+    { field: 'code', width: 120 }, // no priority: stays
+    { field: 'region', width: 100, hidingPriority: 3 },
+    { field: 'date', width: 120, hidingPriority: 1 }, // hides first
+  ],
+});
+```
+
+- With a `hidingPriority` on some column, only those columns hide, lowest first. Without any, the
+  scrolling (not pinned) data columns hide from the last one.
+- The column with the tree or group toggles never hides, and one data column always stays.
+- Columns come back as room comes back. Columns the user hid stay hidden; the grid's own hiding is
+  not part of `getState()` and does not change `getColumns()`.
+- The + opens with a click, or with Enter, Space or → on the focused + cell; `rowDetailToggled`
+  fires. The values show as the cells would and follow edits; they are not edited there.
+- The quick filter and the exports still include the hidden columns; copy takes the cells on
+  screen. With `detailRenderer` too, the + opens both.
+
+## List view
+
+`listView` shows each row as a card drawn by `renderer`. The grid keeps sorting, filters, the
+quick filter, grouping and tree data, selection, the keyboard (↑ ↓ move between cards),
+pagination and virtual scrolling.
+
+<Canvas of={Stories.ListView} />
+
+```ts
+createGrid(el, {
+  columns,
+  rowData: orders,
+  toolbar: ['search', 'spacer', 'columns'], // the header is gone: search and columns here
+  listView: {
+    rowHeight: 64, // or 'auto' to fit each card
+    renderer: ({ data }) => ({ html: `<b>${escape(data.customer)}</b><br>${escape(data.code)}` }),
+  },
+});
+```
+
+- `renderer({ data, node, rowIndex, api })` returns an element, `{ html }` (not sanitized),
+  `{ mount }` (a framework component; the React and Vue wrappers take components) or text.
+- `rowHeight` defaults to three table rows; `'auto'` measures each card as it comes into view.
+  Group rows keep the table's row height.
+- The header, filter row and footer are hidden while cards show; the checkbox column stays. Use
+  the [toolbar](?path=/docs/data-grid-layout-toolbar--docs), the
+  [side panel](?path=/docs/data-grid-layout-side-panel--docs) or the API for sorting and filters.
+  Cells are not edited in a card (use `openRowForm`).
+
+## Breakpoint
+
+With `breakpoint`, the grid shows cards below that width in pixels and the table from it up.
+`listViewChanged` (`active`) fires when it switches; `grid.isListView()` says which is shown.
+
+<Canvas of={Stories.Breakpoint} />
+
+## Reference
+
+### Grid options
+
+| Option       | Type                                                      | Default | Description                   |
+| ------------ | --------------------------------------------------------- | ------- | ----------------------------- |
+| `responsive` | `boolean`                                                 | `false` | Hide columns that do not fit. |
+| `listView`   | `{ renderer, breakpoint?, rowHeight?: number \| 'auto' }` |         | Rows as cards.                |
+
+### Column options
+
+| Option           | Type     | Description                                   |
+| ---------------- | -------- | --------------------------------------------- |
+| `hidingPriority` | `number` | Lowest hides first; columns without one stay. |
+
+### Methods
+
+| Method                  | Description                              |
+| ----------------------- | ---------------------------------------- |
+| `getResponsiveHidden()` | Ids of the columns hidden for the width. |
+| `isListView()`          | Whether cards are shown.                 |
+
+### Events
+
+| Event                      | Payload        | Cancelable |
+| -------------------------- | -------------- | ---------- |
+| `responsiveColumnsChanged` | `hidden`       | no         |
+| `rowDetailToggled`         | `node`, `open` | no         |
+| `listViewChanged`          | `active`       | no         |
+
+### Styling
+
+`.gn-expand-toggle`, `.gn-responsive-detail`, `.gn-responsive-label`, `.gn-responsive-value`;
+`.gn-list-view` (on the root) and `.gn-cell-list` (each card's cell). Texts:
+`localeText.responsiveExpand`, `responsiveCollapse`, `responsiveDetailLabel`.

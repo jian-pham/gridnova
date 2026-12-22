@@ -1,0 +1,117 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './extending.stories';
+
+<Meta of={Stories} />
+
+# Extending
+
+The grid has registries: building blocks that columns name by string (renderers, editors,
+aggregates, presets), hooks that run after each cell or header is drawn, and events. A plugin
+bundles registrations and listeners so that several grids, or several apps, share them.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+Plugins add to one grid at run time. Feature modules (`excelModule`, …) are a different thing:
+they add code to the bundle (see
+[Bundle size & the lite entry](?path=/docs/data-grid-advanced-bundle-size-the-lite-entry--docs)).
+
+## Plugins
+
+A plugin is `{ name, init(grid) }`. `init` runs once, when the grid is created, and may return a
+cleanup function that runs on `destroy()`.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+import type { GridPlugin } from 'gridnova';
+
+const ordersKit: GridPlugin = {
+  name: 'orders-kit',
+  init(grid) {
+    grid.registerPreset('money', { type: 'number', numberFormat: { minimumFractionDigits: 2 } });
+    grid.registerRenderer('badge', (p) => badge(p.value));
+    grid.registerAggregate('distinct', (values) => new Set(values).size);
+    const off = grid.on('cellContextMenu', ({ event }) => event.preventDefault());
+    return () => off(); // on destroy()
+  },
+};
+
+createGrid(el, {
+  plugins: [ordersKit],
+  columns: [
+    { field: 'price', preset: 'money' },
+    { field: 'region', renderer: 'badge' },
+    { field: 'customer', aggregate: 'distinct' },
+  ],
+});
+```
+
+`grid.use(plugin)` adds a plugin after creation; prefer `plugins` to have it from the first
+render.
+
+## A registered editor
+
+An editor is a function that returns `{ el, getValue, focus, destroy? }`. Call `p.commit()` or
+`p.cancel()` from the editor to close it early.
+
+<Canvas of={Stories.Editors} />
+
+```ts
+import type { EditorFactory } from 'gridnova';
+
+const colorEditor: EditorFactory = (p) => {
+  const el = document.createElement('input');
+  el.type = 'color';
+  el.className = 'gn-editor';
+  el.value = String(p.value ?? '#000000');
+  return { el, focus: () => el.focus(), getValue: () => el.value };
+};
+
+grid.registerEditor('color', colorEditor); // { field: 'colour', editor: 'color' }
+```
+
+## Render hooks
+
+`addHook('cell', fn)` runs after every body cell is drawn, with the cell element and its params;
+`addHook('header', fn)` after every leaf header cell, with the column. Both return a remover. Use
+them for classes and attributes; a renderer is the place for content.
+
+<Canvas of={Stories.Hooks} />
+
+```ts
+const remove = grid.addHook('cell', (cell, p) => {
+  cell.classList.toggle('negative', typeof p.value === 'number' && p.value < 0);
+});
+```
+
+## Events
+
+`on(name, handler)` returns a function that unsubscribes; `off(name, handler)` does the same.
+Events whose name starts with `before` are cancelable with `e.cancel()`.
+
+<Canvas of={Stories.Events} />
+
+## Reference
+
+### Options
+
+| Option    | Type           | Description                               |
+| --------- | -------------- | ----------------------------------------- |
+| `plugins` | `GridPlugin[]` | Set up in order when the grid is created. |
+
+### Methods
+
+| Method                            | Description                                                                            |
+| --------------------------------- | -------------------------------------------------------------------------------------- |
+| `use(plugin)`                     | Adds a plugin after creation.                                                          |
+| `registerRenderer(name, fn)`      | A renderer columns name with `renderer: name`.                                         |
+| `registerEditor(name, factory)`   | An editor columns name with `editor: name`.                                            |
+| `registerAggregate(name, fn)`     | An aggregate columns name with `aggregate: name`.                                      |
+| `registerPreset(name, def)`       | Column properties columns start from with `preset: name`.                              |
+| `registerFunction(name, fn)`      | A function formulas can call.                                                          |
+| `registerShortcut(keys, handler)` | A keyboard shortcut (see [Keyboard](?path=/docs/data-grid-appearance-keyboard--docs)). |
+| `addHook('cell' \| 'header', fn)` | Runs after each cell or header is drawn; returns a remover.                            |
+| `on(name, handler)`               | Listens to an event; returns a remover.                                                |
+| `off(name, handler)`              | Stops listening.                                                                       |

@@ -1,0 +1,117 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './moving-hiding.stories';
+
+<Meta of={Stories} />
+
+# Moving & hiding columns
+
+Users reorder columns by dragging their headers, and show or hide them from the header menu,
+the Columns side panel or the toolbar's Columns menu. Code does the same with `moveColumn` and
+`setColumnVisible`. Order and visibility are part of the saved state.
+
+| Module    | Entry                         | In `gridnova` | In `gridnova/lite` |
+| --------- | ----------------------------- | ------------- | ------------------ |
+| core      | —                             | yes           | yes                |
+| sidePanel | `gridnova/modules/side-panel` | yes           | yes                |
+| toolbar   | `gridnova/modules/toolbar`    | yes           | yes                |
+
+Dragging headers, the header menu and the methods are core. The side panel and the toolbar are
+modules of their own; they are needed only for the panel and the toolbar.
+
+## Moving columns
+
+Drag a header; a line shows where the column lands. `movable: false` keeps a column from being
+dragged. The header menu (right-click a header) also has **Move left** and **Move right**.
+
+<Canvas of={Stories.Basic} />
+
+## Hidden columns
+
+`hidden: true` starts a column hidden. The header menu's **Hide** item hides a column, and its
+**Columns** submenu shows or hides any column. A hidden column is not drawn and not exported,
+but stays in `getColumns()` (after the shown ones) and in the data.
+
+<Canvas of={Stories.Hidden} />
+
+```ts
+columns: [{ field: 'code' }, { field: 'date', hidden: true }];
+```
+
+To hide columns that do not fit a narrow screen, see `responsive` and `hidingPriority` in the
+layout guides; to hide columns of a closed header group, see
+[Column groups](?path=/docs/data-grid-columns-column-groups--docs).
+
+## From code
+
+`moveColumn(colId, index)` moves a column to a place in display order (shown columns).
+`setColumnVisible(colId, visible)` shows or hides it.
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.moveColumn('price', 0);
+grid.setColumnVisible('region', false);
+```
+
+## Refusing a move
+
+`beforeColumnMove` fires before every move, from a drag or from code, with the column and the
+place it would go. `e.cancel()` keeps it where it is.
+
+<Canvas of={Stories.CancelMove} />
+
+```ts
+grid.on('beforeColumnMove', (e) => {
+  if (e.toIndex === 0) e.cancel();
+});
+```
+
+## Columns panel and toolbar
+
+`sidePanel: true` (or `{ panels: ['columns'] }`) adds the Columns panel: every data column
+(header groups shown as `Group › Column`) with a box to show or hide it, a search field and a
+grip to drag it to another place, hidden columns included. Pinned columns stay on their side.
+The toolbar's `'columns'` item is a menu to show and hide columns.
+
+<Canvas of={Stories.ColumnsPanel} />
+
+```ts
+createGrid(el, {
+  columns,
+  sidePanel: { panels: ['columns'], open: 'columns' },
+  toolbar: ['search', 'spacer', 'columns'],
+});
+```
+
+## Reference
+
+### Column options
+
+| Option    | Type      | Default | Description                           |
+| --------- | --------- | ------- | ------------------------------------- |
+| `hidden`  | `boolean` | `false` | The column starts hidden.             |
+| `movable` | `boolean` | `true`  | The header can be dragged to move it. |
+
+### Grid options
+
+| Option      | Type                                         | Default | Description                                            |
+| ----------- | -------------------------------------------- | ------- | ------------------------------------------------------ |
+| `sidePanel` | `boolean \| SidePanelOptions`                | `false` | Tabs at the right edge, Columns among them.            |
+| `toolbar`   | `boolean \| ToolbarItem[] \| ToolbarOptions` |         | A bar above the grid; `'columns'` is its Columns menu. |
+
+### Methods
+
+| Method                             | Description                                 |
+| ---------------------------------- | ------------------------------------------- |
+| `moveColumn(colId, index)`         | Moves a column to a place in display order. |
+| `setColumnVisible(colId, visible)` | Shows or hides a column.                    |
+| `getColumns()`                     | Shown columns in order, then hidden ones.   |
+| `openSidePanel(name?)`             | Opens a side panel tab, e.g. `'columns'`.   |
+
+### Events
+
+| Event              | Payload            | Cancelable        |
+| ------------------ | ------------------ | ----------------- |
+| `beforeColumnMove` | `colId`, `toIndex` | yes: `e.cancel()` |
+| `columnMoved`      | `colId`, `toIndex` | no                |
+| `columnVisible`    | `colId`, `visible` | no                |

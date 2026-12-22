@@ -1,0 +1,92 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './full-row-editing.stories';
+
+<Meta of={Stories} />
+
+# Full-row editing
+
+`editType: 'row'` edits a row at a time instead of a cell at a time: every editable cell of
+the row opens its editor, and the row is saved, or cancelled, as a whole. The row is checked
+as it will be, so a rule that compares two columns sees both new values.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, { columns, rowData, editable: true, editType: 'row' });
+```
+
+| Keys                            | Action                                           |
+| ------------------------------- | ------------------------------------------------ |
+| Enter, F2, typing, double click | Open the row (typing starts with that character) |
+| Tab / Shift+Tab                 | Next / previous editor of the row                |
+| Enter                           | Save the row                                     |
+| Escape                          | Cancel the whole row                             |
+
+- Each cell still asks `beforeEdit`, which can leave a cell out.
+- A save writes every changed cell as **one undo step** with source `'edit'` (one
+  `cellValuesChanged`). Saving without a change writes nothing.
+- Clicking another row saves the edited one first. Focus leaving the grid does not end the
+  edit; sorting, filtering or new data save the row, or cancel it when it is invalid.
+- The edited row stays in the page while scrolled out of view, so nothing typed is lost.
+
+## Edit, Save and Cancel buttons
+
+`rowEditActions: true` adds a column (`__actions`, pinned right, not exported) with Edit on
+rows that have an editable cell, and Save and Cancel on the edited row. It works with either
+`editType`.
+
+<Canvas of={Stories.Actions} />
+
+The texts are `rowEditEdit`, `rowEditSave` and `rowEditCancel` in `localeText`. The buttons are
+styled with `.gn-row-action` (`.gn-row-action-save` for the main one), the edited row with
+`.gn-row-editing`.
+
+## Invalid rows stay open
+
+Saving checks every edited cell (`required`, `rules`, `validator`) and `rowValidator`. When
+something fails the row stays open, the invalid editors are marked (`gn-editor-invalid`),
+`validationError` fires with `rejected: true` for each, and the first message shows on its
+editor. Columns in `highlight` mode do not stop the save. See
+[Validation](?path=/docs/data-grid-editing-validation--docs).
+
+<Canvas of={Stories.Invalid} />
+
+## From code
+
+`startRowEdit(id, colId?)`, `stopRowEdit(cancel?)` and `isRowEditing` drive it from code, also
+with `editType: 'cell'`, for an Edit button of your own. `stopRowEdit()` returns false when the
+row is invalid and stays open. `isEditing` is true while a row is open too.
+
+<Canvas of={Stories.FromCode} />
+
+## Reference
+
+### Grid options
+
+| Option           | Type                        | Default  | Description                                            |
+| ---------------- | --------------------------- | -------- | ------------------------------------------------------ |
+| `editType`       | `'cell' \| 'row' \| 'form'` | `'cell'` | `'row'` opens every editable cell of the row.          |
+| `rowEditActions` | `boolean`                   | `false`  | Edit / Save / Cancel buttons in a column pinned right. |
+
+### Methods
+
+| Method                     | Description                                              |
+| -------------------------- | -------------------------------------------------------- |
+| `startRowEdit(id, colId?)` | Opens a row; false when it is not shown or not editable. |
+| `stopRowEdit(cancel?)`     | Saves (or cancels) it; false when invalid.               |
+| `isRowEditing`             | A row is open.                                           |
+
+### Events
+
+| Event          | Payload             | Cancelable |
+| -------------- | ------------------- | ---------- |
+| `rowEditStart` | `node`              | no         |
+| `rowEditStop`  | `node`, `cancelled` | no         |
+
+`editStart` and `editStop` do not fire for the cells of a row.
