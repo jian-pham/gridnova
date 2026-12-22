@@ -118,6 +118,56 @@ describe('header menu', () => {
     expect(grid.getColumns().find((c) => c.colId === 'qty')?.hidden).toBe(false);
   });
 
+  it('keeps the column list open for one choice after another', () => {
+    grid = make();
+    rightClick(header('name'));
+    item('columns').click();
+    const sub = () => host.querySelectorAll<HTMLElement>('.gn-menu')[1];
+    const hidden = (id: string) => grid.getColumns().find((c) => c.colId === id)?.hidden;
+    expect(item('showAll', sub()).getAttribute('aria-disabled')).toBe('true');
+
+    item('column:qty', sub()).click();
+    expect(hidden('qty')).toBe(true);
+    // still open, the marks follow, the focus stays on the item
+    expect(host.querySelectorAll('.gn-menu')).toHaveLength(2);
+    expect(item('column:qty', sub()).getAttribute('aria-checked')).toBe('false');
+    expect(document.activeElement).toBe(item('column:qty', sub()));
+    expect(item('showAll', sub()).getAttribute('aria-disabled')).toBeNull();
+
+    // the keyboard too: Space on the next one
+    item('column:team', sub()).focus();
+    sub().dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(hidden('team')).toBe(true);
+    // the last column shown cannot be hidden
+    expect(item('column:name', sub()).getAttribute('aria-disabled')).toBe('true');
+
+    item('showAll', sub()).click();
+    expect([hidden('team'), hidden('qty')]).toEqual([false, false]);
+    expect(host.querySelectorAll('.gn-menu')).toHaveLength(2);
+    expect(item('column:team', sub()).getAttribute('aria-checked')).toBe('true');
+
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(menu()).toBeNull();
+  });
+
+  it('closes after an item without keepOpen, and keeps it open with it', () => {
+    const plain = vi.fn();
+    const stay: { label: string; keepOpen: boolean; checked: boolean; action: () => void } = {
+      label: 'Stay',
+      keepOpen: true,
+      checked: false,
+      action: () => (stay.checked = !stay.checked),
+    };
+    grid = make();
+    grid.openMenu([{ label: 'Go', action: plain }, stay], { x: 0, y: 0 });
+    const rows = () => menu()!.querySelectorAll<HTMLElement>('.gn-menu-item');
+    rows()[1].click();
+    expect(rows()[1].getAttribute('aria-checked')).toBe('true');
+    rows()[0].click();
+    expect(plain).toHaveBeenCalledTimes(1);
+    expect(menu()).toBeNull();
+  });
+
   it('can be turned off, customized, or replaced by a handler', () => {
     grid = make({ headerMenu: false });
     expect(rightClick(header('name')).defaultPrevented).toBe(false);

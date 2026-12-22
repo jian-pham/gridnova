@@ -2652,6 +2652,7 @@ export interface MenuEntry {
     icon?: IconSpec;
     id?: string;
     items?: MenuItem[];
+    keepOpen?: boolean;
     // (undocumented)
     label: string;
 }

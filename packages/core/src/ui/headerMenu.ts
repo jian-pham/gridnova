@@ -1,6 +1,6 @@
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
-import type { ColumnDef, MenuItem } from '../types';
+import type { ColumnDef, MenuEntry, MenuItem } from '../types';
 
 type TextKey = Parameters<GridCore<unknown>['text']>[0];
 
@@ -35,31 +35,47 @@ function pinItems<T>(g: GridCore<T>, cols: Column<T>[], t: (k: TextKey) => strin
   ];
 }
 
-/** "Columns" submenu: show or hide any data column. */
+/**
+ * "Columns" submenu: show or hide any data column. It stays open, so several columns can be
+ * shown or hidden one after another; each choice updates the check marks.
+ */
 function columnsItem<T>(g: GridCore<T>, t: (k: TextKey) => string): MenuItem {
-  const dataCols = g.columns.all.filter((c) => c.isData);
-  const visible = dataCols.filter((c) => !c.hidden);
-  return {
-    id: 'columns',
-    label: t('menuColumns'),
-    items: [
-      ...dataCols.map((c): MenuItem => ({
-        id: `column:${c.colId}`,
-        label: c.header,
-        checked: !c.hidden,
-        // never hide the last visible column
-        disabled: !c.hidden && visible.length <= 1,
-        action: () => g.cols.setVisible(c.colId, c.hidden),
-      })),
-      'separator',
-      {
-        id: 'showAll',
-        label: t('menuShowAll'),
-        disabled: visible.length === dataCols.length,
-        action: () => dataCols.forEach((c) => c.hidden && g.cols.setVisible(c.colId, true)),
-      },
-    ],
+  const ids = g.columns.all.filter((c) => c.isData).map((c) => c.colId);
+  const cols = () => ids.map((id) => g.columns.get(id)).filter((c): c is Column<T> => !!c);
+  const toggles = cols().map((c): MenuEntry => ({
+    id: `column:${c.colId}`,
+    label: c.header,
+    className: 'gn-menu-column',
+    keepOpen: true,
+    action: () => {
+      const now = g.columns.get(c.colId);
+      if (now) g.cols.setVisible(now.colId, now.hidden);
+      sync();
+    },
+  }));
+  const showAll: MenuEntry = {
+    id: 'showAll',
+    label: t('menuShowAll'),
+    keepOpen: true,
+    action: () => {
+      cols().forEach((c) => c.hidden && g.cols.setVisible(c.colId, true));
+      sync();
+    },
   };
+  /** The check marks and what may be chosen, from the columns as they are now. */
+  const sync = () => {
+    const all = cols();
+    const visible = all.filter((c) => !c.hidden).length;
+    for (const item of toggles) {
+      const c = all.find((x) => `column:${x.colId}` === item.id);
+      item.checked = !!c && !c.hidden;
+      // never hide the last visible column
+      item.disabled = !c || (!c.hidden && visible <= 1);
+    }
+    showAll.disabled = visible === all.length;
+  };
+  sync();
+  return { id: 'columns', label: t('menuColumns'), items: [...toggles, 'separator', showAll] };
 }
 
 /** The items of the "Columns" submenu, for a menu of their own (the toolbar's Columns). */

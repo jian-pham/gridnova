@@ -1476,7 +1476,7 @@ When a pushed value (`applyTransaction`, `applyRemoteChanges`, `viewportSource`)
 
 ## Menus
 
-Right-clicking a header opens its menu: sort, pin, move left / right, column width, autosize, group by, hide, and a **Columns** submenu to show or hide columns. Right-clicking a group header (a column with `children`) opens the group menu: pin, autosize and hide all the group's columns at once, and the same **Columns** submenu. Arrow keys, Enter and Esc work in both.
+Right-clicking a header opens its menu: sort, pin, move left / right, column width, autosize, group by, hide, and a **Columns** submenu to show or hide columns. The **Columns** list stays open while columns are shown or hidden one after another (an outside click or Esc closes it), and scrolls when it is taller than 320 pixels (`--gn-column-menu-height`); any menu taller than the window scrolls. Right-clicking a group header (a column with `children`) opens the group menu: pin, autosize and hide all the group's columns at once, and the same **Columns** submenu. Arrow keys, Enter and Esc work in both.
 
 ```ts
 createGrid(el, {
@@ -1506,7 +1506,7 @@ grid.on('cellContextMenu', (e) => {
 });
 ```
 
-Built-in item ids: `sortAsc`, `sortDesc`, `clearSort`, `filter`, `pinLeft`, `pinRight`, `unpin`, `moveLeft`, `moveRight`, `columnWidth`, `autosize`, `autosizeAll`, `groupBy`, `hide`, `columns`. The group menu uses `pinLeft`, `pinRight`, `unpin`, `autosize`, `autosizeAll`, `hide` and `columns`; change it with `headerGroupMenu: ({ group, columns, items }) => items`, or call `event.preventDefault()` in a `headerGroupContextMenu` handler to show your own. A `MenuItem` is `'separator'` or `{ id?, label, icon?, hint?, checked?, disabled?, className?, action?, items? }`. Menu texts are in `localeText` (`menuSortAsc`, …). A `headerContextMenu` handler that calls `event.preventDefault()` replaces the built-in menu.
+Built-in item ids: `sortAsc`, `sortDesc`, `clearSort`, `filter`, `pinLeft`, `pinRight`, `unpin`, `moveLeft`, `moveRight`, `columnWidth`, `autosize`, `autosizeAll`, `groupBy`, `hide`, `columns`. The group menu uses `pinLeft`, `pinRight`, `unpin`, `autosize`, `autosizeAll`, `hide` and `columns`; change it with `headerGroupMenu: ({ group, columns, items }) => items`, or call `event.preventDefault()` in a `headerGroupContextMenu` handler to show your own. A `MenuItem` is `'separator'` or `{ id?, label, icon?, hint?, checked?, disabled?, className?, action?, keepOpen?, items? }`. With `keepOpen` choosing the item leaves the menu open and draws its items again after the action, so the action can change their `checked`, `disabled` or `label`. Menu texts are in `localeText` (`menuSortAsc`, …). A `headerContextMenu` handler that calls `event.preventDefault()` replaces the built-in menu.
 
 Methods: `openMenu(items, { x, y })`, `openHeaderMenu(colId, at?)`, `closeMenu()`.
 
