@@ -53,8 +53,8 @@
     {
       "name": "gridnova/lite + modules/pivot",
       "code": "import { createGrid } from 'gridnova/lite'; import { pivotModule } from 'gridnova/modules/pivot'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [pivotModule] });",
-      "maxMinified": 626688,
-      "maxGzip": 204800
+      "maxMinified": 630784,
+      "maxGzip": 206848
     },
     {
       "name": "gridnova/lite + modules/formulas",

@@ -395,6 +395,7 @@ export const th: LocaleText = {
   calendarNow: 'ตอนนี้',
   calendarHours: 'ชั่วโมง',
   calendarMinutes: 'นาที',
+  calendarSeconds: 'วินาที',
   multiSelectPlaceholder: 'เลือก…',
   tagsMore: '+{count}',
   tagsRemove: 'นำ {label} ออก',

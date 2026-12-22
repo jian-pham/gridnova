@@ -396,6 +396,7 @@ export const tr: LocaleText = {
   calendarNow: 'Şimdi',
   calendarHours: 'Saat',
   calendarMinutes: 'Dakika',
+  calendarSeconds: 'Saniye',
   multiSelectPlaceholder: 'Seçin…',
   tagsMore: '+{count}',
   tagsRemove: '{label} öğesini kaldır',

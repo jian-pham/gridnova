@@ -395,6 +395,7 @@ export const DEFAULT_LOCALE_TEXT = {
   calendarNow: 'Now',
   calendarHours: 'Hours',
   calendarMinutes: 'Minutes',
+  calendarSeconds: 'Seconds',
   multiSelectPlaceholder: 'Choose…',
   tagsMore: '+{count}',
   tagsRemove: 'Remove {label}',

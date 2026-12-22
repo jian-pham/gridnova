@@ -8,7 +8,7 @@ import type { CellAddress } from '../formula/a1';
 import type { History } from './History';
 import { treeFormatter } from '../editing/treeSelect';
 import { fileText } from '../editing/fileInput';
-import { minutesToDate, timeOfValue } from '../utils/timeOfDay';
+import { secondsToDate, timeOfValue } from '../utils/timeOfDay';
 import {
   DEFAULT_INTERVAL_CONTEXT,
   intervalColumn,
@@ -21,9 +21,9 @@ const DATETIME_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'short', timeSt
 
 /** How `editor: 'time'` cells show without a `dateFormat`: as the locale, or `timeInput.hour12`. */
 const TIME_FORMATS = {
-  auto: { timeStyle: 'short' },
-  h12: { timeStyle: 'short', hour12: true },
-  h24: { timeStyle: 'short', hour12: false },
+  auto: { timeStyle: 'medium' },
+  h12: { timeStyle: 'medium', hour12: true },
+  h24: { timeStyle: 'medium', hour12: false },
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 export type SpecialColumn = 'rownum' | 'status' | 'check' | 'actions' | 'expand' | 'list';
@@ -451,7 +451,7 @@ export function defaultFormat<T>(col: Column<T>, value: unknown, locale?: string
     const fm = col.formatters(locale);
     const hit = fm.dates.get(t);
     if (hit !== undefined) return hit;
-    const text = fm.date.format(minutesToDate(t));
+    const text = fm.date.format(secondsToDate(t));
     fm.dates.set(t, text);
     return text;
   }

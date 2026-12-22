@@ -395,6 +395,7 @@ export const zh: LocaleText = {
   calendarNow: '此刻',
   calendarHours: '时',
   calendarMinutes: '分',
+  calendarSeconds: '秒',
   multiSelectPlaceholder: '选择…',
   tagsMore: '+{count}',
   tagsRemove: '移除 {label}',
