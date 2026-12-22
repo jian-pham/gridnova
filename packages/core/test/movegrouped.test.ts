@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGrid, type ColumnDef, type FilterModel, type Grid, type SortItem } from '../src';
 import { avgCounts } from '../src/model/aggregate';
 import { RowModel } from '../src/model/RowModel';
+import { RowPipeline } from '../src/model/rowPipeline/RowPipeline';
 import type { RowNode } from '../src/types';
 
 // A push into a grouped, sorted list moves only the rows it changed, and its group totals move
@@ -176,7 +177,7 @@ const PUSHES = 10;
 
 describe('a push into a grouped list', () => {
   it('shows what a full pass shows (random pushes, groups, sorts, filters)', () => {
-    const moved = vi.spyOn(RowModel.prototype as any, 'moveGrouped');
+    const moved = vi.spyOn(RowPipeline.prototype as any, 'moveGrouped');
     const compute = vi.spyOn(RowModel.prototype, 'compute');
     let checks = 0;
     let exact = 0;
@@ -299,7 +300,7 @@ describe('a push into a grouped list', () => {
       { groupBy: ['region'], groupDefaultExpanded: true },
     );
     grid.setSortModel([{ colId: 'price', dir: 'asc' }]);
-    const moved = vi.spyOn(RowModel.prototype as any, 'moveGrouped');
+    const moved = vi.spyOn(RowPipeline.prototype as any, 'moveGrouped');
     grid.applyTransaction({ update: [{ id: 3, price: 6 }] });
     grid.applyTransaction({ update: [{ id: 1, region: 'South', price: 2 }] });
     expect(moved.mock.results.at(-1)!.value).not.toBeNull();
@@ -330,7 +331,7 @@ describe('a push into a grouped list', () => {
       { groupBy: ['region'], groupDefaultExpanded: true },
     );
     grid.setSortModel([{ colId: 'price', dir: 'asc' }]);
-    const moved = vi.spyOn(RowModel.prototype as any, 'moveGrouped');
+    const moved = vi.spyOn(RowPipeline.prototype as any, 'moveGrouped');
     grid.applyTransaction({ update: [{ id: 1, price: 6 }] });
     grid.applyTransaction({ update: [{ id: 1, region: 'East' }] });
     expect(moved.mock.results.at(-1)!.value).toBeNull();
@@ -380,7 +381,7 @@ describe('a push into a grouped list', () => {
     // North closed: its subgroups stay remembered (open) for when it opens again
     for (const g of [t.grid, t.twin]) g.toggleNode('__group:/region=North', false);
     t.push([{ id: 3, price: 4 }]);
-    const moved = vi.spyOn(RowModel.prototype as any, 'moveGrouped');
+    const moved = vi.spyOn(RowPipeline.prototype as any, 'moveGrouped');
     // ann's only row joins bob: the remembered North / ann goes
     t.push([{ id: 1, name: 'bob' }]);
     expect(moved.mock.results.at(-1)!.value).toBeNull();
@@ -428,9 +429,9 @@ describe('totalsCacheSize', () => {
     for (let i = 0; i < 3; i++)
       for (const g of [capped, free, grouped])
         g.applyTransaction({ update: [{ id: 3 + i, price: 100 + i / 3 }] });
-    expect(coreOf(capped).rows.columnTotals).toBeNull();
-    expect(coreOf(free).rows.columnTotals).not.toBeNull();
-    expect(coreOf(grouped).rows.grouped).toBeNull();
+    expect(coreOf(capped).rows.pipeline.columnTotals).toBeNull();
+    expect(coreOf(free).rows.pipeline.columnTotals).not.toBeNull();
+    expect(coreOf(grouped).rows.pipeline.grouped).toBeNull();
     same({ ...coreOf(capped).pipeline.totals }, { ...coreOf(free).pipeline.totals }, 'totals');
   });
 
@@ -449,12 +450,12 @@ describe('totalsCacheSize', () => {
       g.setSortModel([{ colId: 'price', dir: 'asc' }]);
       g.applyTransaction({ update: [{ id: 2, price: 50 }] });
     }
-    expect(coreOf(flat).rows.columnTotals).not.toBeNull();
-    expect(coreOf(grouped).rows.grouped).not.toBeNull();
+    expect(coreOf(flat).rows.pipeline.columnTotals).not.toBeNull();
+    expect(coreOf(grouped).rows.pipeline.grouped).not.toBeNull();
     flat.setRowData(structuredClone(rows));
     grouped.setFilterModel({ price: { op: 'gt', value: 3 } });
-    expect(coreOf(flat).rows.columnTotals).toBeNull();
-    expect(coreOf(grouped).rows.grouped).toBeNull();
-    expect(coreOf(grouped).rows.columnTotals).toBeNull();
+    expect(coreOf(flat).rows.pipeline.columnTotals).toBeNull();
+    expect(coreOf(grouped).rows.pipeline.grouped).toBeNull();
+    expect(coreOf(grouped).rows.pipeline.columnTotals).toBeNull();
   });
 });

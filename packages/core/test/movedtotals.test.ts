@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGrid, type ColumnDef, type Grid } from '../src';
 import { ColumnTotals, aggregates, computeAggregates } from '../src/model/aggregate';
 import type { Column } from '../src/model/ColumnModel';
-import { RowModel } from '../src/model/RowModel';
+import { RowPipeline } from '../src/model/rowPipeline/RowPipeline';
 import type { RowNode } from '../src/types';
 
 // Footer totals of a push that moves rows (round 6, item 93): kept column numbers move by the
@@ -184,7 +184,7 @@ describe('a push into a sorted column', () => {
       { colId: 'n', field: 'qty', aggregate: 'count' },
     ]);
     grid.setFilterModel({ qty: { op: 'gt', value: 2 } });
-    const kept = vi.spyOn(RowModel.prototype as any, 'movedTotals');
+    const kept = vi.spyOn(RowPipeline.prototype as any, 'movedTotals');
     for (let push = 0; push < 40; push++) {
       const update = Array.from({ length: 1 + r.int(20) }, () => ({
         id: 1 + r.int(300),

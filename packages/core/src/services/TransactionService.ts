@@ -10,7 +10,8 @@ import type {
 import type { Column } from '../model/ColumnModel';
 import type { EditSession } from '../editing/CellEditing';
 import type { GridCore } from '../core/GridCore';
-import { MOVE_LIMIT, rowsEqual } from '../model/RowModel';
+import { rowsEqual } from '../model/RowModel';
+import { MOVE_LIMIT } from '../model/rowPipeline/types';
 import { kindOf } from '../ui/CellFlash';
 import { usesColumnRange } from '../ui/conditional';
 import { isSame } from '../utils/value';
