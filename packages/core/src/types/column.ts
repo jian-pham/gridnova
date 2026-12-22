@@ -116,10 +116,12 @@ export interface TimelineOptions<T = RowData> {
   /** The row's property with the share done, 0 to 100: a darker part of the bar. */
   progress?: string;
   /**
-   * The row's property with the ids of the tasks it waits for (finish to start): an array, or
-   * text such as `'3, 7'`. An arrow runs from the end of each to the start of this one, red
-   * when this one starts before the other ends. Links are drawn from the dot past a bar's end
-   * to the task that waits, and removed from an arrow's menu; no task moves on its own.
+   * The row's property with the tasks it waits for: an array, or text such as `'3, 7SS+2'`.
+   * An entry is an id, an id with a link type (`FS` finish to start, the default; `SS` start
+   * to start; `FF` finish to finish; `SF` start to finish) and a lag in days (`7FF-1`), or
+   * `{ id, type?, lag? }`. An arrow runs between the two ends the type links, red when this
+   * task is earlier than the link lets it be. Links are drawn from the dot past a bar's end to
+   * the task that waits (finish to start), and removed from an arrow's menu.
    */
   dependsOn?: string;
   /**

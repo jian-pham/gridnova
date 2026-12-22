@@ -15,7 +15,8 @@ import {
   type Range,
   type Span,
 } from './time';
-import { columnOf, labelOf, nameOf, predecessorIds } from './fields';
+import { columnOf, labelOf, nameOf, parseLinks } from './fields';
+import { isLate, typeText } from './linkMath';
 import { canLinkTo, startLink } from './linkEdit';
 import { criticalOf } from './critical';
 
@@ -105,12 +106,13 @@ function waitsFor<T>(
 ): { names: string[]; late: boolean } {
   const names: string[] = [];
   let late = false;
-  for (const id of predecessorIds(getPath(node.data, o.dependsOn!))) {
+  for (const { id, type, lag } of parseLinks(getPath(node.data, o.dependsOn!))) {
     const other = g.rows.get(id);
     if (!other || other === node) continue;
-    names.push(nameOf(o, other));
+    const how = typeText(type, lag);
+    names.push(how ? `${nameOf(o, other)} (${how})` : nameOf(o, other));
     const s = spanOf(o, other);
-    if (s && span.start < s.end) late = true;
+    if (s && isLate(type, lag, s, span)) late = true;
   }
   return { names, late };
 }

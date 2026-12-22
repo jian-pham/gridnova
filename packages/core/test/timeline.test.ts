@@ -690,3 +690,110 @@ describe('critical path', () => {
     expect(host.querySelector('.gn-timeline-arrow-critical')).toBeNull();
   });
 });
+
+describe('link types and lags', () => {
+  const OPTS: Partial<TimelineOptions<Task>> = { ...MARCH, dependsOn: 'deps', label: 'name' };
+  const A: Task = { id: 1, name: 'A', start: '2026-03-02', end: '2026-03-04', deps: [] };
+  const pathOf = (from: number, to: number) =>
+    host
+      .querySelector(`.gn-timeline-link[data-from="${from}"][data-to="${to}"]`)
+      ?.getAttribute('d');
+  const headOf = () => host.querySelector('.gn-timeline-head')!.getAttribute('d');
+  const barOf = (id: number) =>
+    host.querySelector<HTMLElement>(`.gn-row[data-row-id="${id}"] .gn-timeline-bar`)!;
+
+  it('reads types and lags from text and from objects', async () => {
+    const { parseLinks, linkText } = await import('../src/features/timeline/fields');
+    const read = (v: unknown) => parseLinks(v).map(({ id, type, lag }) => [id, type, lag]);
+    expect(read('3, 7SS;9FF+2 11SF - 1.5 d')).toEqual([
+      ['3', 'FS', 0],
+      ['7', 'SS', 0],
+      ['9', 'FF', 2],
+      ['11', 'SF', -1.5],
+    ]);
+    expect(read('T-12')).toEqual([['T-12', 'FS', 0]]); // a dash is not a lag without a type
+    expect(read([1, '2SS', { id: 4, type: 'ff', lag: 2 }])).toEqual([
+      ['1', 'FS', 0],
+      ['2', 'SS', 0],
+      ['4', 'FF', 2],
+    ]);
+    expect(linkText({ id: '4', type: 'FF', lag: -1 })).toBe('4FF-1');
+  });
+
+  it('draws start to start from the start, and finish to finish into the end', () => {
+    make(
+      [{ ...A }, { id: 2, name: 'B', start: '2026-03-04', end: '2026-03-06', deps: '1SS+2' }],
+      OPTS,
+    );
+    expect(pathOf(1, 2)).toBe('M10 17H2V51H30');
+    expect(host.querySelector('.gn-timeline-link')!.getAttribute('data-type')).toBe('SS');
+    expect(barOf(2).classList.contains('gn-timeline-late')).toBe(false);
+    grid.destroy();
+    host.remove();
+
+    make(
+      [{ ...A }, { id: 2, name: 'B', start: '2026-03-03', end: '2026-03-04', deps: '1FF' }],
+      OPTS,
+    );
+    expect(pathOf(1, 2)).toBe('M40 17H48V51H40');
+    expect(headOf()).toBe('M40 51l5 -4v8z'); // pointing left, into the end
+    grid.destroy();
+    host.remove();
+
+    make(
+      [{ ...A }, { id: 2, name: 'B', start: '2026-03-01', end: '2026-03-01', deps: '1SF' }],
+      OPTS,
+    );
+    expect(pathOf(1, 2)).toBe('M10 17H2V34H18V51H10');
+  });
+
+  it('counts the lag when a task is late, and names the link', () => {
+    make(
+      [{ ...A }, { id: 2, name: 'B', start: '2026-03-06', end: '2026-03-07', deps: '1FS+2' }],
+      OPTS,
+    );
+    expect(barOf(2).classList.contains('gn-timeline-late')).toBe(true);
+    expect(barOf(2).getAttribute('aria-label')).toBe(
+      'B: Mar 6, 2026 – Mar 7, 2026; after A (FS+2); starts too early',
+    );
+  });
+
+  it('schedules and finds the critical path by type', () => {
+    make(
+      [{ ...A }, { id: 2, name: 'B', start: '2026-03-03', end: '2026-03-04', deps: ['1SS+1'] }],
+      { ...OPTS, autoSchedule: true, criticalPath: true },
+    );
+    drag(barOf(1), 130); // A starts 3-05: B may start a day later, 3-06
+    expect([grid.getNode(2)!.data.start, grid.getNode(2)!.data.end]).toEqual([
+      '2026-03-06',
+      '2026-03-07',
+    ]);
+    grid.destroy();
+    host.remove();
+
+    // finish to finish, both ending on the 4th: both critical, the link too
+    make([{ ...A }, { id: 2, name: 'B', start: '2026-03-03', end: '2026-03-04', deps: '1FF' }], {
+      ...OPTS,
+      criticalPath: true,
+    });
+    expect(host.querySelectorAll('.gn-body .gn-timeline-critical')).toHaveLength(2);
+    expect(host.querySelector('.gn-timeline-arrow-critical')).not.toBeNull();
+  });
+
+  it('keeps the other links as they were when one is removed', () => {
+    make(
+      [
+        { ...A },
+        { id: 3, name: 'C', start: '2026-03-02', end: '2026-03-02', deps: [] },
+        { id: 2, name: 'B', start: '2026-03-10', end: '2026-03-12', deps: ['3SS+1', 1] },
+      ],
+      OPTS,
+    );
+    const hit = host.querySelector<SVGPathElement>(
+      '.gn-timeline-link-hit[data-from="1"][data-to="2"]',
+    )!;
+    hit.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    host.querySelector<HTMLElement>('.gn-menu-item[data-id="removeLink"]')!.click();
+    expect(grid.getNode(2)!.data.deps).toEqual(['3SS+1']);
+  });
+});
