@@ -514,3 +514,124 @@ describe('drawing and removing links', () => {
     expect(host.querySelector('.gn-timeline-link-hit')).toBeNull();
   });
 });
+
+describe('auto-scheduling', () => {
+  const AUTO: Partial<TimelineOptions<Task>> = {
+    ...MARCH,
+    dependsOn: 'deps',
+    label: 'name',
+    autoSchedule: true,
+  };
+  const dates = (id: number) => {
+    const r = grid.getNode(id)!.data;
+    return [r.start, r.end];
+  };
+  const chain = (): Task[] => [
+    { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04', deps: [] },
+    { id: 2, name: 'Pour', start: '2026-03-06', end: '2026-03-08', deps: [1] },
+    { id: 3, name: 'Cure', start: '2026-03-09', end: '2026-03-12', deps: [2] },
+  ];
+  const barOf = (id: number) =>
+    host.querySelector<HTMLElement>(`.gn-row[data-row-id="${id}"] .gn-timeline-bar`)!;
+
+  it('moves the tasks that wait along the chain, with the drag, as one undo step', () => {
+    make(chain(), AUTO);
+    drag(barOf(1), 140); // Dig 4 days later: 3-06 to 3-08
+    expect(dates(1)).toEqual(['2026-03-06', '2026-03-08']);
+    expect(dates(2)).toEqual(['2026-03-09', '2026-03-11']); // starts the day after Dig ends
+    expect(dates(3)).toEqual(['2026-03-12', '2026-03-15']);
+    grid.undo();
+    expect([dates(1), dates(2), dates(3)]).toEqual([
+      ['2026-03-02', '2026-03-04'],
+      ['2026-03-06', '2026-03-08'],
+      ['2026-03-09', '2026-03-12'],
+    ]);
+    grid.redo();
+    expect(dates(3)).toEqual(['2026-03-12', '2026-03-15']);
+  });
+
+  it('moves only as far as needed, and never earlier', () => {
+    make(chain(), AUTO);
+    drag(barOf(1), 120); // Dig 3-04 to 3-06: Pour (from 3-06) must start 3-07
+    expect(dates(2)).toEqual(['2026-03-07', '2026-03-09']);
+    expect(dates(3)).toEqual(['2026-03-10', '2026-03-13']);
+    drag(barOf(1), 80); // Dig back 2 days: the others stay
+    expect(dates(1)).toEqual(['2026-03-02', '2026-03-04']);
+    expect(dates(2)).toEqual(['2026-03-07', '2026-03-09']);
+  });
+
+  it('does not hold back a task moved by hand', () => {
+    make(chain(), AUTO);
+    drag(barOf(2), 60); // Pour 4 days earlier, before Dig ends: it stays, late
+    expect(dates(2)).toEqual(['2026-03-02', '2026-03-04']);
+    expect(barOf(2).classList.contains('gn-timeline-late')).toBe(true);
+  });
+
+  it('follows typed dates and new links', () => {
+    make(chain(), AUTO);
+    grid.setValue(1, 'end', '2026-03-07');
+    expect(dates(2)).toEqual(['2026-03-08', '2026-03-10']);
+    grid.undo();
+    expect(dates(2)).toEqual(['2026-03-06', '2026-03-08']);
+    // Cure now also waits for a task that ends on 3-14
+    grid.setValue(3, 'deps', [2, 1]);
+    grid.setValue(1, 'end', '2026-03-14');
+    expect(dates(3)).toEqual(['2026-03-18', '2026-03-21']); // after Pour, pushed to 3-15..3-17
+  });
+
+  it('moves a task after the tasks a new link makes it wait for', () => {
+    const rows = chain();
+    rows[1] = { id: 2, name: 'Pour', start: '2026-03-03', end: '2026-03-04', deps: [] };
+    make(rows, AUTO);
+    grid.setValue(2, 'deps', [1]);
+    expect(dates(2)).toEqual(['2026-03-05', '2026-03-06']);
+    grid.undo();
+    expect(grid.getNode(2)!.data.deps).toEqual([]);
+    expect(dates(2)).toEqual(['2026-03-03', '2026-03-04']);
+  });
+
+  it('leaves tasks on a loop in the data where they are', () => {
+    const rows = chain();
+    rows[1].deps = [1, 3]; // Pour waits for Cure, which waits for Pour
+    make(rows, AUTO);
+    drag(barOf(1), 140);
+    expect(dates(2)).toEqual(['2026-03-06', '2026-03-08']);
+    expect(dates(3)).toEqual(['2026-03-09', '2026-03-12']);
+  });
+
+  it('keeps Date objects, and the time of day', () => {
+    make(
+      [
+        { id: 1, name: 'A', start: new Date(2026, 2, 2), end: new Date(2026, 2, 4), deps: [] },
+        {
+          id: 2,
+          name: 'B',
+          start: new Date(2026, 2, 5, 9, 30),
+          end: new Date(2026, 2, 6, 17, 0),
+          deps: [1],
+        },
+      ],
+      AUTO,
+    );
+    grid.setValue(1, 'end', new Date(2026, 2, 7));
+    // A ends with the 7th: B may start at 3-08 00:00, 2 days and 14.5 hours later
+    expect(dates(2)).toEqual([new Date(2026, 2, 8, 0, 0), new Date(2026, 2, 9, 7, 30)]);
+  });
+
+  it('does nothing without autoSchedule, and stops on a loop in the data', () => {
+    make(chain(), { ...AUTO, autoSchedule: false });
+    drag(barOf(1), 140);
+    expect(dates(2)).toEqual(['2026-03-06', '2026-03-08']);
+    grid.destroy();
+    host.remove();
+
+    const loop = chain();
+    loop[0].deps = [3];
+    make(loop, AUTO);
+    drag(barOf(1), 140);
+    expect(dates(1)).toEqual(['2026-03-06', '2026-03-08']);
+    // Pour and Cure wait for Dig through the loop: they follow once, Dig is not moved again
+    expect(dates(2)).toEqual(['2026-03-09', '2026-03-11']);
+    expect(dates(3)).toEqual(['2026-03-12', '2026-03-15']);
+  });
+});

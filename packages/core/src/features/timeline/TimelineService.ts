@@ -7,6 +7,7 @@ import type { FeatureService } from '../../core/modules';
 import { rangeOf } from './time';
 import { drawnRanges, rangeKey } from './scale';
 import { TimelineLinks } from './links';
+import { schedule } from './schedule';
 
 export class TimelineService<T> implements FeatureService {
   /** The rows' `dataVersion` the rows in view were last checked at. */
@@ -14,8 +15,13 @@ export class TimelineService<T> implements FeatureService {
   /** The dependency arrows (`dependsOn`). */
   private readonly links: TimelineLinks<T>;
 
+  /** Stops listening for writes (auto-scheduling). */
+  private readonly off: () => void;
+
   constructor(private readonly g: GridCore<T>) {
     this.links = new TimelineLinks(g);
+    // auto-scheduling joins every write: the moves it causes are written with it
+    this.off = g.events.on('beforeCellValueChange', (e) => schedule(g, e.changes, e.source));
   }
 
   /** The first render drew every row with the data as it is. */
@@ -33,6 +39,7 @@ export class TimelineService<T> implements FeatureService {
   }
 
   destroy(): void {
+    this.off();
     this.links.destroy();
   }
 

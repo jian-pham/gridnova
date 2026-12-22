@@ -3549,6 +3549,7 @@ export interface TimeEditorOptions {
 
 // @public
 export interface TimelineOptions<T = RowData> {
+    autoSchedule?: boolean;
     color?: string | ((row: T) => string | undefined);
     dependsOn?: string;
     draggable?: boolean;

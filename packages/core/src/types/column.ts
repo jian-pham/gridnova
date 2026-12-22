@@ -122,6 +122,14 @@ export interface TimelineOptions<T = RowData> {
    * to the task that waits, and removed from an arrow's menu; no task moves on its own.
    */
   dependsOn?: string;
+  /**
+   * With `dependsOn`: when a task ends later (a drag, a typed date, a paste, a new link), the
+   * tasks that wait for it move later too, keeping their length, so each starts when every
+   * task it waits for has ended, along the whole chain. They are written with the change that
+   * caused it, as one undo step. Tasks are never moved earlier, and a task moved by hand is
+   * not held back. Default false.
+   */
+  autoSchedule?: boolean;
   /** Text in the bar: a property of the row, or a function of it. */
   label?: string | ((row: T) => string);
   /** The bar's colour: a CSS colour, or a function of the row. Default: the theme's accent. */
