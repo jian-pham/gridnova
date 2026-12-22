@@ -2,6 +2,7 @@
 import type { GridCore } from '../../core/GridCore';
 import type { Column } from '../../model/ColumnModel';
 import { el } from '../../ui/elements';
+import { calendarOf, hasCalendar } from './calendar';
 import { dayWidth, rangeOf, scalesFor, ticks, type Range } from './time';
 
 /** The range each timeline header was drawn for, to draw it again when that changes. */
@@ -20,7 +21,10 @@ export function renderScale<T>(g: GridCore<T>, col: Column<T>): Node {
   const box = el('span', 'gn-timeline-scale');
   // the header's name for screen readers; the dates are drawn for the eye
   el('span', 'gn-timeline-name', box).textContent = col.header;
-  const [lower, upper] = scalesFor(col.def.timeline?.scale, perDay);
+  const o = col.def.timeline;
+  const [lower, upper] = scalesFor(o?.scale, perDay);
+  const off = !!o && hasCalendar(o);
+  const cal = o ? calendarOf(o) : null!;
   for (const [unit, cls] of [
     [upper, 'gn-timeline-upper'],
     [lower, 'gn-timeline-lower'],
@@ -36,6 +40,7 @@ export function renderScale<T>(g: GridCore<T>, col: Column<T>): Node {
       tick.style.left = `${Math.round(left * 10) / 10}px`;
       tick.style.width = `${Math.round((right - left) * 10) / 10}px`;
       tick.textContent = t.text;
+      if (unit === 'day' && off && !cal.working(t.start)) tick.classList.add('gn-timeline-off');
     }
   }
   return box;

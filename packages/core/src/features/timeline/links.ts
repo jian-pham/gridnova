@@ -7,9 +7,11 @@ import type { Column } from '../../model/ColumnModel';
 import type { RowNode, TimelineOptions } from '../../types';
 import { getPath } from '../../utils/value';
 import { dayWidth, rangeOf, spanOf } from './time';
-import { nameOf, predecessorIds } from './fields';
+import { nameOf, parseLinks, predecessorIds, type LinkType } from './fields';
+import { isLate } from './linkMath';
 import { canLinkTo, removeLink } from './linkEdit';
 import { criticalLink, criticalOf } from './critical';
+import { calendarOf, toWorkSpan } from './calendar';
 
 export { predecessorIds };
 
@@ -25,6 +27,8 @@ interface Link<T> {
   to: RowNode<T>;
   fromIndex: number;
   toIndex: number;
+  type: LinkType;
+  lag: number;
 }
 
 /** The links of a column, worked out again when the rows shown or their values change. */
@@ -97,6 +101,7 @@ export class TimelineLinks<T> {
     const middle = (i: number) => heights.top(i) + heights.heightOf(i) / 2 - top;
 
     const critical = criticalOf(g, col);
+    const cal = calendarOf(o);
     layer.replaceChildren();
     for (const link of links) {
       const lo = Math.min(link.fromIndex, link.toIndex);
@@ -105,27 +110,43 @@ export class TimelineLinks<T> {
       const a = spanOf(o, link.from);
       const b = spanOf(o, link.to);
       if (!a || !b) continue;
-      const x1 = x(a.end) + (a.milestone ? DIAMOND : 0);
-      const x2 = x(b.start) - (b.milestone ? DIAMOND : 0);
+      // out of the end (finish …) going right, or the start (start …) going left; into the
+      // start (… to start) from the left, or the end (… to finish) from the right
+      const outRight = link.type === 'FS' || link.type === 'FF';
+      const inLeft = link.type === 'FS' || link.type === 'SS';
+      const out = outRight ? 1 : -1;
+      const into = inLeft ? 1 : -1;
+      const x1 = x(outRight ? a.end : a.start) + out * (a.milestone ? DIAMOND : 0);
+      const x2 = x(inLeft ? b.start : b.end) - into * (b.milestone ? DIAMOND : 0);
       const y1 = middle(link.fromIndex);
       const y2 = middle(link.toIndex);
+      const xa = x1 + out * STUB;
+      const xb = x2 - into * STUB;
+      // one turn down (or up) where both stubs reach; else round the edge of the row
+      const across =
+        out === into
+          ? out * (xb - xa) >= 0
+            ? xa
+            : null
+          : out === 1
+            ? Math.max(xa, xb)
+            : Math.min(xa, xb);
       let d: string;
-      if (x2 - STUB >= x1 + STUB) {
-        // room between the two: out of the end, down (or up), into the start
-        d = `M${x1} ${y1}H${x1 + STUB}V${y2}H${x2}`;
-      } else {
-        // the start is left of the end: out, to the edge of the row, back, and in
+      if (across !== null) d = `M${x1} ${y1}H${across}V${y2}H${x2}`;
+      else {
         const turn =
           link.toIndex > link.fromIndex
             ? heights.top(link.toIndex) - top
             : heights.top(link.fromIndex) - top;
-        d = `M${x1} ${y1}H${x1 + STUB}V${turn}H${x2 - STUB}V${y2}H${x2}`;
+        d = `M${x1} ${y1}H${xa}V${turn}H${xb}V${y2}H${x2}`;
       }
-      const late = b.start < a.end;
+      const wa = toWorkSpan(cal, a);
+      const wb = toWorkSpan(cal, b);
+      const late = isLate(link.type, link.lag, wa, wb);
       const arrow = document.createElementNS(SVG, 'g');
       arrow.setAttribute(
         'class',
-        critical && criticalLink(critical, link.from, link.to, a, b)
+        critical && criticalLink(critical, link, wa, wb)
           ? 'gn-timeline-arrow gn-timeline-arrow-critical'
           : 'gn-timeline-arrow',
       );
@@ -138,13 +159,14 @@ export class TimelineLinks<T> {
       path.setAttribute('d', d);
       path.dataset.from = link.from.id;
       path.dataset.to = link.to.id;
+      if (link.type !== 'FS') path.dataset.type = link.type;
       arrow.appendChild(path);
       const head = document.createElementNS(SVG, 'path');
       head.setAttribute(
         'class',
         late ? 'gn-timeline-head gn-timeline-link-late' : 'gn-timeline-head',
       );
-      head.setAttribute('d', `M${x2} ${y2}l-5 -4v8z`);
+      head.setAttribute('d', `M${x2} ${y2}l${-5 * into} -4v8z`);
       arrow.appendChild(head);
       if (canLinkTo(g, col, link.to)) {
         // a wide, unseen stroke over the line: what the pointer presses to remove the link
@@ -202,12 +224,12 @@ export class TimelineLinks<T> {
     const links: Link<T>[] = [];
     rows.forEach((to, toIndex) => {
       if (to.group || to.total) return;
-      for (const id of predecessorIds(getPath(to.data, o.dependsOn!))) {
+      for (const { id, type, lag } of parseLinks(getPath(to.data, o.dependsOn!))) {
         const from = g.rows.get(id);
         const fromIndex = from ? index.get(from) : undefined;
         // a task filtered out, or under a closed parent, draws no arrow
         if (from && fromIndex !== undefined && from !== to)
-          links.push({ from, to, fromIndex, toIndex });
+          links.push({ from, to, fromIndex, toIndex, type, lag });
       }
     });
     this.known.set(col.colId, { rows, version, links });

@@ -1,4 +1,6 @@
 import type {
+  CheckboxControl,
+  ColumnDef,
   DateInterval,
   PivotConfig,
   PivotShowAs,
@@ -76,7 +78,8 @@ const TAB_TEXT = { columns: 'sideColumns', filters: 'sideFilters', pivot: 'sideP
 
 /**
  * A panel at the right of the grid (`sidePanel`), opened from tabs on its edge:
- * - Columns: show / hide, find, drag to reorder, group rows by a column;
+ * - Columns: show / hide, find, drag to reorder, group rows by a column; header groups make
+ *   it a tree, each group foldable and with a box for all its columns;
  * - Filters: the columns with a filter, to open or clear them;
  * - Pivot: turns pivot mode on and picks its rows, columns and values.
  */
@@ -176,13 +179,19 @@ export class SidePanel<T> implements FeatureService {
     // the lists redraw after every change: give the keyboard focus back to the same control
     const active = document.activeElement as HTMLElement | null;
     const inside = active && this.body.contains(active) ? active : null;
-    const colId = inside?.closest<HTMLElement>('[data-col-id]')?.dataset.colId;
+    const owner = inside?.closest<HTMLElement>('[data-col-id], [data-group-id]');
+    const colId = owner?.dataset.colId;
+    const groupId = owner?.dataset.groupId;
     const cls = inside?.className.split(' ')[0];
     if (this.current === 'columns') this.fillColumns();
     else if (this.current === 'filters') this.fillFilters();
     else if (this.current === 'pivot') this.fillPivot();
     if (inside && !inside.isConnected && cls) {
-      const sel = colId ? `[data-col-id="${cssEscape(colId)}"] .${cls}` : `.${cls}`;
+      const sel = colId
+        ? `[data-col-id="${cssEscape(colId)}"] .${cls}`
+        : groupId
+          ? `[data-group-id="${cssEscape(groupId)}"] .${cls}`
+          : `.${cls}`;
       this.body.querySelector<HTMLElement>(sel)?.focus();
     }
   }
@@ -219,40 +228,162 @@ export class SidePanel<T> implements FeatureService {
       (c) => c.isData && !c.special && (!q || this.label(c).toLowerCase().includes(q)),
     );
     const grouped = new Set(g.opts.groupBy);
-    list.replaceChildren(
-      ...cols.map((col) => {
-        const item = el('div', 'gn-side-item');
-        item.setAttribute('role', 'listitem');
-        item.dataset.colId = col.colId;
-        const movable = col.def.movable !== false && !q;
-        if (movable) {
-          const grip = el('span', 'gn-side-grip', item);
-          grip.setAttribute('aria-hidden', 'true');
-          grip.addEventListener('pointerdown', (e) => this.dragColumn(e, col, list));
-        }
-        const label = el('label', 'gn-side-label', item);
-        const box = g.checkboxControl({
-          checked: !col.hidden,
-          className: 'gn-side-check',
-          onChange: (on) => g.api.setColumnVisible(col.colId, on),
-        });
-        label.appendChild(box.el);
-        el('span', 'gn-side-name', label).textContent = this.label(col);
-        if (col.pinned)
-          el('span', 'gn-side-pin', item).textContent = col.pinned === 'left' ? '⇤' : '⇥';
-        if (!g.rows.isTree) {
-          const on = grouped.has(col.colId) || (!!col.field && grouped.has(col.field));
-          const btn = el('button', `gn-side-group${on ? ' gn-active' : ''}`, item);
-          (btn as HTMLButtonElement).type = 'button';
-          btn.textContent = '⊞';
-          btn.title = g.text(on ? 'menuUngroup' : 'menuGroupBy', { column: col.header });
-          btn.setAttribute('aria-label', btn.title);
-          btn.setAttribute('aria-pressed', String(on));
-          btn.addEventListener('click', () => this.toggleGroup(col));
-        }
-        return item;
-      }),
-    );
+    // header groups make a tree; a search lists the matches flat, each with its groups' names
+    if (q || !cols.some((c) => c.groups.length)) {
+      list.replaceChildren(
+        ...cols.map((col) => this.columnItem(col, grouped, !q, this.label(col))),
+      );
+      return;
+    }
+    list.replaceChildren(...this.columnTree(cols, grouped));
+  }
+
+  /** Header groups folded in the Columns list, by id; kept while the grid lives. */
+  private readonly folded = new Set<string>();
+
+  /**
+   * The Columns list as a tree: each header group above its columns, one step further in per
+   * level. A group split by a column moved out of it is listed once per part, and each part's
+   * box shows and hides its own columns.
+   */
+  private columnTree(cols: Column<T>[], grouped: Set<string>): HTMLElement[] {
+    const { g } = this;
+    interface Branch {
+      def: ColumnDef<T>;
+      id: string;
+      colIds: string[];
+      box: CheckboxControl;
+      /** Folded here or above: its items are not drawn. */
+      folded: boolean;
+    }
+    const out: HTMLElement[] = [];
+    const branches: Branch[] = [];
+    const seen = new Map<string, number>();
+    let open: Branch[] = [];
+    for (const col of cols) {
+      // close the groups this column is not under, open the ones it is newly under
+      let k = 0;
+      while (k < open.length && open[k].def === col.groups[k]) k++;
+      open = open.slice(0, k);
+      for (; k < col.groups.length; k++) {
+        const def = col.groups[k];
+        const base = g.columns.groupIdOf(def) ?? def.header ?? String(k);
+        const n = (seen.get(base) ?? 0) + 1;
+        seen.set(base, n);
+        const id = n > 1 ? `${base}:${n}` : base;
+        const hidden = open.some((b) => b.folded);
+        const colIds: string[] = [];
+        const branch: Branch = {
+          def,
+          id,
+          colIds,
+          folded: hidden || this.folded.has(id),
+          box: g.checkboxControl({
+            checked: false,
+            className: 'gn-side-check',
+            onChange: () => this.toggleBranch(colIds),
+          }),
+        };
+        if (!hidden) out.push(this.groupItem(id, def, k, branch.box));
+        branches.push(branch);
+        open.push(branch);
+      }
+      for (const b of open) b.colIds.push(col.colId);
+      if (!open.some((b) => b.folded)) {
+        const item = this.columnItem(col, grouped, true, col.header);
+        if (col.groups.length) item.style.setProperty('--gn-side-level', String(col.groups.length));
+        out.push(item);
+      }
+    }
+    // the boxes, once every group knows its columns
+    const visible = g.columns.all.filter((c) => c.isData && !c.special && !c.hidden).length;
+    for (const b of branches) {
+      const under = this.columnsOf(b.colIds);
+      const shown = under.filter((c) => !c.hidden).length;
+      b.box.checked = shown === under.length;
+      b.box.indeterminate = shown > 0 && shown < under.length;
+      // hiding a group whose columns are all shown must leave some column shown
+      b.box.disabled = shown === under.length && shown >= visible;
+    }
+    return out;
+  }
+
+  private columnsOf(colIds: string[]): Column<T>[] {
+    return colIds.map((id) => this.g.columns.get(id)).filter((c): c is Column<T> => !!c);
+  }
+
+  /** A header group's item: its fold button, and a box for all its columns. */
+  private groupItem(
+    id: string,
+    def: ColumnDef<T>,
+    level: number,
+    box: CheckboxControl,
+  ): HTMLElement {
+    const item = el('div', 'gn-side-item gn-side-branch');
+    item.setAttribute('role', 'listitem');
+    item.dataset.groupId = id;
+    if (level) item.style.setProperty('--gn-side-level', String(level));
+    const open = !this.folded.has(id);
+    const fold = el('button', `gn-side-fold${open ? ' gn-open' : ''}`, item) as HTMLButtonElement;
+    fold.type = 'button';
+    fold.setAttribute('aria-expanded', String(open));
+    fold.setAttribute('aria-label', def.header ?? id);
+    fold.addEventListener('click', () => {
+      if (open) this.folded.add(id);
+      else this.folded.delete(id);
+      this.fill();
+    });
+    const label = el('label', 'gn-side-label', item);
+    label.appendChild(box.el);
+    el('span', 'gn-side-name', label).textContent = def.header ?? '';
+    return item;
+  }
+
+  /** Shows all the columns of a group, or hides them all when they are all shown. */
+  private toggleBranch(colIds: string[]): void {
+    const under = this.columnsOf(colIds);
+    const show = under.some((c) => c.hidden);
+    for (const c of under) if (c.hidden === show) this.g.api.setColumnVisible(c.colId, show);
+  }
+
+  /** A column's item: grip, box, name, pin mark and group-by button. */
+  private columnItem(
+    col: Column<T>,
+    grouped: Set<string>,
+    movable: boolean,
+    name: string,
+  ): HTMLElement {
+    const { g } = this;
+    const item = el('div', 'gn-side-item');
+    item.setAttribute('role', 'listitem');
+    item.dataset.colId = col.colId;
+    if (movable && col.def.movable !== false) {
+      const grip = el('span', 'gn-side-grip', item);
+      grip.setAttribute('aria-hidden', 'true');
+      grip.addEventListener('pointerdown', (e) =>
+        this.dragColumn(e, col, item.parentElement as HTMLElement),
+      );
+    }
+    const label = el('label', 'gn-side-label', item);
+    const box = g.checkboxControl({
+      checked: !col.hidden,
+      className: 'gn-side-check',
+      onChange: (on) => g.api.setColumnVisible(col.colId, on),
+    });
+    label.appendChild(box.el);
+    el('span', 'gn-side-name', label).textContent = name;
+    if (col.pinned) el('span', 'gn-side-pin', item).textContent = col.pinned === 'left' ? '⇤' : '⇥';
+    if (!g.rows.isTree) {
+      const on = grouped.has(col.colId) || (!!col.field && grouped.has(col.field));
+      const btn = el('button', `gn-side-group${on ? ' gn-active' : ''}`, item);
+      (btn as HTMLButtonElement).type = 'button';
+      btn.textContent = '⊞';
+      btn.title = g.text(on ? 'menuUngroup' : 'menuGroupBy', { column: col.header });
+      btn.setAttribute('aria-label', btn.title);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.addEventListener('click', () => this.toggleGroup(col));
+    }
+    return item;
   }
 
   /** Header text, with the header groups it sits under. */
@@ -297,7 +428,8 @@ export class SidePanel<T> implements FeatureService {
     if (e.button !== 0) return;
     e.preventDefault();
     const { g } = this;
-    const items = [...list.querySelectorAll<HTMLElement>('.gn-side-item')];
+    // the columns' items: a group's item is not a place to drop
+    const items = [...list.querySelectorAll<HTMLElement>('.gn-side-item[data-col-id]')];
     const from = items.find((i) => i.dataset.colId === col.colId)!;
     from.classList.add('gn-dragging');
     const line = el('div', 'gn-side-drop', list);

@@ -7,13 +7,12 @@ import type { GridCore } from '../../core/GridCore';
 import type { Column } from '../../model/ColumnModel';
 import type { RowNode } from '../../types';
 import { getPath } from '../../utils/value';
-import { predecessorIds } from './fields';
+import { parseLinks, type LinkType } from './fields';
+import { NONE, isTight, latestEnd } from './linkMath';
+import { calendarOf, toWorkSpan } from './calendar';
 import { spanOf, type Span } from './time';
 
-/** Slack below this (a minute, in days) counts as none: dates with times round. */
-const NONE = 1 / 1440;
-
-/** The critical tasks of a column, and each task's slack in days. */
+/** The critical tasks of a column, and each task's slack in (working) days. */
 export interface CriticalPath<T> {
   tasks: Set<RowNode<T>>;
   slack: Map<RowNode<T>, number>;
@@ -30,25 +29,29 @@ export function criticalOf<T>(g: GridCore<T>, col: Column<T>): CriticalPath<T> |
   const cached = known.get(key);
   if (cached && cached.version === version) return cached.path as CriticalPath<T>;
 
-  // the tasks: rows with dates of their own (summaries are not tasks)
+  // the tasks: rows with dates of their own (summaries are not tasks), in working time, so
+  // slack counts working days
+  const cal = calendarOf(o);
   const spans = new Map<RowNode<T>, Span>();
   for (const n of g.rows.allNodes()) {
     const s = spanOf(o, n);
-    if (s && !s.summary) spans.set(n, s);
+    if (s && !s.summary) spans.set(n, toWorkSpan(cal, s));
   }
-  const waiting = new Map<RowNode<T>, RowNode<T>[]>();
-  const before = new Map<RowNode<T>, RowNode<T>[]>();
+  /** A link seen from either end: the other task, and how one waits for the other. */
+  type Edge = { node: RowNode<T>; type: LinkType; lag: number };
+  const waiting = new Map<RowNode<T>, Edge[]>();
+  const before = new Map<RowNode<T>, Edge[]>();
   for (const n of spans.keys()) {
     waiting.set(n, []);
     before.set(n, []);
   }
   if (o.dependsOn)
     for (const n of spans.keys())
-      for (const id of predecessorIds(getPath(n.data, o.dependsOn))) {
+      for (const { id, type, lag } of parseLinks(getPath(n.data, o.dependsOn))) {
         const p = g.rows.get(id);
         if (!p || p === n || !spans.has(p)) continue;
-        before.get(n)!.push(p);
-        waiting.get(p)!.push(n);
+        before.get(n)!.push({ node: p, type, lag });
+        waiting.get(p)!.push({ node: n, type, lag });
       }
 
   let end = -Infinity;
@@ -69,13 +72,17 @@ export function criticalOf<T>(g: GridCore<T>, col: Column<T>): CriticalPath<T> |
     const n = ready.shift()!;
     const s = spans.get(n)!;
     let lateEnd = end;
-    for (const w of waiting.get(n)!) lateEnd = Math.min(lateEnd, lateStart.get(w)!);
+    for (const w of waiting.get(n)!)
+      lateEnd = Math.min(
+        lateEnd,
+        latestEnd(w.type, w.lag, s, spans.get(w.node)!, lateStart.get(w.node)!),
+      );
     const ls = lateEnd - (s.end - s.start);
     lateStart.set(n, ls);
     const free = ls - s.start;
     slack.set(n, free);
     if (free < NONE) tasks.add(n);
-    for (const p of before.get(n)!) {
+    for (const { node: p } of before.get(n)!) {
       const k = left.get(p)! - 1;
       left.set(p, k);
       if (k === 0) ready.push(p);
@@ -87,15 +94,14 @@ export function criticalOf<T>(g: GridCore<T>, col: Column<T>): CriticalPath<T> |
 }
 
 /**
- * Whether a link is on the critical path: both tasks are, and the one that waits starts
- * when the other ends (no slack between them), or before.
+ * Whether a link is on the critical path: both tasks are, and the link leaves the one that
+ * waits no room (it starts when the link lets it, or before). The spans are in working time.
  */
 export function criticalLink<T>(
   path: CriticalPath<T>,
-  from: RowNode<T>,
-  to: RowNode<T>,
+  link: { from: RowNode<T>; to: RowNode<T>; type: LinkType; lag: number },
   a: Span,
   b: Span,
 ): boolean {
-  return path.tasks.has(from) && path.tasks.has(to) && b.start - a.end < NONE;
+  return path.tasks.has(link.from) && path.tasks.has(link.to) && isTight(link.type, link.lag, a, b);
 }
