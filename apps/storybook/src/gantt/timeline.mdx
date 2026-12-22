@@ -228,8 +228,11 @@ Any rows with a start get bars; tree data only adds the summary bars.
 - From the keyboard, Alt+arrows move a focused bar (see Dragging), or edit the start and end
   columns.
 - Copy sees the column's own value (its `field`, blank without one), not the bar.
-- Exports write each row's dates (`Mar 2, 2026 – Mar 4, 2026`, one date for a milestone) in CSV,
-  Excel and Word. The PDF and the printed page draw the bar instead, in its colour (`color`, when
+- Exports write each row's dates (`Mar 2, 2026 – Mar 4, 2026`, one date for a milestone) in CSV
+  and Word. Excel draws a Gantt chart: each bar is a shape in its cell (a diamond for a
+  milestone, a thin dark bar for a summary) that moves and sizes with the cell, named by the
+  task and its dates (Alt Text); the cell keeps the dates under the format `;;;`, which hides
+  them, so they can still be sorted and filtered. `timelineBars: false` writes the dates as text. The PDF and the printed page draw the bar instead, in its colour (`color`, when
   it is a hex, `rgb()` or named colour; else the accent), on an axis over the rows exported (or
   `from` to `to`); a milestone is a diamond and a tree parent's summary a thin dark bar. The
   printed bars are classes, not inline styles, and carry the dates as their name for screen
@@ -238,7 +241,7 @@ Any rows with a start get bars; tree data only adds the summary bars.
 
 ## Not built yet
 
-In exports: the scale, the links, progress and days off. In Excel, bars as filled cells.
+In exports: the scale, the links, progress and days off.
 
 ## State
 

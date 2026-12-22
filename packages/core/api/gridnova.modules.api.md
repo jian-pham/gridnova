@@ -545,6 +545,8 @@ export interface XlsxSheet {
     outline?: number[];
     protection?: SheetProtection;
     rows: XlsxCell[][];
+    // Warning: (ae-forgotten-export) The symbol "XlsxShape" needs to be exported by the entry point modules.d.ts
+    shapes?: XlsxShape[];
     summaryRows?: number[];
     validations?: Array<{
         col: number;
