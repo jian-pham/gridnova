@@ -432,6 +432,55 @@ export const DEFAULT_LOCALE_TEXT = {
   timelineRemoveLink: 'Remove link {from} → {to}',
   /** A timeline bar on the critical path (`criticalPath`), for screen readers. */
   timelineCritical: 'critical',
+  // ---- the event calendar (createCalendar)
+  /** The calendar's name for screen readers. */
+  eventCalCalendar: 'Calendar',
+  /** The header button that shows the previous month, week, day or agenda span. */
+  eventCalPrev: 'Previous',
+  /** The header button that shows the next month, week, day or agenda span. */
+  eventCalNext: 'Next',
+  /** The header button that goes to today. */
+  eventCalToday: 'Today',
+  /** The view buttons. */
+  eventCalMonth: 'Month',
+  eventCalWeek: 'Week',
+  eventCalDay: 'Day',
+  eventCalAgenda: 'Agenda',
+  /** The name of the group of view buttons. */
+  eventCalViews: 'Views',
+  /** The all-day row of the week and day views, and an all-day event's time. */
+  eventCalAllDay: 'All day',
+  /** The button of a month cell with more events than it shows. */
+  eventCalMore: '+{count} more',
+  /** That button's name for screen readers. */
+  eventCalShowDay: 'Show all events on {date}',
+  eventCalNoEvents: 'No events',
+  /** A month cell's event count, for screen readers. */
+  eventCalOneEvent: '1 event',
+  eventCalEvents: '{count} events',
+  /** The buttons of an event's popover that move it by a day (month) or a slot (week, day). */
+  eventCalEarlier: 'Move earlier',
+  eventCalLater: 'Move later',
+  eventCalPrevDay: 'Move to the previous day',
+  eventCalNextDay: 'Move to the next day',
+  eventCalEndEarlier: 'End earlier',
+  eventCalEndLater: 'End later',
+  eventCalClose: 'Close',
+  /** Read out after a move or a resize. */
+  eventCalMoved: '{title} moved to {when}',
+  eventCalResized: '{title} changed to {when}',
+  /** Read out when `onEventChange` refused a change. */
+  eventCalRefused: '{title} was not changed',
+  /** Read out when Escape stopped a drag. */
+  eventCalCancelled: 'Move cancelled',
+  /** Read out after days or time slots were selected. */
+  eventCalSelected: 'Selected {when}',
+  eventCalLoading: 'Loading events…',
+  eventCalLoadFailed: 'Events could not be loaded',
+  /** The line at the current time in the week and day views. */
+  eventCalNow: 'Current time',
+  /** The title of an event without one. */
+  eventCalUntitled: 'Untitled event',
   /** The menu item of a scheduler row that adds an event there (empty space, or the menu key). */
   schedulerNew: 'New event',
   /** The menu item of a scheduler event that moves it one snap earlier. */

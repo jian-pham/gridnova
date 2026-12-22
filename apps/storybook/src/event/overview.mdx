@@ -1,12 +1,42 @@
-import { Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Calendar from './event-calendar.stories';
 
 <Meta title="Event/Overview" />
 
-# Event
+# Event calendar
 
-**Status: not built.** There is no code for this product yet, on any branch.
+An event calendar without a grid: `createCalendar(element, options)` draws month, week, day and
+agenda views of your events, with a header to move through them. Events are dragged to move them
+and resized by their end; empty days and time slots are selected to create one. It takes the
+grid's themes, translations and right-to-left layout, and it is operated with the keyboard and
+read by screen readers like the grid.
 
-Its scope is not written down yet.
+<Canvas of={Calendar.Week} />
 
-This section is here so that the docs keep one shape, one section per product module, as the
-products arrive. See the [Roadmap](?path=/docs/introduction-roadmap--docs).
+| Function         | Entry                       | In `gridnova` | In `gridnova/lite` |
+| ---------------- | --------------------------- | ------------- | ------------------ |
+| `createCalendar` | `gridnova/modules/calendar` | yes           | no                 |
+
+## Pages
+
+- [Event calendar](?path=/docs/event-event-calendar--docs): the views, events and their dates,
+  loading events per range, dragging, selecting, the keyboard, the popovers, texts and themes.
+
+## Status
+
+| Feature                                                                 | Status    |
+| ----------------------------------------------------------------------- | --------- |
+| Month view: multi-day bars, "+N more" popover, week start by locale     | built     |
+| Week and day views: all-day row, side-by-side overlaps, current time    | built     |
+| Agenda (list) view                                                      | built     |
+| Header: previous / today / next, title, view buttons; can be hidden     | built     |
+| Events from an array or fetched per visible range (`loadEvents`)        | built     |
+| Drag to move, drag the end to resize, Escape cancels, `onEventChange`   | built     |
+| Select empty days or slots to create (`onSelect`)                       | built     |
+| Keyboard: ARIA grid of days, Alt+arrows on events, popover move buttons | built     |
+| Locale-aware dates (Intl), translated texts, right to left, themes      | built     |
+| Recurring events (RRULE)                                                | not built |
+| Time zones other than the browser's                                     | not built |
+| Moving an event between the all-day row and the time grid               | not built |
+| Selecting time slots with the keyboard (days can be, in the month view) | not built |
+| Resources (a column per person or room): the Scheduler on the roadmap   | not built |

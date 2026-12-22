@@ -457,6 +457,20 @@ package of its own (`@gridnova/gantt`, in this repository, with
 that do not need the grid (`@gridnova/xlsx`, `@gridnova/formula`) can become packages
 earlier, since they cost no upkeep against the grid's versions.
 
+### Event calendar (`gridnova/modules/calendar`)
+
+A product of its own on the core, not a grid module: `createCalendar(element, options)` draws
+month, week, day and agenda views of events, with no grid, as `createChart` does for charts.
+Its files live in `src/features/calendar/` (dates, layout, the calendar), which no other module
+imports; it uses the core's `toDate`, `firstDayOfWeek` (the date picker's) and the locale texts.
+`gridnova` and `gridnova/modules` re-export it; `gridnova/lite` does not. It is not in
+`GridModuleName` and has no service: there is no grid to register with. Its root is a
+`.gn-root`, so it takes the grid's tokens, the dark theme and the presets; its classes are
+`gn-ec-*` (`gn-cal-*` is the date picker's). Each change draws the view again, with focus,
+scroll and an open popover put back by key: a month has at most 42 cells. Recurring events
+(RRULE), time zones other than the browser's and resources (a column per person or room, which
+is the scheduler) are not built.
+
 ### Resource scheduler
 
 `schedulerModule` (`src/features/scheduler/`) is the many-events-per-row counterpart of the

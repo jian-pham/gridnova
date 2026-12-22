@@ -54,6 +54,7 @@ const preview: Preview = {
           'Scheduler',
           'Kanban',
           'Event',
+          ['Overview', '*'],
           'API Reference',
           [
             'Overview',
