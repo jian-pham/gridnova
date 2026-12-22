@@ -1,0 +1,99 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './pdf-export.stories';
+
+<Meta of={Stories} />
+
+# PDF export
+
+`exportPdf` downloads a PDF of the same table `print()` prints; `getPdfBytes` returns its bytes.
+The grid writes the PDF itself, with no dependency. The column headers repeat at the top of each
+page, columns keep their relative widths scaled to the page, group rows and the totals row are
+bold, and each page has "Page x of y" at the bottom.
+
+| Module   | Entry                     | In `gridnova` | In `gridnova/lite` |
+| -------- | ------------------------- | ------------- | ------------------ |
+| `pdf`    | `gridnova/modules/pdf`    | yes           | no                 |
+| `export` | `gridnova/modules/export` | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+grid.exportPdf({ fileName: 'orders', title: 'Orders, May', pageSize: 'letter' });
+```
+
+## Page setup
+
+`pageSize` is `'a4'` or `'letter'`. Without `orientation` the page is portrait, unless the
+columns at their grid widths would not fit; then landscape. `fontSize` and `margin` are in
+points.
+
+<Canvas of={Stories.PageSetup} />
+
+## Cell formats
+
+`includeCellFormats: true` draws the cell formats: fill, text color, bold, italic, underline,
+alignment, number format, borders and font size. Colors must be hex or `rgb()`.
+
+<Canvas of={Stories.CellFormats} />
+
+## Bytes instead of a download
+
+<Canvas of={Stories.Bytes} />
+
+Page contents and fonts are Flate-compressed by default; `compress: false` leaves them readable,
+which helps when debugging.
+
+## Fonts
+
+Without `fonts` the PDF uses the standard Helvetica, which covers Western European text only:
+other characters (most Vietnamese letters, CJK) print as `?`. Embed a TrueType font for any
+other text. Only the glyphs the document draws are embedded (`subsetFonts: true`).
+
+```ts
+const [regular, bold] = await Promise.all(
+  ['/fonts/NotoSans-Regular.ttf', '/fonts/NotoSans-Bold.ttf'].map((u) =>
+    fetch(u).then((r) => r.arrayBuffer()),
+  ),
+);
+grid.exportPdf({ title: 'Đơn hàng', fonts: { regular, bold } });
+```
+
+The stories above do not embed a font, as Storybook ships no font file. Fetch the font files only
+when the user asks for a PDF. Check that the font's licence allows embedding: the grid does not.
+
+## Not supported
+
+Text does not wrap: what does not fit its cell is cut with an ellipsis. Not supported: CFF-based
+`.otf` fonts and `.ttc` collections (an error is thrown), right-to-left shaping, ligatures and
+kerning, conditional formats and images.
+
+## Reference
+
+### Options
+
+The [shared export options](?path=/docs/data-grid-import-export-csv-printing--docs)
+`onlySelected`, `columns` and `includeGroupRows`, plus:
+
+| Option               | Type                             | Default    | Description                                   |
+| -------------------- | -------------------------------- | ---------- | --------------------------------------------- |
+| `fileName`           | `string`                         | `'export'` | `exportPdf` only; `.pdf` is added.            |
+| `title`              | `string`                         |            | Heading on the first page and document title. |
+| `pageSize`           | `'a4' \| 'letter'`               | `'a4'`     | Paper size.                                   |
+| `orientation`        | `'portrait' \| 'landscape'`      | auto       | Page orientation.                             |
+| `fontSize`           | `number`                         | `9`        | In points.                                    |
+| `margin`             | `number`                         | `34`       | Page margin in points (12 mm).                |
+| `fonts`              | `{ regular?, bold?, families? }` | Helvetica  | TrueType files to embed.                      |
+| `subsetFonts`        | `boolean`                        | `true`     | Embed only the glyphs used.                   |
+| `compress`           | `boolean`                        | `true`     | Flate-compress contents and fonts.            |
+| `includeCellFormats` | `boolean`                        | `false`    | Draw the cell formats.                        |
+| `charts`             | `ExportChart[]`                  |            | Charts on pages after the table (async only). |
+
+### Methods
+
+| Method                   | Returns               | Description                  |
+| ------------------------ | --------------------- | ---------------------------- |
+| `getPdfBytes(opts)`      | `Uint8Array`          | The PDF, without `charts`.   |
+| `getPdfBytesAsync(opts)` | `Promise<Uint8Array>` | The PDF with `charts` drawn. |
+| `exportPdf(opts)`        | `Promise<void>`       | Downloads it.                |

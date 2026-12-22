@@ -1,0 +1,159 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './data-adapters.stories';
+
+<Meta of={Stories} />
+
+# Data adapters
+
+`gridnova/adapters` makes the `dataSource` and the save handler from a URL, for an OData v4
+service, a REST API or a GraphQL endpoint. Each adapter sends what the grid asks for: sort, the
+column filters (every kind), the filter builder's tree, the quick filter, paging and counts,
+group rows (with `groupBy`) and tree levels (with `parentField`).
+
+| Module | Entry               | In `gridnova`            | In `gridnova/lite`       |
+| ------ | ------------------- | ------------------------ | ------------------------ |
+| —      | `gridnova/adapters` | no: import its own entry | no: import its own entry |
+
+The adapters are not a grid module but a separate entry point: an app that does not import it
+loads none of it. They make a `dataSource`, so the grid needs the `serverRowsModule` (in
+`gridnova` and `gridnova/lite`). How a data source works is on
+[Server rows](?path=/docs/data-grid-data-server-rows--docs).
+
+The demos on this page talk to a pretend server inside the page, behind a `fetch` of its own.
+
+## OData v4
+
+`odataSource({ url })` takes the entity set's URL.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+import { odataSource } from 'gridnova/adapters';
+
+const orders = odataSource<Order>({
+  url: 'https://example.com/odata/Orders',
+  columns,
+  fields: { shipped: { type: 'date' }, customer: { name: 'Customer/Name' } }, // Edm.Date; a path
+  key: 'Id',
+  totals: true, // footer totals: $apply=aggregate(…)
+  batch: true, // saves in one $batch
+});
+createGrid(el, { columns, getRowId: (r) => r.Id, dataSource: orders, onSave: orders.save });
+```
+
+- Reads send `$filter`, `$orderby`, `$skip`, `$top`, `$count=true` (`count: false` to leave it
+  out), and `$search` for the quick filter without `quickFilterFields`; `select`, `expand` and
+  `query` add `$select`, `$expand` and other options. `useIn: true` writes OData 4.01's `in (…)`.
+- Values are literals of their field's type and checked, and property names must be OData
+  identifiers, so nothing a user types reaches the URL unchecked.
+- A group level asks `$apply=filter(…)/groupby((region),aggregate(…))`; the group's row count is
+  in `countField` (default `__count`), so pass `getChildCount: (g) => g.__count`.
+- Rows are read from `value`, the count from `@odata.count`. `@odata.etag` is kept and sent back
+  as `If-Match` on save.
+- Pivot requests are refused (use `serverPivot` on your server).
+
+## REST
+
+`restSource({ url })` sends a GET with query parameters, or with `method: 'POST'` a JSON body.
+Its `getFilterValues(colId)` lists a column's distinct values, for the column's `filterValues`.
+
+<Canvas of={Stories.Rest} />
+
+```
+GET /api/orders?offset=100&limit=50&sort=-qty,customer&filter={"field":"qty","op":"gt","type":"number","value":3}&search=acme
+```
+
+- `paging: 'page'` sends `page` (from 1) and `pageSize` instead. `params` renames a parameter or
+  leaves it out; `query(query, parts, params)` changes the parameters before they go;
+  `request(parts, params)` builds the whole request.
+- The answer is an array of rows, or an object with `rows`, `items`, `data`, `value` or
+  `results`, a count in `total`, `totalCount`, `count` or `rowCount` (else the `X-Total-Count`
+  header), and `totals`. `parse(body, response, params)` reads any other shape.
+- `getFilterValues` asks `url?distinct=<field>`; `valuesUrl` changes it.
+
+REST and GraphQL get the filters as one tree, `FilterNode`: `{ and: [...] }`, `{ or: [...] }`,
+or a test `{ field, op, value?, values?, type }`. `requestFilter(params, fields)` builds it, for
+a server of your own.
+
+## GraphQL
+
+`graphqlSource({ url, query })` posts the app's query with the request as variables: `offset`,
+`limit`, `sort`, `filter` (the tree), `search`, `groupBy`, `aggregates`, `parentId`.
+`variables(vars, params)` maps them to the schema (a Hasura `where`, a Prisma `orderBy`).
+
+<Canvas of={Stories.GraphQL} />
+
+```ts
+const orders = graphqlSource<Order>({
+  url: '/graphql',
+  query: `query($offset: Int, $limit: Int, $filter: JSON) {
+    orders(offset: $offset, limit: $limit, filter: $filter) { nodes { id customer qty } totalCount }
+  }`,
+  mutations: {
+    insert: 'mutation($input: OrderInput!) { addOrder(input: $input) { id } }',
+    update:
+      'mutation($key: ID!, $input: OrderInput!) { updateOrder(id: $key, input: $input) { id } }',
+    delete: 'mutation($key: ID!) { deleteOrder(id: $key) }',
+  },
+});
+```
+
+Rows come from the first field of `data` (an array, or its `nodes`, `items`, `rows` or
+`edges[].node`), the count from its `totalCount`, `total` or `count`; `rowsPath`, `countPath`,
+`totalsPath` or `parse(data, params)` say otherwise. An answer with `errors` fails the read.
+`getFilterValues` needs `valuesQuery`.
+
+## Saving through an adapter
+
+`source.save` is a save handler: give it to `onSave` or to `grid.save()`. It sends the changed
+rows, deletes first, then updates, then inserts.
+
+<Canvas of={Stories.Saving} />
+
+| Adapter | Insert                              | Update                                    | Delete                            |
+| ------- | ----------------------------------- | ----------------------------------------- | --------------------------------- |
+| OData   | `POST Orders`                       | `PATCH Orders(5)` (`updateMethod: 'PUT'`) | `DELETE Orders(5)`                |
+| REST    | `POST /api/orders`                  | `PATCH /api/orders/5`                     | `DELETE /api/orders/5`            |
+| GraphQL | `mutations.insert` with `{ input }` | `mutations.update` with `{ key, input }`  | `mutations.delete` with `{ key }` |
+
+- What the server answers (the created row, the updated one) goes back into the grid's row: the
+  key it gave, new ETags, computed fields.
+- The server's errors land on the cell when they name a field, else on the row; `result.reason`
+  is `'server'` and nothing is committed.
+- REST, GraphQL and OData without `batch` send one request per row (`concurrency` at a time,
+  default 4), so some can go through while others fail. The next save does not send the rows
+  that went through again unless they changed.
+- With `batch`, OData sends the changes in one `$batch` as one atomic change set: all are
+  applied or none.
+
+## Reference
+
+### Options every adapter takes
+
+| Option              | Description                                                                                  |
+| ------------------- | -------------------------------------------------------------------------------------------- |
+| `columns`           | The grid's columns: their `field`, `type`, `filterParts` and `aggregate` shape the requests. |
+| `fields`            | Per column id: `name` on the server, `type`, `filterParts`, `aggregate`.                     |
+| `fetch`, `headers`  | The `fetch` to use; headers for every request, or an async function giving them (a token).   |
+| `retry`             | Reads tried again after a network error, a 5xx or a 429. Saves are never tried again.        |
+| `quickFilterFields` | Columns the quick filter searches; without it the quick filter goes as a search parameter.   |
+| `parentField`       | Tree data: the field holding a row's parent id.                                              |
+| `key`               | The key field(s) for saves. Default `'id'`.                                                  |
+| `getRowId`          | The grid's `getRowId`, so a save's errors land on the right rows.                            |
+| `keyFromServer`     | Inserts are sent without the key; the server's answer gives it.                              |
+| `readOnlyFields`    | Column ids never sent in a save.                                                             |
+| `localeText`        | The grid's `localeText`, for the save errors the adapter writes itself.                      |
+
+### Exports
+
+| Export                                                   | Description                                |
+| -------------------------------------------------------- | ------------------------------------------ |
+| `odataSource(options)`                                   | An OData v4 data source with `save`.       |
+| `restSource(options)`                                    | A REST data source with `save`.            |
+| `graphqlSource(options)`                                 | A GraphQL data source with `save`.         |
+| `requestFilter(params, fields)`                          | The filter tree, for a server of your own. |
+| `odataFilter`, `odataQuery`, `odataLiteral`, `odataName` | OData helpers.                             |
+| `AdapterError`                                           | The error a failed request throws.         |
+
+Each source has `getRows` (the data source), `save` (the save handler) and
+`getFilterValues(colId)`.

@@ -1,0 +1,119 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './change-tracking.stories';
+
+<Meta of={Stories} />
+
+# Change tracking & saving
+
+The grid remembers every row added, changed or deleted since the last commit. Edit in cells
+or in the row form, then call `save()`: it validates, hands the changes to your handler in one
+batch, writes back what the server returns, and commits. Until then the changes can be read,
+shown in a status column, or thrown away.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+`statusColumn: true` adds a column pinned to the side with each row's unsaved state: **I**
+(added), **U** (changed), **D** (deleted), blank when unchanged. Deleted rows are struck
+through (or hidden with `hideDeletedRows`).
+
+<Canvas of={Stories.Basic} />
+
+`commitChanges()` accepts the current values as saved (deleted rows go away, the marks
+clear). `revertChanges()` puts back the values of the last commit, removes added rows and
+restores deleted ones.
+
+## Read the changes
+
+<Canvas of={Stories.ReadChanges} />
+
+```ts
+grid.hasChanges(); // true
+grid.getChanges(); // { added: Row[], changed: Row[], deleted: Row[] }
+grid.getSaveData(); // [{ ...row, _status: 'I' | 'U' | 'D' }]
+```
+
+## Save
+
+`save(handler?)` uses `onSave` when no handler is given.
+
+<Canvas of={Stories.Save} />
+
+```ts
+const grid = createGrid(el, {
+  columns,
+  rowData,
+  getRowId: (r) => r.id,
+  editable: true,
+  statusColumn: true,
+  onSave: async ({ rows }) => {
+    // rows: every changed row, with _status 'I' | 'U' | 'D'
+    const res = await fetch('/api/orders/batch', { method: 'POST', body: JSON.stringify(rows) });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json(); // { updates?: [{ rowId, values }], errors?: [{ rowId, colId?, message }] }
+  },
+});
+
+const result = await grid.save(); // { ok, saved, errors, reason?, error? }
+```
+
+- Invalid rows stop the save: `reason` is `'invalid'`, the cells are marked and the grid moves
+  to the first one. Running async checks are waited for first.
+- `updates` are written into the rows (ids or codes the server made) before the commit.
+- `errors` mark the cells and keep the changes: `reason` is `'server'`.
+- A thrown error keeps the changes: `reason` is `'exception'`, with `error`.
+- A status chip shows while saving; `saveStart` and `saveEnd` fire around it, and `isSaving`
+  is true.
+- `save(handler, { validate: false })` skips the client checks.
+
+The payload holds `added`, `changed` and `deleted` as well as `rows`. With a `dataSource`, the
+adapters in `gridnova/adapters` (`odataSource`, `restSource`, `graphqlSource`) give a ready
+save handler.
+
+## Refuse a save
+
+`beforeSave` fires after validation with the `payload`; `e.cancel()` stops the save and
+`save()` resolves with `reason: 'cancelled'`.
+
+<Canvas of={Stories.BeforeSave} />
+
+The grid has no built-in save key. Add one with `registerShortcut`:
+
+```ts
+grid.registerShortcut('Mod+S', () => void grid.save(), { inEditors: true });
+```
+
+## Reference
+
+### Grid options
+
+| Option            | Type          | Default | Description                                         |
+| ----------------- | ------------- | ------- | --------------------------------------------------- |
+| `statusColumn`    | `boolean`     | `false` | A pinned column with I / U / D per row.             |
+| `hideDeletedRows` | `boolean`     | `false` | Hide deleted rows instead of striking them through. |
+| `onSave`          | `SaveHandler` |         | Default handler for `save()`.                       |
+
+### Methods
+
+| Method                         | Description                                                        |
+| ------------------------------ | ------------------------------------------------------------------ |
+| `getChanges()`                 | `{ added, changed, deleted }` since the last commit.               |
+| `getSaveData()`                | The changed rows with `_status` I / U / D.                         |
+| `hasChanges()`                 | Anything to save.                                                  |
+| `commitChanges()`              | Accepts the changes as saved.                                      |
+| `revertChanges()`              | Throws them away.                                                  |
+| `save(handler?, { validate })` | Validates, calls the handler, commits; resolves to a `SaveResult`. |
+| `isSaving`                     | A save is running.                                                 |
+
+### Events
+
+| Event              | Payload   | Cancelable        |
+| ------------------ | --------- | ----------------- |
+| `beforeSave`       | `payload` | yes: `e.cancel()` |
+| `saveStart`        |           | no                |
+| `saveEnd`          | `result`  | no                |
+| `changesCommitted` |           | no                |
+| `changesReverted`  |           | no                |

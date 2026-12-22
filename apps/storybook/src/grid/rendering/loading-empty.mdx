@@ -1,0 +1,84 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './loading-empty.stories';
+
+<Meta of={Stories} />
+
+# Loading overlay & empty state
+
+While your own code fetches rows, `loading` covers the body with a spinner and a text. When there
+are no rows to show (none loaded, or a filter left none), the body shows a message, with an
+optional picture.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Loading overlay
+
+<Canvas of={Stories.Loading} />
+
+```ts
+const grid = createGrid(el, { columns, rowData: [], loading: true });
+grid.setRowData(await fetchOrders());
+grid.setLoading(false);
+```
+
+- The overlay covers the body only, so the header (sort, resize, filter) stays usable. It takes
+  the mouse over the body; the keyboard still works.
+- The grid gets `aria-busy="true"` and the text is a `role="status"` region, so screen readers
+  announce it. The "No rows to show" message waits until loading is off.
+- `setOptions({ loading })` does the same as `setLoading`; `isLoading` says whether it shows.
+- With a `dataSource` the grid shows its own loading rows; this overlay is for data you load
+  yourself (see [Server rows](?path=/docs/data-grid-data-server-rows--docs)).
+
+## Loading text
+
+A string instead of `true` replaces the default text (`localeText.loading`).
+
+<Canvas of={Stories.LoadingText} />
+
+```ts
+grid.setLoading('Refreshing prices…');
+```
+
+## Empty state
+
+The message is `localeText.noRows` ("No rows to show" in English, translated in every built-in
+language), under a small built-in picture. `icons.empty` replaces the picture: SVG markup or an
+SVG element is drawn in the text color, other HTML is put in as it is, and a function returns a
+fresh node for each use.
+
+<Canvas of={Stories.EmptyState} />
+
+```ts
+createGrid(el, {
+  columns,
+  rowData: [],
+  localeText: { noRows: 'No orders yet. Create one to get started.' },
+  icons: { empty: emptyBoxSvg },
+});
+```
+
+The empty state is text and an icon only: buttons or other content in it are not supported. For
+an action, put it in the [toolbar](?path=/docs/data-grid-layout-toolbar--docs).
+
+## Reference
+
+### Grid options
+
+| Option       | Type                   | Default  | Description                                          |
+| ------------ | ---------------------- | -------- | ---------------------------------------------------- |
+| `loading`    | `boolean \| string`    | `false`  | The overlay; a string replaces `localeText.loading`. |
+| `localeText` | `Partial<LocaleText>`  | English  | `noRows` and `loading` are the texts of this page.   |
+| `icons`      | `{ empty?: IconSpec }` | built-in | The picture above the empty message.                 |
+
+### Methods
+
+| Method           | Description                           |
+| ---------------- | ------------------------------------- |
+| `setLoading(on)` | `true`, `false` or a text.            |
+| `isLoading`      | Whether the overlay shows (a getter). |
+
+### Styling
+
+`.gn-loading`, `.gn-loading-spinner`, `.gn-loading-text`.

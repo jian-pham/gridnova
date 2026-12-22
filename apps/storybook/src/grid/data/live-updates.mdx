@@ -1,0 +1,104 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './live-updates.stories';
+
+<Meta of={Stories} />
+
+# Live updates
+
+For values that change all the time (prices, sensor readings), the grid can tell your server
+which rows are on screen, so it sends updates for those rows only. `viewportSource` is called
+with the rows in view and pushes partial rows back; when the view moves on, the grid ends the
+subscription and starts a new one.
+
+| Module                      | Entry                            | In `gridnova` | In `gridnova/lite` |
+| --------------------------- | -------------------------------- | ------------- | ------------------ |
+| `liveViewportModule`        | `gridnova/modules/live-viewport` | yes           | yes                |
+| core (`applyRemoteChanges`) | —                                | yes           | yes                |
+
+Pushes for any row, not only those in view, are
+[Transactions](?path=/docs/data-grid-data-transactions--docs).
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns: [{ field: 'symbol' }, { field: 'price', type: 'number', flash: true }],
+  rowData: instruments, // or a dataSource
+  getRowId: (r) => r.id,
+  viewportSource: {
+    subscribe({ rowIds }, push) {
+      socket.send(JSON.stringify({ watch: rowIds }));
+      const onMessage = (e: MessageEvent) => push(JSON.parse(e.data)); // [{ id, price }, …]
+      socket.addEventListener('message', onMessage);
+      return () => socket.removeEventListener('message', onMessage); // the view moved on
+    },
+  },
+});
+```
+
+- `subscribe(range, push)` gets `firstRow`, `lastRow` (display indexes, counting earlier pages),
+  `rowIds` and `rows` of the data rows in view, with a few rows drawn around them; group and
+  loading rows are left out. The function it returns is called before the next `subscribe`,
+  when the option changes and on destroy; pushes of an ended subscription are ignored.
+- `push(changes)` takes partial rows: the id (as `getRowId` reads it) and the fields that
+  changed. Pushes are merged by row and applied once per frame, as `applyTransaction` updates:
+  not the user's changes, not undoable, the user's unsaved values win and conflicts are marked,
+  `transactionApplied` fires. Cells flash as `flashChanges` and the columns' `flash` say.
+- Each frame redraws only the rows that changed and moves the footer and group totals; sort and
+  filters catch up on the next refresh, so rows do not jump under the pointer while values tick.
+- Values for a row with an open editor wait until the editor closes.
+- `getRowId` is required.
+
+## Waiting for the view to settle
+
+The grid subscribes once the rows in view have stayed the same for `viewportDebounce` ms (100):
+after scrolling, filtering, sorting, opening groups, new rows or a new page.
+
+<Canvas of={Stories.Debounce} />
+
+## With a data source
+
+`viewportSource` works with `rowData` and with a `dataSource`; pushes update the loaded rows.
+
+<Canvas of={Stories.WithDataSource} />
+
+## Cell values from elsewhere
+
+`applyRemoteChanges([{ rowId, colId, value }], { flash })` writes single cells, like an
+`applyTransaction` update: not the user's changes, sorting, filters and totals follow, and
+`transactionApplied` fires. It returns `{ updated, conflicts, skipped }`. Changes for unknown
+rows or columns, and for columns without a top-level `field`, are skipped.
+
+<Canvas of={Stories.RemoteChanges} />
+
+Sending the user's own edits back the other way, and showing where other people are, is on
+[Collaboration](?path=/docs/data-grid-data-collaboration--docs).
+
+## Reference
+
+### Grid options
+
+| Option             | Type                                        | Default | Description                                     |
+| ------------------ | ------------------------------------------- | ------- | ----------------------------------------------- |
+| `viewportSource`   | `{ subscribe(range, push) => unsubscribe }` |         | Live values for the rows in view.               |
+| `viewportDebounce` | `number`                                    | `100`   | ms the view must stay still before subscribing. |
+| `flashChanges`     | `boolean`                                   | `false` | Cells light up when their value changes.        |
+
+### Methods
+
+| Method                                   | Description                                                           |
+| ---------------------------------------- | --------------------------------------------------------------------- |
+| `applyRemoteChanges(changes, { flash })` | Writes cells by row and column id; `{ updated, conflicts, skipped }`. |
+
+### Events
+
+| Event                | Payload                                      | Cancelable |
+| -------------------- | -------------------------------------------- | ---------- |
+| `transactionApplied` | `added`, `updated`, `removed`                | no         |
+| `cellConflict`       | `node`, `colId`, `localValue`, `serverValue` | no         |
+| `viewportChanged`    | `firstRow`, `lastRow`, `rowCount`            | no         |
+
+`viewportChanged` fires when the rows in view change (scrolling, resizing, new data); use it to load data
+lazily in code of your own.

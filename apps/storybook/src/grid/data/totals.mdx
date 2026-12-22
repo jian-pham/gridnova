@@ -1,0 +1,104 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './totals.stories';
+
+<Meta of={Stories} />
+
+# Totals
+
+Every column with `aggregate` is totalled: in the footer for every row that passes the filters,
+and on each group row for the rows of its group. Two options put totals in rows of their own
+instead, and tree data can total its parents.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+Which aggregates there are, and how to write one, is on
+[Grouping & aggregation](?path=/docs/data-grid-data-grouping-aggregation--docs).
+
+## The footer
+
+`footer` is on when a column has `aggregate`. It stays above the bottom edge while the rows
+scroll, and follows edits, filters and transactions.
+
+<Canvas of={Stories.Basic} />
+
+## Group total rows
+
+`groupTotalRow: 'bottom'` gives each open group a total row after its rows (after its subgroups
+when groups nest), labelled `Total North` (`localeText.groupTotal`, `'Total {group}'`). While a
+group is open its own row leaves the total cells empty; closed, it shows them again and has no
+total row. `'top'`, the default, keeps the totals in the group row only.
+
+<Canvas of={Stories.GroupTotalRows} />
+
+```ts
+createGrid(el, {
+  columns,
+  rowData,
+  groupBy: ['region'],
+  groupTotalRow: 'bottom',
+  grandTotalRow: 'bottom',
+});
+```
+
+## Grand total row
+
+`grandTotalRow: 'top' | 'bottom'` adds one row with the totals of every row that passes the
+filters, first or last in the list, scrolling with the rows (`localeText.grandTotal`).
+`'pinnedBottom'` is the footer. Unless `footer` is set as well, the footer shows only for
+`'pinnedBottom'`.
+
+<Canvas of={Stories.GrandTotalRow} />
+
+Total rows are not data rows: `node.total` is `'group'` or `'grand'`, and they cannot be edited,
+selected, opened or dragged. They are left out of `getDisplayedRows()`, but are rows on screen
+(`getNodeAt`, the keyboard, pages). Export writes them with their labels and totals.
+
+## Tree totals
+
+With `treeData: { aggregateParents: true }`, a parent row shows, in every column with
+`aggregate`, the total of the leaf rows below it instead of its own value, like a cost
+breakdown.
+
+<Canvas of={Stories.TreeTotals} />
+
+```ts
+createGrid(el, {
+  columns: [
+    { field: 'name', tree: true },
+    { field: 'cost', type: 'number', aggregate: 'sum' },
+  ],
+  rowData,
+  treeData: { aggregateParents: true },
+});
+```
+
+- Only leaf rows that pass the filters count; the footer totals the leaf rows once.
+- Those parent cells are read-only and styled like totals (`.gn-cell-aggregate`). Editing a leaf
+  updates every parent above it.
+- Sorting, copy, export and the status bar use the totals; `node.aggregates` holds them.
+
+## Reference
+
+### Grid options
+
+| Option                      | Type                                  | Default | Description                                       |
+| --------------------------- | ------------------------------------- | ------- | ------------------------------------------------- |
+| `footer`                    | `boolean`                             | auto    | The totals row; on when a column has `aggregate`. |
+| `groupTotalRow`             | `'top' \| 'bottom'`                   | `'top'` | `'bottom'`: a total row under each open group.    |
+| `grandTotalRow`             | `'top' \| 'bottom' \| 'pinnedBottom'` |         | A row with the totals of every row.               |
+| `treeData.aggregateParents` | `boolean`                             | `false` | Parents show the totals of the leaves below them. |
+
+### Classes
+
+| Class                                       | On                            |
+| ------------------------------------------- | ----------------------------- |
+| `gn-row-total`                              | Every total row               |
+| `gn-row-group-total` / `gn-row-grand-total` | Group and grand total rows    |
+| `gn-cell-total`                             | The cells of total rows       |
+| `gn-cell-aggregate`                         | Parent cells with tree totals |
+
+With a `dataSource`, `grandTotalRow` shows the server's `totals`, and each group total row the
+totals the server sent on that group's row (see
+[Server rows](?path=/docs/data-grid-data-server-rows--docs)). Not with a server pivot.

@@ -1,0 +1,112 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './moving-rows.stories';
+
+<Meta of={Stories} />
+
+# Moving rows
+
+Give a column `rowDrag: true` and its cells get a drag handle. Users drag rows by it to put
+them in another order, into another row of a tree, or into another grid. The same moves work
+from the keyboard, from the handle's menu, and from code.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+columns: [{ field: 'title', rowDrag: true }, { field: 'owner' }];
+```
+
+- A line shows where the row goes; Esc cancels. Dragging a selected row takes every selected
+  row along.
+- Moves can be undone (Ctrl+Z).
+- Rows move in the data's own order, so there is no handle while the grid is sorted or grouped,
+  or when rows come from a `dataSource`.
+- **Keyboard:** Alt+Shift+Up / Down move the focused row one place among its siblings (with the
+  selected rows when it is selected, else the rows of the range it is in). The move is read
+  out ("Row moved to position 3 of 8"). `moveFocusedRows('up' | 'down' | 'top' | 'bottom')`
+  does the same from code.
+- **Without a drag:** a right click on a handle opens a menu with Move up, Move down, Move to
+  top and Move to bottom.
+
+## Into a tree
+
+With tree data, dropping on the middle of a row moves the dragged rows into it, as its last
+children. A row cannot go inside itself or one of its own children. With nested data the
+parent's `children` array changes; with `parentIdField` the moved rows' parent field changes,
+so they count as changed rows and `save()` sends them.
+
+<Canvas of={Stories.Tree} />
+
+```ts
+createGrid(el, {
+  columns: [{ field: 'name', tree: true, rowDrag: true }, { field: 'budget' }],
+  rowData,
+  treeData: { parentIdField: 'parentId' },
+});
+```
+
+## From code and refusing a move
+
+`moveRows(ids, targetId, position)` moves rows `'before'` or `'after'` a row, or `'inside'` it
+(tree data). It returns `false` when nothing moved. `beforeRowMove` fires before every move,
+from a drag, the keyboard or code; `e.cancel()` stops it.
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.moveRows([6], 1, 'before');
+grid.on('beforeRowMove', (e) => e.target.data.locked && e.cancel());
+grid.on('rowsMoved', (e) => console.log(e.nodes.length, e.position, e.target.id));
+```
+
+## To another grid
+
+`grid.addRowDropTarget(otherGrid)` lets rows dragged by their handle land in another grid. They
+move: the other grid adds them (`rowsAdded`, tracked as new rows) and this grid deletes them as
+`deleteRows` does (struck through until saved, unless `hideDeletedRows`). With
+`{ copy: true }` they are copied instead. Call it on both grids to drag both ways. It returns a
+function that removes the target.
+
+<Canvas of={Stories.ToAnotherGrid} />
+
+```ts
+const stop = backlog.addRowDropTarget(plan);
+plan.addRowDropTarget(backlog);
+backlog.addRowDropTarget(trashElement, { onDrop: ({ rows }) => archive(rows) });
+```
+
+- An element target only gets `onDrop({ rows, nodes, event })`; the rows stay where they are.
+- The target grid gets copies of the row objects; ids come from its own `getRowId`, so avoid
+  ids it already has.
+- A sorted, grouped or server-side grid shows the handles when it has a drop target, but only
+  the other grid can take the rows. A sorted or grouped target adds them at the end.
+- The target under the pointer gets the `gn-row-drop-over` class.
+
+## Reference
+
+### Column options
+
+| Option    | Type      | Default | Description                          |
+| --------- | --------- | ------- | ------------------------------------ |
+| `rowDrag` | `boolean` | `false` | A drag handle in the column's cells. |
+
+### Methods
+
+| Method                                       | Description                                    |
+| -------------------------------------------- | ---------------------------------------------- |
+| `moveRows(ids, targetId, position)`          | `'before'`, `'after'` or `'inside'`; undoable. |
+| `moveFocusedRows(direction)`                 | `'up'`, `'down'`, `'top'` or `'bottom'`.       |
+| `addRowDropTarget(target, { copy, onDrop })` | Another grid or an element; returns a remover. |
+
+### Events
+
+| Event           | Payload                       | Cancelable        |
+| --------------- | ----------------------------- | ----------------- |
+| `beforeRowMove` | `nodes`, `target`, `position` | yes: `e.cancel()` |
+| `rowsMoved`     | `nodes`, `target`, `position` | no                |
+| `rowsAdded`     | `nodes` (on the target grid)  | no                |

@@ -1,0 +1,77 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './undo-redo.stories';
+
+<Meta of={Stories} />
+
+# Undo & redo
+
+Every change to the data is one step in the grid's history: an edit, a paste, a fill, a clear,
+a find and replace, a saved row or form, added, deleted and moved rows, and writes from code
+(`setValue`, `updateRow`). Ctrl+Z undoes the last step, Ctrl+Y (or Ctrl+Shift+Z) redoes it.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+grid.undo();
+grid.redo();
+grid.on('historyChanged', ({ canUndo, canRedo }) => {
+  undoButton.disabled = !canUndo;
+  redoButton.disabled = !canRedo;
+});
+```
+
+A paste or a fill over many cells is one step, as is a row saved in
+[full-row editing](?path=/docs/data-grid-editing-full-row-editing--docs) or the
+[row form](?path=/docs/data-grid-editing-row-form--docs). Undo and redo write through
+`cellValuesChanged` with `source: 'undo'` or `'redo'`; they do not ask `beforeCellValueChange`.
+They recheck the cells they change.
+
+## In the toolbar
+
+The toolbar (`toolbar` option) has `undo` and `redo` items, disabled
+when there is nothing to undo or redo.
+
+<Canvas of={Stories.Toolbar} />
+
+```ts
+toolbar: ['undo', 'redo', 'spacer', 'search'];
+```
+
+## Undo limit
+
+`undoLimit` (default 100) is how many steps are kept; older ones are dropped.
+
+<Canvas of={Stories.Limit} />
+
+The keys are the actions `undo` and `redo`: move them to other keys, or turn them off, with
+`keyBindings`.
+
+## Reference
+
+### Grid options
+
+| Option      | Type     | Default | Description                |
+| ----------- | -------- | ------- | -------------------------- |
+| `undoLimit` | `number` | `100`   | Steps kept in the history. |
+
+### Methods
+
+| Method    | Description                  |
+| --------- | ---------------------------- |
+| `undo()`  | Undoes the last step.        |
+| `redo()`  | Redoes the last undone step. |
+| `canUndo` | There is a step to undo.     |
+| `canRedo` | There is a step to redo.     |
+
+### Events
+
+| Event               | Payload                               | Cancelable |
+| ------------------- | ------------------------------------- | ---------- |
+| `historyChanged`    | `canUndo`, `canRedo`                  | no         |
+| `cellValuesChanged` | `changes`, `source: 'undo' \| 'redo'` | no         |

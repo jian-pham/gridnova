@@ -1,0 +1,138 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './editors.stories';
+
+<Meta of={Stories} />
+
+# Editors
+
+A column edits with the editor its `type` picks, or the one named in `editor`. The grid draws
+its own controls, themed with the rest of it: a number box that takes only numbers, a calendar,
+a themed drop-down, chips for several values, a tree, stars, a slider and a file picker. Each
+takes its settings from a column key of the same name (`numberInput`, `dateInput`,
+`timeInput`, `multiSelect`, `treeSelect`, `upload`, `rating`, `slider`).
+
+| Module      | Entry                        | In `gridnova` | In `gridnova/lite` |
+| ----------- | ---------------------------- | ------------- | ------------------ |
+| core        | —                            | yes           | yes                |
+| `editors`   | `gridnova/modules/editors`   | yes           | yes                |
+| `renderers` | `gridnova/modules/renderers` | yes           | yes                |
+
+The core has `text`, `number`, `select`, `checkbox`, `combo` and `textarea`, and edits dates
+with the browser's date box. The `editors` module adds the calendar for `date` and the editors
+`datetime`, `daterange`, `time`, `multiselect`, `treeselect`, `file`, `rating` and `slider`.
+The `renderers` module draws their values in cells: chips, stars, progress bars, file names.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+| `type`             | Editor     | Value                                                                                        |
+| ------------------ | ---------- | -------------------------------------------------------------------------------------------- |
+| `'text'` (default) | `text`     | string                                                                                       |
+| `'number'`         | `number`   | number or null; `numberInput: { min, max, step, decimals }`                                  |
+| `'date'`           | `date`     | as the data has it: `Date`, `'YYYY-MM-DD'` or a timestamp; `dateInput: { min, max, locale }` |
+| `'select'`         | `select`   | one of `options`                                                                             |
+| `'boolean'`        | `checkbox` | boolean                                                                                      |
+
+The number box types the locale's decimal separator; Alt+Up / Alt+Down step. Typing a letter
+on a `select` cell opens the drop-down on the first choice that begins with it.
+
+## Combo and textarea
+
+`editor: 'combo'` is a text box that narrows the column's `options` as you type, for long
+lists. `editor: 'textarea'` edits text over several lines; line breaks show in cells with
+`wrapText` or `autoHeight`.
+
+<Canvas of={Stories.ComboTextarea} />
+
+## Dates and times
+
+<Canvas of={Stories.DatesTimes} />
+
+```ts
+{ field: 'ordered', type: 'date' },
+{ field: 'pickup', type: 'date', editor: 'datetime' }, // Date or 'YYYY-MM-DDTHH:mm'
+{ field: 'stay', type: 'date', editor: 'daterange' }, // [from, to] or null
+{ field: 'opens', editor: 'time', timeInput: { step: 15, min: '06:00', max: '22:00' } }, // 'HH:mm'
+```
+
+## Multi select and tree select
+
+`multiselect` keeps an array of option values and shows them as chips (`tags: { max }` limits
+how many show in the cell). `treeselect` picks from a tree; `leafOnly` allows only leaves,
+`multiple` keeps an array, `showPath` shows the path in the cell.
+
+<Canvas of={Stories.Lists} />
+
+```ts
+{ field: 'labels', type: 'select', options: TAGS, editor: 'multiselect', multiSelect: { creatable: true } },
+{ field: 'place', editor: 'treeselect', treeSelect: { tree: PLACES, leafOnly: true, showPath: true } },
+```
+
+## Rating and slider
+
+<Canvas of={Stories.RatingSlider} />
+
+```ts
+{ field: 'rating', type: 'number', editor: 'rating', renderer: 'rating', rating: { allowHalf: true } },
+{ field: 'done', type: 'number', editor: 'slider', renderer: 'progress', slider: { min: 0, max: 100, step: 5 } },
+```
+
+## File upload
+
+The value is `{ name, url?, size?, type? }` (an array with `multiple`). The `upload` function
+gets the file and `{ signal, onProgress }`, sends it, and resolves to its URL (or a whole
+value). Without `upload` the
+value is `{ name, size, type }`, and `fileOf(value)` gives the browser `File` to send when the
+row is saved. A file too big (`maxSize`) or of a type `accept` refuses shows a message and
+leaves the value as it was.
+
+<Canvas of={Stories.FileUpload} />
+
+## Browser controls
+
+`nativeControls: true` uses the browser's `<select>` and date box instead of the grid's.
+`'touch'` does so only on touch screens, where the phone's own picker is easier to use.
+
+<Canvas of={Stories.NativeControls} />
+
+## Your own controls
+
+`components` swaps the grid's controls for your design system's: `select` (every drop-down,
+the editor's too), and `date`, `number`, `checkbox` and `input` for the boxes outside cells
+(the filter row and popup, the row form, the pager). It wins over `nativeControls`.
+
+<Canvas of={Stories.OwnControls} />
+
+A `select` factory gets `options`, `value`, `className`, `label`, `container` (for pop-ups),
+`editor` and `onChange(value)`, and returns `{ el, value, setOptions, focus, destroy? }`. To
+replace only one editor, see [Custom editor](?path=/docs/data-grid-editing-custom-editor--docs).
+
+## Reference
+
+### Column options
+
+| Option        | Type                                                                                                                                                                                                                   | Description                                     |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `editor`      | `'text' \| 'number' \| 'date' \| 'datetime' \| 'daterange' \| 'time' \| 'select' \| 'combo' \| 'textarea' \| 'multiselect' \| 'treeselect' \| 'checkbox' \| 'file' \| 'rating' \| 'slider' \| string \| EditorFactory` | The editor; default from `type`.                |
+| `options`     | `Array<{ value, label } \| string \| number> \| (row) => list`                                                                                                                                                         | Choices of `select`, `combo` and `multiselect`. |
+| `numberInput` | `{ min, max, step, decimals }`                                                                                                                                                                                         | The number box.                                 |
+| `dateInput`   | `{ min, max, locale, hour12 }`                                                                                                                                                                                         | The calendar.                                   |
+| `timeInput`   | `{ step, min, max, hour12 }`                                                                                                                                                                                           | The time list (`step` in minutes, default 30).  |
+| `multiSelect` | `{ max, search, creatable }`                                                                                                                                                                                           | The multi select.                               |
+| `tags`        | `{ max, colors }`                                                                                                                                                                                                      | How the chips show in the cell.                 |
+| `treeSelect`  | `{ tree, multiple, leafOnly, showPath, search }`                                                                                                                                                                       | The tree select.                                |
+| `upload`      | `upload(file, ctx)` or `{ upload, accept, maxSize, multiple }`                                                                                                                                                         | The file editor.                                |
+| `rating`      | `{ max, allowHalf, color, readOnly }`                                                                                                                                                                                  | Stars.                                          |
+| `slider`      | `{ min, max, step }`                                                                                                                                                                                                   | The slider.                                     |
+
+### Grid options
+
+| Option           | Type                                             | Default | Description                               |
+| ---------------- | ------------------------------------------------ | ------- | ----------------------------------------- |
+| `nativeControls` | `boolean \| 'touch'`                             | `false` | The browser's own select and date box.    |
+| `components`     | `{ select?, date?, number?, checkbox?, input? }` |         | Your own controls in place of the grid's. |
+
+The editors are also exported as factories that take options in code: `numberEditor`,
+`dateEditor`, `dateTimeEditor`, `dateRangeEditor`, `multiSelectEditor`, `treeSelectEditor`,
+`fileEditor`, `ratingEditor` and `sliderEditor`.

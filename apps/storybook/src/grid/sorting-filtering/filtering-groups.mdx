@@ -1,0 +1,79 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './filtering-groups.stories';
+
+<Meta of={Stories} />
+
+# Filtering groups
+
+With `groupBy`, a normal filter tests rows: the groups show the rows that pass, and their totals
+are computed from those rows. To filter groups by their totals instead, as SQL's `HAVING` does,
+turn on `groupAggFiltering`. For rules a filter cannot express, `groupFilter` decides group by
+group.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+With `groupAggFiltering: true`, a filter on a column with `aggregate` tests each group's
+aggregate; its filter-row input shows a `Σ` placeholder. Filters on other columns and the quick
+filter still test rows first.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns: [
+    { field: 'region' },
+    { field: 'product' },
+    { field: 'qty', type: 'number', aggregate: 'sum' },
+  ],
+  groupBy: ['region', 'product'],
+  filterRow: true,
+  groupAggFiltering: true, // ">200" under Qty keeps groups whose sum is above 200
+});
+```
+
+- A group that passes keeps all its rows; one that fails is hidden with its rows. The footer
+  totals count only what is shown.
+- Nested groups are tested from the deepest level up: a parent is tested on the rows its kept
+  children leave, so every number shown adds up.
+- The [advanced filter](?path=/docs/data-grid-sorting-filtering-filter-builder--docs) always
+  tests rows, also with this option on.
+
+## Rows by default
+
+Without the option, the same filter keeps rows, and each group's total is the sum of what is
+left.
+
+<Canvas of={Stories.RowsByDefault} />
+
+## A function per group
+
+`groupFilter(group, level)` runs after the filters and keeps the groups it returns `true` for.
+`group` has `key`, `label`, `leafCount`, `leaves` and `aggregates`; `level` 0 is the outermost.
+
+<Canvas of={Stories.GroupFilter} />
+
+```ts
+groupFilter: (group, level) => level === 0 || group.aggregates.qty > group.leafCount * 10,
+```
+
+## Reference
+
+### Grid options
+
+| Option              | Type                        | Default | Description                                                |
+| ------------------- | --------------------------- | ------- | ---------------------------------------------------------- |
+| `groupAggFiltering` | `boolean`                   | `false` | Filters on columns with `aggregate` test group aggregates. |
+| `groupFilter`       | `(group, level) => boolean` |         | Keeps only the groups this returns `true` for.             |
+
+### Column options
+
+| Option      | Type                                                                | Description                                     |
+| ----------- | ------------------------------------------------------------------- | ----------------------------------------------- |
+| `aggregate` | `'sum' \| 'avg' \| 'min' \| 'max' \| 'count' \| string \| function` | The group total that `groupAggFiltering` tests. |
+
+Setting and reading the filters is the same as without groups: see
+[Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs).

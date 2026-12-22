@@ -1,0 +1,109 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './transactions.stories';
+
+<Meta of={Stories} />
+
+# Transactions
+
+`setRowData` replaces every row, and `addRows`, `updateRow` and `deleteRows` are the user's work
+(rows marked I / U / D, undoable). For data the server pushes (a WebSocket message, a poll,
+another user's save) use `applyTransaction`: it adds, updates and removes rows by id without
+making them the user's changes.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+Flashing changed cells (`flashChanges`, `{ flash: true }`) is the `flashModule`
+(`gridnova/modules/flash`), registered by `gridnova` and `gridnova/lite`.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+const result = grid.applyTransaction(
+  {
+    add: [{ id: 7, name: 'New order', qty: 3 }],
+    update: [{ id: 2, qty: 25 }], // the id and the fields that changed
+    remove: [5], // ids or row objects
+  },
+  { flash: true },
+);
+// result: { added, updated, removed, notFound }
+```
+
+- Rows are found by `getRowId`. Ids in `update` and `remove` that match no row are ignored and
+  listed in `notFound`. A row in `add` whose id is already there is applied as an update.
+- `addIndex` places added rows among the top-level rows; with tree data and `parentIdField` each
+  added row goes under the row its parent id names.
+- Nothing becomes a change: row states, `getChanges()`, `hasChanges()` and the undo history stay
+  as they were, and `cellValueChanged` does not fire, so code that sends the user's changes to
+  the server does not send them back. `transactionApplied` fires instead, and `rowsRemoved` for
+  removed rows.
+- `remove` takes a row out even when the user changed it, with the rows under it in a tree.
+- Sorting, filters, groups, totals and pivot follow the new data.
+- An open editor is committed first, as with `setRowData`.
+
+## Conflicts with unsaved edits
+
+On a row the user changed and has not saved:
+
+- a field the user did not change takes the server value;
+- a field the user changed keeps the user's value, and the server value becomes its baseline
+  (what `revertChanges()` goes back to). When the server brings the user's own value, the cell
+  is no longer changed;
+- when both changed the same field to different values, the cell is marked as a conflict:
+  `node.conflicts[colId] = { local, server }`, class `gn-cell-conflict` (color `--gn-conflict`),
+  a tooltip with the server value and the event `cellConflict`. Writing the cell again,
+  `commitChanges()` or `revertChanges()` clears it.
+
+<Canvas of={Stories.Conflicts} />
+
+## A stream of updates
+
+Transactions are built for many small pushes. An update that only changes values is drawn in
+place: the changed cells are written into the elements already on the page, so a cell under the
+pointer stays the same element. When the written fields are not read by a sort, a filter or the
+grouping, the rows are not worked out again, and the footer and group totals move by the
+difference. When a push of up to 64 rows changes a sorted or filtered field, only the changed
+rows move.
+
+<Canvas of={Stories.Streaming} />
+
+`totalsCacheSize` caps the numbers kept between pushes to move the totals (default 16,777,216
+numbers, 128 MB); above it the totals are added up from the rows.
+
+## With a data source
+
+With a `dataSource` only `update` applies, to the rows loaded; `add` and `remove` are ignored.
+Use `applyServerTransaction` instead (see
+[Server rows](?path=/docs/data-grid-data-server-rows--docs)).
+
+## Reference
+
+### Grid options
+
+| Option                           | Type                 | Default          | Description                                     |
+| -------------------------------- | -------------------- | ---------------- | ----------------------------------------------- |
+| `getRowId`                       | `(row) => id`        | generated        | Required to find rows by id.                    |
+| `flashChanges` / `flashDuration` | `boolean` / `number` | `false` / `1000` | Cells light up when their value changes.        |
+| `totalsCacheSize`                | `number`             | `16777216`       | Numbers kept between pushes to move the totals. |
+
+### Methods
+
+| Method                                                           | Description                                      |
+| ---------------------------------------------------------------- | ------------------------------------------------ |
+| `applyTransaction({ add, addIndex, update, remove }, { flash })` | Returns `{ added, updated, removed, notFound }`. |
+| `flashCells({ rows?, columns? })`                                | Flashes cells from code.                         |
+
+### Events
+
+| Event                | Payload                                      | Cancelable |
+| -------------------- | -------------------------------------------- | ---------- |
+| `transactionApplied` | `added`, `updated`, `removed`                | no         |
+| `rowsRemoved`        | `nodes`                                      | no         |
+| `cellConflict`       | `node`, `colId`, `localValue`, `serverValue` | no         |
+
+Cell values sent by other people, one cell at a time, are on
+[Collaboration](?path=/docs/data-grid-data-collaboration--docs) (`applyRemoteChanges`).

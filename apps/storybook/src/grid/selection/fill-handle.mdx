@@ -1,0 +1,96 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './fill-handle.stories';
+
+<Meta of={Stories} />
+
+# Fill handle
+
+The fill handle is the small square at the corner of the selected range, as in Excel. Drag it
+down, up, right or left to copy the range into the cells next to it, or to continue its series:
+numbers and dates with a constant step, text ending in a number (`Item 1` → `Item 2`). It shows
+when some column is editable.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, { columns, rowData, editable: true }); // fillHandle is on by default
+```
+
+A fill is one undo step. Read-only cells are skipped. Every write goes through
+`beforeCellValueChange` with `source: 'fill'`, so validation and your own checks still apply.
+
+## Series
+
+- Two or more numbers, or dates, with a constant step continue it: 10, 20 → 30, 40.
+- Text ending in a number counts on, from one value too: `Item 1` → `Item 2`.
+- Anything else repeats the source in order (`North, South` → `North, South, North, …`).
+
+Hold Ctrl while dragging to swap: a series is copied, and one number counts on by 1.
+
+<Canvas of={Stories.Series} />
+
+## From code
+
+The same fills run on the selected range without a drag, for a menu or a shortcut of your own:
+
+- `fillSeries(direction?)`: the leading rows of the range that hold values continue into the
+  rest (`'right'`: from the leading columns). Default: down when the range is at least as tall
+  as it is wide.
+- `fillDown()`: Excel's Fill Down, copies the top row into the rows below (with one row
+  selected, the row above into it).
+- `fillRight()`: Excel's Fill Right, from the left column.
+
+Each returns `false` when there was nothing to fill. Typed formulas move their relative
+references.
+
+<Canvas of={Stories.FromCode} />
+
+## Events
+
+`beforeFill` fires before a fill writes: `e.cancel()` stops it, and `e.invert` switches between
+copy and series as Ctrl does. `fill` follows with the changed cells. Listen to
+`cellValuesChanged` to save once per fill rather than once per cell.
+
+<Canvas of={Stories.Events} />
+
+```ts
+grid.on('beforeFill', (e) => {
+  if (touchesLockedColumns(e.target)) e.cancel();
+});
+grid.on('fill', (e) => save(e.changes));
+```
+
+## Turned off
+
+<Canvas of={Stories.TurnedOff} />
+
+## Reference
+
+### Grid options
+
+| Option                 | Type      | Default | Description                                                  |
+| ---------------------- | --------- | ------- | ------------------------------------------------------------ |
+| `fillHandle`           | `boolean` | `true`  | The square on the range. Shown when some column is editable. |
+| `enableRangeSelection` | `boolean` | `true`  | Without ranges there is no fill handle.                      |
+| `editable`             | `boolean` |         | Grid-wide default for the columns' `editable`.               |
+
+### Methods
+
+| Method                   | Description                                          |
+| ------------------------ | ---------------------------------------------------- |
+| `fillSeries(direction?)` | Continues the range's series; `'down'` or `'right'`. |
+| `fillDown()`             | Copies the top row of the range down.                |
+| `fillRight()`            | Copies the left column of the range right.           |
+
+### Events
+
+| Event        | Payload                               | Cancelable                            |
+| ------------ | ------------------------------------- | ------------------------------------- |
+| `beforeFill` | `source`, `target` (ranges), `invert` | yes: `e.cancel()`, or change `invert` |
+| `fill`       | `source`, `target`, `changes`         | no                                    |

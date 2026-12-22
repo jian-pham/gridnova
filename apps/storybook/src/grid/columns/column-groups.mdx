@@ -1,0 +1,110 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './column-groups.stories';
+
+<Meta of={Stories} />
+
+# Column groups
+
+A column definition with `children` is a header group: its header spans its columns, one header
+row above them. Groups can nest, and a group whose children say when they show can be opened
+and closed, as the years and quarters of a report.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+columns: [
+  { field: 'customer' },
+  {
+    header: 'Delivery',
+    children: [{ field: 'date', type: 'date' }, { field: 'status' }],
+  },
+];
+```
+
+Each level of groups adds a header row. A group has no `field`; its columns are ordinary
+columns. Right-clicking a group header opens the group menu: pin, autosize or hide all its
+columns at once. A click on a group header sorts by its first sortable column, unless the group
+has `sortable: false`.
+
+## Collapsible groups
+
+Give the children of a group `columnGroupShow`: `'open'` columns show only while the group is
+open, `'closed'` columns only while it is closed, the others always. The group then gets a
+chevron in its header.
+
+<Canvas of={Stories.Collapsible} />
+
+```ts
+{
+  header: '2026',
+  groupId: 'y2026',
+  openByDefault: true,
+  children: [
+    { field: 't2026', header: 'Year', columnGroupShow: 'closed' },
+    { field: 'q12026', header: 'Q1', columnGroupShow: 'open' },
+    { field: 'q22026', header: 'Q2', columnGroupShow: 'open' },
+  ],
+}
+```
+
+- A group is closed at start unless it has `openByDefault: true`.
+- Its id is `groupId`, else its header (with `_1`, `_2`… when two groups share a header).
+  `setColumnGroupOpened(id, open)` opens or closes it; `isColumnGroupOpened(id)` reads it.
+- Columns of a closed group are left out like hidden columns (not drawn, not exported), but
+  are not `hidden`: `getColumns()` lists them after the shown ones.
+- The open groups are part of the saved state (`columnGroups`).
+- Nested groups collapse level by level: a group can itself have `columnGroupShow`.
+- From the keyboard: Up into the header, Up again onto the group, Enter opens or closes it.
+
+## Header height and wrapping
+
+Each header row is `headerHeight` tall (default `38`), and header text stays on one line, cut
+off with an ellipsis.
+
+<Canvas of={Stories.HeaderHeight} />
+
+- `wrapHeaderText: true` on a column or a group lets its text wrap inside that height.
+- `autoHeaderHeight: true` (implies `wrapHeaderText`) grows the row to fit. A group row fits
+  its tallest such group, the column header row its tallest such column. A row is never
+  shorter than `headerHeight`.
+- Set either in `defaultColumn` to apply it to every column and every group.
+
+## Reference
+
+### Column options
+
+| Option             | Type                 | Default | Description                                                     |
+| ------------------ | -------------------- | ------- | --------------------------------------------------------------- |
+| `children`         | `ColumnDef[]`        |         | Makes the column a header group.                                |
+| `groupId`          | `string`             | header  | Id of the group, for `setColumnGroupOpened` and the state.      |
+| `openByDefault`    | `boolean`            | `false` | A collapsible group starts open.                                |
+| `columnGroupShow`  | `'open' \| 'closed'` |         | Shown only while its group is open, or only while it is closed. |
+| `wrapHeaderText`   | `boolean`            | `false` | Header text wraps instead of ending in an ellipsis.             |
+| `autoHeaderHeight` | `boolean`            | `false` | The header row grows to fit this header.                        |
+
+### Grid options
+
+| Option         | Type     | Default | Description                    |
+| -------------- | -------- | ------- | ------------------------------ |
+| `headerHeight` | `number` | `38`    | Height of each header row, px. |
+
+### Methods
+
+| Method                           | Description                                                    |
+| -------------------------------- | -------------------------------------------------------------- |
+| `setColumnGroupOpened(id, open)` | Opens or closes a collapsible group.                           |
+| `isColumnGroupOpened(id)`        | Whether it is open; `undefined` for an unknown or plain group. |
+
+### Events
+
+| Event                    | Payload             | Cancelable |
+| ------------------------ | ------------------- | ---------- |
+| `columnGroupOpened`      | `groupId`, `opened` | no         |
+| `headerGroupClick`       | `group`, `columns`  | no         |
+| `headerGroupContextMenu` | `group`, `columns`  | no         |

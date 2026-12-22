@@ -1,0 +1,91 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './dependent-options.stories';
+
+<Meta of={Stories} />
+
+# Dependent options & server lookups
+
+A drop-down's choices can depend on the row (country → port), and a list too long to load
+(customers, products) can be searched on the server as the user types. Both work in cells, in
+paste, in find and replace, in exports and in the row form.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+`options` can be a function of the row. `dependsOn: ['country']` rechecks the port when the
+country changes, and the rule `{ type: 'inOptions' }` marks a port the new list lacks.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+columns: [
+  { field: 'country', type: 'select', options: ['VN', 'SG', 'TH'] },
+  {
+    field: 'port',
+    type: 'select',
+    options: (row) => PORTS[row.country],
+    dependsOn: ['country'], // a new country rechecks the port
+    rules: [{ type: 'inOptions' }], // and marks it when the new list lacks it
+  },
+];
+```
+
+- Return the same array for the same choices (`PORTS[row.country]`, not a new array per call):
+  labels are worked out once per array.
+- A value outside the list is still accepted, as with a fixed list; `inOptions` only marks it.
+- Places without a row (the filter popup, the filter row) list each value with the label from
+  its own row.
+
+## Server lookup
+
+Give the column a `lookup`. Its editor (`combo`, the default with a lookup) calls `search` once
+typing pauses for `delay` ms and the text has `minLength` characters. A newer search, or
+closing the editor, aborts the older one through `signal`.
+
+<Canvas of={Stories.Lookup} />
+
+```ts
+{
+  field: 'customerId',
+  lookup: {
+    search: async (text, row, { signal }) => {
+      const res = await fetch(`/api/customers?q=${encodeURIComponent(text)}`, { signal });
+      return (await res.json()).map((c) => ({ value: c.id, label: c.name }));
+    },
+    minLength: 2, // default 1
+    delay: 300, // default 250
+    label: (id, row) => row?.customerName, // text of values loaded with the rows
+  },
+}
+```
+
+The cell shows `formatter` if there is one, else `lookup.label(value, row)`, else the label of
+an option seen in an answer, else the value. A failed search lists nothing. A column may have
+both `options` (labels known up front) and `lookup` (the search).
+
+## In the row form
+
+The form's lists follow the form, not the saved row: picking a country lists its ports in the
+next field at once. A lookup column gets a search box with the same `search`; text that names
+no option marks the field and the form does not save.
+
+<Canvas of={Stories.InForm} />
+
+## Reference
+
+### Column options
+
+| Option      | Type                                                                        | Description                                     |
+| ----------- | --------------------------------------------------------------------------- | ----------------------------------------------- |
+| `options`   | `Array<{ value, label } \| string \| number> \| (row) => list`              | The choices; a function gives each row its own. |
+| `dependsOn` | `string[]`                                                                  | Columns whose changes recheck this one.         |
+| `rules`     | `[{ type: 'inOptions' }]`                                                   | Marks a value that is not in the row's list.    |
+| `lookup`    | `{ search(text, row, { signal }), minLength?, delay?, label?(value, row) }` | A server search in the editor.                  |
+
+### Texts
+
+`ruleInOptions` (the mark), `formLookupNoResults` and `formLookupNoMatch` (the row form) in
+`localeText`.

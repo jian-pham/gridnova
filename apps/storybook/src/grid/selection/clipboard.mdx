@@ -1,0 +1,140 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './clipboard.stories';
+
+<Meta of={Stories} />
+
+# Clipboard
+
+Ctrl+C and Ctrl+X put the selected range on the clipboard as tab-separated text, the format
+Excel and Google Sheets read. Ctrl+V pastes text at the selection; a single value fills the whole
+range. With the `clipboardHtml` module the copy also carries an HTML table with the cells'
+formats, and a paste can take the formats and merged areas of a table copied from Excel,
+LibreOffice Calc, Google Sheets or a web page.
+
+| Module          | Entry                             | In `gridnova` | In `gridnova/lite`       |
+| --------------- | --------------------------------- | ------------- | ------------------------ |
+| core            | —                                 | yes           | yes                      |
+| `clipboardHtml` | `gridnova/modules/clipboard-html` | yes           | no: pass it in `modules` |
+
+Without `clipboardHtml` the grid copies and pastes plain text only: no formats, no HTML tables.
+
+```ts
+import { createGrid } from 'gridnova/lite';
+import { clipboardHtmlModule } from 'gridnova/modules/clipboard-html';
+
+createGrid(el, { columns, rowData, pasteFormats: true, modules: [clipboardHtmlModule] });
+```
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+- Pasted text is parsed by the column: numbers, dates, `select` labels; a column's `parser` reads
+  it otherwise. Read-only cells are skipped.
+- Every write goes through `beforeCellValueChange` with `source: 'paste'`; a paste is one undo
+  step. Listen to `cellValuesChanged` to save once per paste.
+- A cut clears the cells it copied (one undo step of its own).
+- `enableClipboard: false` turns Ctrl+C / X / V off.
+
+## From code
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.pasteText('Acme Ltd\tNorth\nGlobex JSC\tWest'); // at the selection
+grid.getSelectionText(); // the range as tab-separated text
+await grid.copySelection(); // to the system clipboard, as Ctrl+C (cut: copySelection(true))
+await grid.pasteFromClipboard(); // from the system clipboard, as Ctrl+V
+```
+
+`copySelection` and `pasteFromClipboard` are for a context menu or a button of your own. The
+browser may ask the user before reading the clipboard; when it refuses, or on plain http, the
+grid pastes its own last copy.
+
+## Changing a paste
+
+`beforePaste` fires before the cells are written. Change `e.data` (rows of cell texts) to paste
+something else, or call `e.cancel()`.
+
+<Canvas of={Stories.BeforePaste} />
+
+```ts
+grid.on('beforePaste', (e) => {
+  e.data = e.data.map((row) => row.map((text) => text.trim()));
+});
+```
+
+## Formats
+
+**Copy.** The HTML beside the text is the table Excel itself writes: bold, italic, underline,
+colors, alignment, borders, fonts, number formats (`mso-number-format`), numbers and dates as
+values, merged areas as `colspan` / `rowspan`. Excel, Calc and Sheets paste the formats; apps
+that read text get the same text. `getSelectionHtml()` returns that HTML.
+
+**Paste.** With `pasteFormats: true` (default `false`) a paste reads the clipboard's HTML, and
+when its cells hold the same texts as the plain text, each pasted cell gets the format of its
+source cell. Values always come from the text; the HTML only gives formats.
+
+<Canvas of={Stories.Formats} />
+
+```ts
+const grid = createGrid(el, { columns, rowData, pasteFormats: true });
+grid.on('beforePaste', (e) => {
+  if (e.formats && !confirm('Paste the formats too?')) e.formats = null; // values only
+});
+```
+
+- `e.formats` holds the formats laid out as `e.data` (null for a cell without one), or null.
+- A cell formatted in part (one bold word) goes into a column with `richText: true` as rich
+  text; `e.richText` holds the runs.
+- The source app's normal style (Excel's Calibri 11, Sheets' Arial 10) is not a format.
+- The HTML is parsed with `DOMParser`, never put into the page; only colors, fonts, sizes and
+  the properties above are read, so it runs no script and loads nothing.
+
+## Merged areas
+
+With `pasteMerges: true` (default `false`, independent of `pasteFormats`), a pasted table's
+`colspan` / `rowspan` become merged cells, and the cells pasted over lose the merged areas they
+had, as Excel's paste does. Values, formats and areas are one undo step. `e.merges` in
+`beforePaste` lists the areas as `{ row, col, rowSpan, colSpan }` by place in `e.data`.
+
+<Canvas of={Stories.Merges} />
+
+An area whose first cell is read-only, or that crosses a pinned edge or a column that is not a
+data column, is left out.
+
+## Reference
+
+### Grid options
+
+| Option            | Type           | Default | Description                                               |
+| ----------------- | -------------- | ------- | --------------------------------------------------------- |
+| `enableClipboard` | `boolean`      | `true`  | Ctrl+C / X / V.                                           |
+| `pasteFormats`    | `boolean`      | `false` | A paste takes the cell formats from the clipboard's HTML. |
+| `pasteMerges`     | `boolean`      | `false` | A paste merges the areas of the pasted table.             |
+| `modules`         | `GridModule[]` |         | With `gridnova/lite`: add `clipboardHtmlModule` for HTML. |
+
+### Column options
+
+| Option     | Type                | Description                                       |
+| ---------- | ------------------- | ------------------------------------------------- |
+| `parser`   | `(text) => unknown` | Reads typed and pasted text.                      |
+| `richText` | `boolean`           | Keeps rich text from a paste with `pasteFormats`. |
+
+### Methods
+
+| Method                   | Description                                                       |
+| ------------------------ | ----------------------------------------------------------------- |
+| `pasteText(text, html?)` | Pastes tab-separated text (and its HTML, for formats and merges). |
+| `getSelectionText()`     | The range as tab-separated text.                                  |
+| `getSelectionHtml()`     | The range as the HTML table a copy writes.                        |
+| `copySelection(cut?)`    | Copies (or cuts) the range to the system clipboard.               |
+| `pasteFromClipboard()`   | Pastes the system clipboard at the selection.                     |
+
+### Events
+
+| Event         | Payload                                          | Cancelable                                      |
+| ------------- | ------------------------------------------------ | ----------------------------------------------- |
+| `copy`        | `range`, `text`, `cut`                           | no                                              |
+| `beforePaste` | `range`, `data`, `formats`, `richText`, `merges` | yes: `e.cancel()`, or change `data` / `formats` |
+| `paste`       | `range`, `changes`                               | no                                              |

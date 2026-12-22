@@ -1,0 +1,83 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './value-formatting.stories';
+
+<Meta of={Stories} />
+
+# Value formatting
+
+A cell keeps its value as the row has it (a number, an ISO date, a code) and shows text made from
+it. The column's `type` picks the default: numbers and dates go through `Intl` with the grid's
+`locale`, everything else shows as text. `numberFormat` and `dateFormat` change the `Intl`
+options; `formatter` replaces the text altogether. Sorting, aggregates and exports keep working on
+the value.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+columns: [
+  { field: 'price', type: 'number', numberFormat: { style: 'currency', currency: 'USD' } },
+  { field: 'discount', type: 'number', numberFormat: { style: 'percent' } },
+  { field: 'date', type: 'date', dateFormat: { day: 'numeric', month: 'long', year: 'numeric' } },
+];
+```
+
+`numberFormat` is also written as the cell's number format in the Excel export.
+
+## Formatter function
+
+`formatter(value, params)` returns the cell's text. `params` holds the `row`, the `column`, the
+`node`, the `rowIndex` and the `api`. The text is set as text, never as HTML: to draw markup or
+elements use a [renderer](?path=/docs/data-grid-rendering-custom-renderers--docs).
+
+<Canvas of={Stories.Formatter} />
+
+```ts
+{ field: 'qty', type: 'number', formatter: (v) => `${v} pcs` }
+```
+
+A `select` column with `options` of `{ value, label }` shows the label without a formatter.
+
+## Locale
+
+The grid option `locale` (a BCP 47 tag) is used by every default number and date format. Without
+it the browser's language is used.
+
+<Canvas of={Stories.Locale} />
+
+## Computed values
+
+`valueGetter(row)` makes the value of a column that has no field, or derives one from several
+fields. It is then formatted like a stored value.
+
+<Canvas of={Stories.ComputedValues} />
+
+```ts
+{ colId: 'total', type: 'number', valueGetter: (r) => r.qty * r.price, numberFormat: money }
+```
+
+A single cell can also carry an Excel number format code of its own (`#,##0.00`), set by the user
+or by code: see `cellFormats` in the API reference (Cell formats).
+
+## Reference
+
+### Column options
+
+| Option         | Type                                                    | Description                                       |
+| -------------- | ------------------------------------------------------- | ------------------------------------------------- |
+| `type`         | `'text' \| 'number' \| 'date' \| 'boolean' \| 'select'` | Picks the default formatting, sorting and editor. |
+| `numberFormat` | `Intl.NumberFormatOptions`                              | Options of the default number format.             |
+| `dateFormat`   | `Intl.DateTimeFormatOptions`                            | Options of the default date format.               |
+| `formatter`    | `(value, params) => string`                             | The cell's text.                                  |
+| `valueGetter`  | `(row) => unknown`                                      | A computed value.                                 |
+
+### Grid options
+
+| Option   | Type     | Default | Description                                     |
+| -------- | -------- | ------- | ----------------------------------------------- |
+| `locale` | `string` | browser | Used by the default number and date formatting. |

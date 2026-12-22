@@ -1,0 +1,86 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './filter-row.stories';
+
+<Meta of={Stories} />
+
+# Filter row
+
+`filterRow: true` adds a row of inputs under the header, one per column. Text, number and date
+columns take a short expression (`>10`, `5..20`, `^abc`); select and boolean columns get a list.
+The filter row and the [filter menu](?path=/docs/data-grid-sorting-filtering-filter-menu--docs)
+edit the same column filter, so either shows what the other set.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, { columns, rowData, filterRow: true });
+```
+
+## Filter syntax
+
+What is typed is read as a filter 200 ms after the last key.
+
+| Column kind     | Typed                      | Means                         |
+| --------------- | -------------------------- | ----------------------------- |
+| text            | `abc`                      | contains `abc` (case ignored) |
+| text            | `=abc`                     | equals `abc`                  |
+| text            | `!abc`                     | does not contain `abc`        |
+| text            | `^abc` / `abc$`            | starts with / ends with `abc` |
+| number and date | `>10`, `>=10`, `<5`, `<=5` | compares                      |
+| number and date | `=7`, `!=3`                | equals / not equals           |
+| number and date | `10..20`                   | between, both ends included   |
+| any             | `a & b`, `a \| b`          | and / or; `&` binds first     |
+
+`<0 | >10 & <50` means "below 0, or between 10 and 50". In text columns put a space on each side
+of `&` and `|` (`^a | ^b`), so a value such as `R&D` is still searched as typed. The log below
+shows the condition each text turns into.
+
+<Canvas of={Stories.Syntax} />
+
+## Input kinds
+
+The column `type` picks the input: `select` and `boolean` columns get a list of their values,
+`date` columns a box with a calendar that also takes typed expressions, the rest a text box.
+`filter` on a column overrides it (`'text'`, `'number'`, `'date'`, `'select'`), and
+`filter: false` leaves the column without a filter.
+
+<Canvas of={Stories.InputKinds} />
+
+```ts
+columns: [
+  { field: 'code', filter: false }, // no filter input
+  { field: 'product', type: 'select', options: PRODUCTS, filter: 'text' }, // typed, not a list
+];
+```
+
+With `groupBy`, the filter row tests rows; to filter groups by their totals see
+[Filtering groups](?path=/docs/data-grid-sorting-filtering-filtering-groups--docs).
+
+## Reference
+
+### Grid options
+
+| Option      | Type      | Default | Description                     |
+| ----------- | --------- | ------- | ------------------------------- |
+| `filterRow` | `boolean` | `false` | Filter inputs under the header. |
+
+### Column options
+
+| Option   | Type                                                           | Default     | Description                                                       |
+| -------- | -------------------------------------------------------------- | ----------- | ----------------------------------------------------------------- |
+| `filter` | `'text' \| 'number' \| 'date' \| 'select' \| 'multi' \| false` | from `type` | The input kind; `false` hides it. `'multi'`: see the filter menu. |
+| `type`   | `'text' \| 'number' \| 'date' \| 'boolean' \| 'select'`        | `'text'`    | Picks the default input and how values compare.                   |
+
+### Methods and events
+
+What the filter row sets is a column filter: read it with `getFilterModel()`, set it with
+`setFilterModel` or `setColumnFilter`, and listen to `beforeFilter` / `filterChanged`. See
+[Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs).
+
+Texts are in `localeText`: `filterPlaceholder`, `filterRangePlaceholder`, `filterAll`.

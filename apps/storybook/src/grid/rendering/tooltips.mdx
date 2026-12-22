@@ -1,0 +1,83 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './tooltips.stories';
+
+<Meta of={Stories} />
+
+# Tooltips
+
+A cell can show a tooltip on hover: its full text when it is cut off, always, or a text your code
+returns. Headers show their own. Tooltips are plain text and themed with the grid.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  defaultColumn: { tooltip: 'overflow' }, // the full text of any cut-off cell
+  columns,
+});
+```
+
+## Tooltip function
+
+`tooltip: true` always shows the cell's text. A function gets the cell params and returns the
+text, or null for none.
+
+<Canvas of={Stories.TooltipFunction} />
+
+```ts
+{ colId: 'total', valueGetter: (r) => r.qty * r.price, tooltip: (p) => `${p.row.qty} × ${p.row.price}` }
+```
+
+## Header tooltips
+
+<Canvas of={Stories.HeaderTooltips} />
+
+```ts
+{ field: 'code', header: 'Order', headerTooltip: 'Sales order number' }
+```
+
+## Delay
+
+A tooltip shows after `tooltipDelay` (500 ms) of hover, and at once when the pointer moves on to
+the next cell. It hides on mouse down, scroll, editing and when the pointer leaves the grid.
+
+<Canvas of={Stories.Delay} />
+
+## What else shows as a tooltip
+
+- A **validation message** shows as a red tooltip on hover, and when the keyboard reaches the
+  invalid cell (`aria-invalid="true"`; the cell points to the tooltip with `aria-describedby`).
+- A [cell note](?path=/docs/data-grid-rendering-cell-notes--docs) shows instead of the column's
+  `tooltip`. A validation message wins over both.
+- A [link](?path=/docs/data-grid-rendering-links-rich-text--docs) shows its address and how to open
+  it.
+
+Tooltips are set with `textContent`: HTML in them is shown as text. Rich tooltips (markup,
+components) are not supported.
+
+## Reference
+
+### Column options
+
+| Option          | Type                                                  | Description                                                       |
+| --------------- | ----------------------------------------------------- | ----------------------------------------------------------------- |
+| `tooltip`       | `boolean \| 'overflow' \| (params) => string \| null` | `'overflow'`: when cut off; `true`: always; a function: its text. |
+| `headerTooltip` | `string`                                              | Header tooltip; without it, the text when it is cut off.          |
+
+### Grid options
+
+| Option          | Type                 | Default | Description                             |
+| --------------- | -------------------- | ------- | --------------------------------------- |
+| `tooltipDelay`  | `number`             | `500`   | Milliseconds of hover before a tooltip. |
+| `defaultColumn` | `Partial<ColumnDef>` |         | Sets `tooltip` for every column.        |
+
+### Theming
+
+`--gn-tooltip-bg`, `--gn-tooltip-fg`, `--gn-tooltip-error-bg`, or the `.gn-tooltip` class
+(`.gn-tooltip-note` for notes).

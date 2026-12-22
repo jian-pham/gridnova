@@ -1,0 +1,170 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './validation.stories';
+
+<Meta of={Stories} />
+
+# Validation
+
+Each cell is checked when it changes, in this order, and the first failure gives its message:
+`required`, then each of `rules`, then `validator`, then `asyncValidator` (a check that needs
+the server). `rowValidator` checks a row as a whole. Invalid cells are marked, and
+`save()` refuses rows that are still invalid.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+Typing a wrong value keeps the editor open with the message, until the value is fixed or the
+edit is cancelled with Escape.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+{
+  field: 'qty',
+  type: 'number',
+  required: true, // not blank
+  rules: [
+    { type: 'min', value: 1 },
+    { type: 'max', value: 100 },
+    { type: 'custom', fn: (v: number) => v % 2 === 0, message: '{column} must be even' },
+  ],
+}
+```
+
+| Rule                                                            | Passes when                                                                                  |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `{ type: 'min', value, exclusive? }`                            | value ≥ `value` (more than with `exclusive`)                                                 |
+| `{ type: 'max', value, exclusive? }`                            | value ≤ `value` (less than with `exclusive`)                                                 |
+| `{ type: 'minLength', value }` / `{ type: 'maxLength', value }` | the text has at least / at most `value` characters                                           |
+| `{ type: 'pattern', value: /regex/ }`                           | the text matches                                                                             |
+| `{ type: 'compare', column, op }`                               | value `op` the other column's value (`= != < <= > >=`); skipped when the other cell is blank |
+| `{ type: 'custom', fn, message }`                               | `fn(value, row)` returns true                                                                |
+| `{ type: 'inOptions' }`                                         | the value is one of the row's `options`                                                      |
+
+- `min`, `max` and `compare` follow the column's `type`: numbers, dates or text.
+- Rules skip blank cells; add `required: true` to reject blanks. `validator` still runs on
+  blanks.
+- Every rule takes a `message` with `{column}` and `{value}` (`compare` adds `{other}` and
+  `{op}`). The default texts are the `localeText` keys `ruleMin`, `ruleMax`, `ruleCompare`
+  and so on.
+
+## Rules across columns
+
+A `compare` rule checks against another column of the row, and is rechecked when that column
+changes. A `validator` that reads other fields lists them in `dependsOn` to be rechecked too.
+
+<Canvas of={Stories.CrossField} />
+
+```ts
+{ field: 'discount', type: 'number', rules: [{ type: 'compare', column: 'price', op: '<=' }] },
+{
+  field: 'max',
+  type: 'number',
+  dependsOn: ['qty'],
+  validator: (v, row) => (v == null || v >= row.qty ? true : 'Max qty must be at least Qty'),
+},
+```
+
+## Blocking or highlight
+
+`validationMode` decides what a failing value does, for every way a value is written (typing,
+paste, fill, Delete, find and replace, import, `setValue`):
+
+- `'blocking'`: the value is not written. The editor stays open; a paste or fill skips that
+  cell and writes the rest. `validationError` fires with `rejected: true`.
+- `'highlight'`: the value is written and the cell is marked; the editor closes.
+  `validationError` fires with `rejected: false`.
+- unset (default): the editor blocks, every other write highlights, and only the editor fires
+  `validationError`.
+
+<Canvas of={Stories.Mode} />
+
+A column's own `validationMode` wins over the grid's. Either way `save()` refuses rows that
+are still invalid.
+
+## Row check and `validate()`
+
+`rowValidator(row)` returns messages by column id (or `_row` for the row as a whole). It runs
+on `save()`, `validate()` and the row form; `validateRowOnEdit: true` runs it, with every
+column check, after each change to a row.
+
+<Canvas of={Stories.RowCheck} />
+
+```ts
+rowValidator: (r) => (r.end < r.start ? { end: 'End must be after start' } : undefined),
+
+const errors = grid.validate({ onlyChanged: true }); // [{ rowId, rowIndex, colId, message }]
+grid.validateRow(myFormRow); // { colId: message } for a row object of your own
+```
+
+`validate()` marks the invalid cells and moves to the first one, unless called with
+`focus: false`.
+
+## Asynchronous check
+
+`asyncValidator(value, row, { signal })` resolves to `true` or a message. It runs only when the
+value is not blank and passes the other checks, so the server is not asked about values the
+grid can already reject.
+
+<Canvas of={Stories.Async} />
+
+```ts
+{
+  field: 'code',
+  required: true,
+  asyncValidator: async (value, row, { signal }) => {
+    const res = await fetch(`/api/codes/${value}?id=${row.id}`, { signal });
+    if (!res.ok) throw new Error(res.statusText); // marks the cell 'Could not check Code'
+    return (await res.json()).taken ? `${value} is already used` : true;
+  },
+}
+```
+
+- The editor closes at once; the cell shows a moving stripe (`gn-cell-validating`) until the
+  answer comes. It can only mark the cell: `validationMode` does not apply.
+- A newer value aborts the older request through `signal`. Answers are remembered per cell and
+  value, so undo, redo and saving again do not ask again.
+- A rejected promise marks the cell with `localeText.asyncValidationFailed`; a check longer
+  than `asyncValidationTimeout` is aborted and marks it with `asyncValidationTimedOut`.
+- `save()` starts the missing checks and waits for them. `validateAsync()` does the same
+  without saving; `isValidating` says whether a check is still running.
+
+## Reference
+
+### Column options
+
+| Option           | Type                                                          | Description                                  |
+| ---------------- | ------------------------------------------------------------- | -------------------------------------------- |
+| `required`       | `boolean`                                                     | The cell may not be blank.                   |
+| `rules`          | `ValidationRule[]`                                            | Built-in checks (see the table above).       |
+| `validator`      | `(value, row) => true \| string`                              | Your own check; return a message to reject.  |
+| `asyncValidator` | `(value, row, { signal }) => Promise<true \| string \| void>` | A check that needs an answer from elsewhere. |
+| `dependsOn`      | `string[]`                                                    | Columns whose changes recheck this one.      |
+| `validationMode` | `'blocking' \| 'highlight'`                                   | Overrides the grid's for this column.        |
+
+### Grid options
+
+| Option                   | Type                                      | Default | Description                                                   |
+| ------------------------ | ----------------------------------------- | ------- | ------------------------------------------------------------- |
+| `rowValidator`           | `(row) => Record<colId, message> \| void` |         | Cross-field checks.                                           |
+| `validateRowOnEdit`      | `boolean`                                 | `false` | Check the whole row after each change to it.                  |
+| `validationMode`         | `'blocking' \| 'highlight'`               | unset   | What a failing value does.                                    |
+| `asyncValidationTimeout` | `number`                                  | `15000` | Milliseconds before an async check is aborted; `0`: no limit. |
+
+### Methods
+
+| Method                                  | Description                                              |
+| --------------------------------------- | -------------------------------------------------------- |
+| `validate({ onlyChanged, focus })`      | Checks every (or every changed) row; returns the errors. |
+| `validateAsync({ onlyChanged, focus })` | The same, after waiting for async checks.                |
+| `validateRow(row)`                      | Checks a row object; `{}` when valid.                    |
+| `isValidating`                          | An async check is still running.                         |
+
+### Events
+
+| Event             | Payload                                         | Cancelable |
+| ----------------- | ----------------------------------------------- | ---------- |
+| `validationError` | `node`, `colId`, `message`, `value`, `rejected` | no         |

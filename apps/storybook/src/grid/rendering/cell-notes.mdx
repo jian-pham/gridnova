@@ -1,0 +1,91 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './cell-notes.stories';
+
+<Meta of={Stories} />
+
+# Cell notes
+
+A note is text kept beside a cell, like an Excel note: a mark in the cell's top-left corner, and
+the text in a tooltip on hover. Notes belong to the row id and the column id, so they follow the
+row through sorting, filtering, grouping and paging.
+
+| Module       | Entry                          | In `gridnova` | In `gridnova/lite` |
+| ------------ | ------------------------------ | ------------- | ------------------ |
+| `noteEditor` | `gridnova/modules/note-editor` | yes           | yes                |
+
+The module is the editor (Shift+F2, the cell menu, `openNoteEditor`). Notes show, and export,
+without it.
+
+## Basic
+
+`notes: true` lets the user add, edit and delete notes from the cell menu and with Shift+F2.
+`cellNotes` gives the notes to start with.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+const grid = createGrid(el, {
+  notes: true,
+  cellNotes: [{ rowId: 1, colId: 'qty', text: 'Waiting for the supplier' }],
+});
+grid.on('noteChanged', (e) => api.saveNote(e.rowId, e.colId, e.text)); // text null: deleted
+```
+
+The editor saves with Ctrl+Enter, its **Save** button or a click outside it, and cancels with
+Escape. Blank text deletes the note.
+
+## From code
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.setNote(2, 'qty', 'Split into two parcels'); // one undo step
+grid.setNote(2, 'qty', null); // deletes
+grid.openNoteEditor(5, 'price'); // false when the cell is not shown
+grid.getNotes(); // [{ rowId, colId, text }, …]
+```
+
+## Read only
+
+Without `notes: true` the notes still show; only the editing is off.
+
+<Canvas of={Stories.ReadOnly} />
+
+## Saving notes
+
+A note is not row data: it does not mark the row changed and `save()` does not send it. Save notes
+yourself from `noteChanged` or `getNotes()`. Notes are not part of `getState()` either.
+
+- `setRowData` keeps the notes of rows whose ids are still there and drops the others.
+- Group, pinned and pivot rows have no notes.
+- `exportExcel` and `exportWorkbook` write notes as Excel notes.
+- A note shows in the tooltip instead of the column's `tooltip`; a validation message wins over
+  both (see [Tooltips](?path=/docs/data-grid-rendering-tooltips--docs)).
+
+## Reference
+
+### Grid options
+
+| Option      | Type                                    | Default | Description                              |
+| ----------- | --------------------------------------- | ------- | ---------------------------------------- |
+| `notes`     | `boolean`                               | `false` | The user can add, edit and delete notes. |
+| `cellNotes` | `CellNote[]` (`{ rowId, colId, text }`) |         | Notes to start with.                     |
+
+### Methods
+
+| Method                                | Returns          | Description                                      |
+| ------------------------------------- | ---------------- | ------------------------------------------------ |
+| `setNote(rowId, colId, text \| null)` |                  | Sets a note; null or blank text deletes it.      |
+| `getNote(rowId, colId)`               | `string \| null` |                                                  |
+| `getNotes()`                          | `CellNote[]`     | Every note of the rows the grid has.             |
+| `openNoteEditor(rowId?, colId?)`      | `boolean`        | Opens the editor (default: on the focused cell). |
+
+### Events
+
+| Event         | Payload                                                                                       | Cancelable |
+| ------------- | --------------------------------------------------------------------------------------------- | ---------- |
+| `noteChanged` | `rowId`, `colId`, `oldText`, `text` (null: deleted), `source` (`edit`, `api`, `undo`, `redo`) | no         |
+
+### Theming
+
+`--gn-note-mark`, `--gn-note-bg`, `--gn-note-fg`, `--gn-note-border`.

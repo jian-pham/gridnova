@@ -1,0 +1,66 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './group-panel.stories';
+
+<Meta of={Stories} />
+
+# Group panel
+
+`groupPanel: true` puts a bar above the header. Drag a column header onto it to group rows by
+that column; the grouped columns show there as chips in order (`Region › Product`). Drag a chip
+along the bar to change the order, or off the bar (or press ×) to ungroup. The bar follows
+`setGroupBy`, and is hidden for tree data and in pivot mode.
+
+| Module             | Entry                          | In `gridnova` | In `gridnova/lite` |
+| ------------------ | ------------------------------ | ------------- | ------------------ |
+| `groupPanelModule` | `gridnova/modules/group-panel` | yes           | yes                |
+
+The grouping itself is core: see
+[Grouping & aggregation](?path=/docs/data-grid-data-grouping-aggregation--docs).
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, { columns, rowData, groupPanel: true, groupBy: ['region'] });
+```
+
+## The bar and the API
+
+The bar is a view of `groupBy`: `setGroupBy` updates it, and a change made on the bar
+fires `groupByChanged` as well (`e.origin` says `'user'` or `'api'`).
+
+<Canvas of={Stories.FollowsCode} />
+
+## Keyboard
+
+The header menu's **Group by** / **Ungroup** item (Shift+F10 on a header) does what dragging a
+header onto the bar does. The bar is a toolbar (`role="toolbar"`) with one Tab stop:
+
+| Key                      | Does                                      |
+| ------------------------ | ----------------------------------------- |
+| Left / Right, Home / End | Moves between the chips                   |
+| Delete, Backspace        | Ungroups the chip's column                |
+| Enter / Space on the ×   | Ungroups the chip's column                |
+| Alt+Left / Alt+Right     | Moves the chip one place earlier or later |
+
+Right to left the arrows swap. The grid's live region reads the new grouping ("Grouped by
+Product, Region"). The keys are the actions `ungroup`, `groupEarlier` and `groupLater`, which
+custom keyboard shortcuts can rebind.
+
+## Reference
+
+### Grid options
+
+| Option       | Type      | Default | Description                                  |
+| ------------ | --------- | ------- | -------------------------------------------- |
+| `groupPanel` | `boolean` | `false` | A bar above the header to group by dragging. |
+
+### Events
+
+| Event            | Payload   | Cancelable |
+| ---------------- | --------- | ---------- |
+| `groupByChanged` | `groupBy` | no         |
+
+The bar's empty text is `groupPanelEmpty` in `localeText`. With `gridnova/lite` the module is
+registered already.

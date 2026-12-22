@@ -1,0 +1,130 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './excel-export.stories';
+
+<Meta of={Stories} />
+
+# Excel export
+
+`exportExcel` downloads the displayed rows as an `.xlsx` file, written by the grid's own writer
+with no dependency. The file keeps header groups (merged), group rows as an outline, the footer
+totals and the columns' number and date formats. Cell notes become Excel notes and cell formats
+become cell styles.
+
+| Module   | Entry                     | In `gridnova` | In `gridnova/lite` |
+| -------- | ------------------------- | ------------- | ------------------ |
+| `excel`  | `gridnova/modules/excel`  | yes           | no                 |
+| `export` | `gridnova/modules/export` | yes           | yes                |
+
+The Excel module builds on the export module, which `gridnova/lite` already has. With
+`gridnova/lite` pass `excelModule` in `modules` (see
+[Bundle size & the lite entry](?path=/docs/data-grid-advanced-bundle-size-the-lite-entry--docs)).
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+await grid.exportExcel({ fileName: 'orders', sheetName: 'Orders' });
+const bytes = grid.getExcelBytes(); // the same file as a Uint8Array, e.g. to upload it
+```
+
+`exportExcel` returns a promise. Without `includeImages` the download has started before it
+returns; with it, once the pictures are loaded.
+
+## Styles, dropdowns and frozen columns
+
+By default only values, notes and cell formats go in. These options add more:
+
+- `includeCellStyles`: what code gives cells (`conditionalFormats`, `cellStyle`, the built-in
+  classes in `cellClass`) as cell styles. Only what Excel cells hold goes in: text and fill
+  colors given as hex or `rgb()`, bold, italic, underline and alignment.
+- `conditionalFormats: 'rules'`: the rules Excel can work out itself are written as Excel
+  conditional formatting, so a value changed in Excel gets its new look.
+- `includeDropdowns`: a dropdown of the option labels on columns with a fixed `options` list.
+- `freezePinnedColumns`: the columns pinned left stay put when scrolling in Excel.
+
+<Canvas of={Stories.StylesAndDropdowns} />
+
+```ts
+grid.exportExcel({
+  includeCellStyles: true,
+  conditionalFormats: 'rules',
+  includeDropdowns: true,
+  freezePinnedColumns: true,
+});
+```
+
+## Several sheets
+
+`exportWorkbook` writes one file with a sheet per grid, each with its own options.
+`getWorkbookBytes` returns the bytes instead.
+
+<Canvas of={Stories.Workbook} />
+
+```ts
+import { exportWorkbook } from 'gridnova';
+
+await exportWorkbook(
+  [
+    { grid: orders, sheetName: 'Orders' },
+    { grid: lines, sheetName: 'Lines', options: { columns: ['sku', 'qty'] } },
+  ],
+  { fileName: 'order-2026-001' },
+);
+```
+
+Sheet names lose the characters Excel does not allow, are cut to 31 characters and made unique.
+
+## Formulas and subtotals
+
+Formulas typed into `formulas` columns go into the file as Excel formulas by default
+(`formulas: 'cells'`). `'columns'` also writes each column `formula`; `'values'` writes results
+only. `subtotals: true` gives group rows, total rows and the footer `SUBTOTAL` formulas.
+
+<Canvas of={Stories.Subtotals} />
+
+A formula Excel could not work out the same way (a column not in the file, rows that sorting
+split apart, a function Excel lacks) keeps only its value.
+
+## Pictures
+
+`includeImages: true` places the pictures of `renderer: 'image'` columns in their cells (PNG,
+JPEG and GIF). Pictures must load first, so only the async functions (`exportExcel`,
+`getExcelBytesAsync`, `getWorkbookBytesAsync`) place them; `loadImage` replaces `fetch`.
+
+## Reference
+
+### Export options
+
+The [shared export options](?path=/docs/data-grid-import-export-csv-printing--docs)
+(`fileName`, `columns`, `onlySelected`, `formatted`, `includeGroupRows`, `includeHiddenRows`)
+plus:
+
+| Option                | Type                               | Default    | Description                                          |
+| --------------------- | ---------------------------------- | ---------- | ---------------------------------------------------- |
+| `sheetName`           | `string`                           | `Sheet1`   | The sheet's name.                                    |
+| `includeNotes`        | `boolean`                          | `true`     | Cell notes as Excel notes.                           |
+| `includeCellFormats`  | `boolean`                          | `true`     | Cell formats as cell styles.                         |
+| `includeCellStyles`   | `boolean`                          | `false`    | Rules, `cellStyle` and built-in classes as styles.   |
+| `conditionalFormats`  | `'styles' \| 'rules'`              | `'styles'` | Rules as static styles or as Excel rules.            |
+| `includeDropdowns`    | `boolean`                          | `false`    | Dropdowns on columns with a fixed `options` list.    |
+| `freezePinnedColumns` | `boolean`                          | `false`    | Freeze the left-pinned columns and frozen rows.      |
+| `includeImages`       | `boolean`                          | `false`    | Pictures of `renderer: 'image'` columns.             |
+| `loadImage`           | `(src) => Promise<bytes \| null>`  | `fetch`    | Loads a picture's bytes.                             |
+| `formulas`            | `'cells' \| 'columns' \| 'values'` | `'cells'`  | Which formulas go in as Excel formulas.              |
+| `subtotals`           | `boolean`                          | `false`    | `SUBTOTAL` formulas on group, total and footer rows. |
+
+### Methods and functions
+
+| Method or function                     | Returns               | Description                                           |
+| -------------------------------------- | --------------------- | ----------------------------------------------------- |
+| `grid.exportExcel(opts)`               | `Promise<void>`       | Downloads the `.xlsx`.                                |
+| `grid.getExcelBytes(opts)`             | `Uint8Array`          | The file; image cells keep their address.             |
+| `grid.getExcelBytesAsync(opts)`        | `Promise<Uint8Array>` | The file with its pictures.                           |
+| `grid.getExcelSheet(opts)`             | `XlsxSheet`           | The sheet as data.                                    |
+| `exportWorkbook(sheets, { fileName })` | `Promise<void>`       | One file, a sheet per `{ grid, sheetName, options }`. |
+| `getWorkbookBytes(sheets)`             | `Uint8Array`          | The same file as bytes.                               |
+| `getWorkbookBytesAsync(sheets)`        | `Promise<Uint8Array>` | With pictures.                                        |
+| `buildWorkbook(sheets)`                | `Uint8Array`          | Any `XlsxSheet`s in one file.                         |
+
+Reading `.xlsx` files back: see [Importing files](?path=/docs/data-grid-import-export-importing-files--docs).

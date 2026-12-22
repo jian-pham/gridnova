@@ -1,0 +1,104 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './row-heights.stories';
+
+<Meta of={Stories} />
+
+# Row heights
+
+Every row is `rowHeight` pixels tall (default `34`) unless you say otherwise: per row with
+`getRowHeight` or `setRowHeight`, or to fit the content with a column's `autoHeight`.
+
+| Module | Entry | In `gridnova` | In `gridnova/lite` |
+| ------ | ----- | ------------- | ------------------ |
+| core   | —     | yes           | yes                |
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, { columns, rowData, rowHeight: 48 });
+```
+
+## Height per row
+
+`getRowHeight({ data, node })` returns a height for a row, or nothing for `rowHeight`. It runs
+again when the data changes. `setRowHeight(id, px)` sets one row's height from code; `null`
+takes it back.
+
+<Canvas of={Stories.PerRow} />
+
+```ts
+const grid = createGrid(el, {
+  columns,
+  rowData,
+  getRowHeight: ({ data }) => (data.vip ? 56 : undefined),
+});
+grid.setRowHeight(3, 90);
+grid.setRowHeight(3, null);
+```
+
+## Fit the content
+
+A column with `autoHeight: true` grows each row to fit its content: long text wraps
+(`autoHeight` implies `wrapText`) and rich content keeps its own height. Rows are measured as
+they come into view, so the scrollbar settles as you scroll. Call `resetRowHeights()` when
+content changed size without the grid knowing, such as fonts or images that loaded late.
+
+<Canvas of={Stories.AutoHeight} />
+
+```ts
+columns: [{ field: 'code' }, { field: 'note', width: 320, autoHeight: true }];
+```
+
+## Wrapping without growing
+
+`wrapText: true` alone wraps long text onto more lines inside the row's height; what does not
+fit is cut off.
+
+<Canvas of={Stories.WrapText} />
+
+## Density
+
+`density` scales the row and header heights: `compact` is 0.75 times `rowHeight` and
+`headerHeight`, `comfortable` 1.3 times. `setDensity` changes it; the toolbar's Density menu
+does the same.
+
+<Canvas of={Stories.Density} />
+
+For the header's height, see
+[Column groups](?path=/docs/data-grid-columns-column-groups--docs). Master–detail panels have a
+height of their own (`detailHeight`, see
+[Master–detail](?path=/docs/data-grid-rows-master-detail--docs)).
+
+## Reference
+
+### Grid options
+
+| Option         | Type                                       | Default      | Description                                 |
+| -------------- | ------------------------------------------ | ------------ | ------------------------------------------- |
+| `rowHeight`    | `number`                                   | `34`         | Height of a row, px.                        |
+| `getRowHeight` | `({ data, node }) => number \| null`       |              | Height of one row; nothing for `rowHeight`. |
+| `density`      | `'compact' \| 'standard' \| 'comfortable'` | `'standard'` | Scales row and header heights.              |
+
+### Column options
+
+| Option       | Type      | Default | Description                                         |
+| ------------ | --------- | ------- | --------------------------------------------------- |
+| `autoHeight` | `boolean` | `false` | The row grows to fit this cell. Implies `wrapText`. |
+| `wrapText`   | `boolean` | `false` | Long text wraps instead of being cut off.           |
+
+### Methods
+
+| Method                 | Description                                  |
+| ---------------------- | -------------------------------------------- |
+| `setRowHeight(id, px)` | Sets one row's height; `null` takes it back. |
+| `resetRowHeights()`    | Measures `autoHeight` rows again.            |
+| `setDensity(density)`  | Changes the density.                         |
+| `getDensity()`         | The current density.                         |
+
+### Events
+
+| Event            | Payload   | Cancelable |
+| ---------------- | --------- | ---------- |
+| `densityChanged` | `density` | no         |

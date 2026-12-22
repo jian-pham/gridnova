@@ -1,0 +1,134 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './sizing.stories';
+
+<Meta of={Stories} />
+
+# Sizing
+
+A column is `width` pixels wide (default `120`), between `minWidth` (`40`) and `maxWidth`
+(`2000`). By default the columns grow to fill the grid when they are narrower than it. Users
+resize a column by dragging the edge of its header, from the header menu, or from the keyboard;
+code uses `setColumnWidth` and `autoSizeColumns`.
+
+| Module      | Entry                           | In `gridnova` | In `gridnova/lite` |
+| ----------- | ------------------------------- | ------------- | ------------------ |
+| core        | —                               | yes           | yes                |
+| columnWidth | `gridnova/modules/column-width` | yes           | yes                |
+
+The `columnWidth` module is only the header menu's **Column width…** dialog. Without it the
+menu leaves that item out; everything else on this page is core.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+columns: [
+  { field: 'code', width: 120, resizable: false },
+  { field: 'qty', width: 80, minWidth: 60, maxWidth: 120 },
+];
+```
+
+`resizable: false` keeps a column at its width: no drag, no keyboard resize. Every resize, by
+any means, fires `columnResized`, and `getState()` keeps the width.
+
+## Filling the grid
+
+`fitColumns` (default `true`): when the columns are narrower than the grid, the scrolling data
+columns grow to fill it, each in proportion to its `width`, and follow the grid as it is
+resized. They never shrink below `width`; a set wider than the grid scrolls sideways.
+`fitColumns: false` keeps the widths as given.
+
+<Canvas of={Stories.FixedWidths} />
+
+Left alone by `fitColumns`: pinned columns, the special columns (row number, checkbox, status)
+and any column whose width was set by dragging, `setColumnWidth`, autosize or saved state.
+`getState()` saves the width a column asked for, not the width it grew to.
+
+## Flex columns
+
+`flex` is a share of the free width, like CSS `flex-grow`. When any column has `flex`, only the
+flex columns grow and `fitColumns` does nothing. Combine it with `minWidth`.
+
+<Canvas of={Stories.Flex} />
+
+```ts
+columns: [
+  { field: 'code', width: 120 },
+  { field: 'customer', flex: 2, minWidth: 140 },
+  { field: 'product', flex: 1, minWidth: 100 },
+];
+```
+
+## Autosize
+
+`autoSizeColumns(colIds?)` fits columns (all when `colIds` is left out) to their header, their
+totals and the first 200 displayed rows. A column with a renderer only grows: what a renderer
+draws has no text to measure. The header menu's Autosize items do the same.
+
+<Canvas of={Stories.Autosize} />
+
+What happens to the measured width is `autoSizeFill`:
+
+- `true` (default): it becomes the column's own width, as if set in its definition, so
+  `fitColumns` still grows the columns to fill the grid.
+- `false`: each column is held at exactly its content width, as if resized by hand; the grid
+  may leave room on the right.
+
+`autoSizeColumns(ids, { fill })` overrides the option for one call.
+
+## From code
+
+`setColumnWidth(colId, px)` sets a width, brought within `minWidth` and `maxWidth`. The column
+then counts as sized by hand: `fitColumns` and `flex` leave it alone.
+
+<Canvas of={Stories.FromCode} />
+
+```ts
+grid.setColumnWidth('customer', 300);
+grid.on('columnResized', (e) => console.log(e.colId, e.width));
+```
+
+## Without a mouse
+
+- In the header, Alt+Right / Alt+Left widen and narrow the focused column by 10 px (with Shift
+  50 px), within its limits, and read the new width out. On a group's header the group's
+  columns share the step. Right to left the arrows swap.
+- The header menu's **Column width…** opens a dialog with a number field limited to the
+  column's `minWidth` and `maxWidth`. Enter or OK sets the width as `setColumnWidth` does;
+  Escape, Cancel or a click outside closes it without a change. Style it with
+  `.gn-width-dialog`.
+
+<Canvas of={Stories.WidthDialog} />
+
+## Reference
+
+### Column options
+
+| Option      | Type      | Default | Description                     |
+| ----------- | --------- | ------- | ------------------------------- |
+| `width`     | `number`  | `120`   | Width in pixels.                |
+| `minWidth`  | `number`  | `40`    | Smallest width for any resize.  |
+| `maxWidth`  | `number`  | `2000`  | Largest width for any resize.   |
+| `flex`      | `number`  |         | Share of the free width.        |
+| `resizable` | `boolean` | `true`  | The user can resize the column. |
+
+### Grid options
+
+| Option         | Type      | Default | Description                                                        |
+| -------------- | --------- | ------- | ------------------------------------------------------------------ |
+| `fitColumns`   | `boolean` | `true`  | Columns grow to fill the grid width.                               |
+| `autoSizeFill` | `boolean` | `true`  | Autosized widths still grow with `fitColumns`; `false` holds them. |
+
+### Methods
+
+| Method                               | Description                              |
+| ------------------------------------ | ---------------------------------------- |
+| `setColumnWidth(colId, px)`          | Sets a width within the column's limits. |
+| `autoSizeColumns(colIds?, { fill })` | Fits columns to their content.           |
+
+### Events
+
+| Event           | Payload          | Cancelable |
+| --------------- | ---------------- | ---------- |
+| `columnResized` | `colId`, `width` | no         |
