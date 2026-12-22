@@ -5543,14 +5543,49 @@ gn-grid {
   visibility: hidden;
 }
 
+/* a date-time calendar: the month on the start side, the time in a column beside it, the
+   buttons under both */
+.gn-calendar.gn-calendar-time {
+  width: auto;
+}
+
+.gn-cal-panes {
+  display: flex;
+  align-items: stretch;
+}
+
+.gn-cal-main {
+  flex: none;
+  width: 254px;
+}
+
 .gn-cal-time {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--gn-border);
+  margin-inline-start: 8px;
+  padding-inline: 12px 4px;
+  border-inline-start: 1px solid var(--gn-border);
+}
+
+/* no room beside the month (a phone; the side by side popup is about 440px wide): the time
+   goes under it */
+@media (max-width: 449px) {
+  .gn-cal-panes {
+    flex-direction: column;
+  }
+
+  .gn-cal-main {
+    width: auto;
+  }
+
+  .gn-cal-time {
+    margin: 8px 0 0;
+    padding: 8px 0 0;
+    border-inline-start: 0;
+    border-top: 1px solid var(--gn-border);
+  }
 }
 
 /* the buttons stay in view when the calendar is cut to the screen and scrolls */
