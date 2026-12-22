@@ -57,7 +57,7 @@ describe('side panel', () => {
     tabs[0].click();
     expect(grid.getOpenSidePanel()).toBe('columns');
     expect(root().classList.contains('gn-side-open')).toBe(true);
-    expect(items()).toEqual(['name', 'Place › city', 'qty']);
+    expect(items()).toEqual(['name', 'Place', 'city', 'qty']);
     q('.gn-side-tab').click(); // the same tab closes it
     expect(grid.getOpenSidePanel()).toBeNull();
   });
@@ -82,6 +82,107 @@ describe('side panel', () => {
     ).toEqual(['name']);
     q('.gn-side-chip-remove').click();
     expect(grid.getGroupBy()).toEqual([]);
+  });
+
+  it('lists header groups as a tree, flat while searching', () => {
+    grid = make({
+      sidePanel: { open: 'columns' },
+      columns: [
+        { field: 'name' },
+        {
+          header: 'Place',
+          groupId: 'place',
+          children: [
+            { field: 'city' },
+            { header: 'Amount', groupId: 'amount', children: [{ field: 'qty', type: 'number' }] },
+          ],
+        },
+      ],
+    });
+    const level = (sel: string) => q(sel).style.getPropertyValue('--gn-side-level');
+    expect(items()).toEqual(['name', 'Place', 'city', 'Amount', 'qty']);
+    expect([
+      level('.gn-side-item[data-col-id="name"]'),
+      level('[data-group-id="place"]'),
+      level('.gn-side-item[data-col-id="city"]'),
+      level('[data-group-id="amount"]'),
+      level('.gn-side-item[data-col-id="qty"]'),
+    ]).toEqual(['', '', '1', '1', '2']);
+    // a group's item has no grip: it is not a column to drag
+    expect(host.querySelector('[data-group-id="place"] .gn-side-grip')).toBeNull();
+
+    const search = q<HTMLInputElement>('.gn-side-search');
+    search.value = 'qt';
+    search.dispatchEvent(new Event('input'));
+    expect(items()).toEqual(['Place › Amount › qty']);
+  });
+
+  it("shows and hides a header group's columns from its box", () => {
+    grid = make({
+      sidePanel: { open: 'columns' },
+      columns: [
+        { field: 'name' },
+        { header: 'Place', groupId: 'place', children: [{ field: 'city' }, { field: 'qty' }] },
+      ],
+    });
+    const box = () => q<HTMLInputElement>('[data-group-id="place"] .gn-side-check');
+    const click = (input: HTMLInputElement) => {
+      input.checked = !input.checked;
+      input.dispatchEvent(new Event('change'));
+    };
+    expect([box().checked, box().indeterminate]).toEqual([true, false]);
+
+    click(q<HTMLInputElement>('[data-col-id="qty"] .gn-side-check'));
+    expect([box().checked, box().indeterminate]).toEqual([false, true]);
+
+    // mixed: shows them all
+    click(box());
+    expect(shown()).toEqual(['name', 'city', 'qty']);
+    // all shown: hides them all, and the focus stays on the box
+    box().focus();
+    click(box());
+    expect(shown()).toEqual(['name']);
+    expect([box().checked, box().indeterminate]).toEqual([false, false]);
+    expect(document.activeElement).toBe(box());
+
+    // the last columns shown cannot be hidden by their group
+    grid.setColumnVisible('city', true);
+    grid.setColumnVisible('qty', true);
+    grid.setColumnVisible('name', false);
+    expect(box().disabled).toBe(true);
+  });
+
+  it('folds a header group, and keeps it folded', () => {
+    grid = make({
+      sidePanel: { open: 'columns' },
+      columns: [
+        { field: 'name' },
+        {
+          header: 'Place',
+          groupId: 'place',
+          children: [
+            { field: 'city' },
+            { header: 'Amount', groupId: 'amount', children: [{ field: 'qty', type: 'number' }] },
+          ],
+        },
+      ],
+    });
+    const fold = () => q('[data-group-id="place"] .gn-side-fold');
+    expect(fold().getAttribute('aria-expanded')).toBe('true');
+    fold().click();
+    expect(items()).toEqual(['name', 'Place']);
+    expect(fold().getAttribute('aria-expanded')).toBe('false');
+    expect(shown()).toEqual(['name', 'city', 'qty']); // folding hides nothing in the grid
+
+    // still folded after the list redraws, and after the panel closes and opens
+    grid.setColumnVisible('name', false);
+    expect(items()).toEqual(['name', 'Place']);
+    q('.gn-side-tab').click();
+    q('.gn-side-tab').click();
+    expect(items()).toEqual(['name', 'Place']);
+
+    fold().click();
+    expect(items()).toEqual(['name', 'Place', 'city', 'Amount', 'qty']);
   });
 
   it('reorders columns by dragging, hidden ones included', () => {

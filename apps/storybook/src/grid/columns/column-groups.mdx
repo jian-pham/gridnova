@@ -34,8 +34,9 @@ has `sortable: false`.
 
 ## Groups in the column list
 
-The Columns list (in every header menu, and the toolbar's `'columns'` item) shows the groups as
-a tree, each group above its columns and nested groups one step further in.
+The Columns list (in every header menu, the toolbar's `'columns'` item and the Columns side
+panel) shows the groups as a tree, each group above its columns and nested groups one step
+further in.
 
 <Canvas of={Stories.ColumnList} />
 
@@ -43,6 +44,7 @@ a tree, each group above its columns and nested groups one step further in.
 createGrid(el, {
   columns, // with header groups, as above
   toolbar: ['search', 'spacer', 'columns'],
+  sidePanel: { panels: ['columns'], open: 'columns' },
 });
 ```
 
@@ -50,8 +52,10 @@ createGrid(el, {
   some are. Choosing the group shows all its columns, or hides them all when all are shown; it
   never hides the last columns shown.
 - The chevron before a group folds it, leaving its columns out of the list. The grid keeps the
-  folds the next time the list opens.
-- Keyboard: Up and Down move, Space or Enter chooses, Right unfolds a group, Left folds it or
+  folds the next time the list opens, each list its own.
+- In the side panel a search lists the matching columns flat, as `Group › Column`, and only
+  columns have a grip to drag.
+- Menu keyboard: Up and Down move, Space or Enter chooses, Right unfolds a group, Left folds it or
   goes to the item's parent.
 - The group items have the id `columnGroup:<groupId>`, for a `headerMenu` function.
 

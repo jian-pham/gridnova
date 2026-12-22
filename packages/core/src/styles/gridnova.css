@@ -3580,6 +3580,55 @@
   opacity: 0.4;
 }
 
+/* the tree of header groups: each level one step further in */
+.gn-side-item[style*='--gn-side-level'] {
+  padding-inline-start: calc(4px + var(--gn-side-level) * 16px);
+}
+
+.gn-side-branch .gn-side-name {
+  font-weight: 600;
+}
+
+/* the button that folds a header group and its columns */
+.gn-side-fold {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--gn-fg-subtle);
+  cursor: pointer;
+}
+
+.gn-side-fold:hover {
+  background: var(--gn-border);
+  color: var(--gn-fg);
+}
+
+.gn-side-fold::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  -webkit-mask: var(--gn-icon-chevron) center / contain no-repeat;
+  mask: var(--gn-icon-chevron) center / contain no-repeat;
+  transition: transform 0.12s;
+}
+
+.gn-side-fold.gn-open::before {
+  transform: rotate(90deg);
+}
+
+/* the chevron points the way the text runs */
+.gn-rtl .gn-side-fold:not(.gn-open)::before {
+  transform: rotate(180deg);
+}
+
 .gn-side-grip {
   width: 8px;
   height: 14px;
@@ -7248,6 +7297,7 @@ a.gn-file-name:hover {
   .gn-toggle::before,
   .gn-menu-check::before,
   .gn-menu-mixed::before,
+  .gn-side-fold::before,
   .gn-menu-item[aria-expanded] .gn-menu-toggle::before,
   .gn-menu-parent::after,
   .gn-filter-btn::before,
