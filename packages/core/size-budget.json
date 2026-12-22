@@ -47,7 +47,7 @@
     {
       "name": "gridnova/lite + modules/charts",
       "code": "import { createGrid } from 'gridnova/lite'; import { chartsModule } from 'gridnova/modules/charts'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [chartsModule] });",
-      "maxMinified": 669696,
+      "maxMinified": 670720,
       "maxGzip": 221184
     },
     {
@@ -89,7 +89,7 @@
     {
       "name": "gridnova/lite + modules/scheduler",
       "code": "import { createGrid } from 'gridnova/lite'; import { schedulerModule } from 'gridnova/modules/scheduler'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [schedulerModule] });",
-      "maxMinified": 650240,
+      "maxMinified": 652288,
       "maxGzip": 212992
     },
     {

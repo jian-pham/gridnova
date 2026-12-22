@@ -1461,6 +1461,10 @@ export class BodyView<T> {
       // the range continues into the next pane: no edge on that side
       box.classList.toggle('gn-range-open-left', r.startCol < first);
       box.classList.toggle('gn-range-open-right', r.endCol > last);
+      // On the grid's last column or row the handle turns inward: hanging past the content
+      // it widened the scroll area, so focusing that cell showed a scrollbar and shifted it.
+      box.classList.toggle('gn-range-edge-right', r.endCol >= g.columns.displayed.length - 1);
+      box.classList.toggle('gn-range-edge-bottom', r.endRow >= g.display.rows.length - 1);
       // small square on the last cell of the range, in the pane that holds it: drag it to fill
       const ends = handle && r.endCol <= last;
       let knob = box.querySelector<HTMLElement>('.gn-range-handle');
