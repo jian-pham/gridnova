@@ -167,6 +167,107 @@ describe('Calendar', () => {
     expect(key('Escape')).toBe(false);
   });
 
+  it('the title goes up to the years of a decade, then the decades of a century', () => {
+    make();
+    const title = () => cal!.el.querySelector<HTMLElement>('.gn-cal-title')!;
+    const prev = cal!.el.querySelector<HTMLElement>('.gn-cal-prev')!;
+    title().click(); // months
+    title().click(); // years
+    expect(title().textContent).toBe('2020 – 2029');
+    const years = [...cal!.el.querySelectorAll<HTMLElement>('.gn-cal-year')];
+    expect(years.map((y) => y.textContent)).toEqual([
+      '2019',
+      '2020',
+      '2021',
+      '2022',
+      '2023',
+      '2024',
+      '2025',
+      '2026',
+      '2027',
+      '2028',
+      '2029',
+      '2030',
+    ]);
+    expect(years[0].classList.contains('gn-cal-outside')).toBe(true);
+    expect(years[5].classList.contains('gn-cal-selected')).toBe(true);
+    expect(prev.getAttribute('aria-label')).toBe('Previous decade');
+    prev.click();
+    expect(title().textContent).toBe('2010 – 2019');
+    title().click(); // decades
+    expect(title().textContent).toBe('2000 – 2099');
+    expect(title().classList.contains('gn-cal-title-top')).toBe(true);
+    const decades = [...cal!.el.querySelectorAll<HTMLElement>('.gn-cal-decade')];
+    expect(decades).toHaveLength(12);
+    expect(decades[0].textContent).toBe('1990 – 1999');
+    expect(decades[2].classList.contains('gn-cal-active')).toBe(true); // 2010s, paged to
+    expect(decades[3].classList.contains('gn-cal-selected')).toBe(true); // 2024 is in the 2020s
+    title().click(); // the top: nothing above
+    expect(title().textContent).toBe('2000 – 2099');
+    prev.click();
+    expect(title().textContent).toBe('1900 – 1999');
+    cal!.el.querySelector<HTMLElement>('[data-decade="1980"]')!.click();
+    expect(title().textContent).toBe('1980 – 1989');
+    cal!.el.querySelector<HTMLElement>('[data-year="1987"]')!.click();
+    expect(title().textContent).toBe('1987');
+    cal!.el.querySelector<HTMLElement>('[data-month="2"]')!.click();
+    expect(iso(cal!.active)).toBe('1987-03-15');
+  });
+
+  it('keys in the years and decades: arrows, PageUp / PageDown, Enter down, Escape up', () => {
+    make();
+    const title = () => cal!.el.querySelector<HTMLElement>('.gn-cal-title')!;
+    title().click();
+    title().click();
+    key('ArrowRight');
+    expect(cal!.active.getFullYear()).toBe(2025);
+    key('ArrowDown'); // a row: three years
+    expect(cal!.active.getFullYear()).toBe(2028);
+    key('PageUp'); // a decade
+    expect(cal!.active.getFullYear()).toBe(2018);
+    title().click();
+    key('ArrowLeft'); // a decade back
+    expect(title().textContent).toBe('2000 – 2099');
+    expect(cal!.active.getFullYear()).toBe(2008);
+    key('PageDown'); // a century
+    expect(title().textContent).toBe('2100 – 2199');
+    key('Escape'); // decades → years
+    expect(title().textContent).toBe('2100 – 2109');
+    key('Enter'); // years → months
+    expect(title().textContent).toBe('2108');
+    key('Escape'); // months → days
+    expect(cal!.choosingMonth).toBe(false);
+    expect(title().textContent).toBe('January 2108');
+    expect(cal!.open).toBe(true);
+  });
+
+  it('greys out years and decades wholly outside min / max', () => {
+    make({ min: new Date(2021, 5, 1), max: new Date(2026, 1, 1) });
+    const title = () => cal!.el.querySelector<HTMLElement>('.gn-cal-title')!;
+    title().click();
+    expect(cal!.el.querySelector('[data-month="0"]')!.classList.contains('gn-cal-disabled')).toBe(
+      false,
+    );
+    title().click();
+    const off = [...cal!.el.querySelectorAll('.gn-cal-year.gn-cal-disabled')].map(
+      (y) => y.textContent,
+    );
+    expect(off).toEqual(['2019', '2020', '2027', '2028', '2029', '2030']);
+    title().click();
+    const on = [...cal!.el.querySelectorAll('.gn-cal-decade:not(.gn-cal-disabled)')].map(
+      (y) => y.textContent,
+    );
+    expect(on).toEqual(['2020 – 2029']);
+  });
+
+  it('a month with min and max inside it can be picked', () => {
+    make({ min: new Date(2024, 0, 10), max: new Date(2024, 0, 20) });
+    cal!.el.querySelector<HTMLElement>('.gn-cal-title')!.click();
+    expect(cal!.el.querySelector('[data-month="0"]')!.classList.contains('gn-cal-disabled')).toBe(
+      false,
+    );
+  });
+
   it('prev / next buttons page the months', () => {
     make();
     cal!.el.querySelector<HTMLElement>('.gn-cal-next')!.click();

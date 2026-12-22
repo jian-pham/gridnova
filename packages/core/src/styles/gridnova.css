@@ -5153,10 +5153,6 @@ gn-grid {
   transition: transform 0.12s;
 }
 
-.gn-cal-title[aria-expanded='true']::after {
-  transform: rotate(-90deg);
-}
-
 .gn-cal-nav {
   position: relative;
   flex: none;
@@ -5319,6 +5315,22 @@ gn-grid {
 .gn-cal-month {
   height: 44px;
   margin: 2px 0;
+}
+
+/* a decade's "2020 – 2029" in a third of the calendar */
+.gn-cal-decade {
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+/* the title's chevron points down while there is a level above (months, years, decades);
+   the decades view is the top: its title opens nothing more */
+.gn-cal-title.gn-cal-title-top {
+  cursor: default;
+}
+
+.gn-cal-title.gn-cal-title-top::after {
+  visibility: hidden;
 }
 
 .gn-cal-time {

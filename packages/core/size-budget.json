@@ -66,7 +66,7 @@
       "name": "gridnova/lite + modules/clipboard-html",
       "code": "import { createGrid } from 'gridnova/lite'; import { clipboardHtmlModule } from 'gridnova/modules/clipboard-html'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [clipboardHtmlModule] });",
       "maxMinified": 628736,
-      "maxGzip": 204800
+      "maxGzip": 206848
     },
     {
       "name": "gridnova/lite + modules/ai",

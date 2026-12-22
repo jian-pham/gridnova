@@ -1176,6 +1176,10 @@ export const DEFAULT_LOCALE_TEXT: {
     calendarNextMonth: string;
     calendarPrevYear: string;
     calendarNextYear: string;
+    calendarPrevDecade: string;
+    calendarNextDecade: string;
+    calendarPrevCentury: string;
+    calendarNextCentury: string;
     calendarChooseMonth: string;
     calendarToday: string;
     calendarClear: string;

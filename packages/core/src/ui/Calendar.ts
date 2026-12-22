@@ -110,12 +110,47 @@ export interface CalendarOptions {
   onClose?: () => void;
 }
 
-type View = 'days' | 'months';
+/** What the calendar shows: a month's days, a year's months, a decade's years, a century's
+ * decades. The title goes up a level; a pick goes down one. */
+type View = 'days' | 'months' | 'years' | 'decades';
+
+/** The view the title opens from each one. */
+const UP: Record<View, View> = {
+  days: 'months',
+  months: 'years',
+  years: 'decades',
+  decades: 'decades',
+};
+
+/** Months a step moves in each view: Left / Right, Up / Down, PageUp / PageDown and the arrows. */
+const STEPS: Record<Exclude<View, 'days'>, { side: number; row: number; page: number }> = {
+  months: { side: 1, row: 3, page: 12 },
+  years: { side: 12, row: 36, page: 120 },
+  decades: { side: 120, row: 360, page: 1200 },
+};
+
+/** The first year of the decade (or century, `size` 100) of `year`. */
+const startOf = (year: number, size: number) => Math.floor(year / size) * size;
+
+/** One cell of the months, years or decades grid. */
+interface PeriodCell {
+  label: string;
+  /** `data-month`, `data-year` or `data-decade`. */
+  data: [string, number];
+  selected: boolean;
+  active: boolean;
+  /** Before or after the decade (century) shown: muted. */
+  outside?: boolean;
+  /** Wholly outside min / max. */
+  disabled: boolean;
+  pick: () => void;
+}
 
 /**
  * The grid's own calendar: a month of days in the locale (its first day of the week and its
  * names), on a layer of the grid root like the drop-downs, so the theme applies and the cell
- * does not clip it. A title button switches to the months of a year. Single days, ranges
+ * does not clip it. The title goes up to the months of a year, then the years of a decade,
+ * then the decades of a century; a pick there comes back down. Single days, ranges
  * (a hover previews the range) and an optional hours : minutes row.
  *
  * Its keys work two ways: the owner keeps the focus (an editor's text box) and passes keys to
@@ -169,9 +204,7 @@ export class Calendar {
     const head = document.createElement('div');
     head.className = 'gn-cal-head';
     this.prev = this.button('gn-cal-nav gn-cal-prev', '', () => this.page(-1));
-    this.title = this.button('gn-cal-title', '', () =>
-      this.setView(this.view === 'days' ? 'months' : 'days'),
-    );
+    this.title = this.button('gn-cal-title', '', () => this.setView(UP[this.view]));
     this.title.id = `${this.id}-title`;
     this.title.setAttribute('aria-live', 'polite');
     this.next = this.button('gn-cal-nav gn-cal-next', '', () => this.page(1));
@@ -257,9 +290,10 @@ export class Calendar {
     return this.cellId(this.activeDay);
   }
 
-  /** The months view is showing (Escape goes back to the days first). */
+  /** A months, years or decades view is showing: the arrows and Enter are the calendar's,
+   * and Escape goes back a level first. */
   get choosingMonth(): boolean {
-    return this.view === 'months';
+    return this.view !== 'days';
   }
 
   /** The picked day (single mode); shows its month. */
@@ -398,8 +432,9 @@ export class Calendar {
   /**
    * A key for the calendar: true when it used it (default prevented, not passed on).
    * Days: arrows (mirrored in RTL), PageUp / PageDown a month (with Shift a year), Home / End
-   * the week's first / last day, Enter or Space picks. Months: arrows, PageUp / PageDown a
-   * year, Enter. Escape goes back from the months, else closes.
+   * the week's first / last day, Enter or Space picks. Months, years and decades: arrows,
+   * PageUp / PageDown a year (a decade, a century), Enter goes down a level. Escape goes back
+   * up to the days, a level at a time, else closes.
    */
   handleKey(e: KeyboardEvent): boolean {
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
@@ -414,22 +449,23 @@ export class Calendar {
     };
     const k = e.key;
     if (k === 'Escape') {
-      if (this.view === 'months') this.setView('days');
+      if (this.view !== 'days') this.setView(this.down());
       else if (this.open) this.hide();
       else return false;
       return done();
     }
     const d = this.activeDay;
-    if (this.view === 'months') {
+    if (this.view !== 'days') {
+      const st = STEPS[this.view];
       const moves: Record<string, number> = {
-        ArrowUp: -3,
-        ArrowDown: 3,
-        PageUp: -12,
-        PageDown: 12,
+        ArrowUp: -st.row,
+        ArrowDown: st.row,
+        PageUp: -st.page,
+        PageDown: st.page,
       };
-      if (k === 'ArrowLeft' || k === 'ArrowRight') this.setActive(addMonths(d, side(k)));
+      if (k === 'ArrowLeft' || k === 'ArrowRight') this.setActive(addMonths(d, side(k) * st.side));
       else if (k in moves) this.setActive(addMonths(d, moves[k]));
-      else if (k === 'Enter' || k === ' ') this.setView('days');
+      else if (k === 'Enter' || k === ' ') this.setView(this.down());
       else return false;
       return done();
     }
@@ -531,9 +567,25 @@ export class Calendar {
     this.render();
   }
 
-  /** A month back or on (a year in the months view). */
+  /** The view a pick (or Escape) goes down to. */
+  private down(): View {
+    return this.view === 'decades' ? 'years' : this.view === 'years' ? 'months' : 'days';
+  }
+
+  /** A month back or on; a year, a decade or a century in the other views. */
   private page(dir: number): void {
-    this.setActive(addMonths(this.activeDay, this.view === 'months' ? dir * 12 : dir));
+    const months = this.view === 'days' ? 1 : STEPS[this.view].page;
+    this.setActive(addMonths(this.activeDay, dir * months));
+  }
+
+  /** A year as a number in the locale's digits, without grouping (2024, not 2,024). */
+  private yearText(year: number): string {
+    return new Intl.NumberFormat(this.locale, { useGrouping: false }).format(year);
+  }
+
+  /** `from – to` of years. */
+  private yearsText(from: number, to: number): string {
+    return `${this.yearText(from)} – ${this.yearText(to)}`;
   }
 
   private cellId(d: Date): string {
@@ -543,29 +595,48 @@ export class Calendar {
   private render(): void {
     const loc = this.locale;
     const d = this.activeDay;
-    const months = this.view === 'months';
-    this.title.textContent = months
-      ? new Intl.DateTimeFormat(loc, { year: 'numeric' }).format(d)
-      : new Intl.DateTimeFormat(loc, { month: 'long', year: 'numeric' }).format(d);
+    const view = this.view;
+    const year = d.getFullYear();
+    const decade = startOf(year, 10);
+    const century = startOf(year, 100);
+    this.title.textContent =
+      view === 'days'
+        ? new Intl.DateTimeFormat(loc, { month: 'long', year: 'numeric' }).format(d)
+        : view === 'months'
+          ? new Intl.DateTimeFormat(loc, { year: 'numeric' }).format(d)
+          : view === 'years'
+            ? this.yearsText(decade, decade + 9)
+            : this.yearsText(century, century + 99);
     this.title.setAttribute(
       'aria-label',
       `${this.title.textContent}, ${this.t('calendarChooseMonth', 'Choose month and year')}`,
     );
-    this.title.setAttribute('aria-expanded', String(months));
-    this.prev.setAttribute(
-      'aria-label',
-      months
-        ? this.t('calendarPrevYear', 'Previous year')
-        : this.t('calendarPrevMonth', 'Previous month'),
+    this.title.setAttribute('aria-expanded', String(view !== 'days'));
+    // the top level has nothing above it
+    this.title.classList.toggle('gn-cal-title-top', view === 'decades');
+    const labels: Record<View, [string, string, string, string]> = {
+      days: ['calendarPrevMonth', 'Previous month', 'calendarNextMonth', 'Next month'],
+      months: ['calendarPrevYear', 'Previous year', 'calendarNextYear', 'Next year'],
+      years: ['calendarPrevDecade', 'Previous decade', 'calendarNextDecade', 'Next decade'],
+      decades: ['calendarPrevCentury', 'Previous century', 'calendarNextCentury', 'Next century'],
+    };
+    const [pk, pf, nk, nf] = labels[view];
+    this.prev.setAttribute('aria-label', this.t(pk, pf));
+    this.next.setAttribute('aria-label', this.t(nk, nf));
+    this.el.classList.toggle('gn-calendar-months', view !== 'days');
+    this.el.classList.toggle('gn-calendar-years', view === 'years');
+    this.el.classList.toggle('gn-calendar-decades', view === 'decades');
+    this.body.replaceChildren(
+      view === 'days'
+        ? this.dayGrid()
+        : view === 'months'
+          ? this.monthGrid()
+          : view === 'years'
+            ? this.yearGrid()
+            : this.decadeGrid(),
     );
-    this.next.setAttribute(
-      'aria-label',
-      months ? this.t('calendarNextYear', 'Next year') : this.t('calendarNextMonth', 'Next month'),
-    );
-    this.el.classList.toggle('gn-calendar-months', months);
-    this.body.replaceChildren(months ? this.monthGrid() : this.dayGrid());
     if (this.owner && this.open) {
-      if (months) this.owner.removeAttribute('aria-activedescendant');
+      if (view !== 'days') this.owner.removeAttribute('aria-activedescendant');
       else this.owner.setAttribute('aria-activedescendant', this.activeId);
     }
   }
@@ -654,45 +725,113 @@ export class Calendar {
     return grid;
   }
 
-  private monthGrid(): HTMLElement {
+  /** A grid of 12 cells, 3 a row: the months, years or decades view. */
+  private periodGrid(className: string, cellClass: string, cells: PeriodCell[]): HTMLElement {
     const grid = document.createElement('div');
-    grid.className = 'gn-cal-months';
+    grid.className = className;
     grid.setAttribute('role', 'grid');
     grid.setAttribute('aria-labelledby', this.title.id);
-    const name = new Intl.DateTimeFormat(this.locale, { month: 'short' });
-    const year = this.activeDay.getFullYear();
-    const picked = this.o.mode === 'range' ? this.from : this.value;
-    for (let r = 0; r < 4; r++) {
+    for (let r = 0; r < cells.length / 3; r++) {
       const row = document.createElement('div');
       row.className = 'gn-cal-row';
       row.setAttribute('role', 'row');
-      for (let c = 0; c < 3; c++) {
-        const m = r * 3 + c;
+      for (const c of cells.slice(r * 3, r * 3 + 3)) {
         const cell = document.createElement('div');
-        cell.className = 'gn-cal-month';
+        cell.className = cellClass;
         cell.setAttribute('role', 'gridcell');
-        cell.textContent = name.format(new Date(year, m, 1));
-        cell.dataset.month = String(m);
-        const on = !!picked && picked.getFullYear() === year && picked.getMonth() === m;
-        cell.setAttribute('aria-selected', String(on));
-        if (on) cell.classList.add('gn-cal-selected');
-        if (m === this.activeDay.getMonth()) cell.classList.add('gn-cal-active');
-        // a month wholly outside min / max
-        const firstDay = new Date(year, m, 1);
-        const lastDay = new Date(year, m + 1, 0);
-        if (this.isDisabled(firstDay) && this.isDisabled(lastDay)) {
+        cell.textContent = c.label;
+        cell.dataset[c.data[0]] = String(c.data[1]);
+        cell.setAttribute('aria-selected', String(c.selected));
+        if (c.selected) cell.classList.add('gn-cal-selected');
+        if (c.active) cell.classList.add('gn-cal-active');
+        if (c.outside) cell.classList.add('gn-cal-outside');
+        if (c.disabled) {
           cell.classList.add('gn-cal-disabled');
           cell.setAttribute('aria-disabled', 'true');
-        } else
-          cell.addEventListener('click', () => {
-            this.activeDay = this.clamp(addMonths(this.activeDay, m - this.activeDay.getMonth()));
-            this.setView('days');
-          });
+        } else cell.addEventListener('click', c.pick);
         row.appendChild(cell);
       }
       grid.appendChild(row);
     }
     return grid;
+  }
+
+  /** The day picked (the range's start): what the months, years and decades mark. */
+  private get picked(): Date | null {
+    return this.o.mode === 'range' ? this.from : this.value;
+  }
+
+  /** True when no day from `first` to `last` can be picked. */
+  private allDisabled(first: Date, last: Date): boolean {
+    const { min, max } = this.o;
+    return (!!max && first > startOfDay(max)) || (!!min && last < startOfDay(min));
+  }
+
+  /** Moves to `year` (the active month and day kept where they can be) and goes down a level. */
+  private goToYear(year: number, view: View): void {
+    this.activeDay = this.clamp(
+      addMonths(this.activeDay, (year - this.activeDay.getFullYear()) * 12),
+    );
+    this.setView(view);
+  }
+
+  private monthGrid(): HTMLElement {
+    const name = new Intl.DateTimeFormat(this.locale, { month: 'short' });
+    const year = this.activeDay.getFullYear();
+    const picked = this.picked;
+    const cells: PeriodCell[] = [];
+    for (let m = 0; m < 12; m++)
+      cells.push({
+        label: name.format(new Date(year, m, 1)),
+        data: ['month', m],
+        selected: !!picked && picked.getFullYear() === year && picked.getMonth() === m,
+        active: m === this.activeDay.getMonth(),
+        disabled: this.allDisabled(new Date(year, m, 1), new Date(year, m + 1, 0)),
+        pick: () => {
+          this.activeDay = this.clamp(addMonths(this.activeDay, m - this.activeDay.getMonth()));
+          this.setView('days');
+        },
+      });
+    return this.periodGrid('gn-cal-months', 'gn-cal-month', cells);
+  }
+
+  /** The decade's ten years, with the year before and after it, muted. */
+  private yearGrid(): HTMLElement {
+    const year = this.activeDay.getFullYear();
+    const first = startOf(year, 10) - 1;
+    const picked = this.picked;
+    const cells: PeriodCell[] = [];
+    for (let y = first; y < first + 12; y++)
+      cells.push({
+        label: this.yearText(y),
+        data: ['year', y],
+        selected: !!picked && picked.getFullYear() === y,
+        active: y === year,
+        outside: y === first || y === first + 11,
+        disabled: this.allDisabled(new Date(y, 0, 1), new Date(y, 11, 31)),
+        pick: () => this.goToYear(y, 'months'),
+      });
+    return this.periodGrid('gn-cal-months gn-cal-years', 'gn-cal-month gn-cal-year', cells);
+  }
+
+  /** The century's ten decades, with the decade before and after it, muted. */
+  private decadeGrid(): HTMLElement {
+    const year = this.activeDay.getFullYear();
+    const first = startOf(year, 100) - 10;
+    const picked = this.picked;
+    const cells: PeriodCell[] = [];
+    for (let y = first; y < first + 120; y += 10)
+      cells.push({
+        label: this.yearsText(y, y + 9),
+        data: ['decade', y],
+        selected: !!picked && startOf(picked.getFullYear(), 10) === y,
+        active: startOf(year, 10) === y,
+        outside: y === first || y === first + 110,
+        disabled: this.allDisabled(new Date(y, 0, 1), new Date(y + 9, 11, 31)),
+        // the decade's years, the active year moved into it
+        pick: () => this.goToYear(y + (year % 10), 'years'),
+      });
+    return this.periodGrid('gn-cal-months gn-cal-decades', 'gn-cal-month gn-cal-decade', cells);
   }
 
   // -------------------------------------------------------------- time row
