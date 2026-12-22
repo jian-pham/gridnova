@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import { createChart, type ChartHandle, type RangeChartType } from 'gridnova';
+import { controlsFor } from '../docs/controls';
 import { mount, params, type Row, type Scope } from '../support';
 import { chartBox, SALES } from './chart-data';
 
@@ -38,6 +39,21 @@ function chartIn(s: Scope, options: Parameters<typeof createChart<Row>>[1], heig
   s.onCleanup(() => chart.destroy());
   return chart;
 }
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...controlsFor('ChartOptions', ['type', 'title', 'tools', 'tooltip', 'legendToggle', 'animate'], {
+    args: { title: 'Sales by region' },
+  }),
+  parameters: params(
+    "Change the options in Controls: the kind of chart, the title, the head's tools, the tips, the legend toggle and the grow-in motion.",
+    [{ type: 'pie', tools: true, tooltip: false, legendToggle: false, animate: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      chartIn(s, { ...args, data: SALES, category: 'month', series: REGIONS });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(
