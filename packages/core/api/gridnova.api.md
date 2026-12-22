@@ -358,21 +358,17 @@ export interface ChartFormat {
 export interface ChartHandle<R = Record<string, unknown>> {
     destroy(): void;
     download(format?: 'png' | 'svg', fileName?: string): Promise<void>;
-    // (undocumented)
     readonly element: HTMLElement;
     getData(): RangeChartData;
-    // (undocumented)
     getFormat(): ChartFormat;
     resize(): void;
     setData(data: R[]): void;
     setFormat(format: ChartFormat): void;
     setOptions(options: Partial<Omit<ChartOptions<R>, 'data'>>): void;
-    // (undocumented)
     setType(type: RangeChartType): void;
     toCanvas(scale?: number): Promise<HTMLCanvasElement>;
     toPng(scale?: number): Promise<Blob>;
     toSvg(): string;
-    // (undocumented)
     readonly type: RangeChartType;
 }
 

@@ -100,8 +100,11 @@ export interface ChartOptions<R = Record<string, unknown>> {
 
 /** A standalone chart. */
 export interface ChartHandle<R = Record<string, unknown>> {
+  /** The chart's root element, inside the element it was created in. */
   readonly element: HTMLElement;
+  /** The chart type shown now. */
   readonly type: RangeChartType;
+  /** Switches to another chart type. Does not fire `onTypeChange`, which is for the user's pick. */
   setType(type: RangeChartType): void;
   /** New rows; the series and category stay (unless `options` change them). */
   setData(data: R[]): void;
@@ -109,6 +112,7 @@ export interface ChartHandle<R = Record<string, unknown>> {
   setOptions(options: Partial<Omit<ChartOptions<R>, 'data'>>): void;
   /** Changes how the chart looks; merged into the current format. */
   setFormat(format: ChartFormat): void;
+  /** The current format: what `setFormat` and the chart's menu have set. */
   getFormat(): ChartFormat;
   /** The numbers as charted: categories and series (hidden ones included). */
   getData(): RangeChartData;
