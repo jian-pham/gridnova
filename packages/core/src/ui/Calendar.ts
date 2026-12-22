@@ -220,8 +220,17 @@ export class Calendar {
       }
     });
 
-    el.append(head, this.body);
-    if (o.time) el.appendChild(this.timeRow());
+    if (o.time) {
+      // date-time: the days on the start side, the time beside them, the buttons under both
+      el.classList.add('gn-calendar-time');
+      const days = document.createElement('div');
+      days.className = 'gn-cal-main';
+      days.append(head, this.body);
+      const panes = document.createElement('div');
+      panes.className = 'gn-cal-panes';
+      panes.append(days, this.timeRow());
+      el.appendChild(panes);
+    } else el.append(head, this.body);
 
     const foot = document.createElement('div');
     foot.className = 'gn-cal-foot';
