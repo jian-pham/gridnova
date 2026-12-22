@@ -223,12 +223,18 @@ Any rows with a start get bars; tree data only adds the summary bars.
   The header keeps the column's name for screen readers.
 - From the keyboard, Alt+arrows move a focused bar (see Dragging), or edit the start and end
   columns.
-- Copy and export see the column's own value (its `field`, blank without one), not the bar.
+- Copy sees the column's own value (its `field`, blank without one), not the bar.
+- Exports write each row's dates (`Mar 2, 2026 – Mar 4, 2026`, one date for a milestone) in CSV,
+  Excel and Word. The PDF and the printed page draw the bar instead, in its colour (`color`, when
+  it is a hex, `rgb()` or named colour; else the accent), on an axis over the rows exported (or
+  `from` to `to`); a milestone is a diamond and a tree parent's summary a thin dark bar. The
+  printed bars are classes, not inline styles, and carry the dates as their name for screen
+  readers.
 - A `headerRenderer` on the column replaces the date scale.
 
 ## Not built yet
 
-Drawing the bars in Excel or PDF export.
+In exports: the scale, the links, progress and days off. In Excel, bars as filled cells.
 
 ## State
 
