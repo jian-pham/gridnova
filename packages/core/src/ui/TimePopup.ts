@@ -1,6 +1,6 @@
 import { placePopup } from './elements';
 import { textOf, type TextSource } from './texts';
-import { TimeField } from './TimeField';
+import { TimeWheel } from './TimeWheel';
 
 /** Options of a `TimePopup`. */
 export interface TimePopupOptions {
@@ -14,9 +14,7 @@ export interface TimePopupOptions {
   /** No Clear button (a required column). */
   noClear?: boolean;
   rtl?: boolean;
-  /** Reads a pasted time as seconds since midnight. */
-  parse?: (text: string) => number | null;
-  /** The boxes changed: what they hold (null: empty, undefined: no valid time). */
+  /** The columns changed: what they pick (null: nothing, undefined: no hour). */
   onChange?: (seconds: number | null | undefined) => void;
   /** Now: the current time, set in the boxes. */
   onNow?: (seconds: number) => void;
@@ -30,14 +28,14 @@ export interface TimePopupOptions {
 let popupSeq = 0;
 
 /**
- * The time editor's popup, laid out as the calendar is: hours, minutes and seconds boxes with
- * an up and a down arrow on each (and AM / PM), then Now and Clear, Cancel and OK. It opens
+ * The time editor's popup, laid out as the calendar is: hours, minutes and seconds in scrolling
+ * columns with an arrow over and under each (and AM / PM), then Now and Clear, Cancel and OK. It opens
  * under its anchor; a press outside it, a scroll under it or a resize closes it.
  */
 export class TimePopup {
   readonly el: HTMLDivElement;
   readonly id: string;
-  readonly field: TimeField;
+  readonly field: TimeWheel;
   private anchor?: HTMLElement;
   private owner?: HTMLElement;
 
@@ -53,14 +51,11 @@ export class TimePopup {
     el.setAttribute('aria-label', t('timeDialog', 'Choose time'));
     if (o.rtl) el.dir = 'rtl';
 
-    this.field = new TimeField({
+    this.field = new TimeWheel({
       api: o.api,
       hour12: o.hour12,
       periods: o.periods,
-      seconds: true,
       step: o.step,
-      spinners: true,
-      parse: o.parse,
       onChange: () => o.onChange?.(this.field.value),
     });
     const body = document.createElement('div');
@@ -89,10 +84,10 @@ export class TimePopup {
 
     el.addEventListener('mousedown', (e) => {
       e.stopPropagation(); // not a press on the grid
-      if (!(e.target instanceof HTMLInputElement) && e.target !== this.field.period)
-        e.preventDefault();
+      // a press in a column lets it take the focus (its keys); elsewhere the owner keeps it
+      if (!(e.target as Element).closest?.('.gn-time-list')) e.preventDefault();
     });
-    // the keys the boxes leave: Enter is OK, Escape closes; none reach the grid but Tab
+    // the keys the columns leave: Enter is OK, Escape closes; none reach the grid but Tab
     el.addEventListener('keydown', (e) => {
       if (e.isComposing || e.key === 'Tab') return;
       e.stopPropagation();
@@ -139,6 +134,8 @@ export class TimePopup {
     let left = this.o.rtl ? r.right - w : r.left;
     left = Math.max(4, Math.min(left, window.innerWidth - w - 4));
     placePopup(this.el, r, left);
+    // the picked values in the middle of their columns, now that they have a height
+    this.field.center();
   }
 
   private readonly away = (e: Event): void => {
