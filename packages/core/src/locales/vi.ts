@@ -426,6 +426,8 @@ export const vi: LocaleText = {
   protectedCell: 'Ô đang được bảo vệ. Bỏ bảo vệ trang tính để sửa.',
   menuLockCells: 'Khóa ô',
   linkOpenHint: 'Ctrl+nhấp hoặc Ctrl+Enter để mở liên kết',
+  timelineAfter: 'sau {tasks}',
+  timelineLate: 'bắt đầu quá sớm',
 };
 
 /** For the `locale` option: numbers and dates as written in Vietnam. */

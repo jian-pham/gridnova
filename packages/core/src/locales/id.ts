@@ -423,6 +423,8 @@ export const id: LocaleText = {
   protectedCell: 'Sel ini dilindungi. Buka proteksi lembar untuk mengubahnya.',
   menuLockCells: 'Terkunci',
   linkOpenHint: 'Ctrl+klik atau Ctrl+Enter untuk membuka tautan',
+  timelineAfter: 'setelah {tasks}',
+  timelineLate: 'mulai terlalu awal',
 };
 
 /** For the `locale` option: numbers and dates as written in Indonesia. */

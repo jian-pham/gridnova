@@ -424,6 +424,8 @@ export const nl: LocaleText = {
   protectedCell: 'De cel is beveiligd. Hef de bladbeveiliging op om de cel te wijzigen.',
   menuLockCells: 'Vergrendeld',
   linkOpenHint: 'Ctrl+klik of Ctrl+Enter om de koppeling te openen',
+  timelineAfter: 'na {tasks}',
+  timelineLate: 'begint te vroeg',
 };
 
 /** For the `locale` option: numbers and dates as written in the Netherlands. */

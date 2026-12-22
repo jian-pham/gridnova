@@ -443,8 +443,11 @@ milestones, tree parents as summary bars, and bars dragged to change their dates
 through the start and end columns, so undo, change tracking and the edit guards apply). It
 brought the **header registry** (`contributes.headers`): a module draws the header of the
 columns of its renderer, unless the column has a `headerRenderer`. `gridnova` registers
-it, `gridnova/lite` does not. Not built: dependency arrows, a critical path, working days,
-moving bars from the keyboard, bars in export. A resource scheduler (many events on one row)
+it, `gridnova/lite` does not. Dependency arrows (finish to start, from each row's
+`dependsOn` ids) are drawn in one layer over the column's rows in view, by the module's
+service after each paint; they only show, nothing is rescheduled. Not built: other link
+types, drawing links, moving the tasks that wait, a critical path, working days, moving bars
+from the keyboard, bars in export. A resource scheduler (many events on one row)
 needs an events model the grid does not have, and is not started. It becomes a
 package of its own (`@gridnova/gantt`, in this repository, with
 `peerDependencies: { gridnova: '^1' }`) once it has users and outgrows a module. Engines

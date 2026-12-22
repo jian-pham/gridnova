@@ -422,6 +422,8 @@ export const th: LocaleText = {
   protectedCell: 'เซลล์นี้ถูกป้องกัน ยกเลิกการป้องกันแผ่นงานเพื่อแก้ไข',
   menuLockCells: 'ล็อก',
   linkOpenHint: 'Ctrl+คลิก หรือ Ctrl+Enter เพื่อเปิดลิงก์',
+  timelineAfter: 'หลัง {tasks}',
+  timelineLate: 'เริ่มเร็วเกินไป',
 };
 
 /** For the `locale` option: numbers and dates as written in Thailand. */

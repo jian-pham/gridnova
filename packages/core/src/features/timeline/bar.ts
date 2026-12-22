@@ -15,6 +15,7 @@ import {
   type Range,
   type Span,
 } from './time';
+import { predecessorIds } from './links';
 
 /** Draws the bar of one row: `renderer: 'timeline'`. */
 export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null {
@@ -40,10 +41,18 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
     ? dateText(span.start, g.opts.locale)
     : `${dateText(span.start, g.opts.locale)} – ${dateText(lastDay(span), g.opts.locale)}`;
 
+  // the arrows are drawn for the eye: the name says which tasks this one waits for
+  const after = o.dependsOn ? waitsFor(g, o, p.node, span) : null;
+  const notes = [dates];
+  if (after?.names.length) notes.push(g.text('timelineAfter', { tasks: after.names.join(', ') }));
+  if (after?.late) notes.push(g.text('timelineLate'));
+
   const bar = el('div', 'gn-timeline-bar', box);
   bar.setAttribute('role', 'img');
-  bar.setAttribute('aria-label', label ? `${label}: ${dates}` : dates);
-  bar.title = label ? `${label}\n${dates}` : dates;
+  const text = notes.join('; ');
+  bar.setAttribute('aria-label', label ? `${label}: ${text}` : text);
+  bar.title = [label, ...notes].filter(Boolean).join('\n');
+  if (after?.late) bar.classList.add('gn-timeline-late');
   if (color) bar.style.setProperty('--gn-timeline-color', color);
   if (span.milestone) {
     bar.classList.add('gn-timeline-milestone');
@@ -68,6 +77,28 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
     bar.addEventListener('mousedown', (e) => e.stopPropagation());
   }
   return box;
+}
+
+/**
+ * The tasks a row waits for (`dependsOn`) that are rows of the grid: their names (label,
+ * else id), and whether this one starts before one of them ends.
+ */
+function waitsFor<T>(
+  g: GridCore<T>,
+  o: TimelineOptions<T>,
+  node: RowNode<T>,
+  span: Span,
+): { names: string[]; late: boolean } {
+  const names: string[] = [];
+  let late = false;
+  for (const id of predecessorIds(getPath(node.data, o.dependsOn!))) {
+    const other = g.rows.get(id);
+    if (!other || other === node) continue;
+    names.push(labelOf(o, other.data) || id);
+    const s = spanOf(o, other);
+    if (s && span.start < s.end) late = true;
+  }
+  return { names, late };
 }
 
 /** The last day a span covers, for people: an end without a time is its own day. */

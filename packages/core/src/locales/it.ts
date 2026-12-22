@@ -424,6 +424,8 @@ export const it: LocaleText = {
   protectedCell: 'La cella è protetta. Rimuovi la protezione del foglio per modificarla.',
   menuLockCells: 'Bloccata',
   linkOpenHint: 'Ctrl+clic o Ctrl+Invio per aprire il link',
+  timelineAfter: 'dopo {tasks}',
+  timelineLate: 'inizia troppo presto',
 };
 
 /** For the `locale` option: numbers and dates as written in Italy. */

@@ -3325,6 +3325,7 @@ createGrid(el, {
 | `start`           | required                      | The row's property with the start: a `Date`, a timestamp or text (`'2026-03-01'`)                       |
 | `end`             |                               | The row's property with the end. An end without a time covers its whole day. No end: a milestone        |
 | `progress`        |                               | The row's property with the share done, 0 to 100: the darker part of the bar                            |
+| `dependsOn`       |                               | The row's property with the ids of the tasks it waits for: an array, or text (`'3, 7'`). See below      |
 | `label`           |                               | Text in the bar: a property of the row, or `(row) => string`                                            |
 | `color`           | `--gn-accent`                 | A CSS colour, or `(row) => string`; also as CSS: `--gn-timeline-color`                                  |
 | `from`, `to`      | the rows' dates, a day around | The first and last day shown, whole days                                                                |
@@ -3336,9 +3337,10 @@ createGrid(el, {
 - **The header** shows two rows of dates in the grid's `locale`: months over days or weeks, or years over months. Its name stays for screen readers. A `headerRenderer` of the column replaces the scale.
 - **Tree data.** A parent without dates of its own is drawn as a thin summary bar from its children's earliest start to their latest end; it follows them when they change, and is not dragged.
 - **Dragging.** Pressing the middle of a bar and dragging moves it; the ends move the start or the end. Steps are whole days, the time of day stays, and an end never passes the other. Letting go writes the dates, in the form they were read (`Date`, timestamp or text), as one edit: tracked, undoable, with `cellValueChanged` for each column. Escape during the drag leaves them. Dragging needs columns for `start` and `end` (hidden ones count) whose cells are editable, since the drag writes through them; `editable: false` on the timeline column or `draggable: false` turn it off.
-- **Accessibility.** Each bar is an image named by its label and dates (`Dig: Mar 2, 2026 – Mar 4, 2026`). Dragging needs a pointer: edit the start and end columns from the keyboard.
+- **Dependencies.** With `dependsOn`, an arrow runs from the end of each task a row waits for to the start of the row (finish to start). When the row starts before that task ends, the arrow turns back between the rows and is red and dashed. Arrows only show: a drag that breaks a link moves nothing else and is not refused. Ids are row ids (`getRowId`); a task that is filtered out, under a closed parent or not in the grid draws no arrow. The arrows are drawn over the rows in view, so they follow scrolling, drags and edits; links are changed through the `dependsOn` field (a column of it, `updateRow`).
+- **Accessibility.** Each bar is an image named by its label and dates (`Dig: Mar 2, 2026 – Mar 4, 2026`), then the tasks it waits for and whether it starts too early (`; after Dig; starts too early`, texts `timelineAfter` and `timelineLate`); the arrows are hidden from screen readers. Dragging needs a pointer: edit the start and end columns from the keyboard.
 - **Copy and export** see the column's own value (its `field`, blank without one), not the bar.
-- **Not built yet:** dependency arrows between tasks, a critical path, working days and holidays, moving bars with the keyboard, and drawing the bars in Excel or PDF export.
+- **Not built yet:** other link types (start to start, finish to finish), drawing links with the pointer, moving the tasks that wait when one moves, a critical path, working days and holidays, moving bars with the keyboard, and drawing the bars in Excel or PDF export.
 
 ## Column spans
 

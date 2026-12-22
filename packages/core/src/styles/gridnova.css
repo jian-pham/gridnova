@@ -3779,6 +3779,34 @@ gn-grid {
   right: 0;
 }
 
+/* dependency arrows: one layer over the column's rows in view, under the pointer */
+.gn-timeline-links {
+  position: absolute;
+  z-index: 2;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.gn-timeline-link {
+  fill: none;
+  stroke: var(--gn-fg-muted);
+  stroke-width: 1.25;
+}
+
+.gn-timeline-head {
+  fill: var(--gn-fg-muted);
+}
+
+/* the task starts before the one it waits for ends: red, and dashed for those who see no red */
+.gn-timeline-link.gn-timeline-link-late {
+  stroke: var(--gn-deleted);
+  stroke-dasharray: 4 3;
+}
+
+.gn-timeline-head.gn-timeline-link-late {
+  fill: var(--gn-deleted);
+}
+
 .gn-timeline-tier {
   position: absolute;
   left: 0;
@@ -3837,6 +3865,22 @@ gn-grid {
 
   .gn-timeline-today {
     border-left-color: CanvasText;
+  }
+
+  .gn-timeline-link {
+    stroke: CanvasText;
+  }
+
+  .gn-timeline-head {
+    fill: CanvasText;
+  }
+
+  .gn-timeline-link.gn-timeline-link-late {
+    stroke: Mark;
+  }
+
+  .gn-timeline-head.gn-timeline-link-late {
+    fill: Mark;
   }
 }
 
