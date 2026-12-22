@@ -286,6 +286,7 @@ registered. It is not published until it holds only the display table (phase 6, 
 | Formula bar, server rows, pivot | 376.4 KB / 122.2 KB       | formula bar into sheet; serverRows; PivotService into pivot    | 186.5 KB gzip   |
 | Small option modules            | 370.1 KB / 120.4 KB       | flash, alignedGrids, responsive, lazyTree                      | 187.0 KB gzip   |
 | Formula engine                  | 361.6 KB / 117.2 KB       | the formula parser and evaluator (formulaEngine)               | 191.5 KB gzip   |
+| Sheet menus                     | 359.1 KB / 116.5 KB       | the spreadsheet items of the cell and row number menus         | 191.7 KB gzip   |
 
 Phase 0 built:
 
@@ -374,6 +375,12 @@ the functions module fills the library. Formula columns, typed formulas, spreads
 functions) requires it. `gridnova/lite` registers it, so lite apps see no change (lite grew
 0.5 KB gzip: the host and the module). The spill and cell-reading logic of `ColumnModel` stays
 in the core for now. Display grid: 117.2 KB gzip.
+
+The spreadsheet's items in the cell menu and the row number menu (insert and delete columns
+and rows, merge, freeze panes, hide rows) moved to `features/sheet/sheetMenu.ts`; the cell
+menu asks the sheet module's service for them. Spreadsheet mode already needs that module. The
+rest of the cell menu (notes, formatting, row moves, fill series) stays in the core. Display
+grid: 116.5 KB gzip.
 
 **The texts of each module are not split.** Measured key by key, only about 3 KB minified
 (about 1 KB gzip) of `core/locale.ts` is used by one module alone; the rest is read by the

@@ -1,4 +1,4 @@
-import type { ColumnDef, RowData, RowNode } from '../../types';
+import type { ColumnDef, MenuItem, RowData, RowNode } from '../../types';
 import type { GridCore } from '../../core/GridCore';
 import type { Column, ColumnModel } from '../../model/ColumnModel';
 import type { CellChange, History } from '../../model/History';
@@ -7,6 +7,7 @@ import { rewriteModel, rewriteText, type Rewrite } from '../../formula/rewriteMo
 import type { Merge } from '../../services/SheetService';
 import type { FeatureService } from '../../core/modules';
 import { FormulaBar } from './FormulaBar';
+import { rowNumberItems, sheetItems } from './sheetMenu';
 import { sheetOptions } from '../../ui/SheetBar';
 
 declare module '../../core/modules' {
@@ -64,6 +65,16 @@ export class SheetEditing<T> implements FeatureService {
 
   beforeLayout(): void {
     this.bar.render();
+  }
+
+  /** The spreadsheet's items in a cell's menu: columns, rows, merging, freeze panes. */
+  cellMenuItems(node: RowNode<T>, col: Column<T>, rowIndex: number): MenuItem[] {
+    return sheetItems(this.g, node, col, rowIndex);
+  }
+
+  /** The menu of a row number: insert, delete, move, hide and show rows. */
+  rowNumberMenuItems(node: RowNode<T>, rowIndex: number): MenuItem[] {
+    return rowNumberItems(this.g, node, rowIndex);
   }
 
   // ------------------------------------------------------------ undo
