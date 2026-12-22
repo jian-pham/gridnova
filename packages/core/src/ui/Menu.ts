@@ -83,6 +83,7 @@ export class Menu<T> {
       row.setAttribute('role', item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem');
       row.tabIndex = -1;
       if (item.id) row.dataset.id = item.id;
+      if (item.level) row.style.setProperty('--gn-menu-level', String(item.level));
       if (item.className) row.classList.add(...item.className.split(/\s+/).filter(Boolean));
       if (item.checked !== undefined) row.setAttribute('aria-checked', String(item.checked));
       if (item.disabled) {
@@ -90,7 +91,8 @@ export class Menu<T> {
         row.setAttribute('aria-disabled', 'true');
       }
       const icon = el('span', 'gn-menu-icon', row);
-      if (item.checked) icon.classList.add('gn-menu-check');
+      if (item.checked === 'mixed') icon.classList.add('gn-menu-mixed');
+      else if (item.checked) icon.classList.add('gn-menu-check');
       else if (item.icon) icon.appendChild(renderIcon(item.icon));
       el('span', 'gn-menu-label', row).textContent = item.label;
       if (item.hint) el('span', 'gn-menu-hint', row).textContent = item.hint;

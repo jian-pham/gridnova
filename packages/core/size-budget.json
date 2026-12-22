@@ -35,14 +35,14 @@
     {
       "name": "gridnova/lite + modules/pdf",
       "code": "import { createGrid } from 'gridnova/lite'; import { pdfModule } from 'gridnova/modules/pdf'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [pdfModule] });",
-      "maxMinified": 642048,
-      "maxGzip": 211968
+      "maxMinified": 644096,
+      "maxGzip": 212992
     },
     {
       "name": "gridnova/lite + modules/word",
       "code": "import { createGrid } from 'gridnova/lite'; import { wordModule } from 'gridnova/modules/word'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [wordModule] });",
       "maxMinified": 635904,
-      "maxGzip": 206848
+      "maxGzip": 207872
     },
     {
       "name": "gridnova/lite + modules/charts",
@@ -59,8 +59,8 @@
     {
       "name": "gridnova/lite + modules/formulas",
       "code": "import { createGrid } from 'gridnova/lite'; import { formulaModule } from 'gridnova/modules/formulas'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [formulaModule] });",
-      "maxMinified": 646144,
-      "maxGzip": 210944
+      "maxMinified": 648192,
+      "maxGzip": 211968
     },
     {
       "name": "gridnova/lite + modules/clipboard-html",
@@ -71,8 +71,8 @@
     {
       "name": "gridnova/lite + modules/ai",
       "code": "import { createGrid } from 'gridnova/lite'; import { aiModule } from 'gridnova/modules/ai'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [aiModule] });",
-      "maxMinified": 648192,
-      "maxGzip": 209920
+      "maxMinified": 650240,
+      "maxGzip": 210944
     },
     {
       "name": "gridnova/lite + gridnova/modules (all)",

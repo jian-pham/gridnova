@@ -2651,7 +2651,7 @@ export type LocaleText = typeof DEFAULT_LOCALE_TEXT;
 // @public (undocumented)
 export interface MenuEntry {
     action?: () => void;
-    checked?: boolean;
+    checked?: boolean | 'mixed';
     className?: string;
     // (undocumented)
     disabled?: boolean;
@@ -2662,6 +2662,7 @@ export interface MenuEntry {
     keepOpen?: boolean;
     // (undocumented)
     label: string;
+    level?: number;
 }
 
 // @public

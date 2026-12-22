@@ -1630,6 +1630,24 @@
   mask: var(--gn-icon-check) center / contain no-repeat;
 }
 
+/* some of what the item stands for is on: a header group with some of its columns shown */
+.gn-menu-mixed::before {
+  content: '';
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+/* items in a tree (the column list's header groups): each level one step further in */
+.gn-menu-item[style*='--gn-menu-level'] {
+  padding-inline-start: calc(8px + var(--gn-menu-level) * 16px);
+}
+
+.gn-menu-column-group .gn-menu-label {
+  font-weight: 600;
+}
+
 .gn-menu-label {
   flex: 1;
   overflow: hidden;
@@ -7108,6 +7126,7 @@ a.gn-file-name:hover {
   .gn-sort::before,
   .gn-toggle::before,
   .gn-menu-check::before,
+  .gn-menu-mixed::before,
   .gn-menu-parent::after,
   .gn-filter-btn::before,
   .gn-select::after,

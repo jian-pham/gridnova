@@ -150,6 +150,65 @@ describe('header menu', () => {
     expect(menu()).toBeNull();
   });
 
+  it('lists header groups as a tree above their columns', () => {
+    grid = make({
+      columns: [
+        { field: 'name' },
+        {
+          header: 'Details',
+          groupId: 'details',
+          children: [
+            { field: 'team' },
+            { header: 'Numbers', groupId: 'numbers', children: [{ field: 'qty', type: 'number' }] },
+          ],
+        },
+      ],
+    });
+    rightClick(header('name'));
+    item('columns').click();
+    const sub = () => host.querySelectorAll<HTMLElement>('.gn-menu')[1];
+    const rows = () => [...sub().querySelectorAll<HTMLElement>(':scope > .gn-menu-item')];
+    expect(rows().map((r) => [r.dataset.id, r.style.getPropertyValue('--gn-menu-level')])).toEqual([
+      ['column:name', ''],
+      ['columnGroup:details', ''],
+      ['column:team', '1'],
+      ['columnGroup:numbers', '1'],
+      ['column:qty', '2'],
+      ['showAll', ''],
+    ]);
+    const hidden = (id: string) => grid.getColumns().find((c) => c.colId === id)?.hidden;
+    const mark = (id: string) => item(id, sub()).getAttribute('aria-checked');
+    expect(mark('columnGroup:details')).toBe('true');
+
+    // one column of a group hidden: the group's mark is mixed
+    item('column:qty', sub()).click();
+    expect([mark('columnGroup:numbers'), mark('columnGroup:details')]).toEqual(['false', 'mixed']);
+    expect(item('columnGroup:details', sub()).querySelector('.gn-menu-mixed')).not.toBeNull();
+
+    // a mixed group shows all its columns
+    item('columnGroup:details', sub()).click();
+    expect(hidden('qty')).toBe(false);
+    expect(mark('columnGroup:details')).toBe('true');
+
+    // a group with all its columns shown hides them all
+    item('columnGroup:details', sub()).click();
+    expect([hidden('team'), hidden('qty'), hidden('name')]).toEqual([true, true, false]);
+    expect(mark('columnGroup:details')).toBe('false');
+    expect(host.querySelectorAll('.gn-menu')).toHaveLength(2);
+  });
+
+  it('does not let a group hide the last columns shown', () => {
+    grid = make({
+      columns: [
+        { header: 'All', groupId: 'all', children: [{ field: 'name' }, { field: 'team' }] },
+      ],
+    });
+    rightClick(header('name'));
+    item('columns').click();
+    const sub = host.querySelectorAll<HTMLElement>('.gn-menu')[1];
+    expect(item('columnGroup:all', sub).getAttribute('aria-disabled')).toBe('true');
+  });
+
   it('closes after an item without keepOpen, and keeps it open with it', () => {
     const plain = vi.fn();
     const stay: { label: string; keepOpen: boolean; checked: boolean; action: () => void } = {

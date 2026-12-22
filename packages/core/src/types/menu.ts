@@ -14,8 +14,13 @@ export interface MenuEntry {
   icon?: IconSpec;
   /** Text shown on the right, e.g. a shortcut. */
   hint?: string;
-  /** Shows a check mark. */
-  checked?: boolean;
+  /**
+   * Shows a check mark. `'mixed'` shows a dash instead, for an item that stands for several
+   * things of which only some are on (a header group in the column list).
+   */
+  checked?: boolean | 'mixed';
+  /** How far in the item sits, for a tree of items such as the column list: 0, 1, 2… */
+  level?: number;
   disabled?: boolean;
   /** Extra class on the item. */
   className?: string;
