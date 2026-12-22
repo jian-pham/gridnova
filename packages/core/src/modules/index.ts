@@ -32,6 +32,7 @@ import { filterMenuModule } from './filter-menu';
 import { editorsModule } from './editors';
 import { renderersModule } from './renderers';
 import { timelineModule } from './timeline';
+import { schedulerModule } from './scheduler';
 
 export * from './excel';
 export * from './pdf';
@@ -64,6 +65,7 @@ export * from './filter-menu';
 export * from './editors';
 export * from './renderers';
 export * from './timeline';
+export * from './scheduler';
 // a Kanban board without a grid (no module to register)
 export * from './kanban';
 
@@ -100,4 +102,5 @@ export const allModules: readonly GridModule[] = [
   editorsModule,
   renderersModule,
   timelineModule,
+  schedulerModule,
 ];

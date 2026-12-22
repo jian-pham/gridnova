@@ -15,22 +15,8 @@ export {
   type Range,
   type ReadField,
   type Span,
+  writeLike,
 } from '../../utils/days';
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/**
- * A day number written back in the form `like` was read: a `Date`, a timestamp, or text
- * (`'2026-03-01'`, with the time when `like` had one).
- */
-export function writeLike(like: unknown, n: number): unknown {
-  const d = fromDayNumber(n);
-  if (like instanceof Date) return d;
-  if (typeof like === 'number') return d.getTime();
-  const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  if (typeof like === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(like.trim())) return day;
-  return `${day}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 const ranges = new WeakMap<Column<unknown>, { version: number; range: Range }>();
 

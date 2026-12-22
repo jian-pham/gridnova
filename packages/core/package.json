@@ -170,6 +170,10 @@
       "types": "./dist/modules/timeline.d.ts",
       "import": "./dist/modules/timeline.js"
     },
+    "./modules/scheduler": {
+      "types": "./dist/modules/scheduler.d.ts",
+      "import": "./dist/modules/scheduler.js"
+    },
     "./modules/kanban": {
       "types": "./dist/modules/kanban.d.ts",
       "import": "./dist/modules/kanban.js"

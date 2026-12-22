@@ -432,6 +432,28 @@ export const DEFAULT_LOCALE_TEXT = {
   timelineRemoveLink: 'Remove link {from} → {to}',
   /** A timeline bar on the critical path (`criticalPath`), for screen readers. */
   timelineCritical: 'critical',
+  /** The menu item of a scheduler row that adds an event there (empty space, or the menu key). */
+  schedulerNew: 'New event',
+  /** The menu item of a scheduler event that moves it one snap earlier. */
+  schedulerEarlier: 'Earlier',
+  /** The menu item of a scheduler event that moves it one snap later. */
+  schedulerLater: 'Later',
+  /** The menu item of a scheduler event that makes it one snap longer. */
+  schedulerLonger: 'Longer',
+  /** The menu item of a scheduler event that makes it one snap shorter. */
+  schedulerShorter: 'Shorter',
+  /** The menu item of a scheduler event that moves it to the row above or below. */
+  schedulerMoveTo: 'Move to {resource}',
+  /** The menu item of a scheduler event that removes it. */
+  schedulerDelete: 'Delete event',
+  /** Read out after a scheduler event was added. */
+  schedulerAdded: 'added',
+  /** Read out after a scheduler event was removed. */
+  schedulerRemoved: 'removed',
+  /** Read out with the scheduler event the keyboard goes to: its place among the row's events. */
+  schedulerEventOf: '{index} of {count}',
+  /** Read out when Enter is pressed on a scheduler row without events. */
+  schedulerNoEvents: 'No events',
   /** The Kanban board's name for screen readers (`createKanban`, unless `label` is given). */
   kanbanBoard: 'Board',
   /** The card count of a Kanban lane or swimlane, read with its header. */

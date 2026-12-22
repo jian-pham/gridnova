@@ -4,6 +4,7 @@
 import type { Column } from '../model/ColumnModel';
 import type { RowNode } from '../types';
 import { spanOf, spanRange, spanText } from '../utils/days';
+import { schedulerCells } from './schedulerCells';
 
 /** Where a row's bar lies in its cell, as shares of the cell's width (0 to 1). */
 export interface TimelineBar {
@@ -30,7 +31,8 @@ const SAFE_COLOR = /^(#[0-9a-f]{3,8}|rgba?\(\s*[\d.%\s,/]+\)|[a-z]{3,20})$/i;
 
 /**
  * The timeline columns among `cols`, each with a function from a row to its cell. The axis
- * runs over `rows` (or the column's `from` and `to`), as on screen.
+ * runs over `rows` (or the column's `from` and `to`), as on screen. Scheduler columns
+ * (`renderer: 'scheduler'`) come too, as their events' text without a bar.
  */
 export function timelineCells<T>(
   cols: readonly Column<T>[],
@@ -63,5 +65,7 @@ export function timelineCells<T>(
       };
     });
   }
+  for (const [c, text] of schedulerCells(cols, locale))
+    out.set(c, (node) => ({ text: text(node), bar: null }));
   return out;
 }

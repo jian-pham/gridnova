@@ -346,6 +346,9 @@ export const rowFormModule: GridModule<'rowForm'>;
 // @public
 export type RunLook = Omit<RichTextRun, 'text'>;
 
+// @public
+export const schedulerModule: GridModule<'scheduler'>;
+
 // Warning: (ae-forgotten-export) The symbol "RowData" needs to be exported by the entry point modules.d.ts
 // Warning: (ae-forgotten-export) The symbol "DataSourceParams" needs to be exported by the entry point modules.d.ts
 // Warning: (ae-forgotten-export) The symbol "AggregateFn" needs to be exported by the entry point modules.d.ts
