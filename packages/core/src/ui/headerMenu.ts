@@ -43,10 +43,17 @@ function pinItems<T>(g: GridCore<T>, cols: Column<T>[], t: (k: TextKey) => strin
  * columns, which sit one step further in. A group's mark is on when all its columns are
  * shown, off when none are, and mixed between; choosing it shows them all, or hides them all
  * when they are all shown. The button before a group hides its columns from the list and
- * shows them again. A group split by a column moved out of it is listed once for each
+ * shows them again; the grid keeps which groups are folded for the next time the list opens.
+ * A group split by a column moved out of it is listed once for each
  * part, and each part shows and hides its own columns.
  */
+/** The ids of the header groups folded in a grid's column list, kept between openings. */
+const foldedGroups = new WeakMap<object, Set<string>>();
+
 function columnsItem<T>(g: GridCore<T>, t: (k: TextKey) => string): MenuItem {
+  let folded = foldedGroups.get(g);
+  if (!folded) foldedGroups.set(g, (folded = new Set()));
+  const folds = folded;
   const current = (ids: string[]) =>
     ids.map((id) => g.columns.get(id)).filter((c): c is Column<T> => !!c);
   const ids = g.columns.all.filter((c) => c.isData).map((c) => c.colId);
@@ -72,15 +79,23 @@ function columnsItem<T>(g: GridCore<T>, t: (k: TextKey) => string): MenuItem {
       const base = `columnGroup:${g.columns.groupIdOf(def) ?? def.header ?? k}`;
       const n = (seen.get(base) ?? 0) + 1;
       seen.set(base, n);
+      const id = n > 1 ? `${base}:${n}` : base;
       const row: GroupRow = {
         def,
         colIds: [],
         entry: {
-          id: n > 1 ? `${base}:${n}` : base,
+          id,
           label: def.header ?? '',
           className: 'gn-menu-column gn-menu-column-group',
           keepOpen: true,
-          expanded: true,
+          // the menu sets it when the group is folded or unfolded
+          get expanded() {
+            return !folds.has(id);
+          },
+          set expanded(open: boolean) {
+            if (open) folds.delete(id);
+            else folds.add(id);
+          },
           ...(k ? { level: k } : {}),
           action: () => {
             const under = current(row.colIds);
