@@ -3,11 +3,15 @@
  * goes away, small toolbar and log widgets, and demo data. Stories stay self-contained otherwise.
  */
 import {
+  createCalendar,
   createChart,
   createGrid,
   createWorkbook,
   type ChartHandle,
   type ChartOptions,
+  type CalendarEvent,
+  type EventCalendarHandle,
+  type EventCalendarOptions,
   type Workbook,
   type WorkbookOptions,
   type ColumnDef,
@@ -64,6 +68,14 @@ export interface Scope {
     options: ChartOptions<R>,
     box?: { height?: number; parent?: HTMLElement },
   ): ChartHandle<R>;
+  /**
+   * Creates an event calendar (`createCalendar`) in a new box, with the toolbar's theme and
+   * language, and destroys it on cleanup. The direction comes from the story's root.
+   */
+  calendar<E extends CalendarEvent = CalendarEvent>(
+    options: EventCalendarOptions<E>,
+    box?: { height?: number; parent?: HTMLElement },
+  ): EventCalendarHandle<E>;
   /** A row of buttons and inputs above the grid. */
   toolbar(): HTMLElement;
   /** A line of explanation for the mode the controls picked, under the story's description. */
@@ -304,6 +316,24 @@ export function mount(ctx: StoryCtx | undefined, build: (s: Scope) => void): HTM
       });
       fns.push(() => chart.destroy());
       return chart;
+    },
+    calendar<E extends CalendarEvent = CalendarEvent>(
+      options: EventCalendarOptions<E>,
+      box: { height?: number; parent?: HTMLElement } = {},
+    ) {
+      const host = document.createElement('div');
+      host.className = 'sb-calendar';
+      host.style.height = `${box.height ?? 560}px`;
+      (box.parent ?? root).appendChild(host);
+      const themes = [theme, options.theme].filter(Boolean).join(' ');
+      const calendar = createCalendar<E>(host, {
+        locale: extra.locale,
+        localeText: extra.localeText,
+        ...options,
+        theme: themes || undefined,
+      });
+      fns.push(() => calendar.destroy());
+      return calendar;
     },
     note(text) {
       const p = document.createElement('p');

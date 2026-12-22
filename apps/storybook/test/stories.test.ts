@@ -77,15 +77,19 @@ describe('stories', () => {
     const result = render!(c.args, ctx);
     expect(result).toBeInstanceOf(HTMLElement);
     expect(canvasElement.contains(result as Node)).toBe(true);
-    // a grid, or a chart drawn without one (createChart)
+    // a grid, or a chart or a calendar drawn without one (createChart, createCalendar)
     expect(canvasElement.querySelector('.gn-root, .gn-chart-standalone')).not.toBeNull();
-    const hasGrid = !!canvasElement.querySelector('.gn-root');
-    // a chart without a grid takes the toolbar's theme as grids do
+    const hasGrid = !!canvasElement.querySelector('.gn-root:not(.gn-event-calendar)');
+    // a chart or a calendar without a grid takes the toolbar's theme as grids do
     if (
       !hasGrid &&
       /\bgn-theme-dark\b/.test(String((c.globals as Record<string, unknown>).gridTheme ?? ''))
     )
-      expect(canvasElement.querySelector('.gn-chart-standalone.gn-theme-dark')).not.toBeNull();
+      expect(
+        canvasElement.querySelector(
+          '.gn-chart-standalone.gn-theme-dark, .gn-event-calendar.gn-theme-dark',
+        ),
+      ).not.toBeNull();
     // let timers and promises started by the story run once
     await new Promise((r) => setTimeout(r, 0));
     // a re-render (new args) replaces the old grids instead of stacking them
