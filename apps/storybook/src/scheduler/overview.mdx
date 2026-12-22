@@ -1,12 +1,44 @@
-import { Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Scheduler from './scheduler.stories';
 
 <Meta title="Scheduler/Overview" />
 
 # Scheduler
 
-**Status: not built.** There is no code for this product yet, on any branch.
+Resource scheduling, built on the grid as a module: the **scheduler column** makes each row a
+resource (a person, a room, a machine) and puts many events on its row, on a time axis beside
+the grid's own columns. Resources are ordinary rows, so sorting, filtering, grouping, pinning and
+the other columns work as they do in the grid; events are the app's plain objects.
 
-Resource scheduling: many events on one row (a person, a room, a machine) on a time axis. It needs an events model the grid does not have yet.
+<Canvas of={Scheduler.Basic} />
 
-This section is here so that the docs keep one shape, one section per product module, as the
-products arrive. See the [Roadmap](?path=/docs/introduction-roadmap--docs).
+| Module            | Entry                        | In `gridnova` | In `gridnova/lite` |
+| ----------------- | ---------------------------- | ------------- | ------------------ |
+| `schedulerModule` | `gridnova/modules/scheduler` | yes           | no                 |
+
+## Pages
+
+- [Scheduler column](?path=/docs/scheduler-scheduler-column--docs): events, lanes, dragging,
+  refusing changes, zoom and scales, working hours, the keyboard and the event menu, the API,
+  exports.
+
+## Status
+
+| Feature                                                    | Status    |
+| ---------------------------------------------------------- | --------- |
+| Many events per row, overlapping ones stacked in lanes     | built     |
+| Two-tier time scale (hours, days, weeks, months, years)    | built     |
+| Dragging in time and across rows, resizing, snapping       | built     |
+| Drawing a new event on empty space                         | built     |
+| Callbacks that can refuse a change, a new or removed event | built     |
+| One undo step per change                                   | built     |
+| Keyboard: events in a cell, Alt+arrows, menu key; read out | built     |
+| Event menu: a single-pointer way for every drag            | built     |
+| Working hours shading, the line at the current moment      | built     |
+| Events as text in CSV, Excel, Word, PDF and print          | built     |
+| Recurring events, dependencies between events              | not built |
+| Event boxes in PDF and Excel exports                       | not built |
+| Right-to-left time axis                                    | not built |
+
+The scheduler becomes a package of its own once it outgrows a module. See the
+[Roadmap](?path=/docs/introduction-roadmap--docs).

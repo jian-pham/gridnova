@@ -451,12 +451,39 @@ refused. `autoSchedule` moves the tasks that wait later, in order (Kahn's algori
 tasks after the change), by adding their moves to the same `beforeCellValueChange` write, so
 they are one undo step. `criticalPath` is a backward pass over the same links. `'asap'` moves them earlier too. `workingDays` and `holidays` map dates onto working time (working days before each date), so the same link rules count working days. Alt+arrows move a focused bar (the `cellKeyDown`
 event, through the same write as a drag). Exports draw the bars without the module: the dates of a
-row and the range of an axis are core helpers (`utils/days.ts`) that both use. A resource scheduler (many events on one row)
-needs an events model the grid does not have, and is not started. It becomes a
+row and the range of an axis are core helpers (`utils/days.ts`) that both use. The Gantt view becomes a
 package of its own (`@gridnova/gantt`, in this repository, with
 `peerDependencies: { gridnova: '^1' }`) once it has users and outgrows a module. Engines
 that do not need the grid (`@gridnova/xlsx`, `@gridnova/formula`) can become packages
 earlier, since they cost no upkeep against the grid's versions.
+
+### Resource scheduler
+
+`schedulerModule` (`src/features/scheduler/`) is the many-events-per-row counterpart of the
+timeline: a column, `renderer: 'scheduler'`, where each grid row is a resource and the events
+whose `resourceField` is the row's id sit on its row, on a time axis filling the column, with a
+two-tier scale in the header (hours under days when zoomed in). `gridnova` registers it,
+`gridnova/lite` does not.
+
+- **Events model.** Events are the app's plain objects, in `scheduler.events` (an array, or a
+  function returning one). The grid writes a change into the event object, in the form its
+  fields were read, and adds or removes events in the array. It keeps no store of its own:
+  exports, which run without the module, read the same list. The service indexes each column's
+  events by row, in lanes, again when the list's identity or the service's version changes
+  (`setSchedulerEvents` bumps it after in-place changes).
+- **Row heights.** It brought the **row height registry** (`contributes.rowHeights`): a module
+  asks for a row height for the columns of its renderer, and `RowHeights` takes the largest of
+  it and `getRowHeight`. Overlapping events stack in lanes and the row grows to fit.
+- **Changes.** Drags, keys, the event menu and `updateSchedulerEvent` all go through one write
+  (`features/scheduler/edit.ts`): `onEventChange` (or `onEventCreate`, `onEventRemove`) may
+  refuse, then one `'sheet'` history entry with undo and redo closures.
+- **Core helpers.** The events of a row, their spans and their text are core
+  (`utils/schedule.ts`); `export/schedulerCells.ts` writes each row's events as text for CSV,
+  Excel, Word, PDF and print. `writeLike` (`utils/days.ts`) and `textOn` (`utils/color.ts`)
+  moved out of the timeline so both modules use them without importing each other.
+
+Not built: recurring events, links between events, the boxes in PDF and Excel, a right-to-left
+axis, and virtual rendering along the time axis.
 
 ## Open decisions
 
