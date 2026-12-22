@@ -182,6 +182,54 @@ function draggable<T>(g: GridCore<T>, p: CellParams<T>, o: TimelineOptions<T>): 
 
 type Mode = 'move' | 'start' | 'end';
 
+/** Moves a task's dates (both, or one end) by whole days, as one edit. */
+function shiftDates<T>(
+  g: GridCore<T>,
+  o: TimelineOptions<T>,
+  node: RowNode<T>,
+  mode: Mode,
+  delta: number,
+): void {
+  const values: Record<string, unknown> = {};
+  const shift = (field: string | undefined) => {
+    if (!field) return;
+    const old = getPath(node.data, field);
+    const n = dayOf(old);
+    if (n !== null) values[field] = writeLike(old, n + delta);
+  };
+  if (mode !== 'end') shift(o.start);
+  if (mode !== 'start') shift(o.end);
+  g.data.updateRow(node.id, values as Partial<T>);
+}
+
+/**
+ * The bar from the keyboard, on a focused timeline cell that a drag could change: Alt+→ and
+ * Alt+← move it a day later or earlier, Alt+Shift+→ and Alt+Shift+← its end (a bar keeps a
+ * day). The new dates are announced. Returns whether the key was taken.
+ */
+export function timelineKey<T>(g: GridCore<T>, p: CellParams<T>, e: KeyboardEvent): boolean {
+  const o = p.column.def.renderer === 'timeline' ? p.column.def.timeline : undefined;
+  if (!o || !e.altKey || e.ctrlKey || e.metaKey) return false;
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return false;
+  const span = spanOf(o, p.node);
+  if (!span || span.summary || !draggable(g, p, o)) return false;
+  let delta = e.key === 'ArrowRight' ? 1 : -1;
+  const mode: Mode = e.shiftKey && !span.milestone && o.end ? 'end' : 'move';
+  // (Alt+← is also the browser's Back: taken, even when the end can go no further)
+  e.preventDefault();
+  if (mode === 'end' && delta < 0 && span.end - span.start <= 1) delta = 0;
+  if (delta) shiftDates(g, o, p.node, mode, delta);
+  const now = spanOf(o, p.node);
+  if (now) {
+    const label = labelOf(o, p.node.data);
+    const dates = now.milestone
+      ? dateText(now.start, g.opts.locale)
+      : `${dateText(now.start, g.opts.locale)} – ${dateText(lastDay(now), g.opts.locale)}`;
+    g.announcer.announce(label ? `${label}: ${dates}` : dates);
+  }
+  return true;
+}
+
 /**
  * Follows a press on a bar: the middle moves it, an end handle moves that end. Whole days,
  * written as one edit when the pointer is let go; Escape leaves the dates as they were.
@@ -242,16 +290,7 @@ function startDrag<T>(
       show();
       return;
     }
-    const values: Record<string, unknown> = {};
-    const shift = (field: string | undefined) => {
-      if (!field) return;
-      const old = getPath(node.data, field);
-      const n = dayOf(old);
-      if (n !== null) values[field] = writeLike(old, n + delta);
-    };
-    if (mode !== 'end') shift(o.start);
-    if (mode !== 'start') shift(o.end);
-    g.data.updateRow(node.id, values as Partial<T>);
+    shiftDates(g, o, node, mode, delta);
   };
   const up = () => end(true);
   const cancel = () => end(false);

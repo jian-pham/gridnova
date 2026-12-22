@@ -166,7 +166,8 @@ export interface TimelineOptions<T = RowData> {
    * Bars can be dragged to move them, and their ends dragged to change the start or end,
    * by whole days, as one undoable edit. The drag writes through the columns of `start` and
    * `end` (hidden ones count), so they must be there and editable; `editable: false` on
-   * the timeline column turns dragging off too. Default true.
+   * the timeline column turns dragging off too. The same goes for the keys: Alt+→ / Alt+←
+   * move a focused bar a day, Alt+Shift+→ / Alt+Shift+← its end. Default true.
    */
   draggable?: boolean;
   /** A line at the start of today. Default true. */

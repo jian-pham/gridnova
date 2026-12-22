@@ -964,3 +964,68 @@ describe('working days and holidays', () => {
     expect(host.querySelectorAll('.gn-body .gn-timeline-critical')).toHaveLength(1);
   });
 });
+
+describe('moving bars from the keyboard', () => {
+  const press = (k: string, init: KeyboardEventInit = {}) => {
+    const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
+    grid.elements.scroller.dispatchEvent(e);
+    return e;
+  };
+  const dates = (id: number) => {
+    const r = grid.getNode(id)!.data;
+    return [r.start, r.end];
+  };
+
+  it('moves the focused bar with Alt+arrows, and its end with Alt+Shift+arrows', () => {
+    vi.useFakeTimers();
+    try {
+      make([{ id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04' }], {
+        ...MARCH,
+        label: 'name',
+      });
+      grid.setFocusedCell(0, 'plan');
+      expect(press('ArrowRight', { altKey: true }).defaultPrevented).toBe(true);
+      expect(dates(1)).toEqual(['2026-03-03', '2026-03-05']);
+      vi.advanceTimersByTime(1000);
+      expect(host.querySelector('.gn-live')!.textContent).toBe('Dig: Mar 3, 2026 – Mar 5, 2026');
+      press('ArrowLeft', { altKey: true, shiftKey: true });
+      press('ArrowLeft', { altKey: true, shiftKey: true });
+      expect(dates(1)).toEqual(['2026-03-03', '2026-03-03']);
+      // a bar keeps a day: the key is taken (Alt+← is Back), nothing moves
+      expect(press('ArrowLeft', { altKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+      expect(dates(1)).toEqual(['2026-03-03', '2026-03-03']);
+      press('ArrowRight', { altKey: true, shiftKey: true });
+      expect(dates(1)).toEqual(['2026-03-03', '2026-03-04']);
+      grid.undo();
+      expect(dates(1)).toEqual(['2026-03-03', '2026-03-03']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves the keys alone where a drag could not change the bar', () => {
+    make([{ id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04' }], {
+      ...MARCH,
+      draggable: false,
+    });
+    grid.setFocusedCell(0, 'plan');
+    press('ArrowRight', { altKey: true });
+    expect(dates(1)).toEqual(['2026-03-02', '2026-03-04']);
+    grid.setFocusedCell(0, 'name');
+    press('ArrowRight', { altKey: true });
+    expect(dates(1)).toEqual(['2026-03-02', '2026-03-04']);
+  });
+
+  it('moves the tasks that wait, as a drag would', () => {
+    make(
+      [
+        { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04', deps: [] },
+        { id: 2, name: 'Pour', start: '2026-03-05', end: '2026-03-06', deps: [1] },
+      ],
+      { ...MARCH, dependsOn: 'deps', autoSchedule: true },
+    );
+    grid.setFocusedCell(0, 'plan');
+    press('ArrowRight', { altKey: true });
+    expect(dates(2)).toEqual(['2026-03-06', '2026-03-07']);
+  });
+});
