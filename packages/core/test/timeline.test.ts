@@ -1029,3 +1029,41 @@ describe('moving bars from the keyboard', () => {
     expect(dates(2)).toEqual(['2026-03-06', '2026-03-07']);
   });
 });
+
+describe('link edges', () => {
+  const OPTS: Partial<TimelineOptions<Task>> = { ...MARCH, dependsOn: 'deps', label: 'name' };
+  const rows = (): Task[] => [
+    { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04', deps: [] },
+    { id: 2, name: 'Pour', start: '2026-03-05', end: '2026-03-06', deps: [1] },
+    { id: 3, name: 'Cure', start: '2026-03-07', end: '2026-03-08', deps: [2] },
+  ];
+
+  it('draws the arrows that touch frozen rows in the frozen band too', () => {
+    make(rows(), OPTS, {}, { freeze: { rows: 1 } });
+    const band = host.querySelector('.gn-frozen-rows .gn-timeline-links-frozen')!;
+    expect(band).not.toBeNull();
+    const ids = (layer: Element) =>
+      [...layer.querySelectorAll('.gn-timeline-link')].map(
+        (p) => `${p.getAttribute('data-from')}>${p.getAttribute('data-to')}`,
+      );
+    expect(ids(band)).toEqual(['1>2']);
+    // the body draws them all, under the band
+    const body = host.querySelector('.gn-body .gn-timeline-links:not(.gn-timeline-links-frozen)')!;
+    expect(ids(body)).toEqual(['1>2', '2>3']);
+    // and the band goes when the rows are unfrozen
+    grid.freezePanes(null);
+    expect(host.querySelector('.gn-timeline-links-frozen')?.isConnected ?? false).toBe(false);
+  });
+
+  it('keeps the connector dot inside the column at its right edge', () => {
+    make(
+      [
+        { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04', deps: [] },
+        { id: 2, name: 'End', start: '2026-03-28', end: '2026-03-30', deps: [] },
+      ],
+      OPTS,
+    );
+    const dots = [...host.querySelectorAll<HTMLElement>('.gn-body .gn-timeline-connector')];
+    expect(dots.map((d) => d.style.left)).toEqual(['42px', '289px']);
+  });
+});
