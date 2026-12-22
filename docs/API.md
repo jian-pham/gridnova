@@ -236,7 +236,7 @@ Filter row syntax: numbers and dates take `>10`, `<=5`, `!=3`, `=7` and `10..20`
 
 **Pivot:** `setPivot(config | null)`, `getPivot()`, `computePivot(config)`. See [Pivot](#pivot).
 
-**Charts:** `openChart({ type, range, container, title, series, types, format, crossFilter, tools })` → handle (`setType`, `setRange`, `setSeries`, `setFormat`, `getFormat`, `getData`, `toSvg`, `toPng`, `toCanvas`, `close`), `getChartData(range?)`, `openPivotChart({ pivot?, type, … })` → handle. Charts go into Excel and PDF exports with `charts`. See [Range charts](#range-charts).
+**Charts:** `openChart({ type, range, container, title, series, types, format, crossFilter, tools })` → handle (`setType`, `setRange`, `setSeries`, `setFormat`, `getFormat`, `getData`, `toSvg`, `toPng`, `toCanvas`, `close`), `getChartData(range?)`, `openPivotChart({ pivot?, type, … })` → handle. Charts go into Excel and PDF exports with `charts`. See [Range charts](#range-charts). Without a grid: `createChart(element, { data, category, series, type, … })`, see [Charts without a grid](#charts-without-a-grid).
 
 **Cell addresses:** `getCellAddress(rowId, colId)` → `B12`, `getCellAt(address)` → `{ rowId, colId }`, `goToCell(address)`. See [Spreadsheet mode](#spreadsheet-mode).
 
@@ -1592,7 +1592,7 @@ const grid = createGrid(el, { columns, rowData, modules: [excelModule, pdfModule
 | `excelModule`         | `gridnova/modules/excel`          | Excel export and workbooks, .xlsx import (`importFile`, `importWorkbook`, `readXlsx`, …)                                                                                                                                                 |
 | `pdfModule`           | `gridnova/modules/pdf`            | PDF export                                                                                                                                                                                                                               |
 | `wordModule`          | `gridnova/modules/word`           | Word export                                                                                                                                                                                                                              |
-| `chartsModule`        | `gridnova/modules/charts`         | `openChart`, `openPivotChart`, `getChartData`; `pivotChartData`                                                                                                                                                                          |
+| `chartsModule`        | `gridnova/modules/charts`         | `openChart`, `openPivotChart`, `getChartData`; `pivotChartData`, `createChart`                                                                                                                                                           |
 | `pivotModule`         | `gridnova/modules/pivot`          | Pivot mode (`pivot`, `setPivot`); `serverPivot`, `PivotCache`, … The pivot service and drill-down dialog are in it too.                                                                                                                  |
 | `formulaModule`       | `gridnova/modules/formulas`       | The built-in functions (SUM, IF, VLOOKUP, …); `formulaFunctionNames`                                                                                                                                                                     |
 | `clipboardHtmlModule` | `gridnova/modules/clipboard-html` | Copying and pasting HTML tables with formats; `toClipboardHtml`, `parseClipboardHtml`                                                                                                                                                    |
@@ -3032,6 +3032,43 @@ grid.openPivotChart({ crossFilter: true }); // a click on "North / Hanoi" filter
 ```
 
 Series colors are `--gn-chart-1` … `--gn-chart-8`, with their own values in the dark theme, assigned in order. Texts are the `chart…` keys of `localeText` (type names, `chartTypes` for the button group's label, `chartClose`, the format panel's labels, `chartOther`, `chartTotal`, `chartIncrease`, `chartDecrease`, and the tooltip templates `chartBin` and `chartBox`, and for the keyboard `chartMarks`, `chartMarksFilter`, `chartFiltered`, `chartUnfiltered`). Each mark has a tooltip with its value; the SVG's `aria-label` lists every series.
+
+### Charts without a grid
+
+`createChart(element, options)` draws the same charts from rows of your own, with no grid: every type above, the same themes, texts and exports. It comes with the charts module (`gridnova` or `gridnova/modules/charts`).
+
+```ts
+import { createChart } from 'gridnova'; // or 'gridnova/modules/charts'
+
+const chart = createChart(document.querySelector('#sales'), {
+  data: [
+    { month: 'Jan', sales: 120, units: 30 },
+    { month: 'Feb', sales: 150, units: 42 },
+  ],
+  category: 'month',
+  series: [
+    { field: 'sales', name: 'Sales' },
+    { field: 'units', name: 'Units', type: 'line', axis: 'secondary' },
+  ],
+  type: 'combo',
+  title: 'Sales and units',
+  onMarkClick: (point) => console.log(point.category, point.series, point.value),
+});
+chart.setData(nextRows);
+chart.destroy();
+```
+
+- **Data.** `data` is the rows, one category each. `category` is the field naming it, or a function of the row; without it the first text field does, and with none the rows are numbered. `series` lists the fields to chart, each with a `name`, `type` (`bar`, `line`, `area`), `axis` (`secondary`: a second value axis) and `color`, or a `value(row, index)` function instead of the field; without `series`, every number field of the first row is one.
+- **Size.** The chart takes the element's width and height, and draws again when they change (ResizeObserver). An element with no height gets `height` (default 320px). The SVG does not give the page a width back, so a chart in a grid or flex track can shrink with it.
+- **Head.** `title`, `types` (type buttons, default none) and `tools` (the format panel and downloads, default false). With none of them there is no head.
+- **Hover tips.** The chart draws its own tip by the pointer (`tooltip: true`, default), or what `tooltip(point)` returns (null: none); `false` leaves the browser's. The SVG keeps each mark's `<title>`, so exports and screen readers have it.
+- **Legend.** A press on a series in the legend hides it and shows it again (`legendToggle`, default true); a hidden series stays in the legend, faded and struck through, and the last one shown cannot be hidden. The entries are buttons (`aria-pressed`) the keyboard reaches with Tab and presses with Enter or Space. Hidden series are `format.hidden`.
+- **Marks.** `onMarkClick(point, event)` gets a press on a mark, or Enter / Space on the mark the arrow keys are on: `point` is `{ index, category, row, field, series, value, text }`. The arrow keys move between marks as in the grid's charts. `onTypeChange(type)` tells that the user picked another type with the head's buttons.
+- **Later changes.** Every option but `data` can change with `setOptions` on a drawn chart, `tooltip`, `legendToggle` and `animate` included.
+- **Motion.** Marks grow in when first drawn and after `setData` (`animate`, default true; never with `prefers-reduced-motion`).
+- **Look and texts.** `theme` takes the grid's theme classes (`gn-theme-dark`, your own), `format` the format panel's settings, `locale` formats the numbers, `localeText` the texts (any locale pack), `components` the format panel's controls.
+
+The handle: `setData(rows)`, `setType(type)`, `setOptions(patch)` (anything but `data`), `setFormat(format)`, `getFormat()`, `getData()` (`{ categories, series }`), `toSvg()`, `toPng(scale?)`, `toCanvas(scale?)`, `download('png' | 'svg', fileName?)`, `resize()`, `destroy()`. The framework packages wrap it as `GridNovaChart` (React, Vue, Svelte), `<gn-chart>` (Angular, `GnChartComponent`) and `<gridnova-chart>` (the custom element).
 
 ## Pinned rows
 

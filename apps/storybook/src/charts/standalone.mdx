@@ -1,0 +1,111 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './standalone.stories';
+
+<Meta of={Stories} />
+
+# Charts without a grid
+
+`createChart(element, options)` draws the grid's charts from rows of your own, with no grid:
+every type, the same themes, texts and exports. It comes with the charts module, so it is in
+`gridnova` and in `gridnova/modules/charts`.
+
+```ts
+import { createChart } from 'gridnova'; // or 'gridnova/modules/charts'
+
+const chart = createChart(document.querySelector('#sales'), {
+  data: rows,
+  category: 'month',
+  series: [
+    { field: 'north', name: 'North' },
+    { field: 'south', name: 'South' },
+  ],
+  title: 'Sales by region',
+});
+chart.setData(nextRows);
+chart.destroy();
+```
+
+## Basic
+
+`data` is the rows, one category each; `category` the field naming it (or a function of the row);
+`series` the fields to chart. Without `category` the first text field names the rows (none: they
+are numbered); without `series` every number field of the first row is one.
+
+<Canvas of={Stories.Basic} />
+
+## Chart types
+
+`type` is any of the 16 kinds of the grid's charts; `types` puts buttons for some of them in the
+head, `setType` switches from code.
+
+<Canvas of={Stories.Types} />
+
+## Combo, second axis and tips
+
+Each series can be `bar`, `line` or `area`, and on a second value axis (`axis: 'secondary'`).
+The chart draws its own tip by the pointer; `tooltip(point)` writes it (null: none), `false`
+leaves the browser's.
+
+<Canvas of={Stories.Combo} />
+
+```ts
+createChart(el, {
+  data: rows,
+  category: 'month',
+  type: 'combo',
+  series: [
+    { field: 'north', name: 'North' },
+    { field: 'margin', name: 'Margin', type: 'line', axis: 'secondary' },
+  ],
+  tooltip: (p) => `${p.category}: ${p.value}`,
+});
+```
+
+## Mark clicks and the legend
+
+`onMarkClick(point, event)` gets a press on a mark, or Enter / Space on the mark the arrow keys
+are on. `point` is `{ index, category, row, field, series, value, text }`. A press on a series in
+the legend hides it and shows it again (`legendToggle: false` turns that off); the entries are
+buttons the keyboard reaches with Tab.
+
+<Canvas of={Stories.Events} />
+
+## New data and resizing
+
+`setData(rows)` draws the new rows, the marks growing in (`animate: false` for none; never with
+reduced motion). The chart takes its element's width and height and draws again when they
+change; an element without a height gets `height` (default 320px).
+
+<Canvas of={Stories.LiveData} />
+
+## Dark theme, format and download
+
+`theme` takes the grid's theme classes. `tools: true` adds the format panel and downloads to the
+head; from code: `setFormat`, `toSvg`, `toPng`, `toCanvas` and `download('png' | 'svg')`.
+
+<Canvas of={Stories.ThemeAndTools} />
+
+## Options
+
+| Option         | Default                | What it does                                                |
+| -------------- | ---------------------- | ----------------------------------------------------------- |
+| `data`         | —                      | The rows, one category each.                                |
+| `category`     | first text field       | Field or function naming each row's category.               |
+| `series`       | every number field     | `{ field, name, value, type, axis, color }` per series.     |
+| `type`         | `'bar'`                | Any of the 16 kinds.                                        |
+| `title`        | none                   | A title in the head.                                        |
+| `types`        | none                   | Type buttons in the head.                                   |
+| `tools`        | `false`                | The format panel and downloads in the head.                 |
+| `format`       | `{}`                   | Legend, colors, data labels, axis titles and range, hidden. |
+| `theme`        | none                   | Theme classes, as the grid's.                               |
+| `locale`       | the browser's          | Number formats.                                             |
+| `localeText`   | English                | Texts; any locale pack.                                     |
+| `height`       | 320px when none is set | The height when the element has none.                       |
+| `tooltip`      | `true`                 | The chart's own tips, a function writing them, or `false`.  |
+| `legendToggle` | `true`                 | The legend hides and shows series.                          |
+| `animate`      | `true`                 | Marks grow in when drawn first and after `setData`.         |
+| `onMarkClick`  | none                   | A press, or Enter / Space, on a mark.                       |
+| `onTypeChange` | none                   | The user picked another type with the head's buttons.       |
+
+The framework packages wrap it: `GridNovaChart` in React, Vue and Svelte, `<gn-chart>` in
+Angular, and the `<gridnova-chart>` custom element.

@@ -359,6 +359,7 @@ const cartesian: ChartKind = {
       name: twoAxes && secondary[i] ? `${s.name} (→)` : s.name,
       color: ctx.paint(i, s.colId),
       line: kinds[i] !== 'bar',
+      key: s.colId,
     }));
   },
   draw(ctx) {
@@ -551,7 +552,7 @@ const scatter: ChartKind = {
     const { series } = ctx.data;
     const ys = series.length > 1 ? series.slice(1) : series;
     if (ys.length < 2) return [];
-    return ys.map((s, k) => ({ name: s.name, color: ctx.paint(k + 1, s.colId) }));
+    return ys.map((s, k) => ({ name: s.name, color: ctx.paint(k + 1, s.colId), key: s.colId }));
   },
   draw(ctx) {
     const { root, data, fmt, locale, format } = ctx;
@@ -962,7 +963,11 @@ const heatmap: ChartKind = {
 const radar: ChartKind = {
   legend(ctx) {
     if (ctx.data.series.length < 2) return [];
-    return ctx.data.series.map((s, i) => ({ name: s.name, color: ctx.paint(i, s.colId) }));
+    return ctx.data.series.map((s, i) => ({
+      name: s.name,
+      color: ctx.paint(i, s.colId),
+      key: s.colId,
+    }));
   },
   draw(ctx) {
     const { root, data, area, fmt, locale, format } = ctx;

@@ -1,4 +1,4 @@
-// gridnova/modules/charts: range and pivot charts.
+// gridnova/modules/charts: range and pivot charts, and charts without a grid (createChart).
 import type { GridModule } from '../core/modules';
 import { openPivotChart, openRangeChart, rangeChartData } from '../ui/RangeChart';
 
@@ -9,3 +9,6 @@ export const chartsModule: GridModule<'charts'> = {
 };
 
 export { pivotChartData } from '../ui/RangeChart';
+// a chart without a grid
+export { createChart } from '../ui/Chart';
+export type { ChartOptions, ChartHandle, ChartSeries, ChartPoint } from '../ui/Chart';

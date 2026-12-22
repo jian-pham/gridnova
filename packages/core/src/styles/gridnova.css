@@ -3704,6 +3704,12 @@ gn-grid {
   min-height: 0;
 }
 
+/* the Angular chart's host: a block the chart takes the width of */
+gn-chart {
+  display: block;
+  min-width: 0;
+}
+
 .gn-root {
   --gn-spark-color: var(--gn-accent);
   --gn-spark-negative: var(--gn-deleted);
@@ -5105,6 +5111,109 @@ gn-grid {
 @media (prefers-reduced-motion: no-preference) {
   .gn-chart-picked [data-i] {
     transition: opacity 0.15s;
+  }
+}
+
+/* ---------- a chart without a grid (createChart) ---------- */
+/* a chart of its own has no frame: the page puts it in its own card */
+.gn-chart.gn-chart-standalone {
+  border: 0;
+  border-radius: 0;
+}
+
+/* the plot takes the element's size; the SVG drawn to it gives the page none back (in a grid
+   or flex layout it would otherwise widen its own track at every redraw) */
+.gn-chart-standalone .gn-chart-plot {
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.gn-chart-standalone .gn-chart-plot > .gn-chart-svg {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
+.gn-chart-standalone .gn-chart-head {
+  border-bottom: 0;
+  padding-inline-start: 8px;
+}
+
+/* its own hover tip, beside the pointer */
+.gn-chart-tooltip {
+  position: absolute;
+  z-index: 2;
+  max-width: 260px;
+  padding: 6px 9px;
+  border: 1px solid var(--gn-border);
+  border-radius: 6px;
+  background: var(--gn-bg);
+  box-shadow: var(--gn-shadow-lg);
+  color: var(--gn-fg);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.gn-chart-tooltip[hidden] {
+  display: none;
+}
+
+/* a legend that hides and shows series */
+.gn-chart-legend-hit {
+  fill: transparent;
+}
+
+.gn-chart-legend-item[role='button'] {
+  cursor: pointer;
+  outline: none;
+}
+
+.gn-chart-legend-item[role='button']:hover .gn-chart-legend-text {
+  fill: var(--gn-fg);
+}
+
+.gn-chart-legend-item[role='button']:focus-visible .gn-chart-legend-hit {
+  stroke: var(--gn-accent);
+  stroke-width: 1.5px;
+  rx: 4px;
+}
+
+.gn-chart-legend-off {
+  opacity: 0.4;
+}
+
+.gn-chart-legend-off .gn-chart-legend-text {
+  text-decoration: line-through;
+}
+
+/* marks grow in when first drawn */
+@media (prefers-reduced-motion: no-preference) {
+  .gn-chart-enter .gn-chart-svg [data-i],
+  .gn-chart-enter .gn-chart-svg .gn-chart-line,
+  .gn-chart-enter .gn-chart-svg .gn-chart-area {
+    animation: gn-chart-in 0.45s ease-out both;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .gn-chart-enter .gn-chart-svg .gn-chart-label {
+    animation: gn-chart-fade 0.45s 0.2s ease-out both;
+  }
+}
+
+@keyframes gn-chart-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes gn-chart-fade {
+  from {
+    opacity: 0;
   }
 }
 

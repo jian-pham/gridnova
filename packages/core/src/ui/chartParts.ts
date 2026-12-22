@@ -20,6 +20,10 @@ export interface LegendItem {
   color: string;
   /** Drawn as a short line (a line series), not a square. */
   line?: boolean;
+  /** The series' key: a legend that toggles series (`legendToggle`) finds it by this. */
+  key?: string;
+  /** A hidden series, still listed so it can be shown again: drawn faded. */
+  off?: boolean;
 }
 
 /** Where a chart kind draws: a box inside the SVG. */
@@ -136,12 +140,30 @@ export function drawLegend(
   width: number,
   vertical: boolean,
 ): void {
-  const g = svg('g', { class: 'gn-chart-legend' }, root);
+  const legend = svg('g', { class: 'gn-chart-legend' }, root);
   const rows = vertical ? items.map((i) => [i]) : legendRows(items, width);
   rows.forEach((row, r) => {
     let cx = x;
     const top = y + r * LEGEND_ROW;
     for (const item of row) {
+      const g = svg(
+        'g',
+        { class: `gn-chart-legend-item${item.off ? ' gn-chart-legend-off' : ''}` },
+        legend,
+      );
+      if (item.key !== undefined) g.setAttribute('data-key', item.key);
+      // the whole row of the item answers a press, not only its square and text
+      svg(
+        'rect',
+        {
+          x: cx - 3,
+          y: top - LEGEND_ROW / 2,
+          width: 22 + textWidth(item.name),
+          height: LEGEND_ROW,
+          class: 'gn-chart-legend-hit',
+        },
+        g,
+      );
       if (item.line)
         svg(
           'rect',
