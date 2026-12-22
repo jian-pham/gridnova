@@ -1,9 +1,35 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { controlsFor, gridArgs } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is row-selection.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Selection & clipboard/Row selection' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor('GridOptions', ['rowSelection', 'checkboxColumn', 'rowNumbers'], {
+  args: { rowSelection: 'multiple', checkboxColumn: true },
+});
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls and select rows: click, Ctrl+click, the check boxes, Space. The status bar counts the selected rows; the log shows selectionChanged.',
+    [{ rowSelection: 'single', checkboxColumn: false, rowNumbers: true }, { rowSelection: 'none' }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: orderColumns,
+        rowData: makeOrders(300),
+        getRowId: (r) => r.id,
+        statusBar: true,
+      });
+      grid.on('selectionChanged', (e) => s.log(`selectionChanged: ${e.selected.length} rows`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

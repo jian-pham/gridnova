@@ -1,9 +1,44 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, mergeControls } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is quick-filter.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Sorting & filtering/Quick filter' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridState', ['quickFilter'], {
+    prefix: 'initialState.',
+    category: 'initialState',
+    args: { 'initialState.quickFilter': 'an laptop' },
+  }),
+  controlsFor('ToolbarOptions', ['searchDelay'], { prefix: 'toolbar.', category: 'toolbar' }),
+  controlsFor('ColumnDef', ['hidden'], { prefix: 'customer.', category: 'Customer column' }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the start text, the delay of the search box, or hide Customer in Controls: "an" then no longer matches the customer names. The log shows filterChanged.',
+    [{ 'customer.hidden': true, 'initialState.quickFilter': '' }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        columns: orderColumns.map((c) =>
+          'field' in c && c.field === 'customer' ? { ...c, ...argsWith(args, 'customer.') } : c,
+        ),
+        rowData: makeOrders(500),
+        getRowId: (r) => r.id,
+        toolbar: { items: ['search'], ...argsWith(args, 'toolbar.') },
+        initialState: argsWith(args, 'initialState.'),
+        statusBar: true,
+      });
+      grid.on('filterChanged', (e) => s.log(`filterChanged quickFilter="${e.quickFilter}"`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

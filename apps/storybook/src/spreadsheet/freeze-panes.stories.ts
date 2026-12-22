@@ -1,10 +1,42 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../docs/controls';
 import { mount, params, type Row } from '../support';
 import { ledger, ledgerColumns } from './sheet-data';
 
 // The guide is freeze-panes.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Spreadsheet/Freeze panes' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('FreezePanes', ['rows', 'columns'], {
+    prefix: 'freeze.',
+    category: 'freeze',
+    args: { 'freeze.rows': 2, 'freeze.columns': 1 },
+  }),
+  controlsFor('GridOptions', ['spreadsheet'], { args: { spreadsheet: true } }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the frozen rows and columns in Controls, then scroll down and right. In spreadsheet mode the cell menu (right-click) has Freeze panes and Unfreeze panes; the log shows freezeChanged.',
+    [{ 'freeze.rows': 0, 'freeze.columns': 0, spreadsheet: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: ledgerColumns(),
+        rowData: ledger(300),
+        getRowId: (r) => r.id,
+        editable: true,
+        freeze: argsWith(args, 'freeze.'),
+      });
+      grid.on('freezeChanged', (e) => s.log(`freezeChanged ${JSON.stringify(e.freeze)}`));
+    }),
+};
 
 export const Basic: StoryObj<{ rows: number; columns: number }> = {
   args: { rows: 2, columns: 1 },

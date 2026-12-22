@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable } from '../../docs/blocks';
 import * as Stories from './row-animation.stories';
 
 <Meta of={Stories} />
@@ -11,6 +12,13 @@ can follow what changed. Off by default.
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+Turn `animateRows` off and on, then sort or shuffle to compare.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -45,10 +53,21 @@ Rows are matched by id, so `getRowId` keeps the animation right when the data is
 
 For cells that light up when their value changes, see the cell flash guide.
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
 ### Grid options
 
-| Option        | Type      | Default | Description                                  |
-| ------------- | --------- | ------- | -------------------------------------------- |
-| `animateRows` | `boolean` | `false` | Rows slide to their new place after changes. |
+<ApiTable of="GridOptions" pick={['animateRows']} />
+
+## Related
+
+- [Cell flash](?path=/docs/data-grid-rendering-cell-flash--docs): cells that light up when
+  their value changes.
+- [Row data & ids](?path=/docs/data-grid-rows-row-data-ids--docs): `getRowId`, which matches
+  rows across a change.
+- [Transactions](?path=/docs/data-grid-data-transactions--docs): adding and removing rows.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

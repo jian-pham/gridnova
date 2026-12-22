@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './pinned-rows.stories';
 
 <Meta of={Stories} />
@@ -58,18 +59,23 @@ grid.on('filterChanged', () => {
 
 To keep columns in view instead, see [Pinning](?path=/docs/data-grid-columns-pinning--docs).
 
+## State
+
+Nothing on this page is part of `getState()`: pinned rows are data you give.
+
 ## Reference
 
 ### Grid options
 
-| Option                | Type  | Default | Description                           |
-| --------------------- | ----- | ------- | ------------------------------------- |
-| `pinnedTopRowData`    | `T[]` |         | Rows that stay under the header.      |
-| `pinnedBottomRowData` | `T[]` |         | Rows that stay above the bottom edge. |
+<ApiTable of="GridOptions" pick={['pinnedTopRowData', 'pinnedBottomRowData']} />
 
 ### Methods
 
-| Method                           | Description               |
-| -------------------------------- | ------------------------- |
-| `setPinnedRows({ top, bottom })` | Replaces the pinned rows. |
-| `getPinnedRows()`                | `{ top, bottom }`.        |
+<ApiMethods pick={['setPinnedRows', 'getPinnedRows']} />
+
+## Related
+
+- [Totals](?path=/docs/data-grid-data-totals--docs): totals the grid works out itself.
+- [Pinning](?path=/docs/data-grid-columns-pinning--docs): columns that stay in view.
+- [Styling](?path=/docs/data-grid-appearance-styling--docs): `rowClass` and `cellClass`.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

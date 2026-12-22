@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import type { ChartFormat, PivotChartOptions } from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../docs/controls';
 import { mount, params, type Row, type Scope } from '../support';
 import { salesColumns, salesRows } from './pivot-data';
 
@@ -13,6 +15,47 @@ function chartBox(s: Scope): HTMLElement {
   s.root.appendChild(box);
   return box;
 }
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('RangeChartOptions', ['type', 'tools'], {
+    category: 'openPivotChart',
+    args: { type: 'stackedBar' },
+  }),
+  controlsFor('PivotChartOptions', ['crossFilter'], { category: 'openPivotChart' }),
+  controlsFor('ChartFormat', ['legend', 'dataLabels'], {
+    prefix: 'format.',
+    category: 'format',
+  }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    "Change the chart's options in Controls. With crossFilter on, a click on a bar filters the pivot on the category's row fields (logged).",
+    [{ type: 'pie', crossFilter: true, tools: false, 'format.dataLabels': true }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>(
+        {
+          columns: salesColumns,
+          rowData: salesRows(2000),
+          getRowId: (r) => r.id,
+          pivot: { rows: ['region'], columns: ['product'], values: ['qty'] },
+        },
+        { height: 260 },
+      );
+      const chart = grid.openPivotChart({
+        ...(gridArgs(args) as PivotChartOptions<Row>),
+        format: argsWith(args, 'format.') as ChartFormat,
+        container: chartBox(s),
+      });
+      s.onCleanup(() => chart?.close());
+      grid.on('filterChanged', () => s.log(`filter ${JSON.stringify(grid.getFilterModel())}`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './change-tracking.stories';
 
 <Meta of={Stories} />
@@ -14,11 +15,18 @@ shown in a status column, or thrown away.
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
 
+## Try it
+
+The grid options on this page, live. Edit, add and delete rows, then save, commit or discard.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
 `statusColumn: true` adds a column pinned to the side with each row's unsaved state: **I**
-(added), **U** (changed), **D** (deleted), blank when unchanged. Deleted rows are struck
-through (or hidden with `hideDeletedRows`).
+(added), **U** (changed), **D** (deleted), blank when unchanged. Hover a mark for what it
+means. Deleted rows are struck through (or hidden with `hideDeletedRows`).
 
 <Canvas of={Stories.Basic} />
 
@@ -57,11 +65,13 @@ const grid = createGrid(el, {
   },
 });
 
+await grid.openRowForm(null, { initial: { id: crypto.randomUUID() } }); // add
+await grid.confirmDeleteRows(); // delete the selected rows
 const result = await grid.save(); // { ok, saved, errors, reason?, error? }
 ```
 
 - Invalid rows stop the save: `reason` is `'invalid'`, the cells are marked and the grid moves
-  to the first one. Running async checks are waited for first.
+  to the first one and shows its message. Running async checks are waited for first.
 - `updates` are written into the rows (ids or codes the server made) before the commit.
 - `errors` mark the cells and keep the changes: `reason` is `'server'`.
 - A thrown error keeps the changes: `reason` is `'exception'`, with `error`.
@@ -71,7 +81,8 @@ const result = await grid.save(); // { ok, saved, errors, reason?, error? }
 
 The payload holds `added`, `changed` and `deleted` as well as `rows`. With a `dataSource`, the
 adapters in `gridnova/adapters` (`odataSource`, `restSource`, `graphqlSource`) give a ready
-save handler.
+save handler that sends the rows as OData requests or a `$batch`, REST calls or GraphQL
+mutations: see [Data adapters](?path=/docs/data-grid-data-data-adapters--docs).
 
 ## Refuse a save
 
@@ -86,34 +97,45 @@ The grid has no built-in save key. Add one with `registerShortcut`:
 grid.registerShortcut('Mod+S', () => void grid.save(), { inEditors: true });
 ```
 
+## State
+
+Nothing on this page is part of `getState()`: the changes live in the rows, and a reload loses
+what was not saved.
+
 ## Reference
 
 ### Grid options
 
-| Option            | Type          | Default | Description                                         |
-| ----------------- | ------------- | ------- | --------------------------------------------------- |
-| `statusColumn`    | `boolean`     | `false` | A pinned column with I / U / D per row.             |
-| `hideDeletedRows` | `boolean`     | `false` | Hide deleted rows instead of striking them through. |
-| `onSave`          | `SaveHandler` |         | Default handler for `save()`.                       |
+<ApiTable of="GridOptions" pick={['statusColumn', 'hideDeletedRows', 'onSave']} />
+
+### What a save hands over and gets back
+
+<ApiTable of="SavePayload" />
+<ApiTable of="SaveResponse" />
+<ApiTable of="SaveResult" />
 
 ### Methods
 
-| Method                         | Description                                                        |
-| ------------------------------ | ------------------------------------------------------------------ |
-| `getChanges()`                 | `{ added, changed, deleted }` since the last commit.               |
-| `getSaveData()`                | The changed rows with `_status` I / U / D.                         |
-| `hasChanges()`                 | Anything to save.                                                  |
-| `commitChanges()`              | Accepts the changes as saved.                                      |
-| `revertChanges()`              | Throws them away.                                                  |
-| `save(handler?, { validate })` | Validates, calls the handler, commits; resolves to a `SaveResult`. |
-| `isSaving`                     | A save is running.                                                 |
+<ApiMethods
+  pick={[
+    'getChanges',
+    'getSaveData',
+    'hasChanges',
+    'commitChanges',
+    'revertChanges',
+    'save',
+    'isSaving',
+  ]}
+/>
 
 ### Events
 
-| Event              | Payload   | Cancelable        |
-| ------------------ | --------- | ----------------- |
-| `beforeSave`       | `payload` | yes: `e.cancel()` |
-| `saveStart`        |           | no                |
-| `saveEnd`          | `result`  | no                |
-| `changesCommitted` |           | no                |
-| `changesReverted`  |           | no                |
+<ApiEvents pick={['beforeSave', 'saveStart', 'saveEnd', 'changesCommitted', 'changesReverted']} />
+
+## Related
+
+- [Cell editing](?path=/docs/data-grid-editing-cell-editing--docs): add, delete and restore rows.
+- [Validation](?path=/docs/data-grid-editing-validation--docs): what stops a save.
+- [Row form](?path=/docs/data-grid-editing-row-form--docs): add or edit a row in a dialog.
+- [Data adapters](?path=/docs/data-grid-data-data-adapters--docs): save through OData, REST or GraphQL.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

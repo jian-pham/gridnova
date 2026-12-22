@@ -1,9 +1,52 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { makeOrders, mount, params, STATUSES, type Row } from '../../support';
 
 // The guide is column-types.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Columns/Column types' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['inferTypes', 'locale'], {
+    args: { inferTypes: true, locale: 'en-US' },
+  }),
+  controlsFor('ColumnDef', ['align'], { prefix: 'qty.', category: 'Qty column' }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'No column has a type. With inferTypes on, Qty and Price become numbers (right-aligned, formatted with the locale), Shipped a boolean and ETA a date; Code stays text. Try locale de-DE or vi-VN.',
+    [{ inferTypes: false, locale: 'de-DE', 'qty.align': 'center' }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        ...gridArgs(args),
+        columns: [
+          { field: 'code', header: 'Code', width: 110 },
+          { field: 'customer', header: 'Customer', width: 160 },
+          { field: 'qty', header: 'Qty', width: 90, ...argsWith(args, 'qty.') },
+          { field: 'price', header: 'Price', width: 110 },
+          { field: 'shipped', header: 'Shipped', width: 100 },
+          { field: 'eta', header: 'ETA', width: 130 },
+        ],
+        rowData: makeOrders(100).map((r) => ({
+          id: r.id,
+          code: String(1000 + r.id),
+          customer: r.customer,
+          qty: r.qty * 1000,
+          price: r.price,
+          shipped: r.vip,
+          eta: r.date,
+        })),
+        getRowId: (r) => r.id,
+        filterRow: true,
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './quick-filter.stories';
 
 <Meta of={Stories} />
@@ -6,8 +7,8 @@ import * as Stories from './quick-filter.stories';
 # Quick filter
 
 The quick filter is one search text for the whole grid. The text is split into words at spaces,
-and a row is kept when every word appears, ignoring case, in the shown text of one of its
-shown columns. Hidden columns are not searched. The toolbar has a search box for it, or call
+and a row is kept when each word appears, ignoring case, in the shown text of any of its shown
+columns. Hidden columns are not searched. The toolbar has a search box for it, or call
 `setQuickFilter` from a box of your own.
 
 | Module    | Entry                      | In `gridnova` | In `gridnova/lite` |
@@ -16,6 +17,14 @@ shown columns. Hidden columns are not searched. The toolbar has a search box for
 | `toolbar` | `gridnova/modules/toolbar` | yes           | yes                |
 
 The quick filter itself is core; only the toolbar's search box comes from the `toolbar` module.
+
+## Try it
+
+The start text, the search box's delay, and whether Customer is shown (hidden columns are not
+searched).
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -49,39 +58,50 @@ input.addEventListener('input', () => {
 });
 ```
 
+There is no getter of its own: `getState().quickFilter` and the `filterChanged` event carry the
+current text.
+
 ## With column filters
 
 A row must pass the column filters, the advanced filter (see
 [Filter builder](?path=/docs/data-grid-sorting-filtering-filter-builder--docs)) and the quick
-filter. `initialState.quickFilter` starts the grid with a search text, and `getState()` saves it.
+filter.
 
 <Canvas of={Stories.WithColumnFilters} />
+
+With a `dataSource` the text is sent to the server as `quickFilter`; the grid does not search
+rows it has not loaded.
+
+## State
+
+`getState()` keeps the text as `quickFilter`. `initialState.quickFilter` starts the grid with a
+search text, and `persistState` saves it by default.
+
+<ApiState pick={['quickFilter']} />
 
 ## Reference
 
 ### Grid options
 
-| Option                     | Type                                                    | Default | Description                                       |
-| -------------------------- | ------------------------------------------------------- | ------- | ------------------------------------------------- |
-| `toolbar`                  | `boolean \| ToolbarItem[] \| { items, searchDelay, … }` | `false` | `'search'` is the quick-filter box.               |
-| `toolbar.searchDelay`      | `number`                                                | `250`   | Milliseconds after the last key before filtering. |
-| `initialState.quickFilter` | `string`                                                |         | The search text to start with.                    |
+<ApiTable of="GridOptions" pick={['toolbar']} />
+
+### Toolbar options
+
+<ApiTable of="ToolbarOptions" pick={['items', 'searchDelay']} />
 
 ### Methods
 
-| Method                 | Description                           |
-| ---------------------- | ------------------------------------- |
-| `setQuickFilter(text)` | Sets the search text; `''` clears it. |
-
-There is no getter of its own: `getState().quickFilter` and the `filterChanged` event carry the
-current text.
+<ApiMethods pick={['setQuickFilter']} />
 
 ### Events
 
-| Event           | Payload                                   | Cancelable                                   |
-| --------------- | ----------------------------------------- | -------------------------------------------- |
-| `beforeFilter`  | `filter`, `quickFilter`, `advancedFilter` | yes: `e.cancel()`, or change `e.quickFilter` |
-| `filterChanged` | `filter`, `quickFilter`, `advancedFilter` | no                                           |
+<ApiEvents pick={['beforeFilter', 'filterChanged']} />
 
-With a `dataSource` the text is sent to the server as `quickFilter`; the grid does not search
-rows it has not loaded.
+## Related
+
+- [Toolbar](?path=/docs/data-grid-layout-toolbar--docs): the bar the search box sits in.
+- [Filter row](?path=/docs/data-grid-sorting-filtering-filter-row--docs): a filter per column.
+- [Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs): changing or
+  refusing a filter in `beforeFilter`.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Events](?path=/docs/api-reference-events--docs) in the API reference.

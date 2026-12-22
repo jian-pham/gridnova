@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './group-panel.stories';
 
 <Meta of={Stories} />
@@ -15,7 +16,15 @@ along the bar to change the order, or off the bar (or press ×) to ungroup. The 
 | `groupPanelModule` | `gridnova/modules/group-panel` | yes           | yes                |
 
 The grouping itself is core: see
-[Grouping & aggregation](?path=/docs/data-grid-data-grouping-aggregation--docs).
+[Grouping & aggregation](?path=/docs/data-grid-data-grouping-aggregation--docs). With
+`gridnova/lite` the module is registered already.
+
+## Try it
+
+Turn the bar on and off, and choose whether new groups start open.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -24,6 +33,8 @@ The grouping itself is core: see
 ```ts
 createGrid(el, { columns, rowData, groupPanel: true, groupBy: ['region'] });
 ```
+
+The bar's text when nothing is grouped is `groupPanelEmpty` in `localeText`.
 
 ## The bar and the API
 
@@ -35,7 +46,8 @@ fires `groupByChanged` as well (`e.origin` says `'user'` or `'api'`).
 ## Keyboard
 
 The header menu's **Group by** / **Ungroup** item (Shift+F10 on a header) does what dragging a
-header onto the bar does. The bar is a toolbar (`role="toolbar"`) with one Tab stop:
+header onto the bar does. The bar is a toolbar (`role="toolbar"`) with one Tab stop: the × of a
+chip, the last one used or else the first.
 
 | Key                      | Does                                      |
 | ------------------------ | ----------------------------------------- |
@@ -44,23 +56,30 @@ header onto the bar does. The bar is a toolbar (`role="toolbar"`) with one Tab s
 | Enter / Space on the ×   | Ungroups the chip's column                |
 | Alt+Left / Alt+Right     | Moves the chip one place earlier or later |
 
-Right to left the arrows swap. The grid's live region reads the new grouping ("Grouped by
-Product, Region"). The keys are the actions `ungroup`, `groupEarlier` and `groupLater`, which
-custom keyboard shortcuts can rebind.
+Right to left the arrows swap. The keyboard stays on the chips: after an ungroup it goes to the
+next chip, or to the rows after the last one. Each × carries `aria-keyshortcuts`, and the grid's
+live region reads the new grouping ("Grouped by Product, Region"). The keys are the actions
+`ungroup`, `groupEarlier` and `groupLater`, which
+[custom keyboard shortcuts](?path=/docs/data-grid-appearance-keyboard--docs) can rebind.
+
+## State
+
+The bar keeps no state of its own: what it shows is `groupBy`, which `getState()` keeps.
+
+<ApiState pick={['groupBy']} />
 
 ## Reference
 
 ### Grid options
 
-| Option       | Type      | Default | Description                                  |
-| ------------ | --------- | ------- | -------------------------------------------- |
-| `groupPanel` | `boolean` | `false` | A bar above the header to group by dragging. |
+<ApiTable of="GridOptions" pick={['groupPanel', 'groupBy']} />
 
 ### Events
 
-| Event            | Payload   | Cancelable |
-| ---------------- | --------- | ---------- |
-| `groupByChanged` | `groupBy` | no         |
+<ApiEvents pick={['groupByChanged']} />
 
-The bar's empty text is `groupPanelEmpty` in `localeText`. With `gridnova/lite` the module is
-registered already.
+## Related
+
+- [Grouping & aggregation](?path=/docs/data-grid-data-grouping-aggregation--docs): what grouping does to the rows.
+- [Totals](?path=/docs/data-grid-data-totals--docs): totals for each group.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

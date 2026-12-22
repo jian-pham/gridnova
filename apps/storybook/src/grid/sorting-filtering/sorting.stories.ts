@@ -1,9 +1,38 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, mergeControls } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is sorting.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Sorting & filtering/Sorting' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('ColumnDef', ['sortable'], { prefix: 'customer.', category: 'Customer column' }),
+  controlsFor('ColumnDef', ['sortable'], { prefix: 'qty.', category: 'Qty column' }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Turn sortable off for Customer or Qty in Controls, then click their headers. Shift+click adds a column to the sort; the log shows sortChanged.',
+    [{ 'customer.sortable': false, 'qty.sortable': false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        columns: orderColumns.map((c) =>
+          'field' in c && (c.field === 'customer' || c.field === 'qty')
+            ? { ...c, ...argsWith(args, `${c.field}.`) }
+            : c,
+        ),
+        rowData: makeOrders(200),
+        getRowId: (r) => r.id,
+      });
+      grid.on('sortChanged', (e) => s.log(`sortChanged ${JSON.stringify(e.sort)}`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

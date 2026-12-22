@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './moving-hiding.stories';
 
 <Meta of={Stories} />
@@ -17,6 +18,14 @@ the Columns side panel or the toolbar's Columns menu. Code does the same with `m
 
 Dragging headers, the header menu and the methods are core. The side panel and the toolbar are
 modules of their own; they are needed only for the panel and the toolbar.
+
+## Try it
+
+The options on this page, live: the side panel and the toolbar for the grid, `hidden` and
+`movable` for the Region column.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Moving columns
 
@@ -83,35 +92,38 @@ createGrid(el, {
 });
 ```
 
+## State
+
+`getState()` keeps the columns in display order in `columns`, each with `hidden`, so a restore
+puts them back in the same place and shows the same ones. `setState` and `persistState` give it
+back; see [Saving the state](?path=/docs/data-grid-data-saving-the-state--docs).
+
+<ApiState pick={['columns']} />
+
 ## Reference
 
 ### Column options
 
-| Option    | Type      | Default | Description                           |
-| --------- | --------- | ------- | ------------------------------------- |
-| `hidden`  | `boolean` | `false` | The column starts hidden.             |
-| `movable` | `boolean` | `true`  | The header can be dragged to move it. |
+<ApiTable of="ColumnDef" pick={['hidden', 'movable']} />
 
 ### Grid options
 
-| Option      | Type                                         | Default | Description                                            |
-| ----------- | -------------------------------------------- | ------- | ------------------------------------------------------ |
-| `sidePanel` | `boolean \| SidePanelOptions`                | `false` | Tabs at the right edge, Columns among them.            |
-| `toolbar`   | `boolean \| ToolbarItem[] \| ToolbarOptions` |         | A bar above the grid; `'columns'` is its Columns menu. |
+<ApiTable of="GridOptions" pick={['sidePanel', 'toolbar']} />
 
 ### Methods
 
-| Method                             | Description                                 |
-| ---------------------------------- | ------------------------------------------- |
-| `moveColumn(colId, index)`         | Moves a column to a place in display order. |
-| `setColumnVisible(colId, visible)` | Shows or hides a column.                    |
-| `getColumns()`                     | Shown columns in order, then hidden ones.   |
-| `openSidePanel(name?)`             | Opens a side panel tab, e.g. `'columns'`.   |
+<ApiMethods pick={['moveColumn', 'setColumnVisible', 'getColumns', 'openSidePanel']} />
 
 ### Events
 
-| Event              | Payload            | Cancelable        |
-| ------------------ | ------------------ | ----------------- |
-| `beforeColumnMove` | `colId`, `toIndex` | yes: `e.cancel()` |
-| `columnMoved`      | `colId`, `toIndex` | no                |
-| `columnVisible`    | `colId`, `visible` | no                |
+<ApiEvents pick={['beforeColumnMove', 'columnMoved', 'columnVisible']} />
+
+## Related
+
+- [Pinning](?path=/docs/data-grid-columns-pinning--docs): keep a column at an edge.
+- [Column groups](?path=/docs/data-grid-columns-column-groups--docs): collapsible groups hide
+  their columns.
+- [Side panel](?path=/docs/data-grid-layout-side-panel--docs) and
+  [Toolbar](?path=/docs/data-grid-layout-toolbar--docs).
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Events](?path=/docs/api-reference-events--docs) in the API reference.

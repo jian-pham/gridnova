@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './custom-editor.stories';
 
 <Meta of={Stories} />
@@ -33,14 +34,10 @@ columns: [{ field: 'color', editor: colorEditor }];
 ```
 
 The factory gets the cell params (`value`, `row`, `node`, `column`, `rowIndex`), `initialKey`
-(the key typed on the cell to start the edit, if any), `commit()` and `cancel()`. It returns:
-
-| Member       | Description                                                  |
-| ------------ | ------------------------------------------------------------ |
-| `el`         | The element placed over the cell.                            |
-| `focus()`    | Called once it is in the page.                               |
-| `getValue()` | The value to write when the edit is saved.                   |
-| `destroy()`  | Optional: called when it closes (remove listeners, pop-ups). |
+(the key typed on the cell to start the edit, if any), `commit()` and `cancel()`. It returns
+the element placed over the cell, `focus()` (called once it is in the page), `getValue()` (the
+value written when the edit is saved) and, optionally, `destroy()` (called when it closes:
+remove listeners and pop-ups there). Both shapes are listed under Reference below.
 
 The class `gn-editor` gives it the grid's editor style.
 
@@ -67,19 +64,34 @@ columns: [{ field: 'qty', type: 'number', editor: 'stepper' }];
 The value an editor returns goes through the column's checks (see
 [Validation](?path=/docs/data-grid-editing-validation--docs)) and `beforeCellValueChange` like
 any other edit. In the [row form](?path=/docs/data-grid-editing-row-form--docs) a column's
-own editor is built in its field, with the form's draft as its `row`.
+own editor is built in its field, with the form's draft as its `row`; there `commit()` tells
+the form a value changed and `cancel()` does nothing.
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
 ### Column options
 
-| Option   | Type                      | Description                               |
-| -------- | ------------------------- | ----------------------------------------- |
-| `editor` | `string \| EditorFactory` | A registered name, or the factory itself. |
+<ApiTable of="ColumnDef" pick={['editor']} />
+
+### What the factory gets
+
+<ApiTable of="EditorParams" />
+
+### What the factory returns
+
+<ApiTable of="CellEditor" />
 
 ### Methods
 
-| Method                          | Description                           |
-| ------------------------------- | ------------------------------------- |
-| `registerEditor(name, factory)` | Adds (or replaces) an editor by name. |
-| `stopEditing(cancel?)`          | Closes the open editor from outside.  |
+<ApiMethods pick={['registerEditor', 'stopEditing']} />
+
+## Related
+
+- [Editors](?path=/docs/data-grid-editing-editors--docs): the built-in editors and their options.
+- [Cell editing](?path=/docs/data-grid-editing-cell-editing--docs): when editors open and close.
+- [Extending](?path=/docs/data-grid-advanced-extending--docs): presets, renderers and plugins.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) and [Types](?path=/docs/api-reference-types--docs) in the API reference.

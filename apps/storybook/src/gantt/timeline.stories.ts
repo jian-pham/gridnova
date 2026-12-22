@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef, TimelineOptions } from 'gridnova';
+import { argsWith, controlsFor } from '../docs/controls';
 import { mount, params } from '../support';
 
 // The guide is timeline.mdx; these are the demos it shows.
@@ -13,6 +14,8 @@ interface Task {
   start?: string;
   end?: string;
   done?: number;
+  /** Ids of the tasks this one waits for, as text (`'3, 7'`). */
+  after?: string;
   children?: Task[];
 }
 
@@ -111,6 +114,55 @@ const base = {
   locale: 'en-US',
 };
 
+/** Which task waits for which, by id: Reports starts before Backend ends. */
+const LINKS: Record<number, string> = {
+  4: '2',
+  5: '4',
+  7: '3',
+  8: '4',
+  9: '7',
+  12: '11',
+};
+
+/** The project plan with the links of `LINKS` in each task's `after`. */
+function linkedPlan(): Task[] {
+  const link = (t: Task): Task => ({
+    ...t,
+    ...(LINKS[t.id] ? { after: LINKS[t.id] } : {}),
+    ...(t.children ? { children: t.children.map(link) } : {}),
+  });
+  return projectPlan().map(link);
+}
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor('TimelineOptions', ['scale', 'draggable', 'today'], {
+  prefix: 'timeline.',
+  category: 'timeline',
+});
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    "Change the timeline's options in Controls: the header's lower scale, dragging and the line of today. Drag a bar or its ends; the log shows the dates written.",
+    [{ 'timeline.scale': 'month', 'timeline.draggable': false, 'timeline.today': false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Task>({
+        ...base,
+        columns: [
+          ...taskColumns(),
+          timeline(argsWith(args, 'timeline.') as Partial<TimelineOptions<Task>>),
+        ],
+        rowData: projectPlan(),
+      });
+      grid.on('cellValueChanged', (e) =>
+        s.log(`${String(e.colId)}: ${String(e.oldValue)} → ${String(e.newValue)}`),
+      );
+    }),
+};
+
 export const Basic: StoryObj = {
   parameters: params(
     'Each task is a bar from its start to its end; the darker part is the share done. Phases are summary bars over their tasks, and rows without an end are milestones (diamonds). Drag a bar to move it, or its ends to change a date.',
@@ -166,6 +218,30 @@ export const Zoom: StoryObj<{ zoom: keyof typeof ZOOM }> = {
       });
       for (const name of Object.keys(ZOOM))
         s.button(bar, name, () => grid.setColumns([...taskColumns(true), timeline(ZOOM[name])]));
+    }),
+};
+
+export const Dependencies: StoryObj = {
+  parameters: params(
+    'dependsOn names the tasks a row waits for: an arrow runs from the end of each to the start of the row. Reports starts before Backend ends, so its arrow is red and dashed. Drag from the dot past a bar to another bar to link them; press an arrow to remove its link. The Waits for column holds the ids.',
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Task>({
+        ...base,
+        columns: [
+          ...taskColumns(true),
+          { field: 'after', header: 'Waits for', width: 90, editable: true },
+          timeline({ dependsOn: 'after' }),
+        ],
+        rowData: linkedPlan(),
+        statusColumn: true,
+      });
+      grid.on('cellValueChanged', (e) =>
+        s.log(
+          `${String(e.colId)} of ${String(e.node.data.name)}: ${String(e.oldValue)} → ${String(e.newValue)}`,
+        ),
+      );
     }),
 };
 

@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './word-export.stories';
 
 <Meta of={Stories} />
@@ -6,8 +7,8 @@ import * as Stories from './word-export.stories';
 # Word export
 
 `exportWord` downloads a Word document (`.docx`) of the same table `print()` prints;
-`getWordBytes` returns its bytes. The grid writes it itself, with no dependency. Word,
-LibreOffice and Google Docs open it as an editable table.
+`getWordBytes` returns its bytes, e.g. to upload it. The grid writes it itself, with no
+dependency. Word, LibreOffice and Google Docs open it as an editable table.
 
 | Module   | Entry                     | In `gridnova` | In `gridnova/lite` |
 | -------- | ------------------------- | ------------- | ------------------ |
@@ -16,9 +17,11 @@ LibreOffice and Google Docs open it as an editable table.
 
 ## Basic
 
-The column headers are marked as header rows, so Word repeats them on each page; rows do not
-break across pages. Group rows are shaded and bold, the totals row bold under a rule. Cell
-formats go in by default.
+The column headers (header groups spanning their columns) are marked as header rows, so Word
+repeats them on each page; rows do not break across pages. Columns keep their relative grid
+widths, scaled to the page width. Numbers are right-aligned as in the grid (a column's `align`
+or a cell format wins); group rows are shaded and bold, tree levels indented, the totals row
+bold under a rule.
 
 <Canvas of={Stories.Basic} />
 
@@ -30,7 +33,7 @@ grid.exportWord({ fileName: 'orders', title: 'Orders' });
 
 Text wraps inside its cell, and any Unicode text works without a font file: the reader's Word
 draws it. `fontFamily` names the document font; Word substitutes a similar one when the reader
-lacks it.
+lacks it. `pageNumbers` writes "Page x of y" in the footer as Word fields.
 
 <Canvas of={Stories.Options} />
 
@@ -45,36 +48,47 @@ grid.exportWord({
 });
 ```
 
+## Cell formats
+
+Cell formats go in by default (`includeCellFormats: true`): bold, italic, underline, text color,
+fill, alignment, number format, borders (as cell borders), font name and size. Colors go into
+the file when they are `#rgb`, `#rrggbb` or `rgb()`, as in the Excel export.
+[Rich text](?path=/docs/data-grid-rendering-links-rich-text--docs) becomes a Word run per run,
+its look over the cell's format.
+
 ## Bytes instead of a download
 
 <Canvas of={Stories.Bytes} />
 
+The parts are compressed with the grid's own deflate.
+
 ## Not exported
 
 Notes, conditional formats, `cellStyle`, cell renderers and images are not exported.
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
 ### Options
 
 The [shared export options](?path=/docs/data-grid-import-export-csv-printing--docs)
-`onlySelected`, `columns` and `includeGroupRows`, plus:
+`onlySelected`, `columns`, `includeGroupRows`, `includeHiddenRows` and `includeCellFormats`,
+`title` from the [print options](?path=/docs/data-grid-import-export-csv-printing--docs), plus:
 
-| Option               | Type                        | Default     | Description                                 |
-| -------------------- | --------------------------- | ----------- | ------------------------------------------- |
-| `fileName`           | `string`                    | `'export'`  | `exportWord` only; `.docx` is added.        |
-| `title`              | `string`                    |             | Heading above the table and document title. |
-| `pageSize`           | `'a4' \| 'letter'`          | `'a4'`      | Paper size.                                 |
-| `orientation`        | `'portrait' \| 'landscape'` | auto        | Portrait unless the columns would not fit.  |
-| `fontSize`           | `number`                    | `9`         | In points.                                  |
-| `margin`             | `number`                    | `34`        | Page margin in points.                      |
-| `fontFamily`         | `string`                    | `'Calibri'` | The document font.                          |
-| `pageNumbers`        | `boolean`                   | `true`      | "Page x of y" in the footer.                |
-| `includeCellFormats` | `boolean`                   | `true`      | Cell formats as Word formatting.            |
+<ApiTable of="WordOptions" />
 
 ### Methods
 
-| Method               | Returns      | Description   |
-| -------------------- | ------------ | ------------- |
-| `getWordBytes(opts)` | `Uint8Array` | The `.docx`.  |
-| `exportWord(opts)`   | `void`       | Downloads it. |
+<ApiMethods pick={['getWordBytes', 'exportWord']} />
+
+## Related
+
+- [CSV & printing](?path=/docs/data-grid-import-export-csv-printing--docs): the table the
+  document holds, and the shared options.
+- [PDF export](?path=/docs/data-grid-import-export-pdf-export--docs): a fixed page instead of an
+  editable one.
+- [Excel export](?path=/docs/data-grid-import-export-excel-export--docs).
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

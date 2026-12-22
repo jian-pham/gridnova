@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './pivot-table.stories';
 
 <Meta of={Stories} />
@@ -7,12 +8,20 @@ import * as Stories from './pivot-table.stories';
 
 Pivot mode turns the rows around: one row per value of the `rows` fields, one column per value
 of the `columns` fields, and in each cell the `values` combined over the rows it covers. The
-grid keeps its own rows underneath, so edits and data methods still work on them and the pivot
-follows.
+grid keeps its own rows underneath: `getRowData`, `setValue`, `addRows` and the other data
+methods still work on them, and the pivot follows their changes. Formula columns can be pivoted
+too.
 
 | Module | Entry                    | In `gridnova` | In `gridnova/lite`                 |
 | ------ | ------------------------ | ------------- | ---------------------------------- |
 | pivot  | `gridnova/modules/pivot` | yes           | no: add `pivotModule` to `modules` |
+
+## Try it
+
+The totals of the pivot and drill-down, live. Double-click a number to see the rows behind it.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -31,9 +40,10 @@ createGrid(el, {
 
 ## Several values and row groups
 
-With more than one `rows` field, the first ones group the rows, with subtotals. A value given as
-a name alone uses `sum` for number columns and `count` for the others; an object picks the
-`aggregate` (any built-in or registered aggregate, or a function) and the `header`.
+With more than one `rows` field, the first ones group the rows, with subtotals. Without
+`columns` there is one column per value. A value given as a name alone uses `sum` for number
+columns and `count` for the others; an object picks the `aggregate` (any built-in or registered
+aggregate, or a function) and the `header`.
 
 <Canvas of={Stories.SeveralValues} />
 
@@ -64,15 +74,15 @@ to edit the same settings.
 
 <Canvas of={Stories.FromCode} />
 
-- The pivot is read-only. Sort, filters, the quick filter, the footer, export, the status bar and
-  the side panel work on the pivot rows.
+- The pivot is read-only. Sort, filters, the quick filter, the footer, export (header groups
+  included), the status bar and the side panel work on the pivot rows.
 - Generated column ids are `pivot:<value index>:<column values joined by />`, and
   `pivot:<value index>:*` for totals, for `setSortModel` and filters.
-- The `pivot` state part keeps the setup in `getState` and `persistState`.
 
 ## Pivot into another grid
 
-`computePivot(config)` works out the same data without showing it.
+`computePivot(config)` works out the same data without showing it: `{ columns, rows, totals,
+groupBy }`, ready for another grid.
 
 <Canvas of={Stories.ComputePivot} />
 
@@ -81,53 +91,54 @@ const p = grid.computePivot({ rows: ['region'], columns: ['date:year'], values: 
 createGrid(el, { columns: p.columns, rowData: p.rows, groupBy: p.groupBy });
 ```
 
+## With a data source
+
+`pivot` in the options does not go with a `dataSource`; `setPivot` does, and asks the server for
+the pivot: see [Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs). Calculated
+values, `showAs` and `hidden` values are worked out by the grid from the rows it holds, so with a
+`dataSource` they are left out of the request and of the pivot (with a console warning), and
+drill-down is not available, unless the data source says it works them out with `pivotSupport`.
+
+## State
+
+`getState()` keeps the pivot setup in `pivot` (null when pivot mode is off), and `persistState`
+keeps it by default. Functions in it (`filter`, custom aggregates, `calculate` functions) are
+left out. See [Saving the state](?path=/docs/data-grid-data-saving-the-state--docs).
+
+<ApiState pick={['pivot']} />
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option           | Type                          | Default | Description                                                                                 |
-| ---------------- | ----------------------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `pivot`          | `PivotConfig`                 |         | Starts in pivot mode. Not with `dataSource`.                                                |
-| `pivotDrillDown` | `boolean \| (params) => void` | `false` | See [Calculated values & drill-down](?path=/docs/pivot-calculated-values-drill-down--docs). |
-| `sidePanel`      | `boolean \| SidePanelOptions` |         | Add `'pivot'` to `panels`: its tab edits the setup.                                         |
+<ApiTable of="GridOptions" pick={['pivot', 'pivotDrillDown', 'sidePanel']} />
 
-### `PivotConfig`
+### Pivot settings
 
-| Setting       | Type                          | Default | Description                                                     |
-| ------------- | ----------------------------- | ------- | --------------------------------------------------------------- |
-| `rows`        | `string[]`                    |         | Fields whose values become rows; the first ones group the rows. |
-| `columns`     | `string[]`                    | `[]`    | Fields whose values become columns, nested as header groups.    |
-| `values`      | `Array<string \| PivotValue>` |         | What the cells show.                                            |
-| `rowTotals`   | `boolean`                     | `true`  | A Total column per value at the right.                          |
-| `grandTotals` | `boolean`                     | `true`  | The total row in the footer and the subtotals of grouped rows.  |
-| `filter`      | `(row) => boolean`            |         | Rows to leave out before pivoting.                              |
+<ApiType name="PivotConfig" />
 
-### `PivotValue`
+### Values
 
-| Setting        | Type                            | Description                                                   |
-| -------------- | ------------------------------- | ------------------------------------------------------------- |
-| `field`        | `string`                        | Column id or field to read (formula columns too).             |
-| `aggregate`    | `string \| AggregateFn`         | Default `sum` for number columns, else `count`.               |
-| `header`       | `string`                        | Default "Sum of Amount", "Count of Region", …                 |
-| `id`           | `string`                        | Name of the value for calculated values.                      |
-| `showAs`       | `PivotShowAs`                   | See [Show values as](?path=/docs/pivot-show-values-as--docs). |
-| `calculate`    | `string \| (values) => unknown` | A calculated value.                                           |
-| `hidden`       | `boolean`                       | Worked out for `calculate`, not shown.                        |
-| `numberFormat` | `Intl.NumberFormatOptions`      | Format of the cells.                                          |
+<ApiType name="PivotValue" />
 
 ### Methods
 
-| Method                 | Description                                                     |
-| ---------------------- | --------------------------------------------------------------- |
-| `setPivot(config)`     | Turns pivot mode on or changes it; `null` shows the rows again. |
-| `getPivot()`           | The pivot settings, or `null`.                                  |
-| `computePivot(config)` | `{ columns, rows, totals, groupBy }`, without showing it.       |
+<ApiMethods pick={['setPivot', 'getPivot', 'computePivot']} />
 
 ### Events
 
-| Event          | Payload | Cancelable |
-| -------------- | ------- | ---------- |
-| `pivotChanged` | `pivot` | no         |
+<ApiEvents pick={['pivotChanged']} />
 
-With a `dataSource` the server works the pivot out: see
-[Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs).
+### Result of `computePivot`
+
+<ApiType name="PivotResult" />
+
+## Related
+
+- [Date intervals](?path=/docs/pivot-date-intervals--docs): group dates by year, quarter, month.
+- [Show values as](?path=/docs/pivot-show-values-as--docs): shares, running totals, differences
+  and ranks.
+- [Calculated values & drill-down](?path=/docs/pivot-calculated-values-drill-down--docs).
+- [Pivot charts](?path=/docs/pivot-pivot-charts--docs): chart the pivot.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and
+  [Types](?path=/docs/api-reference-types--docs) in the API reference.

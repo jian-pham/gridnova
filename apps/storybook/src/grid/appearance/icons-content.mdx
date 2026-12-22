@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './icons-content.stories';
 
 <Meta of={Stories} />
@@ -53,7 +54,13 @@ icons: {
 ```
 
 The React, Vue, Svelte and Angular wrappers also take icon components here; they are rendered
-once to markup.
+once to markup:
+
+- React: elements and components, e.g. `icons={{ sort: <ArrowUp /> }}` with lucide-react,
+  @tabler/icons-react, heroicons or svgr.
+- Vue: `h(ArrowUp)` or `ArrowUp` in `options.icons`.
+- Svelte: components or `cell(Icon, props)` in the `icons` prop.
+- Angular: components or `ngCell(Icon, inputs)` in `options.icons`.
 
 ## Cell renderers
 
@@ -72,24 +79,34 @@ columns: [
 ```
 
 To use one renderer in several columns by name, register it (see
-[Extending](?path=/docs/data-grid-advanced-extending--docs)).
+[Extending](?path=/docs/data-grid-advanced-extending--docs)). Components from React, Vue, Svelte
+and Angular, and content that mounts itself (`{ mount }`), are on
+[Custom renderers](?path=/docs/data-grid-rendering-custom-renderers--docs).
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
-### Options
+### Grid options
 
-| Option  | Type                                      | Description       |
-| ------- | ----------------------------------------- | ----------------- |
-| `icons` | `Partial<Record<GridIconName, IconSpec>>` | Icons to replace. |
+<ApiTable of="GridOptions" pick={['icons']} />
 
-The icon names are `sort`, `sortDesc`, `toggle`, `check`, `indeterminate`, `empty` and
-`filter`. An `IconSpec` is a string, an `Element` or a function returning a `Node`.
+<ApiType name="GridIconName" />
+<ApiType name="IconSpec" />
 
 ### Column options
 
-| Option     | Type                                       | Description                                  |
-| ---------- | ------------------------------------------ | -------------------------------------------- |
-| `renderer` | `string \| (params) => CellRendererResult` | A registered renderer's name, or a function. |
+<ApiTable of="ColumnDef" pick={['renderer']} />
 
-`CellRendererResult` is text, a number, a `Node`, `{ html }`, `{ mount }` (a component that
-mounts itself) or nothing.
+<ApiType name="CellRendererResult" />
+
+## Related
+
+- [Renderers](?path=/docs/data-grid-rendering-renderers--docs): the renderers picked by name.
+- [Custom renderers](?path=/docs/data-grid-rendering-custom-renderers--docs): functions and
+  framework components in cells.
+- [Themes](?path=/docs/data-grid-appearance-themes-presets--docs): the colors icons take.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and
+  [Types](?path=/docs/api-reference-types--docs) in the API reference.

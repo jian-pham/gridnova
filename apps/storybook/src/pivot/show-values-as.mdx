@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiType } from '../docs/blocks';
 import * as Stories from './show-values-as.stories';
 
 <Meta of={Stories} />
@@ -75,36 +76,59 @@ values: [
 ## Rank
 
 `'rank'` ranks each cell among the items of a field, the other fields the same; the largest is
-
-1. `{ rank: 'ascending' | 'descending', field? }` picks the order and the field (default the
-   last row field, or the last column field without rows).
+ranked 1. `{ rank: 'ascending' | 'descending', field? }` picks the order and the field (default
+the last row field, or the last column field without rows): each city among the cities of its
+region, or each year among the years with `field: 'date:year'`.
 
 <Canvas of={Stories.Rank} />
 
 Equal values share a rank and the next one is skipped (1, 2, 2, 4), as Excel's `RANK`; blanks
 are not ranked; totals over the field are blank.
 
+## Other places of the pivot
+
+Parent shares, differences and ranks read cells at other places of the pivot, so they too use
+every row pivoted, not what a filter on the pivot leaves. Parents are the pivot's own row
+fields: when the grid is grouped by other fields, a group's parent is worked out from the keys
+its rows share. Subtotals of outer fields compare as cells do: with `differenceFrom: 'region'`,
+the South subtotal minus the North subtotal.
+
 ## Formats
 
 Percents for shares and percent differences, whole numbers for ranks, the field's format for
 differences, unless the value sets `numberFormat`. The side panel's Pivot tab has a "show as"
-picker on each value: the shares, a rank, and a difference from the previous item of the last
-row field.
+picker on each value: the parent shares, a rank, and a difference (or percent difference) from
+the previous item of the last row field. A `differenceFrom` set in code keeps its field and item
+there.
+
+## With a data source
+
+`showAs` is worked out only when the data source says it can (`pivotSupport.showAs`): see
+[Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs).
+
+## State
+
+`showAs` is part of a value, so `getState()` keeps it in the `pivot` part with the rest of the
+setup. Nothing else on this page is part of `getState()`.
 
 ## Reference
 
 ### `showAs`
 
-| Value                                 | Description                              |
-| ------------------------------------- | ---------------------------------------- |
-| `'percentOfTotal'`                    | Share of the grand total.                |
-| `'percentOfRow'`                      | Share of the row's total.                |
-| `'percentOfColumn'`                   | Share of the column's total.             |
-| `'percentOfParentRow'`                | Share of the parent row group's total.   |
-| `'percentOfParentColumn'`             | Share of the parent column's total.      |
-| `'runningTotal'`                      | Sum of this cell and the cells above it. |
-| `{ differenceFrom, item?, percent? }` | Difference from another item of a field. |
-| `'rank'` \| `{ rank, field? }`        | Rank among the items of a field.         |
+<ApiType name="PivotShowAs" />
 
-With a `dataSource`, `showAs` is worked out only when the data source says it can
-(`pivotSupport.showAs`): see [Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs).
+### Difference from
+
+<ApiType name="PivotDifferenceFrom" />
+
+### Rank
+
+<ApiType name="PivotRank" />
+
+## Related
+
+- [Pivot table](?path=/docs/pivot-pivot-table--docs): values, totals and subtotals.
+- [Date intervals](?path=/docs/pivot-date-intervals--docs): compare years, quarters, months.
+- [Calculated values & drill-down](?path=/docs/pivot-calculated-values-drill-down--docs):
+  `showAs` works on calculated values too.
+- [Types](?path=/docs/api-reference-types--docs) in the API reference.

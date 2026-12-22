@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './cell-notes.stories';
 
 <Meta of={Stories} />
@@ -16,6 +17,14 @@ row through sorting, filtering, grouping and paging.
 The module is the editor (Shift+F2, the cell menu, `openNoteEditor`). Notes show, and export,
 without it.
 
+## Try it
+
+Order 1 has a note on Qty, order 3 on Customer. Turn editing off and on, and change how long a
+hover waits.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
 `notes: true` lets the user add, edit and delete notes from the cell menu and with Shift+F2.
@@ -32,7 +41,7 @@ grid.on('noteChanged', (e) => api.saveNote(e.rowId, e.colId, e.text)); // text n
 ```
 
 The editor saves with Ctrl+Enter, its **Save** button or a click outside it, and cancels with
-Escape. Blank text deletes the note.
+Escape. Blank text deletes the note. Undo and redo (Ctrl+Z / Ctrl+Y) restore notes.
 
 ## From code
 
@@ -54,38 +63,48 @@ Without `notes: true` the notes still show; only the editing is off.
 ## Saving notes
 
 A note is not row data: it does not mark the row changed and `save()` does not send it. Save notes
-yourself from `noteChanged` or `getNotes()`. Notes are not part of `getState()` either.
+yourself from `noteChanged` or `getNotes()`.
 
-- `setRowData` keeps the notes of rows whose ids are still there and drops the others.
+- `setRowData` keeps the notes of rows whose ids are still there (data reloaded) and drops the
+  others; so does `commitChanges` for rows that were deleted. A new row removed by delete keeps
+  its notes until then, so undo brings them back, but `getNotes()` leaves them out. With a
+  `dataSource` nothing is dropped: rows come and go as they load.
 - Group, pinned and pivot rows have no notes.
-- `exportExcel` and `exportWorkbook` write notes as Excel notes.
+- `exportExcel` and `exportWorkbook` write notes as Excel notes (see
+  [Excel export](?path=/docs/data-grid-import-export-excel-export--docs)).
 - A note shows in the tooltip instead of the column's `tooltip`; a validation message wins over
   both (see [Tooltips](?path=/docs/data-grid-rendering-tooltips--docs)).
+
+## State
+
+Notes are not part of `getState()`: they are data, not how the grid is shown.
 
 ## Reference
 
 ### Grid options
 
-| Option      | Type                                    | Default | Description                              |
-| ----------- | --------------------------------------- | ------- | ---------------------------------------- |
-| `notes`     | `boolean`                               | `false` | The user can add, edit and delete notes. |
-| `cellNotes` | `CellNote[]` (`{ rowId, colId, text }`) |         | Notes to start with.                     |
+<ApiTable of="GridOptions" pick={['notes', 'cellNotes']} />
+
+### `CellNote`
+
+<ApiType name="CellNote" />
 
 ### Methods
 
-| Method                                | Returns          | Description                                      |
-| ------------------------------------- | ---------------- | ------------------------------------------------ |
-| `setNote(rowId, colId, text \| null)` |                  | Sets a note; null or blank text deletes it.      |
-| `getNote(rowId, colId)`               | `string \| null` |                                                  |
-| `getNotes()`                          | `CellNote[]`     | Every note of the rows the grid has.             |
-| `openNoteEditor(rowId?, colId?)`      | `boolean`        | Opens the editor (default: on the focused cell). |
+<ApiMethods pick={['setNote', 'getNote', 'getNotes', 'openNoteEditor']} />
 
 ### Events
 
-| Event         | Payload                                                                                       | Cancelable |
-| ------------- | --------------------------------------------------------------------------------------------- | ---------- |
-| `noteChanged` | `rowId`, `colId`, `oldText`, `text` (null: deleted), `source` (`edit`, `api`, `undo`, `redo`) | no         |
+<ApiEvents pick={['noteChanged']} />
 
-### Theming
+### Styling
 
-`--gn-note-mark`, `--gn-note-bg`, `--gn-note-fg`, `--gn-note-border`.
+The CSS variables `--gn-note-mark`, `--gn-note-bg`, `--gn-note-fg` and `--gn-note-border`; the
+note's tooltip has the class `gn-tooltip-note`.
+
+## Related
+
+- [Tooltips](?path=/docs/data-grid-rendering-tooltips--docs): what else shows on hover.
+- [Menus](?path=/docs/data-grid-layout-menus--docs): the cell menu and its note items.
+- [Undo & redo](?path=/docs/data-grid-editing-undo-redo--docs): note changes are undo steps.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

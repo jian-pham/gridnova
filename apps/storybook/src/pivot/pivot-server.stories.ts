@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import { PivotCache, serverPivot, type DataSource, type DataSourceParams } from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../docs/controls';
 import { fakeServer } from '../fake-server';
 import { delay, mount, params, type Row } from '../support';
 import { salesColumns, salesRows } from './pivot-data';
@@ -26,6 +27,65 @@ function pivotServer(
     },
   };
 }
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('PivotSupport', ['showAs', 'calculate', 'drillDown'], {
+    prefix: 'pivotSupport.',
+    category: 'dataSource.pivotSupport',
+    args: {
+      'pivotSupport.showAs': true,
+      'pivotSupport.calculate': true,
+      'pivotSupport.drillDown': true,
+    },
+  }),
+  controlsFor('GridOptions', ['pivotDrillDown'], { args: { pivotDrillDown: true } }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Turn the pivotSupport flags off in Controls: the values the server does not work out leave the pivot (the share without showAs, the margin without calculate), and a double-click on a number opens nothing without drillDown. The log shows the values sent.',
+    [
+      {
+        'pivotSupport.showAs': false,
+        'pivotSupport.calculate': false,
+        'pivotSupport.drillDown': false,
+      },
+    ],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const rows = salesRows(5000);
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: salesColumns,
+        getRowId: (r) => r.id,
+        dataSource: pivotServer(
+          rows,
+          (p) =>
+            s.log(
+              p.pivotDrillDown
+                ? `drill-down ${JSON.stringify(p.pivotDrillDown)}`
+                : p.pivot
+                  ? `values ${JSON.stringify(p.pivot.values)}`
+                  : `rows ${p.startRow}–${p.endRow}`,
+            ),
+          { pivotSupport: argsWith(args, 'pivotSupport.') },
+        ),
+      });
+      grid.setPivot({
+        rows: ['region', 'city'],
+        values: [
+          'amount',
+          { field: 'cost', hidden: true },
+          { field: 'amount', showAs: 'percentOfParentRow', header: 'Share of region' },
+          { id: 'margin', header: 'Margin', calculate: 'amount - cost' },
+        ],
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './moving-rows.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,13 @@ from the keyboard, from the handle's menu, and from code.
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
 
+## Try it
+
+`rowDrag` on the Task column, and `animateRows` for the grid, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
 <Canvas of={Stories.Basic} />
@@ -26,12 +34,29 @@ columns: [{ field: 'title', rowDrag: true }, { field: 'owner' }];
 - Moves can be undone (Ctrl+Z).
 - Rows move in the data's own order, so there is no handle while the grid is sorted or grouped,
   or when rows come from a `dataSource`.
-- **Keyboard:** Alt+Shift+Up / Down move the focused row one place among its siblings (with the
-  selected rows when it is selected, else the rows of the range it is in). The move is read
-  out ("Row moved to position 3 of 8"). `moveFocusedRows('up' | 'down' | 'top' | 'bottom')`
-  does the same from code.
-- **Without a drag:** a right click on a handle opens a menu with Move up, Move down, Move to
-  top and Move to bottom.
+
+## Without a mouse
+
+- **Keyboard.** Alt+Shift+Up / Down move the focused row one place up or down, past the next
+  sibling in view, as a drag would: one undo step, `beforeRowMove` and `rowsMoved` fire. When
+  the focused row is selected the selected rows go with it, else the rows of the range it is in.
+  With tree data only the focused row's siblings move, so rows keep their level (a drag, or
+  `moveRows(…, 'inside')`, changes it). The focus and the range follow the rows, and the move is
+  read out ("Row moved to position 3 of 8", locale texts `announceRowMoved` /
+  `announceRowsMoved`).
+- The keys work when a column has `rowDrag` and rows can move (not sorted, grouped or from a
+  `dataSource`); elsewhere Alt+Shift+Up / Down extend the range as before. They are the
+  keyboard actions `moveRowsUp` and `moveRowsDown`.
+- `moveFocusedRows('up' | 'down' | 'top' | 'bottom')` does the same from code; `top` and
+  `bottom` go before the first or after the last sibling in view.
+- **Handle menu.** A right click on a row's handle opens a menu with **Move up**, **Move down**,
+  **Move to top** and **Move to bottom** (ids `moveRowUp`, `moveRowDown`, `moveRowToTop`,
+  `moveRowToBottom`; texts `menuMoveRowUp`, `menuMoveRowDown`, `menuMoveRowToTop`,
+  `menuMoveRowToBottom`). They move the row as the keys do and read the move out; items that
+  cannot move are disabled. A right click elsewhere in a row is left as it was.
+- The same items join the cell menu where the grid shows one (`notes`, `userFormatting`,
+  spreadsheet mode) and the row-number menu of spreadsheet mode, only where the keys work. In
+  spreadsheet mode a move does not rewrite the references to the rows, as a drag does not.
 
 ## Into a tree
 
@@ -81,32 +106,41 @@ backlog.addRowDropTarget(trashElement, { onDrop: ({ rows }) => archive(rows) });
 ```
 
 - An element target only gets `onDrop({ rows, nodes, event })`; the rows stay where they are.
-- The target grid gets copies of the row objects; ids come from its own `getRowId`, so avoid
-  ids it already has.
+- The target grid gets copies of the row objects, so the two grids never share one. Ids come
+  from its own `getRowId`: avoid ids it already has.
 - A sorted, grouped or server-side grid shows the handles when it has a drop target, but only
   the other grid can take the rows. A sorted or grouped target adds them at the end.
 - The target under the pointer gets the `gn-row-drop-over` class.
+
+## State
+
+Nothing on this page is part of `getState()`: a move changes the order of the data itself.
 
 ## Reference
 
 ### Column options
 
-| Option    | Type      | Default | Description                          |
-| --------- | --------- | ------- | ------------------------------------ |
-| `rowDrag` | `boolean` | `false` | A drag handle in the column's cells. |
+<ApiTable of="ColumnDef" pick={['rowDrag']} />
 
 ### Methods
 
-| Method                                       | Description                                    |
-| -------------------------------------------- | ---------------------------------------------- |
-| `moveRows(ids, targetId, position)`          | `'before'`, `'after'` or `'inside'`; undoable. |
-| `moveFocusedRows(direction)`                 | `'up'`, `'down'`, `'top'` or `'bottom'`.       |
-| `addRowDropTarget(target, { copy, onDrop })` | Another grid or an element; returns a remover. |
+<ApiMethods pick={['moveRows', 'moveFocusedRows', 'addRowDropTarget']} />
+
+### Drop target options
+
+The second argument of `addRowDropTarget`.
+
+<ApiType name="RowDropTargetOptions" />
 
 ### Events
 
-| Event           | Payload                       | Cancelable        |
-| --------------- | ----------------------------- | ----------------- |
-| `beforeRowMove` | `nodes`, `target`, `position` | yes: `e.cancel()` |
-| `rowsMoved`     | `nodes`, `target`, `position` | no                |
-| `rowsAdded`     | `nodes` (on the target grid)  | no                |
+<ApiEvents pick={['beforeRowMove', 'rowsMoved', 'rowsAdded']} />
+
+## Related
+
+- [Tree data](?path=/docs/data-grid-data-tree-data--docs): moving rows into other rows.
+- [Undo & redo](?path=/docs/data-grid-editing-undo-redo--docs): moves are undoable.
+- [Change tracking & saving](?path=/docs/data-grid-editing-change-tracking-saving--docs): moved
+  and dropped rows as changes.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Events](?path=/docs/api-reference-events--docs) in the API reference.

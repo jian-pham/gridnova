@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './column-row-spans.stories';
 
 <Meta of={Stories} />
@@ -30,6 +31,7 @@ on this page.
 - The covered cells are not drawn; the arrows step over them, and a range that touches the
   spanning cell takes all of it.
 - Copy and export still see every column's value.
+- For cells that merge downwards, see `rowSpan` and `merge` below.
 
 ## Row spans
 
@@ -45,13 +47,17 @@ cell: it shows, edits and validates the value of its first row.
 - **Where it stops.** Before a group row, a loading row (server data), a cell under a
   `colSpan`, and at the end of the page. It works in pinned columns. On the same column
   `rowSpan` wins over `merge`.
-- **Scrolling.** The cell is drawn while any of its rows is in view.
+- **Scrolling.** The cell is drawn while any of its rows is in view, even when its first row has
+  scrolled away; an editor open on it stays open.
 - **Keyboard and mouse.** One focus stop: a click anywhere on it, and Up / Down, land on its
-  first row; Down goes on below the whole span.
-- **The covered cells** are not drawn (`aria-hidden`), are read-only (paste, fill and Delete
-  skip them) and copy as blank.
+  first row; Down, and Enter after an edit, go on below the whole span. Left / Right and Tab
+  along a row it covers step past it. A range that touches it takes all of it.
+- **The covered cells** are not drawn (`aria-hidden`), are read-only (paste, fill, Delete and
+  the row editor skip them) and copy as blank, as merged cells do in a spreadsheet.
 - **Export.** Excel gets a merged cell; CSV has the value on the first row and blanks under it;
-  print uses `rowspan`; the PDF draws one box per span and page.
+  print uses `rowspan`; the PDF draws one box per span and page, repeating the text at the top
+  of a page that a span runs onto. Exports call `rowSpan` again for the exported rows (every
+  page), with `rowIndex` the row's place in the export.
 - **Accessibility.** The cell has `aria-rowspan`.
 - Pinned rows (`pinnedTopRowData`, `pinnedBottomRowData`) do not span.
 
@@ -59,19 +65,33 @@ cell: it shows, edits and validates the value of its first row.
 
 `merge: true` draws neighbouring rows with the same value as one box; `merge: (a, b) => boolean`
 decides which rows go together. It is visual only: each row keeps its own value, and blanks
-and group rows never merge.
+and group rows never merge. A click lands on the row under the pointer, the arrow keys step
+over a whole merged box, and a range that touches one grows to take all of it, as in Excel.
 
 <Canvas of={Stories.Merge} />
+
+## State
+
+Nothing on this page is part of `getState()`: spans are worked out from the data each time.
 
 ## Reference
 
 ### Column options
 
-| Option    | Type                           | Description                                        |
-| --------- | ------------------------------ | -------------------------------------------------- |
-| `colSpan` | `(params) => number`           | Columns the cell covers, within its pinned side.   |
-| `rowSpan` | `(params) => number`           | Rows the cell covers: one real, editable cell.     |
-| `merge`   | `boolean \| (a, b) => boolean` | Draws equal neighbours down the column as one box. |
+<ApiTable of="ColumnDef" pick={['colSpan', 'rowSpan', 'merge']} />
 
-`params` is the cell's `{ value, row, node, column, rowIndex, api }`; in exports `rowIndex` is the
-row's place in the exported rows.
+### Cell params
+
+What `colSpan` and `rowSpan` are called with. In exports `rowIndex` is the row's place in the
+exported rows.
+
+<ApiType name="CellParams" />
+
+## Related
+
+- [Pinning](?path=/docs/data-grid-columns-pinning--docs): a column span stops at the edge of its
+  pinned side.
+- [Pinned rows](?path=/docs/data-grid-rows-pinned-rows--docs): they do not span.
+- [Excel export](?path=/docs/data-grid-import-export-excel-export--docs): spans become merged
+  cells.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) in the API reference.

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { controlsFor } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is cell-notes.mdx; these are the demos it shows.
@@ -6,6 +7,33 @@ const meta: Meta = { title: 'Data Grid/Rendering/Cell notes' };
 export default meta;
 
 const rows = makeOrders(100);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...controlsFor('GridOptions', ['notes', 'tooltipDelay'], {
+    args: { notes: true, tooltipDelay: 500 },
+  }),
+  parameters: params(
+    'Change the options in Controls. With notes off the notes still show, but the cell menu and Shift+F2 no longer edit them. tooltipDelay is how long a hover waits before the note shows.',
+    [{ notes: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...args,
+        columns: orderColumns,
+        rowData: rows,
+        getRowId: (r) => r.id,
+        cellNotes: [
+          { rowId: 1, colId: 'qty', text: 'Waiting for the supplier' },
+          { rowId: 3, colId: 'customer', text: 'Call before delivery' },
+        ],
+      });
+      grid.on('noteChanged', (e) =>
+        s.log(`noteChanged ${e.rowId}/${e.colId} (${e.source}): ${e.text ?? 'deleted'}`),
+      );
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

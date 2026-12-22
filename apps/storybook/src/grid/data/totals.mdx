@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable } from '../../docs/blocks';
 import * as Stories from './totals.stories';
 
 <Meta of={Stories} />
@@ -15,6 +16,14 @@ instead, and tree data can total its parents.
 
 Which aggregates there are, and how to write one, is on
 [Grouping & aggregation](?path=/docs/data-grid-data-grouping-aggregation--docs).
+
+## Try it
+
+Rows grouped by Region, then Product. Move the totals between the footer, the group rows and
+rows of their own.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## The footer
 
@@ -51,9 +60,15 @@ filters, first or last in the list, scrolling with the rows (`localeText.grandTo
 
 <Canvas of={Stories.GrandTotalRow} />
 
-Total rows are not data rows: `node.total` is `'group'` or `'grand'`, and they cannot be edited,
-selected, opened or dragged. They are left out of `getDisplayedRows()`, but are rows on screen
-(`getNodeAt`, the keyboard, pages). Export writes them with their labels and totals.
+Total rows are not data rows:
+
+- `node.total` is `'group'` or `'grand'`, `node.group` holds the label and the totals, and
+  `node.parent` of a group total is its group.
+- They cannot be edited, selected, opened or dragged. They are left out of
+  `getDisplayedRows()`, but are rows on screen (`getNodeAt`, the keyboard, pages).
+- They follow edits, filters and transactions like the footer.
+- Export (Excel, print, PDF, and CSV with `includeGroupRows: true`) writes them with their labels
+  and totals; copy gives their label, as for group rows.
 
 ## Tree totals
 
@@ -79,18 +94,14 @@ createGrid(el, {
   updates every parent above it.
 - Sorting, copy, export and the status bar use the totals; `node.aggregates` holds them.
 
-## Reference
+## With a data source
 
-### Grid options
+With a `dataSource`, `grandTotalRow` shows the server's `totals`, and each open group's total
+row the totals the server sent on that group's row (its `aggregate` columns). The total row sits
+after the group's rows even before they load. Not with a server pivot. See
+[Server rows](?path=/docs/data-grid-data-server-rows--docs).
 
-| Option                      | Type                                  | Default | Description                                       |
-| --------------------------- | ------------------------------------- | ------- | ------------------------------------------------- |
-| `footer`                    | `boolean`                             | auto    | The totals row; on when a column has `aggregate`. |
-| `groupTotalRow`             | `'top' \| 'bottom'`                   | `'top'` | `'bottom'`: a total row under each open group.    |
-| `grandTotalRow`             | `'top' \| 'bottom' \| 'pinnedBottom'` |         | A row with the totals of every row.               |
-| `treeData.aggregateParents` | `boolean`                             | `false` | Parents show the totals of the leaves below them. |
-
-### Classes
+## Classes
 
 | Class                                       | On                            |
 | ------------------------------------------- | ----------------------------- |
@@ -99,6 +110,27 @@ createGrid(el, {
 | `gn-cell-total`                             | The cells of total rows       |
 | `gn-cell-aggregate`                         | Parent cells with tree totals |
 
-With a `dataSource`, `grandTotalRow` shows the server's `totals`, and each group total row the
-totals the server sent on that group's row (see
-[Server rows](?path=/docs/data-grid-data-server-rows--docs)). Not with a server pivot.
+## State
+
+Nothing on this page is part of `getState()`: the totals are worked out from the rows.
+
+## Reference
+
+### Grid options
+
+<ApiTable of="GridOptions" pick={['footer', 'groupTotalRow', 'grandTotalRow']} />
+
+### Column options
+
+<ApiTable of="ColumnDef" pick={['aggregate']} />
+
+### Tree data options
+
+<ApiTable of="TreeDataOptions" pick={['aggregateParents']} />
+
+## Related
+
+- [Grouping & aggregation](?path=/docs/data-grid-data-grouping-aggregation--docs): the aggregates and custom ones.
+- [Tree data](?path=/docs/data-grid-data-tree-data--docs): parent and child rows.
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): totals from the server.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

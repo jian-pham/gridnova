@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './pinning.stories';
 
 <Meta of={Stories} />
@@ -38,7 +39,7 @@ columns: [
 ## From code
 
 `setColumnPinned(colId, side)` pins a column; `null` unpins it. `getColumns()` gives each
-column's `pinned`. The pinning is part of the saved state.
+column's `pinned`.
 
 <Canvas of={Stories.FromCode} />
 
@@ -52,23 +53,32 @@ For freezing rows and columns as a spreadsheet does, see freeze panes in the spr
 guides; for rows that stay at the top or bottom, see
 [Pinned rows](?path=/docs/data-grid-rows-pinned-rows--docs).
 
+## State
+
+`getState()` keeps each column's side in `columns` (`pinned`; `null` there unpins on restore).
+`setState` and `persistState` give it back; see
+[Saving the state](?path=/docs/data-grid-data-saving-the-state--docs).
+
+<ApiState pick={['columns']} />
+
 ## Reference
 
 ### Column options
 
-| Option   | Type                | Default | Description                    |
-| -------- | ------------------- | ------- | ------------------------------ |
-| `pinned` | `'left' \| 'right'` |         | Keeps the column at that edge. |
+<ApiTable of="ColumnDef" pick={['pinned']} />
 
 ### Methods
 
-| Method                         | Description                                      |
-| ------------------------------ | ------------------------------------------------ |
-| `setColumnPinned(colId, side)` | `'left'`, `'right'`, or `null` to unpin.         |
-| `getColumns()`                 | Each column's `pinned` among its other settings. |
+<ApiMethods pick={['setColumnPinned', 'getColumns']} />
 
 ### Events
 
-| Event          | Payload                                       | Cancelable |
-| -------------- | --------------------------------------------- | ---------- |
-| `columnPinned` | `colId`, `pinned` (`undefined` when unpinned) | no         |
+<ApiEvents pick={['columnPinned']} />
+
+## Related
+
+- [Sizing](?path=/docs/data-grid-columns-sizing--docs): pinned columns keep their width.
+- [Pinned rows](?path=/docs/data-grid-rows-pinned-rows--docs): rows that stay at the top or
+  bottom.
+- [Moving & hiding columns](?path=/docs/data-grid-columns-moving-hiding-columns--docs).
+- [Column definition](?path=/docs/api-reference-column-definition--docs) in the API reference.

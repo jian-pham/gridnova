@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './side-panel.stories';
 
 <Meta of={Stories} />
@@ -16,13 +17,21 @@ narrower while a panel is open.
 The **Pivot** panel also needs the `pivot` module, which `gridnova` registers and `gridnova/lite`
 does not (pass it in `modules`).
 
+## Try it
+
+Turn the tabs on and off, pick the panel open at start and its width.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
 <Canvas of={Stories.Basic} />
 
 - **Columns**: every data column (header groups shown as `Group › Column`), with a box to show or
-  hide it, a search field, a grip to drag it to another place (pinned columns stay on their side),
-  and a ⊞ button to group rows by it. Grouped columns show at the top, with × to ungroup.
+  hide it, a search field, a grip to drag it to another place (hidden columns included; pinned
+  columns stay on their side), and a ⊞ button to group rows by it. Grouped columns show at the
+  top, with × to ungroup.
 - **Filters**: the columns that can be filtered. A click opens the column's filter popup; filtered
   columns are marked, with × to clear one and "Clear all" for every filter and the quick filter.
 
@@ -36,12 +45,15 @@ sidePanel: { panels: ['columns'], open: 'columns', width: 300 },
 
 ## Pivot panel
 
+Add `'pivot'` to `panels` for it.
+
 <Canvas of={Stories.PivotPanel} />
 
 The Pivot panel has a Pivot mode box, the pivot's Rows, Columns and Values as chips (× removes one;
 values have a sum / average / min / max / count picker), and every field with buttons to add it to
 the rows (≡), the columns (⦀) or the values (Σ). Pivot mode starts with the first value. The same
-pivot is set from code with `pivot` and `setPivot`.
+pivot is set from code with `pivot` and `setPivot` (see
+[Pivot table](?path=/docs/pivot-pivot-table--docs)).
 
 ## From code
 
@@ -55,27 +67,33 @@ grid.closeSidePanel();
 Custom panels of your own in the side panel are not supported; put such content beside the grid,
 or in the [toolbar](?path=/docs/data-grid-layout-toolbar--docs).
 
+## State
+
+Which panel is open is not part of `getState()`. What the panels change is: column order and
+visibility, grouping, filters and the pivot.
+
+<ApiState pick={['columns', 'groupBy', 'filter', 'quickFilter', 'pivot']} />
+
 ## Reference
 
 ### Grid options
 
-| Option      | Type                                    | Default | Description                |
-| ----------- | --------------------------------------- | ------- | -------------------------- |
-| `sidePanel` | `boolean \| { panels?, open?, width? }` | `false` | The tabs and their panels. |
+<ApiTable of="GridOptions" pick={['sidePanel']} />
 
 ### `SidePanelOptions`
 
-| Field    | Type                                       | Default                  | Description              |
-| -------- | ------------------------------------------ | ------------------------ | ------------------------ |
-| `panels` | `Array<'columns' \| 'filters' \| 'pivot'>` | `['columns', 'filters']` | Tabs, in order.          |
-| `open`   | `'columns' \| 'filters' \| 'pivot'`        | none                     | Panel open at start.     |
-| `width`  | `number`                                   | `260`                    | Width of the open panel. |
+<ApiTable of="SidePanelOptions" />
 
 ### Methods
 
-| Method                | Description                          |
-| --------------------- | ------------------------------------ |
-| `openSidePanel(name)` | Opens a panel (default `'columns'`). |
-| `closeSidePanel()`    | Closes the open panel.               |
+<ApiMethods pick={['openSidePanel', 'closeSidePanel']} />
 
 Texts are in `localeText` (`sideColumns`, `sideFilters`, …).
+
+## Related
+
+- [Moving & hiding columns](?path=/docs/data-grid-columns-moving-hiding-columns--docs): the same changes from the header.
+- [Filter menu](?path=/docs/data-grid-sorting-filtering-filter-menu--docs): the popup the Filters panel opens.
+- [Pivot table](?path=/docs/pivot-pivot-table--docs): pivot mode.
+- [Toolbar](?path=/docs/data-grid-layout-toolbar--docs): a bar above the grid.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

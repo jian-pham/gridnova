@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './clipboard.stories';
 
 <Meta of={Stories} />
@@ -24,6 +25,14 @@ import { clipboardHtmlModule } from 'gridnova/modules/clipboard-html';
 
 createGrid(el, { columns, rowData, pasteFormats: true, modules: [clipboardHtmlModule] });
 ```
+
+## Try it
+
+Turn the paste options on and off, then click the button: it pastes a table with a merged title,
+a filled row and one bold word, as Excel would put it on the clipboard.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -67,74 +76,118 @@ grid.on('beforePaste', (e) => {
 ## Formats
 
 **Copy.** The HTML beside the text is the table Excel itself writes: bold, italic, underline,
-colors, alignment, borders, fonts, number formats (`mso-number-format`), numbers and dates as
-values, merged areas as `colspan` / `rowspan`. Excel, Calc and Sheets paste the formats; apps
-that read text get the same text. `getSelectionHtml()` returns that HTML.
+text and fill colors, alignment, borders, font name and size as inline CSS; number formats as
+`mso-number-format` (the cell's `numberFormat`, else the column's `numberFormat`, or ISO dates for
+a date column without a `formatter`); numbers and dates as `x:num` (dates as serial numbers), so
+Excel stores the number, not the text; merged areas as `colspan` / `rowspan`; rich text as a
+`<span style>` per run with a look of its own. Excel, Calc and Sheets paste the formats; apps
+that read text get the same text. `getSelectionHtml()` returns that HTML, and `copySelection()`
+writes text and HTML through the clipboard API (`ClipboardItem`) where the browser has it, else
+the text. Formulas stay off the system clipboard; a grid on the same page still pastes them.
 
-**Paste.** With `pasteFormats: true` (default `false`) a paste reads the clipboard's HTML, and
-when its cells hold the same texts as the plain text, each pasted cell gets the format of its
-source cell. Values always come from the text; the HTML only gives formats.
+**Paste.** With `pasteFormats: true` (default `false`) a paste reads the clipboard's HTML from
+Excel, LibreOffice Calc, Google Sheets, a web page or another grid. When its cells hold the same
+texts as the plain text (white space aside), each pasted cell gets the format of its source
+cell. Otherwise, or with the option off, a paste is the text alone.
 
 <Canvas of={Stories.Formats} />
 
 ```ts
-const grid = createGrid(el, { columns, rowData, pasteFormats: true });
+const grid = createGrid(el, { columns, rowData, userFormatting: true, pasteFormats: true });
 grid.on('beforePaste', (e) => {
   if (e.formats && !confirm('Paste the formats too?')) e.formats = null; // values only
 });
 ```
 
-- `e.formats` holds the formats laid out as `e.data` (null for a cell without one), or null.
-- A cell formatted in part (one bold word) goes into a column with `richText: true` as rich
-  text; `e.richText` holds the runs.
-- The source app's normal style (Excel's Calibri 11, Sheets' Arial 10) is not a format.
-- The HTML is parsed with `DOMParser`, never put into the page; only colors, fonts, sizes and
-  the properties above are read, so it runs no script and loads nothing.
+- Values always come from the text; the HTML only gives formats. A cell without a format in the
+  source loses its own, as a paste from Excel (Paste all) does. Values and formats are one undo
+  step; `cellFormatChanged` reports `source: 'paste'`.
+- `e.formats` holds the formats laid out as `e.data` (null for a cell without one), or null
+  when there are none. Change it, or set it to null to paste the values only.
+- A cell formatted in part (`<b>` round one word, Excel's `<font class="font5">`, a styled
+  span, `<s>` / `<strike>`) goes into a column with `richText: true` as
+  [rich text](?path=/docs/data-grid-rendering-links-rich-text--docs): runs laid over the cell's
+  pasted text, with the looks the cell's own format and the source's normal style do not already
+  give. `e.richText` holds the runs, laid out as `e.data`. Other columns, or a cell whose text
+  has one look, get the text and the cell format.
+- What is read: `font-weight`, `font-style`, `text-decoration`, `color`, `background` /
+  `background-color` / `bgcolor`, `text-align` (and `align="center"`), `border*` (Excel's
+  `.5pt` / `1pt` / `1.5pt` as thin / medium / thick), `font-family` (the first named font),
+  `font-size` (pt or px), `<b>` / `<i>` / `<u>` / `<font>` round the whole text, Excel's style
+  classes (`.xl65`), `mso-number-format` (also `Standard`, `Percent`, `Short Date`…), Calc's
+  `sdnum` and Sheets' `data-sheets-numberformat`.
+- The source app's normal cell style (Excel's Calibri 11, Calc's Liberation Sans, Sheets' Arial
+  10 and its gray grid lines) is not a format, and neither is a number's right alignment.
+- `pasteFromClipboard()` reads the HTML through `navigator.clipboard.read()` when
+  `pasteFormats` or `pasteMerges` is on, else `readText()`. `pasteText(text, html)` pastes both
+  from code.
+
+**Safety.** The HTML is parsed with `DOMParser`, which runs no script and loads nothing (no
+images, links or styles), and it is never put into the page. Only the text, the properties above
+and the attributes named are read. Colors must be colors (hex, `rgb()`, `hsl()`, names), font
+names letters and digits, number formats short and without markup; `url()`, `expression()` and
+anything else are dropped. Formats are drawn through the CSSOM like any cell format, so a
+[Content Security Policy](?path=/docs/data-grid-advanced-content-security-policy--docs) still
+holds.
 
 ## Merged areas
 
 With `pasteMerges: true` (default `false`, independent of `pasteFormats`), a pasted table's
-`colspan` / `rowspan` become merged cells, and the cells pasted over lose the merged areas they
-had, as Excel's paste does. Values, formats and areas are one undo step. `e.merges` in
-`beforePaste` lists the areas as `{ row, col, rowSpan, colSpan }` by place in `e.data`.
+`colspan` / `rowspan` become [merged cells](?path=/docs/spreadsheet-merge-cells--docs) over the
+cells they land on, and the cells pasted over lose the merged areas they had (an area reaching
+out of the pasted range is unmerged whole), as Excel's paste does. Values, formats and areas are
+one undo step. `e.merges` in `beforePaste` lists the areas as `{ row, col, rowSpan, colSpan }`
+by place in `e.data`.
 
 <Canvas of={Stories.Merges} />
 
-An area whose first cell is read-only, or that crosses a pinned edge or a column that is not a
-data column, is left out.
+- An area is cut at the last row of the grid and at the pasted columns.
+- An area whose first cell is read-only, or that crosses a pinned edge or a column that is not a
+  data column, is left out. One value filling a range merges nothing.
+- Without the option the areas are not merged, and the cells they cover get the area's format.
+
+## State
+
+A paste changes the row data and the cell formats, not the grid state. Merged areas from
+`pasteMerges` are kept with the others in `merges`; see
+[Merge cells](?path=/docs/spreadsheet-merge-cells--docs).
+
+<ApiState pick={['merges']} />
 
 ## Reference
 
 ### Grid options
 
-| Option            | Type           | Default | Description                                               |
-| ----------------- | -------------- | ------- | --------------------------------------------------------- |
-| `enableClipboard` | `boolean`      | `true`  | Ctrl+C / X / V.                                           |
-| `pasteFormats`    | `boolean`      | `false` | A paste takes the cell formats from the clipboard's HTML. |
-| `pasteMerges`     | `boolean`      | `false` | A paste merges the areas of the pasted table.             |
-| `modules`         | `GridModule[]` |         | With `gridnova/lite`: add `clipboardHtmlModule` for HTML. |
+<ApiTable
+  of="GridOptions"
+  pick={['enableClipboard', 'pasteFormats', 'pasteMerges', 'userFormatting', 'modules']}
+/>
 
 ### Column options
 
-| Option     | Type                | Description                                       |
-| ---------- | ------------------- | ------------------------------------------------- |
-| `parser`   | `(text) => unknown` | Reads typed and pasted text.                      |
-| `richText` | `boolean`           | Keeps rich text from a paste with `pasteFormats`. |
+<ApiTable of="ColumnDef" pick={['parser', 'richText']} />
 
 ### Methods
 
-| Method                   | Description                                                       |
-| ------------------------ | ----------------------------------------------------------------- |
-| `pasteText(text, html?)` | Pastes tab-separated text (and its HTML, for formats and merges). |
-| `getSelectionText()`     | The range as tab-separated text.                                  |
-| `getSelectionHtml()`     | The range as the HTML table a copy writes.                        |
-| `copySelection(cut?)`    | Copies (or cuts) the range to the system clipboard.               |
-| `pasteFromClipboard()`   | Pastes the system clipboard at the selection.                     |
+<ApiMethods
+  pick={[
+    'pasteText',
+    'getSelectionText',
+    'getSelectionHtml',
+    'copySelection',
+    'pasteFromClipboard',
+  ]}
+/>
 
 ### Events
 
-| Event         | Payload                                          | Cancelable                                      |
-| ------------- | ------------------------------------------------ | ----------------------------------------------- |
-| `copy`        | `range`, `text`, `cut`                           | no                                              |
-| `beforePaste` | `range`, `data`, `formats`, `richText`, `merges` | yes: `e.cancel()`, or change `data` / `formats` |
-| `paste`       | `range`, `changes`                               | no                                              |
+<ApiEvents pick={['copy', 'beforePaste', 'paste', 'cellValuesChanged']} />
+
+## Related
+
+- [Cell & range selection](?path=/docs/data-grid-selection-clipboard-cell-range-selection--docs):
+  the range that is copied and pasted into.
+- [Cell formats](?path=/docs/spreadsheet-cell-formats--docs): the formats a paste carries.
+- [Merge cells](?path=/docs/spreadsheet-merge-cells--docs): merged areas.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Events](?path=/docs/api-reference-events--docs) in the API reference.

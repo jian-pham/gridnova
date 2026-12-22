@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef, ViewportSource } from 'gridnova';
+import { controlsFor, gridArgs } from '../../docs/controls';
 import { fakeServer } from '../../fake-server';
 import { makeOrders, money, mount, orderColumns, params, seeded, type Row } from '../../support';
 
@@ -52,6 +53,34 @@ function priceFeed(ms: number, log: (line: string) => void): ViewportSource<Row>
     },
   };
 }
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor(
+  'GridOptions',
+  ['viewportDebounce', 'flashChanges', 'flashDuration'],
+  {
+    args: { viewportDebounce: 100, flashChanges: true, flashDuration: 1000 },
+  },
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls, then scroll: the log shows each new subscription once the rows in view have stayed the same for viewportDebounce ms.',
+    [{ viewportDebounce: 600, flashChanges: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        ...gridArgs(args),
+        columns: tickerColumns,
+        rowData: instruments(10000),
+        getRowId: (r) => r.id,
+        viewportSource: priceFeed(700, (line) => s.log(line)),
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

@@ -1,10 +1,57 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../docs/controls';
 import { mount, params, type Row } from '../support';
 import { budget, budgetColumns } from './sheet-data';
 
 // The guide is spreadsheet-mode.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Spreadsheet/Spreadsheet mode' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['editable'], { args: { editable: true } }),
+  controlsFor(
+    'SpreadsheetOptions',
+    ['columnLetters', 'rowNumbers', 'nameBox', 'formulaBar', 'cellMenu'],
+    {
+      prefix: 'spreadsheet.',
+      category: 'spreadsheet',
+      args: {
+        'spreadsheet.columnLetters': true,
+        'spreadsheet.rowNumbers': true,
+        'spreadsheet.nameBox': true,
+        'spreadsheet.formulaBar': true,
+        'spreadsheet.cellMenu': true,
+      },
+    },
+  ),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Turn the parts of spreadsheet mode on and off in Controls. Right-click a cell for the insert and delete items (they need editable).',
+    [
+      {
+        editable: false,
+        'spreadsheet.columnLetters': false,
+        'spreadsheet.nameBox': false,
+        'spreadsheet.cellMenu': false,
+      },
+    ],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        ...gridArgs(args),
+        columns: budgetColumns,
+        rowData: budget(),
+        getRowId: (r) => r.id,
+        spreadsheet: argsWith(args, 'spreadsheet.'),
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

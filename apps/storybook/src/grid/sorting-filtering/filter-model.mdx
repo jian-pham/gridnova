@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiType } from '../../docs/blocks';
 import * as Stories from './filter-model.stories';
 
 <Meta of={Stories} />
@@ -69,9 +70,8 @@ grid.setColumnFilter('customer', null);
 
 ## Save and restore
 
-`getFilterModel()` returns plain JSON. `getState()` holds it as `filter` beside the quick filter
-and the advanced filter, `initialState.filter` starts a grid with one, and `persistState` keeps it
-in `localStorage`.
+`getFilterModel()` returns plain JSON that `setFilterModel()` takes back, and
+`initialState.filter` starts a grid with one.
 
 <Canvas of={Stories.SaveRestore} />
 
@@ -90,39 +90,50 @@ grid.on('beforeFilter', (e) => {
 });
 ```
 
+With a `dataSource` the model is sent to the server as `filter` (see
+[Server rows](?path=/docs/data-grid-data-server-rows--docs)).
+
+## State
+
+`getState()` keeps the column filters as `filter`, beside `quickFilter` (see
+[Quick filter](?path=/docs/data-grid-sorting-filtering-quick-filter--docs)) and `advancedFilter`
+(see [Filter builder](?path=/docs/data-grid-sorting-filtering-filter-builder--docs)).
+`persistState` saves all three by default, and restoring any of them goes back to the first
+page.
+
+<ApiState pick={['filter', 'quickFilter', 'advancedFilter']} />
+
 ## Reference
 
 ### Methods
 
-| Method                         | Description                                                                         |
-| ------------------------------ | ----------------------------------------------------------------------------------- |
-| `setFilterModel(model)`        | Replaces every column filter; `{}` clears them.                                     |
-| `getFilterModel()`             | The current column filters, keyed by column id.                                     |
-| `setColumnFilter(colId, cond)` | Sets one column's filter; `null` clears it.                                         |
-| `setQuickFilter(text)`         | See [Quick filter](?path=/docs/data-grid-sorting-filtering-quick-filter--docs).     |
-| `setAdvancedFilter(model)`     | See [Filter builder](?path=/docs/data-grid-sorting-filtering-filter-builder--docs). |
+<ApiMethods
+  pick={[
+    'setFilterModel',
+    'getFilterModel',
+    'setColumnFilter',
+    'setQuickFilter',
+    'setAdvancedFilter',
+  ]}
+/>
 
 ### Events
 
-| Event           | Payload                                   | Cancelable                                                               |
-| --------------- | ----------------------------------------- | ------------------------------------------------------------------------ |
-| `beforeFilter`  | `filter`, `quickFilter`, `advancedFilter` | yes: `e.cancel()`, or change `filter` / `quickFilter` / `advancedFilter` |
-| `filterChanged` | `filter`, `quickFilter`, `advancedFilter` | no                                                                       |
+<ApiEvents pick={['beforeFilter', 'filterChanged']} />
 
 ### Types
 
-```ts
-type FilterModel = Record<string, FilterCondition>;
+<ApiType name="FilterModel" />
+<ApiType name="FilterCondition" />
+<ApiType name="FilterOperator" />
 
-interface FilterCondition {
-  op: FilterOperator;
-  value?: unknown;
-  value2?: unknown;
-  values?: unknown[];
-  conditions?: FilterCondition[]; // and / or
-  filters?: Array<FilterCondition | null>; // multi
-}
-```
+## Related
 
-With a `dataSource` the model is sent to the server as `filter` (see
-[Server rows](?path=/docs/data-grid-data-server-rows--docs)).
+- [Filter row](?path=/docs/data-grid-sorting-filtering-filter-row--docs) and
+  [Filter menu](?path=/docs/data-grid-sorting-filtering-filter-menu--docs): the two UIs that write
+  the model.
+- [Saving the state](?path=/docs/data-grid-data-saving-the-state--docs): `getState`,
+  `setState` and `persistState`.
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): the model in a server request.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Types](?path=/docs/api-reference-types--docs) in the API reference.

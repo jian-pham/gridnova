@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './cell-editing.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,13 @@ one handler sees them all.
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+The grid options on this page, live. Add, delete and restore rows with the buttons.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -62,20 +70,24 @@ grid.on('beforeCellValueChange', (e) => {
 
 Listen to `cellValuesChanged` (one per operation) rather than `cellValueChanged` (one per cell)
 to save or recalculate once per paste or fill. `source` says where the change came from:
-`edit`, `paste`, `fill`, `clear`, `form`, `api`, `undo`, `redo`, `replace` or `import`.
+
+<ApiType name="ValueSource" />
 
 ## Add and delete rows
 
 `addRows(rows, { index, parentId, focus })` adds rows marked as added. Without `index` they go
-where `newRowPosition` says. `deleteRows(ids?)` marks rows deleted (struck through, or hidden
-with `hideDeletedRows`) until the changes are committed; without ids it takes the selected rows
-or the rows of the selected range. `restoreRows(ids?)` brings them back.
+where `newRowPosition` says; `index: -1` appends, and `parentId` adds children in a tree.
+`deleteRows(ids?)` marks rows deleted (struck through, or hidden with `hideDeletedRows`) until
+the changes are committed; without ids it takes the selected rows or the rows of the selected
+range. New rows that were never saved go away at once. `restoreRows(ids?)` brings deleted rows
+back.
 
 <Canvas of={Stories.AddDelete} />
 
 `confirmDeleteRows()` asks first (the `confirmDelete` option, default `window.confirm`).
-`beforeRowsAdd` and `beforeRowsDelete` can refuse. How added, changed and deleted rows are sent
-to a server is in [Change tracking & saving](?path=/docs/data-grid-editing-change-tracking-saving--docs).
+`beforeRowsAdd` and `beforeRowsDelete` can refuse; `beforeRowsAdd` can also change `rows`. How
+added, changed and deleted rows are sent to a server is in
+[Change tracking & saving](?path=/docs/data-grid-editing-change-tracking-saving--docs).
 
 ## From code
 
@@ -88,52 +100,68 @@ grid.setValue(rowId, 'qty', 5);
 grid.updateRow(rowId, { customer: 'Acme', vip: true });
 ```
 
+`setValue` and `updateRow` write as an edit does: the change is tracked, checked and can be
+undone (`updateRow` as one step), with `source: 'api'`.
+
 To edit a whole row at once see [Full-row editing](?path=/docs/data-grid-editing-full-row-editing--docs);
 to edit it in a dialog, [Row form](?path=/docs/data-grid-editing-row-form--docs).
+
+## State
+
+Nothing on this page is part of `getState()`. Unsaved changes live in the rows until they are
+committed; see [Change tracking & saving](?path=/docs/data-grid-editing-change-tracking-saving--docs).
 
 ## Reference
 
 ### Grid options
 
-| Option            | Type                             | Default     | Description                                         |
-| ----------------- | -------------------------------- | ----------- | --------------------------------------------------- |
-| `editable`        | `boolean`                        | `false`     | Default for every column's `editable`.              |
-| `editType`        | `'cell' \| 'row' \| 'form'`      | `'cell'`    | What Enter, F2, typing and double click open.       |
-| `newRowPosition`  | `'focused' \| 'top' \| 'bottom'` | `'focused'` | Where `addRows` puts rows without an `index`.       |
-| `hideDeletedRows` | `boolean`                        | `false`     | Hide deleted rows instead of striking them through. |
-| `confirmDelete`   | `(rows) => boolean \| Promise`   | confirm     | Asked by `confirmDeleteRows()`.                     |
+<ApiTable
+  of="GridOptions"
+  pick={['editable', 'editType', 'newRowPosition', 'hideDeletedRows', 'confirmDelete']}
+/>
 
 ### Column options
 
-| Option     | Type                             | Description                                                                                  |
-| ---------- | -------------------------------- | -------------------------------------------------------------------------------------------- |
-| `editable` | `boolean \| (params) => boolean` | This column (or this cell) can be edited.                                                    |
-| `editor`   | `string \| EditorFactory`        | The editor; default from `type`. See [Editors](?path=/docs/data-grid-editing-editors--docs). |
+<ApiTable of="ColumnDef" pick={['editable', 'editor']} />
 
 ### Methods
 
-| Method                                      | Description                                        |
-| ------------------------------------------- | -------------------------------------------------- |
-| `startEditing(rowIndex?, colIndex?)`        | Opens the editor (the focused cell by default).    |
-| `stopEditing(cancel?)`                      | Closes it; false when the value is invalid.        |
-| `isEditing`                                 | An editor (or an edited row) is open.              |
-| `setValue(id, colId, value)`                | Writes one cell.                                   |
-| `updateRow(id, partial)`                    | Writes several cells of a row.                     |
-| `addRows(rows, { index, parentId, focus })` | Adds rows, marked as added.                        |
-| `deleteRows(ids?)`                          | Marks rows deleted.                                |
-| `confirmDeleteRows(ids?)`                   | Asks, then deletes; resolves to the deleted nodes. |
-| `restoreRows(ids?)`                         | Brings deleted rows back.                          |
+<ApiMethods
+  pick={[
+    'startEditing',
+    'stopEditing',
+    'isEditing',
+    'setValue',
+    'updateRow',
+    'addRows',
+    'deleteRows',
+    'confirmDeleteRows',
+    'restoreRows',
+  ]}
+/>
 
 ### Events
 
-| Event                          | Payload                                                    | Cancelable                        |
-| ------------------------------ | ---------------------------------------------------------- | --------------------------------- |
-| `beforeEdit`                   | cell params (`value`, `row`, `node`, `column`, `rowIndex`) | yes: `e.cancel()`                 |
-| `editStart` / `editStop`       | `node`, `colId` (`cancelled` on stop)                      | no                                |
-| `beforeCellValueChange`        | `changes: { node, colId, oldValue, newValue }[]`, `source` | yes; edit `newValue` or `changes` |
-| `cellValueChanged`             | one change and `source`                                    | no                                |
-| `cellValuesChanged`            | `changes`, `source`                                        | no                                |
-| `beforeRowsAdd`                | `rows`                                                     | yes; edit `rows`                  |
-| `rowsAdded`                    | `nodes`                                                    | no                                |
-| `beforeRowsDelete`             | `nodes`                                                    | yes                               |
-| `rowsDeleted` / `rowsRestored` | `nodes`                                                    | no                                |
+<ApiEvents
+  pick={[
+    'beforeEdit',
+    'editStart',
+    'editStop',
+    'beforeCellValueChange',
+    'cellValueChanged',
+    'cellValuesChanged',
+    'beforeRowsAdd',
+    'rowsAdded',
+    'beforeRowsDelete',
+    'rowsDeleted',
+    'rowsRestored',
+  ]}
+/>
+
+## Related
+
+- [Editors](?path=/docs/data-grid-editing-editors--docs): the editor each column `type` picks.
+- [Validation](?path=/docs/data-grid-editing-validation--docs): the checks every write goes through.
+- [Undo & redo](?path=/docs/data-grid-editing-undo-redo--docs): every write is one step.
+- [Change tracking & saving](?path=/docs/data-grid-editing-change-tracking-saving--docs): send the edits to a server.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

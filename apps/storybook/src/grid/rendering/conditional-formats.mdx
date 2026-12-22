@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable } from '../../docs/blocks';
 import * as Stories from './conditional-formats.stories';
 
 <Meta of={Stories} />
@@ -17,7 +18,8 @@ pushed data.
 ## Basic
 
 `condition` is a filter condition on the cell value: any filter operator (`gt`, `lt`, `between`,
-`contains`, `blank`, …).
+`contains`, `blank`, …; see
+[Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs)).
 
 <Canvas of={Stories.Basic} />
 
@@ -53,8 +55,8 @@ For a bar instead of a fill, see data bars on the
 
 ## Rules on the row
 
-`formula` is a formula on the row, with fields by name. `when(params)` is code: it gets the same
-params as a renderer.
+`formula` is a [formula](?path=/docs/spreadsheet-formulas--docs) on the row, with fields by name.
+`when(params)` is code: it gets the same params as a renderer.
 
 <Canvas of={Stories.FormulaAndCode} />
 
@@ -71,29 +73,37 @@ Every rule that applies is used, in order, until one with `stop: true`.
 
 <Canvas of={Stories.StopRule} />
 
+```ts
+conditionalFormats: [
+  { condition: { op: 'lt', value: 0 }, className: 'gn-cf-bad', stop: true },
+  { colorScale: { colors: ['#fde2e1', '#ffffff', '#d9f2e3'] } },
+];
+```
+
 ## Precedence and export
 
-- A cell format the user set (bold, fill, … with `userFormatting`) wins over conditional formats;
-  the column's `cellStyle` wins over both.
+- A [cell format](?path=/docs/spreadsheet-cell-formats--docs) the user set (bold, fill, … with
+  `userFormatting`) wins over conditional formats; the column's `cellStyle` wins over both.
 - `exportExcel({ conditionalFormats: 'rules' })` writes the rules as Excel conditional formatting
   (see [Excel export](?path=/docs/data-grid-import-export-excel-export--docs)).
 
+## State
+
+Nothing on this page is part of `getState()`: the rules are column options.
+
 ## Reference
-
-### Rule (`ConditionalFormat`)
-
-| Field        | Type                                                      | Description                                        |
-| ------------ | --------------------------------------------------------- | -------------------------------------------------- |
-| `condition`  | `FilterCondition`                                         | A test on the cell value: `{ op, value, value2 }`. |
-| `formula`    | `string`                                                  | A test on the row as a formula.                    |
-| `when`       | `(params) => boolean`                                     | A test in code.                                    |
-| `className`  | `string`                                                  | Class added to the cell.                           |
-| `style`      | `CellStyle`                                               | Inline styles for the cell.                        |
-| `colorScale` | `{ colors: [low, high] \| [low, mid, high], min?, max? }` | Background from the value's place in the range.    |
-| `stop`       | `boolean`                                                 | No rule after this one applies when it does.       |
 
 ### Column options
 
-| Option               | Type                  | Description          |
-| -------------------- | --------------------- | -------------------- |
-| `conditionalFormats` | `ConditionalFormat[]` | The rules, in order. |
+<ApiTable of="ColumnDef" pick={['conditionalFormats']} />
+
+### Rule (`ConditionalFormat`)
+
+<ApiTable of="ConditionalFormat" />
+
+## Related
+
+- [Renderers](?path=/docs/data-grid-rendering-renderers--docs): data bars and sparklines.
+- [Custom renderers](?path=/docs/data-grid-rendering-custom-renderers--docs): `cellClass`, `cellStyle` and row classes in code.
+- [Cell formats](?path=/docs/spreadsheet-cell-formats--docs): formats the user sets on single cells.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) in the API reference.

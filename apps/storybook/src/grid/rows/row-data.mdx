@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './row-data.stories';
 
 <Meta of={Stories} />
@@ -64,29 +65,48 @@ grid.getDisplayedRows(); // the rows shown, in display order (group rows left ou
 To add, update or remove a few rows without replacing all of them, use `applyTransaction`
 (pushed data) or `addRows`, `updateRow` and `deleteRows` (tracked edits).
 
+## State
+
+The rows are not part of `getState()`: it keeps what users did to the view (sort, filters,
+open groups, selection), by row id. Stable ids from `getRowId` are what let a saved state find
+its rows again; see [Saving the state](?path=/docs/data-grid-data-saving-the-state--docs).
+
 ## Reference
 
 ### Grid options
 
-| Option     | Type                        | Default   | Description     |
-| ---------- | --------------------------- | --------- | --------------- |
-| `rowData`  | `T[]`                       | `[]`      | The rows.       |
-| `getRowId` | `(row) => string \| number` | generated | Stable row ids. |
+<ApiTable of="GridOptions" pick={['rowData', 'getRowId']} />
 
 ### Methods
 
-| Method                           | Description                                             |
-| -------------------------------- | ------------------------------------------------------- |
-| `setRowData(rows)`               | Replaces every row.                                     |
-| `getRowData({ includeDeleted })` | Current rows, added and edited ones included.           |
-| `getDisplayedRows()`             | Rows in display order, after filter, sort and grouping. |
-| `getDisplayedRowCount()`         | Number of rows shown (group rows included).             |
-| `getNode(id)`                    | The node of a row, by id.                               |
-| `getNodeAt(index)`               | The node at a display index.                            |
-| `getValue(id, colId)`            | A cell's value.                                         |
+<ApiMethods
+  pick={[
+    'setRowData',
+    'getRowData',
+    'getDisplayedRows',
+    'getDisplayedRowCount',
+    'getNode',
+    'getNodeAt',
+    'getValue',
+  ]}
+/>
 
 ### Events
 
-| Event            | Payload    | Cancelable |
-| ---------------- | ---------- | ---------- |
-| `rowDataChanged` | `rowCount` | no         |
+<ApiEvents pick={['rowDataChanged']} />
+
+### Row node
+
+What `getNode` and `getNodeAt` return, and what callbacks get as `node`.
+
+<ApiType name="RowNode" />
+
+## Related
+
+- [Transactions](?path=/docs/data-grid-data-transactions--docs): add, update and remove a few
+  rows.
+- [Change tracking & saving](?path=/docs/data-grid-editing-change-tracking-saving--docs): the
+  edit state of each row.
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): rows loaded from a server.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and
+  [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

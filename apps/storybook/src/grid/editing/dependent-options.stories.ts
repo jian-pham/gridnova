@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import type { ColumnDef } from 'gridnova';
+import type { ColumnDef, ColumnLookup } from 'gridnova';
+import { argsWith, controlsFor } from '../../docs/controls';
 import { delay, makeOrders, mount, params, type Row } from '../../support';
 
 // The guide is dependent-options.mdx; these are the demos it shows.
@@ -44,6 +45,48 @@ const portRows = () =>
     const country = COUNTRIES[i % COUNTRIES.length]!;
     return { ...r, country, port: PORTS[country]![0]!.value };
   });
+
+// the lookup's options, as controls described from the core's comments
+const tryControls = controlsFor('ColumnLookup', ['minLength', 'delay'], {
+  prefix: 'lookup.',
+  category: 'Account lookup',
+  args: { 'lookup.minLength': 1, 'lookup.delay': 250 },
+});
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    "Change minLength and delay in Controls, then type in Account: the log shows each search sent to the pretend server (400 ms). Port lists only the ports of the row's Country.",
+    [{ 'lookup.minLength': 3, 'lookup.delay': 0 }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        columns: [
+          ...portColumns,
+          {
+            field: 'accountId',
+            header: 'Account',
+            width: 240,
+            lookup: {
+              ...(argsWith(args, 'lookup.') as Pick<ColumnLookup<Row>, 'minLength' | 'delay'>),
+              search: async (text, _row, { signal }) => {
+                s.log(`search "${text}"`);
+                await delay(400, signal);
+                const t = text.toLowerCase();
+                return ACCOUNTS.filter((a) => a.label.toLowerCase().includes(t)).slice(0, 20);
+              },
+              label: (id) => ACCOUNTS[Number(id) - 1]?.label,
+            },
+          },
+        ],
+        rowData: portRows().map((r, i) => ({ ...r, accountId: 1 + ((i * 37) % 500) })),
+        getRowId: (r) => r.id,
+        editable: true,
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

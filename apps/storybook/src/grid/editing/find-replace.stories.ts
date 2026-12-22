@@ -1,9 +1,39 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { controlsFor, gridArgs } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is find-replace.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Editing/Find & replace' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor('GridOptions', ['findBar', 'editable'], {
+  args: { editable: true },
+});
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls, then click a cell and press Ctrl+F or Ctrl+H. Without findBar the keys go to the browser; the buttons still work. Without editable nothing is replaced.',
+    [{ findBar: false, editable: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: orderColumns,
+        rowData: makeOrders(300),
+        getRowId: (r) => r.id,
+      });
+      s.button(bar, 'find("Phone")', () => s.log(`${grid.find('Phone').length} matches`));
+      s.button(bar, 'Replace all with Mobile', () =>
+        s.log(`${grid.replace('Mobile', { all: true })} replaced`),
+      );
+      s.button(bar, 'Undo', () => grid.undo());
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

@@ -1,4 +1,5 @@
 import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './timeline.stories';
 
 <Meta of={Stories} />
@@ -37,6 +38,13 @@ createGrid(el, {
 });
 ```
 
+## Try it
+
+The scale, dragging and the line of today, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
 Dates are `Date` objects, timestamps or text (`'2026-03-01'`). An end without a time covers its
@@ -66,16 +74,44 @@ fine) and their cells must be editable. Summary bars are not dragged.
 ## Range and scale
 
 The axis runs from `from` at the left edge to `to` at the right edge, so a wider column (`flex`,
-a resize) gives each day more room. To zoom, change `from` and `to` with `setColumns`. Without
-them the range follows the rows, a day either side, and moves when an edit moves the earliest
-start or the latest end.
+a resize) gives each day more room. `from` and `to` are whole days. To zoom, change them with
+`setColumns`. Without them the range follows the rows, a day either side: when an edit moves the
+earliest start or the latest end, every bar and the scale are drawn again.
 
 The header has two rows in the grid's `locale`: months over days or weeks, or years over months.
-`scale` picks the lower row; by default it follows the room a day gets (days from 18 pixels a
-day, weeks from 4, months below).
+`scale` picks the lower row (weeks start on Monday); by default it follows the room a day gets
+(days from 18 pixels a day, weeks from 4, months below).
 
 <Canvas of={Stories.Zoom} />
 <Controls of={Stories.Zoom} />
+
+## Dependencies
+
+`dependsOn` names the row's property with the ids of the tasks it waits for: an array, or text
+(`'3, 7'`). An arrow runs from the end of each task the row waits for to the start of the row
+(finish to start). When the row starts before that task ends, the arrow turns back between the
+rows and is red and dashed.
+
+<Canvas of={Stories.Dependencies} />
+
+- Arrows only show: a drag that breaks a link moves nothing else and is not refused.
+- Ids are row ids (`getRowId`). A task that is filtered out, under a closed parent or not in the
+  grid draws no arrow.
+- The arrows are drawn over the rows in view, so they follow scrolling, drags and edits.
+
+### Drawing links
+
+When the rows' `dependsOn` can be written (a column of it whose cells are editable), each bar has
+a dot past its end, shown on the row under the pointer. Drag from it to another bar to make that
+task wait for this one; the bar it would link to is outlined. Without dragging, click the dot,
+then click the task (Escape, or a click elsewhere, gives up).
+
+- A link to the task itself, one that is there already, and one that would close a loop (the
+  task already waits, directly or not, for the one it would wait for) are refused.
+- Press an arrow (or right-click it) for **Remove link Dig → Pour**.
+- Both write the waiting row's `dependsOn` as one edit (undoable, tracked), in the form it holds
+  its ids: an array (numbers kept as numbers) or text (`'3, 1'`). From the keyboard, edit the
+  `dependsOn` column; code changes links through the field too (`updateRow`).
 
 ## Colors and labels
 
@@ -99,45 +135,52 @@ Any rows with a start get bars; tree data only adds the summary bars.
 
 ## Accessibility, copy and export
 
-- Each bar is an image named by its label and dates (`Schema: Mar 5, 2026 – Mar 12, 2026`). The
-  header keeps the column's name for screen readers.
+- Each bar is an image named by its label and dates (`Schema: Mar 5, 2026 – Mar 12, 2026`), then
+  the tasks it waits for and whether it starts too early (`; after Dig; starts too early`, texts
+  `timelineAfter` and `timelineLate` in `localeText`). The arrows are hidden from screen readers.
+  The header keeps the column's name for screen readers.
 - Dragging needs a pointer. From the keyboard, edit the start and end columns.
 - Copy and export see the column's own value (its `field`, blank without one), not the bar.
 - A `headerRenderer` on the column replaces the date scale.
 
 ## Not built yet
 
-Dependency arrows between tasks, a critical path, working days and holidays, moving bars with
-the keyboard, and drawing the bars in Excel or PDF export.
+Other link types (start to start, finish to finish), moving the tasks that wait when one moves, a
+critical path, working days and holidays, moving bars with the keyboard, and drawing the bars in
+Excel or PDF export.
+
+## State
+
+Nothing on this page is part of `getState()`: the dates and links are row values, saved with
+your rows.
 
 ## Reference
 
+### Column options
+
+`renderer: 'timeline'` makes the column a timeline, `flex` or `width` gives the axis its room, and
+`sortable: false` and `filter: false` fit it, as it has no value of its own to sort or filter.
+`editable: false` turns dragging off; a `headerRenderer` replaces the date scale.
+
+<ApiTable of="ColumnDef" pick={['timeline', 'renderer', 'flex', 'editable', 'headerRenderer']} />
+
 ### `timeline` options
 
-| Option       | Type                                     | Default                       | Description                                             |
-| ------------ | ---------------------------------------- | ----------------------------- | ------------------------------------------------------- |
-| `start`      | `string`                                 | required                      | The row's property holding the start                    |
-| `end`        | `string`                                 |                               | The row's property holding the end. No end: a milestone |
-| `progress`   | `string`                                 |                               | The row's property with the share done, 0 to 100        |
-| `label`      | `string \| (row) => string`              |                               | Text in the bar                                         |
-| `color`      | `string \| (row) => string \| undefined` | `--gn-accent`                 | The bar's colour                                        |
-| `from`, `to` | `Date \| string \| number`               | the rows' dates, a day around | The first and last day shown                            |
-| `scale`      | `'day' \| 'week' \| 'month'`             | by the room a day gets        | The header's lower row                                  |
-| `draggable`  | `boolean`                                | `true`                        | Bars can be dragged                                     |
-| `today`      | `boolean`                                | `true`                        | A dashed line at the start of today                     |
-
-### Column options used with it
-
-| Option                             | Why                                                  |
-| ---------------------------------- | ---------------------------------------------------- |
-| `renderer: 'timeline'`             | Makes the column a timeline                          |
-| `flex` / `width`                   | The room the axis gets                               |
-| `sortable: false`, `filter: false` | The column has no value of its own to sort or filter |
-| `editable: false`                  | Turns dragging off                                   |
-| `headerRenderer`                   | Replaces the date scale                              |
+<ApiType name="TimelineOptions" />
 
 ### Events
 
-| Event              | When                                                         |
-| ------------------ | ------------------------------------------------------------ |
-| `cellValueChanged` | After a drag, once for the start and once for the end column |
+A drag fires `cellValueChanged` once for the start and once for the end column; drawing or
+removing a link fires it for the `dependsOn` column.
+
+<ApiEvents pick={['cellValueChanged']} />
+
+## Related
+
+- [Tree data](?path=/docs/data-grid-data-tree-data--docs): phases as tree parents, with summary
+  bars.
+- [Undo & redo](?path=/docs/data-grid-editing-undo-redo--docs) and
+  [Change tracking & saving](?path=/docs/data-grid-editing-change-tracking-saving--docs): a drag
+  is one tracked edit.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) and
+  [Types](?path=/docs/api-reference-types--docs) in the API reference.

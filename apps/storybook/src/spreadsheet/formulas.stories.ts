@@ -1,11 +1,69 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { Grid } from 'gridnova';
+import { argsWith, controlsFor, mergeControls } from '../docs/controls';
 import { makeOrders, money, mount, params, type Row } from '../support';
 import { budget, budgetColumns } from './sheet-data';
 
 // The guide is formulas.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Spreadsheet/Formulas' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('ColumnDef', ['formula'], {
+    prefix: 'amount.',
+    category: 'Amount column',
+    args: { 'amount.formula': 'ROUND(qty * price, 2)' },
+  }),
+  controlsFor('ColumnDef', ['formulas'], {
+    prefix: 'note.',
+    category: 'Note column',
+    args: { 'note.formulas': true },
+  }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Type another formula for Amount in Controls (qty * price * 1.1, IF(qty > 10, qty * price, 0)…). Note takes typed formulas while formulas is on: type =UPPER(customer) into it.',
+    [{ 'amount.formula': 'qty / 0', 'note.formulas': false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        columns: [
+          { field: 'customer', header: 'Customer', width: 160 },
+          { field: 'qty', header: 'Qty', type: 'number', width: 80, editable: true },
+          {
+            field: 'price',
+            header: 'Price',
+            type: 'number',
+            width: 100,
+            numberFormat: money,
+            editable: true,
+          },
+          {
+            colId: 'amount',
+            header: 'Amount',
+            type: 'number',
+            width: 120,
+            numberFormat: money,
+            ...argsWith(args, 'amount.'),
+          },
+          {
+            field: 'note',
+            header: 'Note (type =…)',
+            width: 220,
+            editable: true,
+            ...argsWith(args, 'note.'),
+          },
+        ],
+        rowData: makeOrders(50).map((r, i) => ({ ...r, note: i === 0 ? '=UPPER(customer)' : '' })),
+        getRowId: (r) => r.id,
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   name: 'Formula columns',

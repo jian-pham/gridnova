@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable } from '../docs/blocks';
 import * as Stories from './serial-dates.stories';
 
 <Meta of={Stories} />
@@ -34,10 +35,18 @@ With `dateSerials`:
 Stored values do not change: a date column still holds `Date` objects or ISO text, and typing
 `45292` into a date column is not read as a serial.
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option        | Type      | Default | Description                                     |
-| ------------- | --------- | ------- | ----------------------------------------------- |
-| `dateSerials` | `boolean` | `false` | Formulas read and give dates as serial numbers. |
+<ApiTable of="GridOptions" pick={['dateSerials']} />
+
+## Related
+
+- [Formulas](?path=/docs/spreadsheet-formulas--docs): the date functions.
+- [Cell formats](?path=/docs/spreadsheet-cell-formats--docs): date format codes.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.
