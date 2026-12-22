@@ -1,5 +1,6 @@
 import type { CellFormat, RichTextRun } from '../../types';
 import { toArgb } from '../xlsx';
+import type { TimelineBar } from '../timelineCells';
 
 /** Horizontal alignment of a column's cells. */
 export type PrintAlign = 'left' | 'right' | 'center';
@@ -18,6 +19,8 @@ export interface PrintCell {
   link?: string;
   /** A rich text value's runs (checked), whose texts joined are `text`. */
   runs?: RichTextRun[];
+  /** A timeline cell's bar, drawn in place of `text` where the file can draw. */
+  bar?: TimelineBar;
 }
 
 /** A body row: plain data, a group row (bold) or the totals row (bold, rule above). */
