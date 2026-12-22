@@ -31,6 +31,7 @@ import {
   SLOTS,
   drawLegend,
   legendRows,
+  mirrorChart,
   slotColor,
   svg,
   textWidth,
@@ -438,6 +439,8 @@ interface PanelSource {
 
 /** Keys that move between a chart's marks. */
 const MOVES = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End']);
+/** Left and Right in a mirrored (right-to-left) chart: the key that goes the same way on screen. */
+const FLIPPED: Record<string, string> = { ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' };
 
 /**
  * The mark a key moves to from `at` in `list` (marks in drawing order). Left / Right go
@@ -846,7 +849,8 @@ export function openPanel(
     if (MOVES.has(e.key)) {
       e.preventDefault();
       e.stopPropagation();
-      focusMark(nextMark(marks(), focused, e.key, type === 'heatmap'));
+      const key = rightToLeft() ? (FLIPPED[e.key] ?? e.key) : e.key;
+      focusMark(nextMark(marks(), focused, key, type === 'heatmap'));
     } else if (e.key === 'Enter' || e.key === ' ') {
       const m = marks()[focused];
       if (m && extras.onMark) {
@@ -872,6 +876,10 @@ export function openPanel(
     plot.classList.toggle('gn-chart-picked', at !== null);
   };
 
+  // a right-to-left page reads the plot from the right: mirrored, and the arrow keys with it
+  const rightToLeft = () =>
+    plot.ownerDocument.defaultView?.getComputedStyle(plot).direction === 'rtl' ||
+    plot.closest<HTMLElement>('[dir]')?.dir.toLowerCase() === 'rtl';
   let drawnSize = '';
   let enter = !!extras.animate;
   const drawPlot = (data: RangeChartData) => {
@@ -892,6 +900,7 @@ export function openPanel(
         !!extras.legendToggle,
       ),
     );
+    if (rightToLeft()) mirrorChart(plot.firstElementChild as SVGSVGElement, w);
     // marks grow in once: on the first draw, not on every redraw after a resize or an edit
     panel.classList.toggle('gn-chart-enter', enter);
     enter = false;

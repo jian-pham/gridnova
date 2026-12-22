@@ -224,3 +224,36 @@ export function dataLabel(root: Element, x: number, y: number, text: string, cls
   const t = svg('text', { x, y, class: `gn-chart-label ${cls}`.trim() }, root);
   t.textContent = text;
 }
+
+const SWAPPED: Record<string, string> = { start: 'end', end: 'start' };
+
+/**
+ * Mirrors a drawn chart for a right-to-left page: the first category on the right, the value
+ * axis and its ticks on the right, the legend from the right. The marks are flipped as one
+ * group; each text is flipped back where it stands, so it still reads left to right, and its
+ * `start` / `end` anchor swaps so it still hangs away from its axis or swatch. A text turned
+ * by its own transform (an axis title) keeps its anchor: its run is upright, not across. The
+ * legend's (→) for a series on the second axis turns to (←), the side that axis is on now.
+ * Run it once the SVG is in the page: the anchors come from the page's CSS.
+ */
+export function mirrorChart(root: SVGSVGElement, width: number): void {
+  const group = svg('g', {
+    class: 'gn-chart-mirror',
+    transform: `matrix(-1 0 0 1 ${width} 0)`,
+  });
+  group.append(...Array.from(root.childNodes));
+  root.appendChild(group);
+  root.classList.add('gn-chart-rtl');
+  const view = root.ownerDocument.defaultView;
+  for (const t of root.querySelectorAll('text')) {
+    const x = parseFloat(t.getAttribute('x') ?? '') || 0;
+    const own = t.getAttribute('transform');
+    t.setAttribute('transform', `matrix(-1 0 0 1 ${2 * x} 0)${own ? ` ${own}` : ''}`);
+    if (own) continue;
+    const anchor = t.style.textAnchor || view?.getComputedStyle(t).textAnchor || 'start';
+    if (SWAPPED[anchor]) t.style.textAnchor = SWAPPED[anchor];
+  }
+  // the second value axis is now on the left: its series' legend mark points there
+  for (const t of root.querySelectorAll('.gn-chart-legend-text'))
+    if (t.textContent?.endsWith(' (→)')) t.textContent = `${t.textContent.slice(0, -4)} (←)`;
+}

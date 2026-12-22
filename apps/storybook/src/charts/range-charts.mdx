@@ -152,6 +152,12 @@ theme, assigned in order. Texts are the `chart…` keys of `localeText`: the typ
 and the keyboard texts (see [Keyboard & accessibility](?path=/docs/charts-keyboard-accessibility--docs)).
 Each mark has a tooltip with its value; the SVG's `aria-label` lists every series.
 
+In a right-to-left page (`rtl: true` on the grid, or any `dir="rtl"` around the chart) the plot is
+mirrored: the first category on the right, the value axis on the right and the second one on the
+left (its series marked (←) in the legend), the legend from the right. Texts still read as
+written. The head (title, type buttons, tools) follows the page as well, and `toSvg` and the
+exports keep the mirrored plot.
+
 ## State
 
 A chart is not part of `getState()`. To keep how it looks, store `chart.getFormat()` and pass

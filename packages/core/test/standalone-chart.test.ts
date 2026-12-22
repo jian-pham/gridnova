@@ -165,6 +165,51 @@ describe('createChart', () => {
     expect(onMarkClick.mock.calls[1][0]).toMatchObject({ category: 'Feb', field: 'sales' });
   });
 
+  it('a right-to-left page mirrors the plot, texts read on, and Left goes to the next category', () => {
+    const page = document.createElement('div');
+    page.dir = 'rtl';
+    document.body.appendChild(page);
+    const onMarkClick = vi.fn();
+    host = document.createElement('div');
+    page.appendChild(host);
+    chart = createChart<Sale>(host, {
+      data: rows,
+      series: [
+        { field: 'sales', name: 'Sales' },
+        { field: 'cost', name: 'Cost', axis: 'secondary', type: 'line' },
+      ],
+      type: 'combo',
+      onMarkClick,
+    });
+    const mirror = svg().querySelector(':scope > g.gn-chart-mirror')!;
+    expect(mirror.getAttribute('transform')).toMatch(/^matrix\(-1 0 0 1 \d+(\.\d+)? 0\)$/);
+    expect(svg().children).toHaveLength(1);
+    // each text flips back where it stands; one without its own anchor (start) now ends there
+    const tick = svg().querySelector<SVGTextElement>('.gn-chart-tick-x')!;
+    const x = Number(tick.getAttribute('x'));
+    expect(tick.getAttribute('transform')).toBe(`matrix(-1 0 0 1 ${2 * x} 0)`);
+    const name = [...svg().querySelectorAll<SVGTextElement>('.gn-chart-legend-text')];
+    expect(name.map((t) => t.textContent)).toEqual(['Sales', 'Cost (←)']);
+    expect(name[0].style.textAnchor).toBe('end');
+    // Left on screen is the next category now
+    const plot = host.querySelector<HTMLElement>('.gn-chart-plot')!;
+    plot.focus();
+    const press = (key: string) =>
+      plot.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    press('ArrowLeft'); // from Jan, where the focus starts
+    press('Enter');
+    expect(onMarkClick.mock.calls[0][0]).toMatchObject({ category: 'Feb', field: 'sales' });
+    press('ArrowRight');
+    press('Enter');
+    expect(onMarkClick.mock.calls[1][0]).toMatchObject({ category: 'Jan' });
+    // a left-to-right page draws it as is
+    chart.destroy();
+    page.dir = 'ltr';
+    chart = createChart<Sale>(host, { data: rows });
+    expect(svg().querySelector('.gn-chart-mirror')).toBeNull();
+    page.remove();
+  });
+
   it('a pie: one series, slices are its categories', () => {
     const onMarkClick = vi.fn();
     make({ type: 'pie', series: [{ field: 'sales', name: 'Sales' }], onMarkClick });
