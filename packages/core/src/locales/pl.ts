@@ -424,6 +424,8 @@ export const pl: LocaleText = {
   protectedCell: 'Komórka jest chroniona. Wyłącz ochronę arkusza, aby ją zmienić.',
   menuLockCells: 'Zablokowana',
   linkOpenHint: 'Ctrl+kliknięcie lub Ctrl+Enter otwiera łącze',
+  timelineAfter: 'po {tasks}',
+  timelineLate: 'zaczyna się za wcześnie',
 };
 
 /** For the `locale` option: numbers and dates as written in Poland. */

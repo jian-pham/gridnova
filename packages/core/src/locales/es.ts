@@ -425,6 +425,8 @@ export const es: LocaleText = {
   protectedCell: 'La celda está protegida. Desproteja la hoja para cambiarla.',
   menuLockCells: 'Bloqueada',
   linkOpenHint: 'Ctrl+clic o Ctrl+Intro para abrir el vínculo',
+  timelineAfter: 'después de {tasks}',
+  timelineLate: 'empieza demasiado pronto',
 };
 
 /** For the `locale` option: numbers and dates as written in Spain. */

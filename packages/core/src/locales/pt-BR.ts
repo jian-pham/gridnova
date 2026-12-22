@@ -425,6 +425,8 @@ export const ptBR: LocaleText = {
   protectedCell: 'A célula está protegida. Desproteja a planilha para alterá-la.',
   menuLockCells: 'Bloqueada',
   linkOpenHint: 'Ctrl+clique ou Ctrl+Enter para abrir o link',
+  timelineAfter: 'depois de {tasks}',
+  timelineLate: 'começa cedo demais',
 };
 
 /** For the `locale` option: numbers and dates as written in Brazil. */

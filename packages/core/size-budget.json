@@ -12,7 +12,7 @@
       "name": "gridnova/lite",
       "code": "import { createGrid } from 'gridnova/lite'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
       "maxMinified": 620544,
-      "maxGzip": 200704
+      "maxGzip": 202752
     },
     {
       "name": "gridnova/display (core, unpublished)",

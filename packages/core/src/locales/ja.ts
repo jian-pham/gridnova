@@ -423,6 +423,8 @@ export const ja: LocaleText = {
   protectedCell: 'このセルは保護されています。変更するにはシートの保護を解除してください。',
   menuLockCells: 'ロック',
   linkOpenHint: 'Ctrl+クリックまたは Ctrl+Enter でリンクを開く',
+  timelineAfter: '{tasks} の後',
+  timelineLate: '開始が早すぎます',
 };
 
 /** For the `locale` option: numbers and dates as written in Japan. */

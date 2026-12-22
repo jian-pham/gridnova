@@ -424,6 +424,8 @@ export const ru: LocaleText = {
   protectedCell: 'Ячейка защищена. Снимите защиту листа, чтобы изменить её.',
   menuLockCells: 'Защищаемая ячейка',
   linkOpenHint: 'Ctrl+щелчок или Ctrl+Enter открывает ссылку',
+  timelineAfter: 'после {tasks}',
+  timelineLate: 'начинается слишком рано',
 };
 
 /** For the `locale` option: numbers and dates as written in Russia. */

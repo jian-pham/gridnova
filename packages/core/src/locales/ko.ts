@@ -423,6 +423,8 @@ export const ko: LocaleText = {
   protectedCell: '이 셀은 보호되어 있습니다. 변경하려면 시트 보호를 해제하세요.',
   menuLockCells: '잠금',
   linkOpenHint: 'Ctrl+클릭 또는 Ctrl+Enter로 링크 열기',
+  timelineAfter: '{tasks} 이후',
+  timelineLate: '너무 일찍 시작함',
 };
 
 /** For the `locale` option: numbers and dates as written in Korea. */

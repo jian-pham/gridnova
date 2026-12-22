@@ -1212,6 +1212,8 @@ export const DEFAULT_LOCALE_TEXT: {
     protectedCell: string;
     menuLockCells: string;
     linkOpenHint: string;
+    timelineAfter: string;
+    timelineLate: string;
 };
 
 // @public
@@ -3358,6 +3360,7 @@ export interface TimeEditorOptions {
 // @public
 export interface TimelineOptions<T = RowData> {
     color?: string | ((row: T) => string | undefined);
+    dependsOn?: string;
     draggable?: boolean;
     end?: string;
     from?: Date | string | number;

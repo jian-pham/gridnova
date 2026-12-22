@@ -6,20 +6,37 @@ import type { Column } from '../../model/ColumnModel';
 import type { FeatureService } from '../../core/modules';
 import { rangeOf } from './time';
 import { drawnRanges, rangeKey } from './scale';
+import { TimelineLinks } from './links';
 
 export class TimelineService<T> implements FeatureService {
   /** The rows' `dataVersion` the rows in view were last checked at. */
   private version = -1;
+  /** The dependency arrows (`dependsOn`). */
+  private readonly links: TimelineLinks<T>;
 
-  constructor(private readonly g: GridCore<T>) {}
+  constructor(private readonly g: GridCore<T>) {
+    this.links = new TimelineLinks(g);
+  }
 
   /** The first render drew every row with the data as it is. */
   ready(): void {
     this.version = this.g.rows.dataVersion;
   }
 
-  /** After the rows in view were painted: draws them again if the data changed under them. */
+  /**
+   * After the rows in view were painted (scrolling too): draws them again if the data changed
+   * under them, then the arrows between them.
+   */
   painted(): void {
+    this.follow();
+    this.links.draw();
+  }
+
+  destroy(): void {
+    this.links.destroy();
+  }
+
+  private follow(): void {
     const { g } = this;
     const version = g.rows.dataVersion;
     // an open editor would be closed by drawing its row again: wait until it is

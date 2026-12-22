@@ -423,6 +423,8 @@ export const tr: LocaleText = {
   protectedCell: 'Hücre korumalı. Değiştirmek için sayfa korumasını kaldırın.',
   menuLockCells: 'Kilitli',
   linkOpenHint: 'Bağlantıyı açmak için Ctrl+tıklama veya Ctrl+Enter',
+  timelineAfter: '{tasks} sonrası',
+  timelineLate: 'çok erken başlıyor',
 };
 
 /** For the `locale` option: numbers and dates as written in Turkey. */

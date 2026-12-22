@@ -422,6 +422,10 @@ export const DEFAULT_LOCALE_TEXT = {
   protectedCell: 'The cell is protected. Unprotect the sheet to change it.',
   menuLockCells: 'Locked',
   linkOpenHint: 'Ctrl+click or Ctrl+Enter to open the link',
+  /** A timeline bar's name for screen readers: the tasks it waits for (`dependsOn`). */
+  timelineAfter: 'after {tasks}',
+  /** A timeline bar that starts before a task it waits for ends. */
+  timelineLate: 'starts too early',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

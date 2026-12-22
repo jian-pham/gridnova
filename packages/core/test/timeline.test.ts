@@ -10,6 +10,7 @@ import {
   ticks,
   writeLike,
 } from '../src/features/timeline/time';
+import { predecessorIds } from '../src/features/timeline/links';
 
 interface Task {
   id: number;
@@ -17,6 +18,7 @@ interface Task {
   start?: unknown;
   end?: unknown;
   done?: number;
+  deps?: unknown;
   children?: Task[];
 }
 
@@ -315,5 +317,90 @@ describe('dragging bars', () => {
     const range = rangeOf(core, core.columns.get('plan')!);
     expect(range.to - range.from).toBe(24);
     expect(header().querySelector('.gn-timeline-lower')!.getAttribute('data-unit')).toBe('week');
+  });
+});
+
+describe('dependency arrows', () => {
+  const DEPS: Partial<TimelineOptions<Task>> = { ...MARCH, dependsOn: 'deps', label: 'name' };
+  const links = () => [...host.querySelectorAll<SVGPathElement>('.gn-timeline-link')];
+  const pathOf = (from: number, to: number) =>
+    host
+      .querySelector<SVGPathElement>(`.gn-timeline-link[data-from="${from}"][data-to="${to}"]`)
+      ?.getAttribute('d');
+
+  it('reads the ids a row waits for from an array or text', () => {
+    expect(predecessorIds([1, '2'])).toEqual(['1', '2']);
+    expect(predecessorIds('3, 7;9 11')).toEqual(['3', '7', '9', '11']);
+    expect(predecessorIds('')).toEqual([]);
+    expect(predecessorIds(null)).toEqual([]);
+  });
+
+  it('draws an arrow from the end of a task to the start of the one that waits for it', () => {
+    make(
+      [
+        { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04' },
+        { id: 2, name: 'Pour', start: '2026-03-10', end: '2026-03-12', deps: [1] },
+      ],
+      DEPS,
+    );
+    const layer = host.querySelector<SVGSVGElement>('.gn-body .gn-timeline-links')!;
+    expect(layer.getAttribute('aria-hidden')).toBe('true');
+    expect(layer.getAttribute('width')).toBe('300');
+    // out of the end of 3-04 (x 40), down to the middle of row 2 (34 + 17), into 3-10 (x 90)
+    expect(pathOf(1, 2)).toBe('M40 17H48V51H90');
+    expect(links()[0].classList.contains('gn-timeline-link-late')).toBe(false);
+    expect(host.querySelectorAll('.gn-timeline-head')).toHaveLength(1);
+  });
+
+  it('turns back between the rows, in red, when a task starts before the other ends', () => {
+    make(
+      [
+        { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04' },
+        { id: 2, name: 'Pour', start: '2026-03-03', end: '2026-03-05', deps: '1' },
+      ],
+      DEPS,
+    );
+    expect(pathOf(1, 2)).toBe('M40 17H48V34H12V51H20');
+    expect(links()[0].classList.contains('gn-timeline-link-late')).toBe(true);
+    const pour = host.querySelector<HTMLElement>('.gn-row[data-row-id="2"] .gn-timeline-bar')!;
+    expect(pour.classList.contains('gn-timeline-late')).toBe(true);
+    expect(pour.getAttribute('aria-label')).toBe(
+      'Pour: Mar 3, 2026 – Mar 5, 2026; after Dig; starts too early',
+    );
+  });
+
+  it('draws one arrow per task waited for, upwards too, and skips unknown ids', () => {
+    make(
+      [
+        { id: 1, name: 'A', start: '2026-03-12', end: '2026-03-12', deps: '2; 3, 99' },
+        { id: 2, name: 'B', start: '2026-03-02', end: '2026-03-03' },
+        { id: 3, name: 'C', start: '2026-03-05' }, // a milestone: the arrow leaves its point
+      ],
+      DEPS,
+    );
+    expect(links()).toHaveLength(2);
+    expect(pathOf(2, 1)).toBe('M30 51H38V17H110');
+    expect(pathOf(3, 1)).toBe('M46 85H54V17H110');
+  });
+
+  it('follows a drag, and leaves out tasks that are not shown', () => {
+    make(
+      [
+        { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04' },
+        { id: 2, name: 'Pour', start: '2026-03-10', end: '2026-03-12', deps: [1] },
+      ],
+      DEPS,
+    );
+    drag(bars()[0], 130); // Dig 3 days later: ends 3-07, x 70
+    expect(pathOf(1, 2)).toBe('M70 17H78V51H90');
+    grid.setQuickFilter('Pour');
+    expect(links()).toHaveLength(0);
+    grid.setQuickFilter('');
+    expect(links()).toHaveLength(1);
+  });
+
+  it('draws nothing without dependsOn', () => {
+    make([{ id: 1, name: 'A', start: '2026-03-02', end: '2026-03-04', deps: [2] }]);
+    expect(host.querySelector('.gn-timeline-links')).toBeNull();
   });
 });
