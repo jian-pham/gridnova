@@ -3935,6 +3935,25 @@ gn-grid {
   box-shadow: 0 0 0 2px var(--gn-accent);
 }
 
+/* the critical path: a ring round the bar (the bar keeps its colour), bold arrows */
+.gn-root {
+  --gn-timeline-critical: var(--gn-deleted);
+}
+
+.gn-timeline-critical {
+  outline: 2px solid var(--gn-timeline-critical);
+  outline-offset: 1px;
+}
+
+.gn-timeline-arrow-critical .gn-timeline-link {
+  stroke: var(--gn-timeline-critical);
+  stroke-width: 2;
+}
+
+.gn-timeline-arrow-critical .gn-timeline-head {
+  fill: var(--gn-timeline-critical);
+}
+
 .gn-timeline-tier {
   position: absolute;
   left: 0;
@@ -4020,6 +4039,18 @@ gn-grid {
 
   .gn-timeline-link-target {
     outline: 2px solid Highlight;
+  }
+
+  .gn-timeline-critical {
+    outline-color: Mark;
+  }
+
+  .gn-timeline-arrow-critical .gn-timeline-link {
+    stroke: Mark;
+  }
+
+  .gn-timeline-arrow-critical .gn-timeline-head {
+    fill: Mark;
   }
 
   .gn-timeline-head.gn-timeline-link-late {

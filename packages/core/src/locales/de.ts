@@ -428,6 +428,7 @@ export const de: LocaleText = {
   timelineLate: 'beginnt zu früh',
   timelineLinkFrom: 'Auf die Aufgabe ziehen, die auf diese wartet',
   timelineRemoveLink: 'Verknüpfung {from} → {to} entfernen',
+  timelineCritical: 'kritisch',
 };
 
 /** For the `locale` option: numbers and dates as written in Germany. */

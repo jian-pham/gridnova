@@ -428,6 +428,7 @@ export const ru: LocaleText = {
   timelineLate: 'начинается слишком рано',
   timelineLinkFrom: 'Перетащите на задачу, которая ждёт эту',
   timelineRemoveLink: 'Удалить связь {from} → {to}',
+  timelineCritical: 'критическая',
 };
 
 /** For the `locale` option: numbers and dates as written in Russia. */

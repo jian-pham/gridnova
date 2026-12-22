@@ -9,6 +9,7 @@ import { getPath } from '../../utils/value';
 import { dayWidth, rangeOf, spanOf } from './time';
 import { nameOf, predecessorIds } from './fields';
 import { canLinkTo, removeLink } from './linkEdit';
+import { criticalLink, criticalOf } from './critical';
 
 export { predecessorIds };
 
@@ -95,6 +96,7 @@ export class TimelineLinks<T> {
     const x = (n: number) => Math.round((n - range.from) * perDay * 10) / 10;
     const middle = (i: number) => heights.top(i) + heights.heightOf(i) / 2 - top;
 
+    const critical = criticalOf(g, col);
     layer.replaceChildren();
     for (const link of links) {
       const lo = Math.min(link.fromIndex, link.toIndex);
@@ -121,7 +123,12 @@ export class TimelineLinks<T> {
       }
       const late = b.start < a.end;
       const arrow = document.createElementNS(SVG, 'g');
-      arrow.setAttribute('class', 'gn-timeline-arrow');
+      arrow.setAttribute(
+        'class',
+        critical && criticalLink(critical, link.from, link.to, a, b)
+          ? 'gn-timeline-arrow gn-timeline-arrow-critical'
+          : 'gn-timeline-arrow',
+      );
       layer.appendChild(arrow);
       const path = document.createElementNS(SVG, 'path');
       path.setAttribute(

@@ -427,6 +427,7 @@ export const ja: LocaleText = {
   timelineLate: '開始が早すぎます',
   timelineLinkFrom: 'このタスクを待つタスクへドラッグ',
   timelineRemoveLink: 'リンク {from} → {to} を削除',
+  timelineCritical: 'クリティカル',
 };
 
 /** For the `locale` option: numbers and dates as written in Japan. */

@@ -130,6 +130,12 @@ export interface TimelineOptions<T = RowData> {
    * not held back. Default false.
    */
   autoSchedule?: boolean;
+  /**
+   * Marks the critical path: the tasks that cannot end later without the plan ending later
+   * (no slack between their dates and the plan's end, through the tasks that wait for them),
+   * and the arrows between them. Default false.
+   */
+  criticalPath?: boolean;
   /** Text in the bar: a property of the row, or a function of it. */
   label?: string | ((row: T) => string);
   /** The bar's colour: a CSS colour, or a function of the row. Default: the theme's accent. */

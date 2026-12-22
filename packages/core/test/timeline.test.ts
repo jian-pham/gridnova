@@ -635,3 +635,58 @@ describe('auto-scheduling', () => {
     expect(dates(3)).toEqual(['2026-03-12', '2026-03-15']);
   });
 });
+
+describe('critical path', () => {
+  const CRIT: Partial<TimelineOptions<Task>> = {
+    ...MARCH,
+    dependsOn: 'deps',
+    label: 'name',
+    criticalPath: true,
+  };
+  const plan = (): Task[] => [
+    { id: 1, name: 'A', start: '2026-03-02', end: '2026-03-04', deps: [] },
+    { id: 2, name: 'B', start: '2026-03-05', end: '2026-03-07', deps: [1] },
+    { id: 3, name: 'C', start: '2026-03-02', end: '2026-03-03', deps: [] },
+    { id: 4, name: 'D', start: '2026-03-08', end: '2026-03-10', deps: [2, 3] },
+    { id: 5, name: 'E', start: '2026-03-02', end: '2026-03-03', deps: [] },
+  ];
+  const barOf = (id: number) =>
+    host.querySelector<HTMLElement>(`.gn-row[data-row-id="${id}"] .gn-timeline-bar`)!;
+  const critical = () =>
+    [...host.querySelectorAll<HTMLElement>('.gn-body .gn-timeline-critical')].map(
+      (b) => b.closest<HTMLElement>('.gn-row')!.dataset.rowId,
+    );
+  const arrowCritical = (from: number, to: number) =>
+    host
+      .querySelector(`.gn-timeline-link[data-from="${from}"][data-to="${to}"]`)!
+      .parentElement!.classList.contains('gn-timeline-arrow-critical');
+
+  it('marks the tasks without slack and the links between them', () => {
+    make(plan(), CRIT);
+    expect(critical()).toEqual(['1', '2', '4']);
+    expect(arrowCritical(1, 2)).toBe(true);
+    expect(arrowCritical(2, 4)).toBe(true);
+    expect(arrowCritical(3, 4)).toBe(false);
+    expect(barOf(2).getAttribute('aria-label')).toBe(
+      'B: Mar 5, 2026 – Mar 7, 2026; after A; critical',
+    );
+    expect(barOf(3).getAttribute('aria-label')).not.toContain('critical');
+  });
+
+  it('leaves out a task with a gap after it, and follows the dates', () => {
+    const rows = plan();
+    rows[1] = { ...rows[1], start: '2026-03-06', end: '2026-03-07' }; // a day after A ends
+    make(rows, CRIT);
+    expect(critical()).toEqual(['2', '4']);
+    expect(arrowCritical(1, 2)).toBe(false);
+    drag(barOf(3), 140); // C 4 days later: ends 3-07, D starts 3-08
+    expect(critical()).toEqual(['2', '3', '4']);
+    expect(arrowCritical(3, 4)).toBe(true);
+  });
+
+  it('is off by default', () => {
+    make(plan(), { ...CRIT, criticalPath: false });
+    expect(critical()).toEqual([]);
+    expect(host.querySelector('.gn-timeline-arrow-critical')).toBeNull();
+  });
+});

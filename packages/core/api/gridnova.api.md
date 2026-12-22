@@ -1271,6 +1271,7 @@ export const DEFAULT_LOCALE_TEXT: {
     timelineLate: string;
     timelineLinkFrom: string;
     timelineRemoveLink: string;
+    timelineCritical: string;
 };
 
 // @public
@@ -3551,6 +3552,7 @@ export interface TimeEditorOptions {
 export interface TimelineOptions<T = RowData> {
     autoSchedule?: boolean;
     color?: string | ((row: T) => string | undefined);
+    criticalPath?: boolean;
     dependsOn?: string;
     draggable?: boolean;
     end?: string;

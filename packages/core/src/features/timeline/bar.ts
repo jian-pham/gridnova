@@ -17,6 +17,7 @@ import {
 } from './time';
 import { columnOf, labelOf, nameOf, predecessorIds } from './fields';
 import { canLinkTo, startLink } from './linkEdit';
+import { criticalOf } from './critical';
 
 /** Draws the bar of one row: `renderer: 'timeline'`. */
 export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null {
@@ -47,6 +48,8 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
   const notes = [dates];
   if (after?.names.length) notes.push(g.text('timelineAfter', { tasks: after.names.join(', ') }));
   if (after?.late) notes.push(g.text('timelineLate'));
+  const critical = !span.summary && !!criticalOf(g, col)?.tasks.has(p.node);
+  if (critical) notes.push(g.text('timelineCritical'));
 
   const bar = el('div', 'gn-timeline-bar', box);
   bar.setAttribute('role', 'img');
@@ -54,6 +57,7 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
   bar.setAttribute('aria-label', label ? `${label}: ${text}` : text);
   bar.title = [label, ...notes].filter(Boolean).join('\n');
   if (after?.late) bar.classList.add('gn-timeline-late');
+  if (critical) bar.classList.add('gn-timeline-critical');
   if (color) bar.style.setProperty('--gn-timeline-color', color);
   if (span.milestone) {
     bar.classList.add('gn-timeline-milestone');
