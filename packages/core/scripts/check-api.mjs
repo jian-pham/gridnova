@@ -71,7 +71,8 @@ for (const { name, dts } of entries) {
           default: { logLevel: 'warning' },
           // gridnova does not tag releases (@public / @beta): everything exported is public
           'ae-missing-release-tag': { logLevel: 'none' },
-          // the docs live in API.md; not every member has a comment
+          // every member has a comment (apps/storybook/test/api-docs.test.ts checks it); this rule
+          // also wants TSDoc details the comments do not use
           'ae-undocumented': { logLevel: 'none' },
           // a public type that is not exported by name: listed in the report, not an error
           'ae-forgotten-export': { logLevel: 'none', addToApiReportFile: true },
