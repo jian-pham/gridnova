@@ -93,6 +93,22 @@ export interface XlsxColumn {
   numFmt?: string;
 }
 
+/** A shape drawn inside a cell: a timeline bar, a milestone's diamond or a summary bar. */
+export interface XlsxShape {
+  /** 0-based in `rows`. */
+  row: number;
+  col: number;
+  /** Where the shape starts and ends, as shares of the cell's width (0 to 1). */
+  from: number;
+  to: number;
+  /** `bar` half the row high, `summary` thinner, `milestone` a diamond at `from`. */
+  kind: 'bar' | 'summary' | 'milestone';
+  /** Fill, `#rrggbb`. */
+  color: string;
+  /** The shape's alternative text (Excel's Alt Text), such as the task and its dates. */
+  description?: string;
+}
+
 export interface XlsxSheet {
   /**
    * The sheet's tab name. Characters Excel forbids (`[]*?/\:`) become spaces, it is cut to 31
@@ -169,6 +185,11 @@ export interface XlsxSheet {
    * chart grow to fit it). They follow edits made in Excel.
    */
   charts?: XlsxChart[];
+  /**
+   * Shapes drawn inside cells (a timeline column's bars): each in its cell (`row` 0-based in
+   * `rows`), from `from` to `to` of the cell's width. They move and size with the cells.
+   */
+  shapes?: XlsxShape[];
   /**
    * Protects the sheet (`<sheetProtection>`): Excel then lets the user change only cells
    * whose format has `locked: false`, and do what the `allow…` flags allow. A `hash` is
@@ -791,7 +812,7 @@ function sheetXml(
           )
           .join('')}</hyperlinks>`
       : '') +
-    (pictures.length || charts.length ? `<drawing r:id="rId3"/>` : '') +
+    (pictures.length || charts.length || sheet.shapes?.length ? `<drawing r:id="rId3"/>` : '') +
     // Excel draws notes from a legacy VML part; without it the comments are not shown
     (notes.length ? `<legacyDrawing r:id="rId2"/>` : '') +
     `</worksheet>`;
@@ -1036,6 +1057,43 @@ function pictureBox(img: XlsxImage, data: Uint8Array): { width: number; height: 
   return own;
 }
 
+/**
+ * Shapes in cells (`XlsxShape`), anchored to the cell at both ends so they move and size
+ * with it. Excel's column width in pixels is about 7 per character unit, as the sheet's
+ * `<col>` widths are written; the row is the default 20 pixels (15 points).
+ */
+function shapesXml(sheet: XlsxSheet, first: number, firstId: number): string {
+  const EMU = 9525; // per pixel
+  return (sheet.shapes ?? [])
+    .filter((sh) => sh.row >= 0 && sh.col >= 0 && sh.col < sheet.columns.length)
+    .map((sh, k) => {
+      const width = Math.max(6, Math.round((sheet.columns[sh.col].width ?? 100) / 7)) * 7;
+      const clamp = (px: number) => Math.round(Math.max(0, Math.min(width, px)) * EMU);
+      const at = (n: number) => n * width;
+      const [x1, x2] =
+        sh.kind === 'milestone'
+          ? [at(sh.from) - 5, at(sh.from) + 5]
+          : [at(sh.from), Math.max(at(sh.from) + 1, at(sh.to))];
+      const [y1, y2] = sh.kind === 'summary' ? [8, 12] : [5, 15];
+      const row = first - 1 + sh.row;
+      const end = (x: number, y: number) =>
+        `<xdr:col>${sh.col}</xdr:col><xdr:colOff>${clamp(x)}</xdr:colOff>` +
+        `<xdr:row>${row}</xdr:row><xdr:rowOff>${Math.round(y * EMU)}</xdr:rowOff>`;
+      const color = /^#?([0-9a-f]{6})$/i.exec(sh.color)?.[1]?.toUpperCase() ?? '4F46E5';
+      const id = firstId + k;
+      return (
+        `<xdr:twoCellAnchor editAs="twoCell"><xdr:from>${end(x1, y1)}</xdr:from><xdr:to>${end(x2, y2)}</xdr:to>` +
+        `<xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="${id}" name="Shape ${id - 1}"` +
+        (sh.description ? ` descr="${esc(sh.description)}"` : '') +
+        `/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr>` +
+        `<a:prstGeom prst="${sh.kind === 'milestone' ? 'diamond' : 'rect'}"><a:avLst/></a:prstGeom>` +
+        `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:ln><a:noFill/></a:ln></xdr:spPr>` +
+        `</xdr:sp><xdr:clientData/></xdr:twoCellAnchor>`
+      );
+    })
+    .join('');
+}
+
 /** The drawing part that places a sheet's pictures, each in its cell. */
 function drawingXml(pictures: PlacedImage[], first: number, charts = ''): string {
   const EMU = 9525; // per pixel
@@ -1207,7 +1265,7 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
         `<Override PartName="/xl/comments${no}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>`,
       );
     }
-    if (pictures.length || charts.length) {
+    if (pictures.length || charts.length || sheet.shapes?.length) {
       // charts after the pictures: relationship and shape ids go on from theirs
       const anchors: string[] = [];
       const chartRels: string[] = [];
@@ -1231,7 +1289,12 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array {
       parts.push(
         {
           name: `xl/drawings/drawing${no}.xml`,
-          data: drawingXml(pictures, first, anchors.join('')),
+          // shapes after the charts: their ids go on from the charts'
+          data: drawingXml(
+            pictures,
+            first,
+            anchors.join('') + shapesXml(sheet, first, pictures.length + charts.length + 2),
+          ),
         },
         {
           name: `xl/drawings/_rels/drawing${no}.xml.rels`,

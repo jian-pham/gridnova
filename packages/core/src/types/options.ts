@@ -1257,6 +1257,15 @@ export interface ExportOptions {
    */
   includeImages?: boolean;
   /**
+   * Excel: a timeline column (`renderer: 'timeline'`) is drawn as a Gantt chart: each row's
+   * bar a shape in its cell (a diamond for a milestone, a thin dark bar for a summary), on an
+   * axis over the rows exported, moving and sizing with the cell. The cell keeps the dates
+   * as text under a format that does not show them (`;;;`), so they can still be read,
+   * sorted and filtered. `false` writes the dates as plain text.
+   * @defaultValue true
+   */
+  timelineBars?: boolean;
+  /**
    * Excel, with `includeImages`: gets a picture's bytes from its address. The default uses
    * `fetch`, so other sites' pictures need CORS; give your own to add headers or read a cache.
    * @defaultValue fetch
