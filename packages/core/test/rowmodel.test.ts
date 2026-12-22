@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ColumnModel } from '../src/model/ColumnModel';
-import { RowModel, type PipelineInput } from '../src/model/RowModel';
+import { RowModel } from '../src/model/RowModel';
+import type { PipelineInput } from '../src/model/rowPipeline/types';
 import { parseFilterText } from '../src/model/filter';
 
 interface P {

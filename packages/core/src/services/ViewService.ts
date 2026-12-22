@@ -8,9 +8,9 @@ import type {
 } from '../types';
 import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
-import type { PipelineInput, PipelineResult } from '../model/RowModel';
+import type { PipelineInput, PipelineResult } from '../model/rowPipeline/types';
 import { adjustAggregate, avgCounts, computeAggregates } from '../model/aggregate';
-import { grandTotalNode } from '../model/RowModel';
+import { grandTotalNode } from '../model/rowPipeline/groups';
 import { isSame } from '../utils/value';
 import { plainValue } from '../utils/richText';
 import { pruneAdvanced } from '../model/filter';
