@@ -1,7 +1,8 @@
 // The <script> build (dist/gridnova-element.global.js): gridnova, the element and the CSS in one
-// file. Loading it registers <gridnova-grid> and adds the grid's styles to the page.
+// file. Loading it registers <gridnova-grid> and <gridnova-chart> and adds the grid's styles to
+// the page.
 import css from 'gridnova/style.css';
-import { define } from './index';
+import { define, defineChart } from './index';
 
 export * from './index';
 
@@ -31,3 +32,4 @@ function scriptNonce(doc: Document | undefined): string | undefined {
 
 injectStyles();
 define();
+defineChart();

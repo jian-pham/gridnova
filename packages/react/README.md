@@ -37,3 +37,40 @@ export function Orders({ rows }: { rows: Order[] }) {
 ```
 
 Every grid option is a prop, and every event is an `on…` prop. `ref` gives the full grid API. Keep `columns` and `rowData` referentially stable: a new array replaces them.
+
+## Charts without a grid
+
+`GridNovaChart` draws a chart from rows of data, with no grid around it: the same 16 kinds, themes and texts as the grid's charts.
+
+```tsx
+import { GridNovaChart, type ChartHandle } from 'gridnova-react';
+
+const rows = [
+  { month: 'Jan', sales: 120, cost: 80 },
+  { month: 'Feb', sales: 150, cost: 95 },
+];
+const series = [
+  { field: 'sales', name: 'Sales' },
+  { field: 'cost', name: 'Cost', type: 'line' as const },
+];
+
+export function SalesChart() {
+  const chart = useRef<ChartHandle>(null);
+  return (
+    <>
+      <GridNovaChart
+        ref={chart}
+        data={rows}
+        category="month"
+        series={series}
+        type="combo"
+        height={300}
+        onMarkClick={(p) => console.log(p.category, p.series, p.value)}
+      />
+      <button onClick={() => chart.current?.download('png')}>Save</button>
+    </>
+  );
+}
+```
+
+Every chart option is a prop. A new `data` draws the new rows, a new `type` switches the kind, and other props are applied when their value changes, so keep `data`, `series` and `format` stable. `ref` gives the chart handle (`setFormat`, `toSvg`, `toPng`, `download`, …).

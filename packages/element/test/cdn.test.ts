@@ -7,7 +7,7 @@ afterEach(() => {
 });
 
 describe('global (CDN) build entry', () => {
-  it('adds the CSS once, first in <head>, and registers <gridnova-grid>', async () => {
+  it('adds the CSS once, first in <head>, and registers <gridnova-grid> and <gridnova-chart>', async () => {
     const other = document.createElement('style');
     document.head.appendChild(other);
     const mod = await import('../src/cdn');
@@ -16,11 +16,14 @@ describe('global (CDN) build entry', () => {
     expect(styles[0].textContent).toBe('.gn-grid{--gn-test:1}');
     expect(document.head.firstElementChild).toBe(styles[0]);
     expect(customElements.get('gridnova-grid')).toBeDefined();
+    expect(customElements.get('gridnova-chart')).toBeDefined();
     mod.injectStyles();
     expect(document.head.querySelectorAll('[data-gridnova]').length).toBe(1);
     // the core API comes with it, as on window.GridNova
     expect(typeof mod.createGrid).toBe('function');
     expect(typeof mod.GridNovaElement).toBe('function');
+    expect(typeof mod.createChart).toBe('function');
+    expect(typeof mod.GridNovaChartElement).toBe('function');
     other.remove();
   });
 

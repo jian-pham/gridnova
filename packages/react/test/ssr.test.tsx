@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { GridNova, type ReactColumnDef } from '../src';
+import { GridNova, GridNovaChart, type ReactColumnDef } from '../src';
 
 interface Row {
   id: number;
@@ -34,5 +34,15 @@ describe('server rendering', () => {
     expect(renderToString(<GridNova<Row> columns={columns} style={{ width: 300 }} />)).toContain(
       'style="width:300px"',
     );
+  });
+});
+
+describe('chart server rendering', () => {
+  it('renders on Node without a DOM: an empty div, the chart is drawn on the client', () => {
+    expect(typeof document).toBe('undefined');
+    const html = renderToString(
+      <GridNovaChart data={[{ month: 'Jan', sales: 1 }]} type="line" className="sales" />,
+    );
+    expect(html).toBe('<div class="sales"></div>');
   });
 });

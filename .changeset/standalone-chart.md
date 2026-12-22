@@ -1,0 +1,5 @@
+---
+'gridnova': minor
+---
+
+`createChart(element, options)` draws charts without a grid, from rows of your own: any of the 16 kinds of the grid's charts, with the same themes, texts, format panel and exports. `category` and `series` pick the fields (or functions of the row; without them the first text field names the categories and every number field is a series), each series can be bars, a line or an area and sit on a second axis. The chart takes its element's size and draws again when it changes, draws its own hover tips (`tooltip`, or a function of the point), hides and shows series from the legend (`legendToggle`, keyboard included), calls `onMarkClick(point)` on a press or Enter on a mark and `onTypeChange(type)` when the user picks another type in its head, and grows its marks in when drawn (`animate`, not with reduced motion). The handle has `setData`, `setType`, `setOptions`, `setFormat`, `getData`, `toSvg`, `toPng`, `toCanvas`, `download`, `resize` and `destroy`. It is exported from `gridnova` and `gridnova/modules/charts`, about 59 KB minified (22 KB gzip) without the grid.
