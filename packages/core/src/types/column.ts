@@ -131,7 +131,7 @@ export interface TimelineOptions<T = RowData> {
    * 1st to the 3rd is three days). A row without an end is a milestone (a diamond).
    */
   end?: string;
-  /** The row's property with the share done, 0 to 100: a darker part of the bar. */
+  /** The row's property with the share done, 0 to 100: a strip along the bottom of the bar. */
   progress?: string;
   /**
    * The row's property with the tasks it waits for: an array, or text such as `'3, 7SS+2'`.

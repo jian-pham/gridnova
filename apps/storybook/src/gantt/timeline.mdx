@@ -50,7 +50,8 @@ The scale, dragging, the line of today, auto-scheduling and the critical path, l
 Dates are `Date` objects, timestamps or text (`'2026-03-01'`). An end without a time covers its
 whole day, so a task from the 1st to the 3rd is three days long.
 
-- **Tasks** are bars. `progress` (0 to 100) draws the share done darker.
+- **Tasks** are bars. `progress` (0 to 100) draws the share done as a strip along the bottom of the bar, in the
+  text's colour, so the label keeps its contrast in every theme.
 - **Milestones** are rows without an end: a diamond on their start.
 - **Summary bars.** With tree data, a parent without dates of its own is a thin bar from its
   children's earliest start to their latest end, and follows them when they change.
@@ -64,7 +65,8 @@ Steps are whole days, the time of day stays, and an end never passes the other.
 
 Letting go writes both dates, in the form they were read (a `Date`, a timestamp or text), as one
 edit: it is tracked (the status column shows U), undone with Ctrl+Z, and fires
-`cellValueChanged` for each column. Escape during the drag leaves the dates as they were.
+`cellValueChanged` for each column. Escape during the drag leaves the dates as they were. A click on a bar without
+dragging focuses its cell, as a click elsewhere in the cell does.
 
 The drag writes through the columns of `start` and `end`, so those columns must exist (hidden is
 fine) and their cells must be editable. Summary bars are not dragged.

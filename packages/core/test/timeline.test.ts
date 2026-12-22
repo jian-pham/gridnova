@@ -1067,3 +1067,46 @@ describe('link edges', () => {
     expect(dots.map((d) => d.style.left)).toEqual(['42px', '289px']);
   });
 });
+
+describe('pressing near an arrow', () => {
+  it('leaves the connector dots out of where the arrows can be pressed', () => {
+    make(
+      [
+        { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04', deps: [] },
+        { id: 2, name: 'Pour', start: '2026-03-06', end: '2026-03-07', deps: [1] },
+      ],
+      { ...MARCH, dependsOn: 'deps', label: 'name' },
+    );
+    const hit = host.querySelector('.gn-timeline-link-hit')!;
+    const id = /^url\(#(.+)\)$/.exec(hit.getAttribute('clip-path')!)![1];
+    const clip = host.querySelector(`clipPath#${id} path`)!;
+    expect(clip.getAttribute('clip-rule')).toBe('evenodd');
+    // a hole over each dot: Dig's at 42px, Pour's at 72px, 10 pixels wide with 2 around
+    expect(clip.getAttribute('d')).toMatch(/M40 \S+h14v14h-14z.*M70 \S+h14v14h-14z/);
+  });
+
+  it('focuses the cell when its bar is clicked without a drag', () => {
+    make([{ id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04' }], MARCH);
+    const bar = host.querySelector<HTMLElement>('.gn-body .gn-timeline-bar')!;
+    drag(bar, 100); // pressed and let go where it was pressed
+    expect(grid.getFocusedCell()).toMatchObject({ rowIndex: 0, colId: 'plan' });
+  });
+});
+
+describe('bar text colour', () => {
+  it('reads white or near black on a row colour, by its luminance', async () => {
+    const { textOn } = await import('../src/features/timeline/bar');
+    expect(textOn('#2563eb')).toBe('#fff');
+    expect(textOn('#ca8a04')).toBe('#111');
+    expect(textOn('#fde047')).toBe('#111');
+    expect(textOn('rgb(30, 41, 59)')).toBe('#fff');
+    expect(textOn('#fff')).toBe('#111');
+    expect(textOn('tomato')).toBe(null);
+    make([{ id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04' }], {
+      ...MARCH,
+      color: '#fde047',
+    });
+    const bar = host.querySelector<HTMLElement>('.gn-body .gn-timeline-bar')!;
+    expect(bar.style.getPropertyValue('--gn-timeline-text')).toBe('#111');
+  });
+});

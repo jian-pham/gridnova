@@ -21,8 +21,43 @@ import { canLinkTo, startLink } from './linkEdit';
 import { criticalOf } from './critical';
 import { calendarOf, hasCalendar, toWorkSpan, type Calendar } from './calendar';
 
+/**
+ * The text colour that reads best on a bar of a row's own colour: near white or near black,
+ * by the colour's luminance (WCAG). Null for a colour this cannot read (a name, `var()`):
+ * the theme's text colour stays.
+ */
+export function textOn(color: string): string | null {
+  const c = color.trim().toLowerCase();
+  let rgb: number[] | null = null;
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(c);
+  if (hex) {
+    const h = hex[1].length === 3 ? [...hex[1]].map((d) => d + d).join('') : hex[1];
+    rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  } else {
+    const fn = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(c);
+    if (fn) rgb = [fn[1], fn[2], fn[3]].map(Number);
+  }
+  if (!rgb) return null;
+  const [r, g, b] = rgb.map((v) => {
+    const s = Math.min(255, v) / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // contrast with white (1.05 / (L + 0.05)) against contrast with #111 ((L + 0.05) / 0.0556)
+  return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.0556 ? '#fff' : '#111';
+}
+
 /** The connector dot's width (`.gn-timeline-connector`). */
-const DOT = 10;
+export const DOT = 10;
+
+/**
+ * Where a bar's connector dot starts, in pixels from the axis' left edge: past the bar's end,
+ * or inside it when the end is at the column's edge, where it would be cut off.
+ */
+export function connectorLeft(span: Span, x: (n: number) => number, width: number): number {
+  const past = x(span.end) + (span.milestone ? 8 : 2);
+  return past + DOT <= width ? past : Math.max(0, width - DOT - 1);
+}
 
 /** Below this many pixels a day, days off are not shaded: the stripes would be noise. */
 const OFF_MIN = 3;
@@ -93,7 +128,11 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
   bar.title = [label, ...notes].filter(Boolean).join('\n');
   if (after?.late) bar.classList.add('gn-timeline-late');
   if (critical) bar.classList.add('gn-timeline-critical');
-  if (color) bar.style.setProperty('--gn-timeline-color', color);
+  if (color) {
+    bar.style.setProperty('--gn-timeline-color', color);
+    const text = textOn(color);
+    if (text) bar.style.setProperty('--gn-timeline-text', text);
+  }
   if (span.milestone) {
     bar.classList.add('gn-timeline-milestone');
     bar.style.left = `${x(span.start)}px`;
@@ -120,8 +159,7 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
     // a dot past the end: drawn from, it links a task that waits for this one
     const dot = el('span', 'gn-timeline-connector', box);
     // past the end; inside it when the end is at the column's edge, where it would be cut off
-    const past = x(span.end) + (span.milestone ? 8 : 2);
-    dot.style.left = `${past + DOT <= col.width ? past : Math.max(0, col.width - DOT - 1)}px`;
+    dot.style.left = `${connectorLeft(span, x, col.width)}px`;
     dot.title = g.text('timelineLinkFrom');
     dot.setAttribute('aria-hidden', 'true');
     dot.addEventListener('pointerdown', (e) => startLink(g, col, p.node, dot, e));
@@ -158,7 +196,7 @@ function waitsFor<T>(
  * Whether links can be drawn from the bars of a column: some row's `dependsOn` can be
  * written (each target is checked when it is picked).
  */
-function linkable<T>(g: GridCore<T>, col: Column<T>): boolean {
+export function linkable<T>(g: GridCore<T>, col: Column<T>): boolean {
   const o = col.def.timeline!;
   if (col.def.editable === false || !columnOf(g, o.dependsOn!)) return false;
   const anyRow = g.rows.allNodes().find((n) => !n.group && !n.total);
@@ -284,6 +322,9 @@ function startDrag<T>(
     if (!commit || !delta) {
       delta = 0;
       show();
+      // a click on the bar (no drag) focuses its cell, as a click elsewhere in the cell does:
+      // the press was taken from the body, so it would not
+      if (commit) g.select.setFocused(g.display.rows.indexOf(node), col.colId);
       return;
     }
     shiftDates(g, o, node, mode, delta);
