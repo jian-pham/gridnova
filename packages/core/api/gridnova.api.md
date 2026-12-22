@@ -1290,6 +1290,7 @@ export interface ExportOptions {
     separator?: string;
     sheetName?: string;
     subtotals?: boolean;
+    timelineBars?: boolean;
 }
 
 // @public
@@ -3945,6 +3946,8 @@ export interface XlsxSheet {
     outline?: number[];
     protection?: SheetProtection;
     rows: XlsxCell[][];
+    // Warning: (ae-forgotten-export) The symbol "XlsxShape" needs to be exported by the entry point index.d.ts
+    shapes?: XlsxShape[];
     summaryRows?: number[];
     validations?: Array<{
         col: number;
