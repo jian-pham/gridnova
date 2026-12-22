@@ -6,7 +6,8 @@ import type { GridCore } from '../../core/GridCore';
 import type { Column } from '../../model/ColumnModel';
 import type { CellValueChange, RowNode, TimelineOptions, ValueSource } from '../../types';
 import { getPath } from '../../utils/value';
-import { columnOf, predecessorIds } from './fields';
+import { columnOf, parseLinks, type LinkType } from './fields';
+import { earliestStart } from './linkMath';
 import { dayOf, spanOf, writeLike, type Span } from './time';
 
 /** Writes that are not the user's work on the plan: put back as they were, nothing follows. */
@@ -69,14 +70,14 @@ function scheduleColumn<T>(
   // who waits for whom, as the rows will be
   const nodes = g.rows.allNodes();
   const waiting = new Map<string, RowNode<T>[]>();
-  const before = new Map<RowNode<T>, RowNode<T>[]>();
+  const before = new Map<RowNode<T>, Array<{ node: RowNode<T>; type: LinkType; lag: number }>>();
   for (const n of nodes) {
     if (n.group || n.total) continue;
-    const list: RowNode<T>[] = [];
-    for (const id of predecessorIds(read(n, o.dependsOn, depsCol))) {
+    const list: Array<{ node: RowNode<T>; type: LinkType; lag: number }> = [];
+    for (const { id, type, lag } of parseLinks(read(n, o.dependsOn, depsCol))) {
       const p = g.rows.get(id);
       if (!p || p === n) continue;
-      list.push(p);
+      list.push({ node: p, type, lag });
       let w = waiting.get(p.id);
       if (!w) waiting.set(p.id, (w = []));
       w.push(n);
@@ -102,9 +103,9 @@ function scheduleColumn<T>(
     const span = spanNow(node);
     if (!span || span.summary) return false;
     let due = -Infinity;
-    for (const p of before.get(node) ?? []) {
+    for (const { node: p, type, lag } of before.get(node) ?? []) {
       const s = spanNow(p);
-      if (s) due = Math.max(due, s.end);
+      if (s) due = Math.max(due, earliestStart(type, lag, s, span));
     }
     if (due <= span.start) return false;
     const startValue = read(node, o.start, startCol);
@@ -134,7 +135,8 @@ function scheduleColumn<T>(
   // each in order (a task after every task it waits for among them), once: Kahn's algorithm.
   // Tasks on a loop in the data (typed, not drawn) never come up, and stay where they are.
   const ahead = new Map<RowNode<T>, number>();
-  for (const n of reach) ahead.set(n, (before.get(n) ?? []).filter((p) => reach.has(p)).length);
+  for (const n of reach)
+    ahead.set(n, (before.get(n) ?? []).filter((e) => reach.has(e.node)).length);
   const ready = [...reach].filter((n) => ahead.get(n) === 0);
   while (ready.length) {
     const n = ready.shift()!;

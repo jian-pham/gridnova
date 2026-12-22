@@ -6,7 +6,7 @@ import type { GridCore } from '../../core/GridCore';
 import type { Column } from '../../model/ColumnModel';
 import type { RowNode, TimelineOptions } from '../../types';
 import { getPath, isBlank } from '../../utils/value';
-import { predecessorIds, writable } from './fields';
+import { linkText, parseLinks, predecessorIds, writable, type LinkSpec } from './fields';
 
 const SVG = 'http://www.w3.org/2000/svg';
 /** Pixels the pointer may move and still count as a click (then a second click picks). */
@@ -53,9 +53,9 @@ export function addLink<T>(
 ): boolean {
   const o = col.def.timeline!;
   if (from === to || !canLinkTo(g, col, to)) return false;
-  const ids = predecessorIds(getPath(to.data, o.dependsOn!));
-  if (ids.includes(from.id) || waitsFor(g, o, from, to)) return false;
-  write(g, o, to, [...ids, from.id]);
+  const links = parseLinks(getPath(to.data, o.dependsOn!));
+  if (links.some((l) => l.id === from.id) || waitsFor(g, o, from, to)) return false;
+  write(g, o, to, links, from.id);
   return true;
 }
 
@@ -68,23 +68,31 @@ export function removeLink<T>(
 ): boolean {
   const o = col.def.timeline!;
   if (!canLinkTo(g, col, to)) return false;
-  const ids = predecessorIds(getPath(to.data, o.dependsOn!));
-  if (!ids.includes(from.id)) return false;
+  const links = parseLinks(getPath(to.data, o.dependsOn!));
+  if (!links.some((l) => l.id === from.id)) return false;
   write(
     g,
     o,
     to,
-    ids.filter((id) => id !== from.id),
+    links.filter((l) => l.id !== from.id),
   );
   return true;
 }
 
 /**
- * Writes a row's ids in the form its field holds them: the row's own value, else the first
- * other row's that has one. An array keeps numbers for ids that are numbers (when its items
- * are numbers, or it has none); text is written as `'3, 7'`; with nothing to go by, text.
+ * Writes a row's links, the ones kept as they were (type and lag too) and `add` as a new
+ * finish to start, in the form the field holds them: the row's own value, else the first other
+ * row's that has one. An array keeps its entries and adds a number for an id that is one
+ * (when its items are numbers, or it has none); text is written as `'3, 7SS+2'`; with
+ * nothing to go by, text.
  */
-function write<T>(g: GridCore<T>, o: TimelineOptions<T>, node: RowNode<T>, ids: string[]): void {
+function write<T>(
+  g: GridCore<T>,
+  o: TimelineOptions<T>,
+  node: RowNode<T>,
+  kept: LinkSpec[],
+  add?: string,
+): void {
   const field = o.dependsOn!;
   let like = getPath(node.data, field);
   if (isBlank(like) || (Array.isArray(like) && !like.length)) {
@@ -99,8 +107,14 @@ function write<T>(g: GridCore<T>, o: TimelineOptions<T>, node: RowNode<T>, ids: 
   let value: unknown;
   if (Array.isArray(like)) {
     const numbers = like.every((v) => typeof v === 'number');
-    value = ids.map((id) => (numbers && /^-?\d+(\.\d+)?$/.test(id) ? Number(id) : id));
-  } else value = ids.join(', ');
+    value = kept.map((l) => l.raw);
+    if (add !== undefined)
+      (value as unknown[]).push(numbers && /^-?\d+(\.\d+)?$/.test(add) ? Number(add) : add);
+  } else {
+    const parts = kept.map((l) => (typeof l.raw === 'string' ? l.raw.trim() : linkText(l)));
+    if (add !== undefined) parts.push(add);
+    value = parts.join(', ');
+  }
   g.data.updateRow(node.id, { [field]: value } as Partial<T>);
 }
 
