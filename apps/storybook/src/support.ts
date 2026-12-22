@@ -3,8 +3,11 @@
  * goes away, small toolbar and log widgets, and demo data. Stories stay self-contained otherwise.
  */
 import {
+  createChart,
   createGrid,
   createWorkbook,
+  type ChartHandle,
+  type ChartOptions,
   type Workbook,
   type WorkbookOptions,
   type ColumnDef,
@@ -53,6 +56,14 @@ export interface Scope {
    * theme and language on every sheet, and destroys it on cleanup.
    */
   workbook(options: WorkbookOptions, box?: { height?: number }): Workbook;
+  /**
+   * Creates a chart without a grid (`createChart`) in a new box (in `parent`, default the
+   * root), with the toolbar's theme and language, and destroys it on cleanup.
+   */
+  chart<R = RowData>(
+    options: ChartOptions<R>,
+    box?: { height?: number; parent?: HTMLElement },
+  ): ChartHandle<R>;
   /** A row of buttons and inputs above the grid. */
   toolbar(): HTMLElement;
   /** A line of explanation for the mode the controls picked, under the story's description. */
@@ -273,6 +284,26 @@ export function mount(ctx: StoryCtx | undefined, build: (s: Scope) => void): HTM
       });
       fns.push(() => book.destroy());
       return book;
+    },
+    chart<R = RowData>(
+      options: ChartOptions<R>,
+      box: { height?: number; parent?: HTMLElement } = {},
+    ) {
+      const host = document.createElement('div');
+      host.className = 'sb-chart';
+      host.style.height = `${box.height ?? 320}px`;
+      (box.parent ?? root).appendChild(host);
+      const themes = [theme, options.theme].filter(Boolean).join(' ');
+      // the toolbar's language and theme, under the story's own (as for grids); the direction
+      // comes from the story's root, which the chart's head follows
+      const chart = createChart<R>(host, {
+        locale: extra.locale,
+        localeText: extra.localeText,
+        ...options,
+        theme: themes || undefined,
+      });
+      fns.push(() => chart.destroy());
+      return chart;
     },
     note(text) {
       const p = document.createElement('p');
