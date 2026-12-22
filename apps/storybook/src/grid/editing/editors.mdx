@@ -53,7 +53,7 @@ lists. `editor: 'textarea'` edits text over several lines; line breaks show in c
 { field: 'ordered', type: 'date' },
 { field: 'pickup', type: 'date', editor: 'datetime' }, // Date or 'YYYY-MM-DDTHH:mm'
 { field: 'stay', type: 'date', editor: 'daterange' }, // [from, to] or null
-{ field: 'opens', editor: 'time', timeInput: { step: 15, min: '06:00', max: '22:00' } }, // 'HH:mm'
+{ field: 'opens', editor: 'time', timeInput: { step: 5, min: '06:00', max: '22:00' } }, // 'HH:mm:ss'
 ```
 
 ## Multi select and tree select
@@ -112,19 +112,19 @@ replace only one editor, see [Custom editor](?path=/docs/data-grid-editing-custo
 
 ### Column options
 
-| Option        | Type                                                                                                                                                                                                                   | Description                                     |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `editor`      | `'text' \| 'number' \| 'date' \| 'datetime' \| 'daterange' \| 'time' \| 'select' \| 'combo' \| 'textarea' \| 'multiselect' \| 'treeselect' \| 'checkbox' \| 'file' \| 'rating' \| 'slider' \| string \| EditorFactory` | The editor; default from `type`.                |
-| `options`     | `Array<{ value, label } \| string \| number> \| (row) => list`                                                                                                                                                         | Choices of `select`, `combo` and `multiselect`. |
-| `numberInput` | `{ min, max, step, decimals }`                                                                                                                                                                                         | The number box.                                 |
-| `dateInput`   | `{ min, max, locale, hour12 }`                                                                                                                                                                                         | The calendar.                                   |
-| `timeInput`   | `{ step, min, max, hour12 }`                                                                                                                                                                                           | The time list (`step` in minutes, default 30).  |
-| `multiSelect` | `{ max, search, creatable }`                                                                                                                                                                                           | The multi select.                               |
-| `tags`        | `{ max, colors }`                                                                                                                                                                                                      | How the chips show in the cell.                 |
-| `treeSelect`  | `{ tree, multiple, leafOnly, showPath, search }`                                                                                                                                                                       | The tree select.                                |
-| `upload`      | `upload(file, ctx)` or `{ upload, accept, maxSize, multiple }`                                                                                                                                                         | The file editor.                                |
-| `rating`      | `{ max, allowHalf, color, readOnly }`                                                                                                                                                                                  | Stars.                                          |
-| `slider`      | `{ min, max, step }`                                                                                                                                                                                                   | The slider.                                     |
+| Option        | Type                                                                                                                                                                                                                   | Description                                                      |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `editor`      | `'text' \| 'number' \| 'date' \| 'datetime' \| 'daterange' \| 'time' \| 'select' \| 'combo' \| 'textarea' \| 'multiselect' \| 'treeselect' \| 'checkbox' \| 'file' \| 'rating' \| 'slider' \| string \| EditorFactory` | The editor; default from `type`.                                 |
+| `options`     | `Array<{ value, label } \| string \| number> \| (row) => list`                                                                                                                                                         | Choices of `select`, `combo` and `multiselect`.                  |
+| `numberInput` | `{ min, max, step, decimals }`                                                                                                                                                                                         | The number box.                                                  |
+| `dateInput`   | `{ min, max, locale, hour12 }`                                                                                                                                                                                         | The calendar.                                                    |
+| `timeInput`   | `{ step, min, max, hour12 }`                                                                                                                                                                                           | The time popup: `step` is the minutes Up / Down add (default 1). |
+| `multiSelect` | `{ max, search, creatable }`                                                                                                                                                                                           | The multi select.                                                |
+| `tags`        | `{ max, colors }`                                                                                                                                                                                                      | How the chips show in the cell.                                  |
+| `treeSelect`  | `{ tree, multiple, leafOnly, showPath, search }`                                                                                                                                                                       | The tree select.                                                 |
+| `upload`      | `upload(file, ctx)` or `{ upload, accept, maxSize, multiple }`                                                                                                                                                         | The file editor.                                                 |
+| `rating`      | `{ max, allowHalf, color, readOnly }`                                                                                                                                                                                  | Stars.                                                           |
+| `slider`      | `{ min, max, step }`                                                                                                                                                                                                   | The slider.                                                      |
 
 ### Grid options
 
