@@ -61,6 +61,7 @@ const lightEntry = {
   'modules/filter-menu': 'src/modules/filter-menu.ts',
   'modules/editors': 'src/modules/editors.ts',
   'modules/renderers': 'src/modules/renderers.ts',
+  'modules/timeline': 'src/modules/timeline.ts',
 };
 
 export default defineConfig([

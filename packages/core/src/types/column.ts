@@ -100,6 +100,46 @@ export interface CellParams<T = RowData> {
 }
 
 /**
+ * Options of `renderer: 'timeline'` (`gridnova/modules/timeline`): each row is a bar from its
+ * `start` to its `end` on a time axis that fills the column, with a date scale in the header.
+ * Dates are `Date` objects, timestamps or text (`'2026-03-01'`); a drag writes them back in the
+ * form they were read.
+ */
+export interface TimelineOptions<T = RowData> {
+  /** The row's property holding the start. */
+  start: string;
+  /**
+   * The row's property holding the end. An end without a time covers its whole day (from the
+   * 1st to the 3rd is three days). A row without an end is a milestone (a diamond).
+   */
+  end?: string;
+  /** The row's property with the share done, 0 to 100: a darker part of the bar. */
+  progress?: string;
+  /** Text in the bar: a property of the row, or a function of it. */
+  label?: string | ((row: T) => string);
+  /** The bar's colour: a CSS colour, or a function of the row. Default: the theme's accent. */
+  color?: string | ((row: T) => string | undefined);
+  /** The first day the axis shows. Default: a day before the earliest start of the rows. */
+  from?: Date | string | number;
+  /** The last day the axis shows. Default: a day after the latest end of the rows. */
+  to?: Date | string | number;
+  /**
+   * The unit of the header's lower scale: days, weeks (from Monday) or months. Default: by the
+   * room a day gets, days from 18 pixels, weeks from 4.
+   */
+  scale?: 'day' | 'week' | 'month';
+  /**
+   * Bars can be dragged to move them, and their ends dragged to change the start or end,
+   * by whole days, as one undoable edit. The drag writes through the columns of `start` and
+   * `end` (hidden ones count), so they must be there and editable; `editable: false` on
+   * the timeline column turns dragging off too. Default true.
+   */
+  draggable?: boolean;
+  /** A line at the start of today. Default true. */
+  today?: boolean;
+}
+
+/**
  * What a cell renderer returns: text (shown as text, never parsed), a DOM node,
  * or `{ html }` to insert markup as is.
  *
@@ -308,6 +348,8 @@ export interface ColumnDef<T = RowData> {
   image?: ImageOptions<T>;
   /** Options of `renderer: 'avatar'`. */
   avatar?: AvatarOptions<T>;
+  /** Options of `renderer: 'timeline'` (the timeline module): the fields a row's bar reads. */
+  timeline?: TimelineOptions<T>;
   /** Custom header content: text, a DOM node, `{ html }` (not sanitized) or `{ mount }`. */
   headerRenderer?: (column: Column<T>) => CellRendererResult;
   /**

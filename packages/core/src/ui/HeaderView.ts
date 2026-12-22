@@ -277,7 +277,8 @@ export class HeaderView<T> {
         cell.appendChild(checkbox(g, false, '', g.text('selectAllRows')));
     } else {
       const label = el('span', 'gn-header-label', cell);
-      const custom = col.def.headerRenderer?.(col);
+      const own = col.def.headerRenderer;
+      const custom = own ? own(col) : namedHeader(g, col);
       if (custom === undefined || custom === null) label.textContent = col.header;
       else appendContent(g, label, custom, cell);
       if (col.def.required) el('span', 'gn-required', cell).textContent = '*';
@@ -541,6 +542,12 @@ export class HeaderView<T> {
   dispose(): void {
     clearTimeout(this.filterTimer);
   }
+}
+
+/** The header a module draws for the column's renderer (`contributes.headers`), if any. */
+function namedHeader<T>(g: GridCore<T>, col: Column<T>): unknown {
+  const name = col.def.renderer;
+  return typeof name === 'string' ? g.namedHeaders.get(name)?.(g, col) : undefined;
 }
 
 function sum(list: number[], from: number, to: number): number {

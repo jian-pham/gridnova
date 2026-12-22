@@ -5,8 +5,8 @@
     {
       "name": "gridnova",
       "code": "import { createGrid } from 'gridnova'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 838656,
-      "maxGzip": 281600
+      "maxMinified": 884736,
+      "maxGzip": 295936
     },
     {
       "name": "gridnova/lite",
@@ -77,8 +77,8 @@
     {
       "name": "gridnova/lite + gridnova/modules (all)",
       "code": "import { createGrid, registerModules } from 'gridnova/lite'; import { allModules } from 'gridnova/modules'; registerModules(...allModules); createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 838656,
-      "maxGzip": 282624
+      "maxMinified": 884736,
+      "maxGzip": 299008
     },
     {
       "name": "gridnova/locales/vi",

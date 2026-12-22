@@ -3686,6 +3686,160 @@ gn-grid {
   fill: color-mix(in srgb, var(--gn-spark-color) 10%, transparent);
 }
 
+/* ---------------------------------------------------------- timeline (Gantt) column */
+
+/* the axis fills the whole cell, padding included, so the bars line up with the header */
+.gn-timeline,
+.gn-timeline-scale {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.gn-timeline-today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--gn-deleted);
+}
+
+.gn-timeline-bar {
+  --gn-timeline-color: var(--gn-accent);
+  position: absolute;
+  top: 22%;
+  bottom: 22%;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border-radius: var(--gn-radius-sm);
+  background: color-mix(in srgb, var(--gn-timeline-color) 55%, var(--gn-bg));
+  color: var(--gn-accent-fg);
+  font-size: var(--gn-header-font-size);
+  line-height: 1;
+}
+
+.gn-timeline-done {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--gn-timeline-color);
+}
+
+.gn-timeline-text {
+  position: relative;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* a tree parent without dates of its own: a thin bracket over its children */
+.gn-timeline-summary {
+  top: 30%;
+  bottom: 52%;
+  border-radius: 0;
+  background: var(--gn-fg-muted);
+}
+
+.gn-timeline-milestone {
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--gn-timeline-color);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.gn-timeline-draggable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.gn-timeline-dragging {
+  cursor: grabbing;
+  opacity: 0.85;
+  box-shadow: 0 0 0 2px var(--gn-accent-ring);
+}
+
+.gn-timeline-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.gn-timeline-handle[data-edge='start'] {
+  left: 0;
+}
+
+.gn-timeline-handle[data-edge='end'] {
+  right: 0;
+}
+
+.gn-timeline-tier {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+}
+
+.gn-timeline-upper {
+  top: 0;
+  border-bottom: 1px solid var(--gn-grid-line);
+}
+
+.gn-timeline-lower {
+  bottom: 0;
+}
+
+.gn-timeline-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  overflow: hidden;
+  border-left: 1px solid var(--gn-grid-line);
+  font-size: 11px;
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+/* the column's name, read by screen readers under the drawn dates */
+.gn-timeline-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  /* the bar an outline, the part done filled: a fill of the whole bar would hide it */
+  .gn-timeline-bar {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+    outline: 1px solid CanvasText;
+  }
+
+  .gn-timeline-done,
+  .gn-timeline-milestone,
+  .gn-timeline-summary {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .gn-timeline-today {
+    border-left-color: CanvasText;
+  }
+}
+
 .gn-databar {
   position: relative;
   display: block;

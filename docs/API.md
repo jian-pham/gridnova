@@ -1597,6 +1597,7 @@ const grid = createGrid(el, { columns, rowData, modules: [excelModule, pdfModule
 | `formulaModule`       | `gridnova/modules/formulas`       | The built-in functions (SUM, IF, VLOOKUP, …); `formulaFunctionNames`                                                                                                                                                                     |
 | `clipboardHtmlModule` | `gridnova/modules/clipboard-html` | Copying and pasting HTML tables with formats; `toClipboardHtml`, `parseClipboardHtml`                                                                                                                                                    |
 | `aiModule`            | `gridnova/modules/ai`             | AI columns, smart paste, `ask`, `setQuery` / `getQuery`, agent tools; `agentToolsAs`                                                                                                                                                     |
+| `timelineModule`      | `gridnova/modules/timeline`       | The Gantt timeline column (`renderer: 'timeline'`): bars on a date axis, its scale in the header, dragging bars ([Timeline](#timeline-gantt)); not in `gridnova/lite`                                                                    |
 | `rowFormModule`       | `gridnova/modules/row-form`       | The row form (`openRowForm`, `editType: 'form'`)                                                                                                                                                                                         |
 | `importModule`        | `gridnova/modules/import`         | `importFile`, `importRows`, `openImportDialog` (.xlsx also needs `excelModule`)                                                                                                                                                          |
 | `findModule`          | `gridnova/modules/find`           | Find and replace: Ctrl+F / Ctrl+H, `openFind`, `find`, `findNext`, `replace`                                                                                                                                                             |
@@ -3289,6 +3290,55 @@ Two renderers are built in.
 `renderer: 'bar'` draws a bar behind a number, sized by its value, like Excel's data bars. The scale runs from 0 (or the column's lowest negative value) to the column's highest value among the rows that pass the filters. `dataBar: { min, max, color, negativeColor, showValue }` changes it; `showValue: false` shows only the bar.
 
 Copy and export see the plain values (`12, 18, 9`). Registering a renderer under the name `sparkline` or `bar` replaces the built-in one.
+
+## Timeline (Gantt)
+
+`renderer: 'timeline'` turns a column into a Gantt chart: each row is a bar from its start to its end, on a time axis that fills the column, and the header shows the dates. It comes from `timelineModule` (`gridnova/modules/timeline`), which `gridnova` registers and `gridnova/lite` does not.
+
+```ts
+import { createGrid } from 'gridnova/lite';
+import { timelineModule } from 'gridnova/modules/timeline';
+
+createGrid(el, {
+  modules: [timelineModule],
+  treeData: { defaultExpanded: true },
+  columns: [
+    { field: 'name', tree: true },
+    { field: 'start', type: 'date', editable: true },
+    { field: 'end', type: 'date', editable: true },
+    {
+      colId: 'plan',
+      header: 'Plan',
+      renderer: 'timeline',
+      flex: 1,
+      sortable: false,
+      filter: false,
+      timeline: { start: 'start', end: 'end', progress: 'done', label: 'name' },
+    },
+  ],
+  rowData: tasks,
+});
+```
+
+| `timeline` option | Default                       |                                                                                                         |
+| ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `start`           | required                      | The row's property with the start: a `Date`, a timestamp or text (`'2026-03-01'`)                       |
+| `end`             |                               | The row's property with the end. An end without a time covers its whole day. No end: a milestone        |
+| `progress`        |                               | The row's property with the share done, 0 to 100: the darker part of the bar                            |
+| `label`           |                               | Text in the bar: a property of the row, or `(row) => string`                                            |
+| `color`           | `--gn-accent`                 | A CSS colour, or `(row) => string`; also as CSS: `--gn-timeline-color`                                  |
+| `from`, `to`      | the rows' dates, a day around | The first and last day shown, whole days                                                                |
+| `scale`           | by the room a day gets        | The header's lower row: `'day'` (from 18 pixels a day), `'week'` (from 4, weeks from Monday), `'month'` |
+| `draggable`       | `true`                        | Bars can be dragged (see below)                                                                         |
+| `today`           | `true`                        | A dashed line at the start of today                                                                     |
+
+- **The axis fills the column.** `from` sits at the left edge and `to` at the right edge, so a wider column (`flex`, a resize) gives each day more room; to zoom, change `from` and `to` with `setColumns`. Without them the range follows the rows: when an edit moves the earliest start or the latest end, every bar and the scale are drawn again.
+- **The header** shows two rows of dates in the grid's `locale`: months over days or weeks, or years over months. Its name stays for screen readers. A `headerRenderer` of the column replaces the scale.
+- **Tree data.** A parent without dates of its own is drawn as a thin summary bar from its children's earliest start to their latest end; it follows them when they change, and is not dragged.
+- **Dragging.** Pressing the middle of a bar and dragging moves it; the ends move the start or the end. Steps are whole days, the time of day stays, and an end never passes the other. Letting go writes the dates, in the form they were read (`Date`, timestamp or text), as one edit: tracked, undoable, with `cellValueChanged` for each column. Escape during the drag leaves them. Dragging needs columns for `start` and `end` (hidden ones count) whose cells are editable, since the drag writes through them; `editable: false` on the timeline column or `draggable: false` turn it off.
+- **Accessibility.** Each bar is an image named by its label and dates (`Dig: Mar 2, 2026 – Mar 4, 2026`). Dragging needs a pointer: edit the start and end columns from the keyboard.
+- **Copy and export** see the column's own value (its `field`, blank without one), not the bar.
+- **Not built yet:** dependency arrows between tasks, a critical path, working days and holidays, moving bars with the keyboard, and drawing the bars in Excel or PDF export.
 
 ## Column spans
 
