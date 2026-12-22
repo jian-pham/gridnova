@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './standalone.stories';
 
 <Meta of={Stories} />
@@ -24,6 +25,17 @@ const chart = createChart(document.querySelector('#sales'), {
 chart.setData(nextRows);
 chart.destroy();
 ```
+
+| Module | Entry                     | In `gridnova` | In `gridnova/lite`                  |
+| ------ | ------------------------- | ------------- | ----------------------------------- |
+| charts | `gridnova/modules/charts` | yes           | no: add `chartsModule` to `modules` |
+
+## Try it
+
+The main options, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -66,14 +78,16 @@ createChart(el, {
 `onMarkClick(point, event)` gets a press on a mark, or Enter / Space on the mark the arrow keys
 are on. `point` is `{ index, category, row, field, series, value, text }`. A press on a series in
 the legend hides it and shows it again (`legendToggle: false` turns that off); the entries are
-buttons the keyboard reaches with Tab.
+buttons (`aria-pressed`) the keyboard reaches with Tab and presses with Enter or Space. A hidden
+series stays in the legend, faded and struck through, and the last one shown cannot be hidden;
+the hidden ones are `format.hidden`.
 
 <Canvas of={Stories.Events} />
 
 ## New data and resizing
 
 `setData(rows)` draws the new rows, the marks growing in (`animate: false` for none; never with
-reduced motion). The chart takes its element's width and height and draws again when they
+reduced motion: `prefers-reduced-motion`). The chart takes its element's width and height and draws again when they
 change; an element without a height gets `height` (default 320px).
 
 <Canvas of={Stories.LiveData} />
@@ -85,27 +99,47 @@ head; from code: `setFormat`, `toSvg`, `toPng`, `toCanvas` and `download('png' |
 
 <Canvas of={Stories.ThemeAndTools} />
 
-## Options
+Every option but `data` can change later with `setOptions` on a drawn chart, `tooltip`,
+`legendToggle` and `animate` included. `onTypeChange(type)` tells that the user picked another
+type with the head's buttons. The SVG keeps each mark's `<title>`, so exports and screen readers
+have it.
 
-| Option         | Default                | What it does                                                |
-| -------------- | ---------------------- | ----------------------------------------------------------- |
-| `data`         | —                      | The rows, one category each.                                |
-| `category`     | first text field       | Field or function naming each row's category.               |
-| `series`       | every number field     | `{ field, name, value, type, axis, color }` per series.     |
-| `type`         | `'bar'`                | Any of the 16 kinds.                                        |
-| `title`        | none                   | A title in the head.                                        |
-| `types`        | none                   | Type buttons in the head.                                   |
-| `tools`        | `false`                | The format panel and downloads in the head.                 |
-| `format`       | `{}`                   | Legend, colors, data labels, axis titles and range, hidden. |
-| `theme`        | none                   | Theme classes, as the grid's.                               |
-| `locale`       | the browser's          | Number formats.                                             |
-| `localeText`   | English                | Texts; any locale pack.                                     |
-| `height`       | 320px when none is set | The height when the element has none.                       |
-| `tooltip`      | `true`                 | The chart's own tips, a function writing them, or `false`.  |
-| `legendToggle` | `true`                 | The legend hides and shows series.                          |
-| `animate`      | `true`                 | Marks grow in when drawn first and after `setData`.         |
-| `onMarkClick`  | none                   | A press, or Enter / Space, on a mark.                       |
-| `onTypeChange` | none                   | The user picked another type with the head's buttons.       |
+## Frameworks
 
 The framework packages wrap it: `GridNovaChart` in React, Vue and Svelte, `<gn-chart>` in
-Angular, and the `<gridnova-chart>` custom element.
+Angular (`GnChartComponent`), and the `<gridnova-chart>` custom element.
+
+## State
+
+A chart has no saved state. To keep what the user changed in the format panel (legend, colors,
+hidden series), store `getFormat()` and pass it back as `format`.
+
+## Reference
+
+### Options
+
+<ApiTable of="ChartOptions" />
+
+### Series
+
+<ApiType name="ChartSeries" />
+
+### The chart
+
+What `createChart` returns.
+
+<ApiType name="ChartHandle" />
+
+### Points
+
+What `onMarkClick` and `tooltip` get.
+
+<ApiType name="ChartPoint" />
+
+## Related
+
+- [Range charts](?path=/docs/charts-range-charts--docs): the same charts drawn from the grid's
+  cells.
+- [Charts in export](?path=/docs/charts-charts-in-export--docs) and
+  [Keyboard & accessibility](?path=/docs/charts-keyboard-accessibility--docs).
+- [Types](?path=/docs/api-reference-types--docs) in the API reference.

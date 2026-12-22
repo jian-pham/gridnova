@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ChartOptions, RangeChartType } from 'gridnova';
+import { controlsFor } from '../docs/controls';
 import { mount, params, type Row, type Scope } from '../support';
 import { SALES } from './chart-data';
 
@@ -35,6 +36,21 @@ const REGIONS = [
 /** A chart in a box under the story's controls, with the toolbar's theme and language. */
 const chartIn = (s: Scope, options: ChartOptions<Row>, height = 320) =>
   s.chart<Row>(options, { height });
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...controlsFor('ChartOptions', ['type', 'title', 'tools', 'tooltip', 'legendToggle', 'animate'], {
+    args: { title: 'Sales by region' },
+  }),
+  parameters: params(
+    "Change the options in Controls: the kind of chart, the title, the head's tools, the tips, the legend toggle and the grow-in motion.",
+    [{ type: 'pie', tools: true, tooltip: false, legendToggle: false, animate: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      chartIn(s, { ...args, data: SALES, category: 'month', series: REGIONS });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(
