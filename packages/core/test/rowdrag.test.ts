@@ -146,4 +146,59 @@ describe('dragging rows', () => {
     expect(names()).toEqual(['A', 'B']);
     expect(grid.getNode(2)!.parent!.id).toBe('1');
   });
+
+  it('keeps the drop shown while the pointer trembles on a zone border', () => {
+    grid = make({
+      rowData: [
+        { id: 1, name: 'A', children: [] },
+        { id: 2, name: 'B', children: [] },
+      ],
+      treeData: true,
+    });
+    const marker = () => {
+      const m = host.querySelector<HTMLElement>('.gn-row-drop')!;
+      return m.hidden ? 'hidden' : m.classList.contains('gn-row-drop-inside') ? 'box' : 'line';
+    };
+    const border = RH * 0.25; // above it: before A; below it: into A
+    mouse(handle(1), 'mousedown');
+    mouse(document, 'mousemove', border - 2);
+    expect(marker()).toBe('line');
+    for (const dy of [1, -1, 2, -2, 3]) {
+      mouse(document, 'mousemove', border + dy);
+      expect(marker()).toBe('line');
+    }
+    // well past the border the box takes over, and holds the same way back
+    mouse(document, 'mousemove', RH * 0.5);
+    expect(marker()).toBe('box');
+    for (const dy of [1, -1, -3]) {
+      mouse(document, 'mousemove', border + dy);
+      expect(marker()).toBe('box');
+    }
+    mouse(document, 'mousemove', border - 5);
+    expect(marker()).toBe('line');
+    // the drop made is the one shown
+    mouse(document, 'mouseup');
+    expect(names()).toEqual(['B', 'A']);
+  });
+
+  it('puts the line on whole device pixels at a display scale of 125%', () => {
+    grid = make();
+    const ratio = vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1.25);
+    // the body starts part way into a pixel, as it often does on a page
+    const base = 99.375;
+    const body = host.querySelector<HTMLElement>('.gn-body')!;
+    vi.spyOn(body, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, base, 400, 4 * RH));
+    mouse(handle(0), 'mousedown');
+    for (const r of [1, 2, 3]) {
+      mouse(document, 'mousemove', base + r * RH + RH * 0.8);
+      const line = host.querySelector<HTMLElement>('.gn-row-drop')!;
+      // 3 device pixels thick, starting on a device pixel, centred on the row border
+      expect(line.style.getPropertyValue('--gn-row-drop-size')).toBe('2.4px');
+      const top = (base + parseFloat(line.style.top)) * 1.25;
+      expect(Math.abs(top - Math.round(top))).toBeLessThan(1e-6);
+      expect(Math.abs(parseFloat(line.style.top) + 1.2 - (r + 1) * RH)).toBeLessThanOrEqual(0.4);
+    }
+    mouse(document, 'mouseup');
+    ratio.mockRestore();
+  });
 });
