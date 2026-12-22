@@ -427,6 +427,20 @@ export const th: LocaleText = {
   timelineLinkFrom: 'ลากไปยังงานที่รองานนี้',
   timelineRemoveLink: 'ลบลิงก์ {from} → {to}',
   timelineCritical: 'เส้นทางวิกฤต',
+  kanbanBoard: 'บอร์ด',
+  kanbanCount: '{count} การ์ด',
+  kanbanCountLimit: '{count} จาก {limit} การ์ด',
+  kanbanCountOver: '{count} จาก {limit} การ์ด เกินขีดจำกัด',
+  kanbanCollapse: 'ยุบ {lane}',
+  kanbanExpand: 'ขยาย {lane}',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanHelp: 'กด Space เพื่อหยิบการ์ด ใช้ปุ่มลูกศรเพื่อย้าย กด Space เพื่อวาง และกด Escape เพื่อยกเลิก',
+  kanbanPickedUp: 'หยิบ {card} แล้ว: {lane} ตำแหน่ง {position} จาก {count}',
+  kanbanMovedTo: '{card}: {lane} ตำแหน่ง {position} จาก {count}',
+  kanbanDropped: 'วาง {card} แล้ว: {lane} ตำแหน่ง {position} จาก {count}',
+  kanbanCancelled: 'ยกเลิกการย้าย: {card} กลับไปที่ {lane}',
+  kanbanRefused: 'ย้าย {card} ไปที่ {lane} ไม่ได้',
+  kanbanLaneFull: '{lane} เต็มแล้ว: ไม่เกิน {limit} การ์ด',
 };
 
 /** For the `locale` option: numbers and dates as written in Thailand. */

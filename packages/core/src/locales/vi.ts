@@ -431,6 +431,21 @@ export const vi: LocaleText = {
   timelineLinkFrom: 'Kéo tới công việc phải chờ công việc này',
   timelineRemoveLink: 'Xóa liên kết {from} → {to}',
   timelineCritical: 'thuộc đường găng',
+  kanbanBoard: 'Bảng',
+  kanbanCount: '{count} thẻ',
+  kanbanCountLimit: '{count} trên {limit} thẻ',
+  kanbanCountOver: '{count} trên {limit} thẻ, vượt giới hạn',
+  kanbanCollapse: 'Thu gọn {lane}',
+  kanbanExpand: 'Mở rộng {lane}',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanHelp:
+    'Nhấn Space để nhấc thẻ lên, phím mũi tên để di chuyển, Space để thả và Escape để hủy.',
+  kanbanPickedUp: 'Đã nhấc {card}: {lane}, vị trí {position} trên {count}.',
+  kanbanMovedTo: '{card}: {lane}, vị trí {position} trên {count}.',
+  kanbanDropped: 'Đã thả {card}: {lane}, vị trí {position} trên {count}.',
+  kanbanCancelled: 'Đã hủy di chuyển: {card} trở lại {lane}.',
+  kanbanRefused: 'Không thể chuyển {card} sang {lane}.',
+  kanbanLaneFull: '{lane} đã đầy: tối đa {limit} thẻ.',
 };
 
 /** For the `locale` option: numbers and dates as written in Vietnam. */

@@ -8,7 +8,8 @@
 /* =============================================================== tokens */
 
 .gn-root,
-.gn-chart-inline {
+.gn-chart-inline,
+.gn-kanban {
   /* type */
   --gn-font:
     Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -7589,5 +7590,389 @@ a.gn-file-name:hover {
   .gn-filter-input:focus,
   .gn-input:focus {
     outline: 2px solid Highlight;
+  }
+}
+
+/* =============================================================== Kanban board */
+
+/*
+ * createKanban (gridnova/modules/kanban): lanes side by side, each a header over a column of
+ * cards, optionally in swimlanes (rows of lanes). The board takes the grid's tokens (see the
+ * tokens block), so the grid's theme classes and presets colour it too. One scroller holds the
+ * whole board: the lane headers stay at its top, the swimlane headers at its start edge.
+ */
+.gn-kanban {
+  --gn-kanban-lane-width: 272px;
+  --gn-kanban-collapsed-width: 44px;
+  --gn-kanban-gap: 8px;
+  display: flex;
+  flex-direction: column;
+  background: var(--gn-bg-alt);
+}
+
+.gn-kanban *,
+.gn-kanban *::before,
+.gn-kanban *::after {
+  box-sizing: border-box;
+}
+
+.gn-kanban-scroller {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--gn-kanban-gap) var(--gn-kanban-gap);
+  scrollbar-width: thin;
+  scrollbar-color: var(--gn-scrollbar) transparent;
+}
+
+.gn-kanban-heads,
+.gn-kanban-row {
+  display: flex;
+  gap: var(--gn-kanban-gap);
+  width: max-content;
+  min-width: 100%;
+}
+
+.gn-kanban-heads {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-top: var(--gn-kanban-gap);
+  background: var(--gn-bg-alt);
+}
+
+.gn-kanban-head,
+.gn-kanban-cell {
+  flex: 0 0 var(--gn-kanban-lane-width);
+  width: var(--gn-kanban-lane-width);
+  /* transparent in colour, drawn in forced colours, where backgrounds are gone */
+  border: 1px solid transparent;
+  background: var(--gn-group-bg);
+}
+
+.gn-kanban-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-top: 3px solid var(--gn-border-strong);
+  border-radius: var(--gn-radius-sm) var(--gn-radius-sm) 0 0;
+  color: var(--gn-fg);
+  font-weight: 600;
+  cursor: default;
+  outline: none;
+}
+
+/* the part of a header that folds it, named by the title alone; the count is its description */
+.gn-kanban-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border-radius: var(--gn-radius-sm);
+  outline: none;
+}
+
+.gn-kanban-toggle:focus-visible,
+.gn-kanban-swim-fold:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: 2px;
+}
+
+.gn-kanban-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-kanban-count {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--gn-fg-muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* over its limit: a red rule and badge; the badge's text says so too ("6 / 5") */
+.gn-kanban-head.gn-kanban-over {
+  border-top-color: var(--gn-deleted);
+}
+
+.gn-kanban-over .gn-kanban-count {
+  border-color: var(--gn-deleted);
+  background: var(--gn-deleted-bg);
+  color: var(--gn-fg);
+  font-weight: 700;
+}
+
+/* the chevron that folds a lane or a swimlane: borders, so forced colours keep it */
+.gn-kanban-fold {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.gn-kanban-fold::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.gn-kanban-collapsed .gn-kanban-fold::before {
+  margin-top: 0;
+  transform: rotate(-45deg);
+}
+
+.gn-kanban.gn-rtl .gn-kanban-collapsed .gn-kanban-fold::before {
+  transform: rotate(135deg);
+}
+
+/* a collapsed lane: a narrow strip, its title on its side */
+.gn-kanban-head.gn-kanban-collapsed,
+.gn-kanban-cell.gn-kanban-collapsed {
+  flex-basis: var(--gn-kanban-collapsed-width);
+  width: var(--gn-kanban-collapsed-width);
+}
+
+/* its header keeps the chevron only (the title stays its name, out of sight); the strip under
+   it shows the title on its side and the count */
+.gn-kanban-head.gn-kanban-collapsed {
+  justify-content: center;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.gn-kanban-head.gn-kanban-collapsed .gn-kanban-toggle {
+  flex: none;
+}
+
+.gn-kanban-head.gn-kanban-collapsed .gn-kanban-title,
+.gn-kanban-head.gn-kanban-collapsed .gn-kanban-count {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gn-kanban-cell.gn-kanban-collapsed {
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.gn-kanban-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto;
+  color: var(--gn-fg);
+  font-weight: 600;
+  writing-mode: vertical-rl;
+}
+
+.gn-kanban-strip .gn-kanban-title {
+  max-height: 200px;
+}
+
+.gn-kanban-swim + .gn-kanban-swim {
+  margin-top: var(--gn-kanban-gap);
+}
+
+.gn-kanban-swim-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  width: max-content;
+  max-width: 100%;
+  padding: 6px 0 4px;
+}
+
+.gn-kanban-swim-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 2px;
+  border: 0;
+  border-radius: var(--gn-radius-sm);
+  background: none;
+  color: var(--gn-fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gn-kanban-swim-fold:hover {
+  background: var(--gn-hover);
+}
+
+.gn-kanban-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 56px;
+  padding: 6px;
+}
+
+.gn-kanban-row .gn-kanban-cell {
+  border-radius: 0 0 var(--gn-radius-sm) var(--gn-radius-sm);
+}
+
+.gn-kanban-swim[data-swim] .gn-kanban-cell {
+  border-radius: var(--gn-radius-sm);
+}
+
+.gn-kanban-card {
+  position: relative;
+  flex: none;
+  padding: 8px 10px;
+  border: 1px solid var(--gn-border);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  box-shadow: 0 1px 2px var(--gn-pinned-shadow);
+  color: var(--gn-fg);
+  cursor: grab;
+  outline: none;
+  overflow-wrap: anywhere;
+  /* a finger scrolls the board; a long press picks the card up */
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+
+.gn-kanban-card.gn-kanban-fixed {
+  cursor: default;
+}
+
+.gn-kanban-card:hover {
+  border-color: var(--gn-border-strong);
+}
+
+.gn-kanban-card:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: 1px;
+}
+
+.gn-kanban-card-title {
+  font-weight: 600;
+}
+
+.gn-kanban-field {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--gn-fg-muted);
+  font-size: 12px;
+}
+
+.gn-kanban-field-label {
+  font-weight: 600;
+}
+
+.gn-kanban-field-label::after {
+  content: ':';
+}
+
+/* the card carried from the keyboard */
+.gn-kanban-card.gn-kanban-grabbed {
+  outline: 2px dashed var(--gn-accent);
+  outline-offset: 2px;
+  box-shadow: var(--gn-shadow-lg);
+}
+
+/* a drag: the card follows the pointer, a dashed slot shows where it lands */
+.gn-kanban-dragging,
+.gn-kanban-dragging * {
+  cursor: grabbing;
+}
+
+.gn-kanban-card.gn-kanban-source {
+  display: none;
+}
+
+.gn-kanban-ghost {
+  position: fixed;
+  z-index: 1000;
+  margin: 0;
+  pointer-events: none;
+  box-shadow: var(--gn-shadow-lg);
+  transform: rotate(2deg);
+}
+
+.gn-kanban-placeholder {
+  flex: none;
+  border: 2px dashed var(--gn-accent);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-accent-soft);
+}
+
+.gn-kanban-cell.gn-kanban-refuse {
+  outline: 2px dashed var(--gn-deleted);
+  outline-offset: -2px;
+  background: var(--gn-deleted-bg);
+}
+
+.gn-kanban-dragging .gn-kanban-refuse,
+.gn-kanban-dragging .gn-kanban-refuse * {
+  cursor: no-drop;
+}
+
+/* the keyboard instructions, read with each card */
+.gn-kanban-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gn-kanban-ghost {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .gn-kanban-head,
+  .gn-kanban-cell,
+  .gn-kanban-card {
+    border-color: CanvasText;
+  }
+
+  .gn-kanban-card:focus-visible,
+  .gn-kanban-toggle:focus-visible,
+  .gn-kanban-swim-fold:focus-visible,
+  .gn-kanban-card.gn-kanban-grabbed {
+    outline-color: Highlight;
+  }
+
+  .gn-kanban-placeholder {
+    border-color: Highlight;
+  }
+
+  .gn-kanban-over .gn-kanban-count,
+  .gn-kanban-cell.gn-kanban-refuse {
+    outline: 2px solid CanvasText;
   }
 }

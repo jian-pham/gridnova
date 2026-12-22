@@ -26,6 +26,22 @@
   /* keep the set height: a 0 basis in the column layout collapsed every grid */
   flex: none;
 }
+/* a Kanban board (createKanban): the set height, like a grid's box */
+.sb-kanban {
+  position: relative;
+  min-width: 0;
+  flex: none;
+}
+/* the Custom cards story: an edge by priority (the card also says it in words) */
+.sb-priority-high {
+  border-inline-start: 4px solid #dc2626 !important;
+}
+.sb-priority-normal {
+  border-inline-start: 4px solid #2563eb !important;
+}
+.sb-priority-low {
+  border-inline-start: 4px solid #64748b !important;
+}
 .sb-toolbar {
   display: flex;
   flex-wrap: wrap;

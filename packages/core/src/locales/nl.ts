@@ -429,6 +429,21 @@ export const nl: LocaleText = {
   timelineLinkFrom: 'Sleep naar de taak die op deze wacht',
   timelineRemoveLink: 'Koppeling {from} → {to} verwijderen',
   timelineCritical: 'kritiek',
+  kanbanBoard: 'Bord',
+  kanbanCount: '{count} kaarten',
+  kanbanCountLimit: '{count} van {limit} kaarten',
+  kanbanCountOver: '{count} van {limit} kaarten, boven de limiet',
+  kanbanCollapse: '{lane} samenvouwen',
+  kanbanExpand: '{lane} uitvouwen',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanHelp:
+    'Druk op Spatie om de kaart op te pakken, de pijltoetsen om hem te verplaatsen, Spatie om hem neer te leggen en Escape om te annuleren.',
+  kanbanPickedUp: '{card} opgepakt: {lane}, positie {position} van {count}.',
+  kanbanMovedTo: '{card}: {lane}, positie {position} van {count}.',
+  kanbanDropped: '{card} neergelegd: {lane}, positie {position} van {count}.',
+  kanbanCancelled: 'Verplaatsen geannuleerd: {card} is terug in {lane}.',
+  kanbanRefused: '{card} kan niet naar {lane}.',
+  kanbanLaneFull: '{lane} is vol: hoogstens {limit} kaarten.',
 };
 
 /** For the `locale` option: numbers and dates as written in the Netherlands. */

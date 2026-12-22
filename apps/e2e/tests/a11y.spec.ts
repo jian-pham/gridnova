@@ -12,11 +12,12 @@ import { type IndexEntry, openStory } from './support';
 const indexFile = fileURLToPath(
   new URL('../../storybook/storybook-static/index.json', import.meta.url),
 );
+// a Kanban board has no grid to wait for: tests/kanban.spec.ts audits its stories
 const stories = existsSync(indexFile)
   ? Object.values(
       (JSON.parse(readFileSync(indexFile, 'utf8')) as { entries: Record<string, IndexEntry> })
         .entries,
-    ).filter((e) => e.type === 'story')
+    ).filter((e) => e.type === 'story' && !e.title.startsWith('Kanban/'))
   : [];
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];

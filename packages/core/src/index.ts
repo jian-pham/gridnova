@@ -28,6 +28,18 @@ export type {
 export { pivotChartData } from './ui/RangeChart';
 export { createChart } from './ui/Chart';
 export type { ChartOptions, ChartHandle, ChartSeries, ChartPoint } from './ui/Chart';
+export { createKanban } from './features/kanban/Kanban';
+export type {
+  KanbanOptions,
+  KanbanHandle,
+  KanbanLane,
+  KanbanSwimlane,
+  KanbanField,
+  KanbanKey,
+  KanbanMove,
+  KanbanLaneState,
+  KanbanCardContext,
+} from './features/kanban/types';
 export { agentToolsAs } from './services/AgentTools';
 export { Column } from './model/ColumnModel';
 export { builtinEditors } from './editing/editors';

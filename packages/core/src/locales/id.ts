@@ -428,6 +428,21 @@ export const id: LocaleText = {
   timelineLinkFrom: 'Seret ke tugas yang menunggu tugas ini',
   timelineRemoveLink: 'Hapus tautan {from} → {to}',
   timelineCritical: 'kritis',
+  kanbanBoard: 'Papan',
+  kanbanCount: '{count} kartu',
+  kanbanCountLimit: '{count} dari {limit} kartu',
+  kanbanCountOver: '{count} dari {limit} kartu, melebihi batas',
+  kanbanCollapse: 'Ciutkan {lane}',
+  kanbanExpand: 'Bentangkan {lane}',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanHelp:
+    'Tekan Spasi untuk mengambil kartu, tombol panah untuk memindahkannya, Spasi untuk meletakkannya, dan Escape untuk membatalkan.',
+  kanbanPickedUp: '{card} diambil: {lane}, posisi {position} dari {count}.',
+  kanbanMovedTo: '{card}: {lane}, posisi {position} dari {count}.',
+  kanbanDropped: '{card} diletakkan: {lane}, posisi {position} dari {count}.',
+  kanbanCancelled: 'Pemindahan dibatalkan: {card} kembali ke {lane}.',
+  kanbanRefused: '{card} tidak dapat dipindahkan ke {lane}.',
+  kanbanLaneFull: '{lane} penuh: paling banyak {limit} kartu.',
 };
 
 /** For the `locale` option: numbers and dates as written in Indonesia. */

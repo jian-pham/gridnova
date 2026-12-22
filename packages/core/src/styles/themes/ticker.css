@@ -13,7 +13,7 @@
  * each commented below).
  */
 
-:is(.gn-root, .gn-chart-inline).gn-theme-ticker {
+:is(.gn-root, .gn-chart-inline, .gn-kanban).gn-theme-ticker {
   /* type */
   --gn-font: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
   --gn-font-size: 12px;
@@ -85,7 +85,7 @@
   --gn-chart-8: #5d6b7a;
 }
 
-:is(.gn-root, .gn-chart-inline).gn-theme-ticker.gn-theme-dark {
+:is(.gn-root, .gn-chart-inline, .gn-kanban).gn-theme-ticker.gn-theme-dark {
   --gn-bg: #0e1114;
   --gn-bg-alt: #12161a;
   --gn-header-bg: #161b20;

@@ -1,12 +1,52 @@
-import { Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Board from './kanban.stories';
 
 <Meta title="Kanban/Overview" />
 
 # Kanban
 
-**Status: not built.** There is no code for this product yet, on any branch.
+A Kanban board without a grid: `createKanban(element, options)` draws the rows of your data as
+cards in lanes, by a field of each row (`laneField`), and optionally in swimlanes (rows of
+lanes) by another (`swimlaneField`). Cards are moved by dragging them, or from the keyboard.
+Every move is written back into the rows, so the same rows can be shown in a grid.
 
-Cards in columns, moved between them by drag and drop.
+<Canvas of={Board.Basic} />
 
-This section is here so that the docs keep one shape, one section per product module, as the
-products arrive. See the [Roadmap](?path=/docs/introduction-roadmap--docs).
+| Function       | Entry                     | In `gridnova` | In `gridnova/lite` |
+| -------------- | ------------------------- | ------------- | ------------------ |
+| `createKanban` | `gridnova/modules/kanban` | yes           | no                 |
+
+The board needs no grid, so there is no module to register: import `createKanban` from either
+entry.
+
+## Pages
+
+- [Board](?path=/docs/kanban-board--docs): lanes, limits, swimlanes, dragging, the keyboard,
+  events, the quick filter, custom cards, a board beside a grid, and the API.
+
+## Status
+
+| Feature                                                      | Status    |
+| ------------------------------------------------------------ | --------- |
+| Lanes from the rows or from `lanes`, cards from the rows     | built     |
+| Title, fields, a card renderer and card classes              | built     |
+| Swimlanes, collapsible                                       | built     |
+| Dragging between lanes and within one; touch by a long press | built     |
+| A drop slot, scrolling near the edges while dragging         | built     |
+| Moving cards from the keyboard, every move read out          | built     |
+| Work-in-progress limits, marked or enforced                  | built     |
+| Collapsing lanes, card counts, a quick filter                | built     |
+| `onCardMove` (can refuse), `onCardClick`, `onChange`         | built     |
+| Themes, right to left, the grid's translations               | built     |
+| Moving several cards at once                                 | not built |
+| Lanes reordered by dragging their headers                    | not built |
+| Virtual scrolling of very long lanes (thousands of cards)    | not built |
+| Editing a card in place, or a card form                      | not built |
+
+See the [Roadmap](?path=/docs/introduction-roadmap--docs).
+
+## Related
+
+- [Board](?path=/docs/kanban-board--docs): `KanbanOptions` and `KanbanHandle`.
+- [Charts without a grid](?path=/docs/charts-charts-without-a-grid--docs): the other product
+  drawn from rows without a grid.

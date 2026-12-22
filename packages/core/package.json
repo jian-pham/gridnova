@@ -170,6 +170,10 @@
       "types": "./dist/modules/timeline.d.ts",
       "import": "./dist/modules/timeline.js"
     },
+    "./modules/kanban": {
+      "types": "./dist/modules/kanban.d.ts",
+      "import": "./dist/modules/kanban.js"
+    },
     "./locales/vi": {
       "import": {
         "types": "./dist/locales/vi.d.ts",
