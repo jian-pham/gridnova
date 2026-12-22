@@ -1014,16 +1014,18 @@
   pointer-events: none;
 }
 
-/* the small square on the last cell of the range */
+/* the small square inside the corner of the range's last cell, the same on every cell */
 .gn-range-handle {
   position: absolute;
-  right: -4px;
-  bottom: -4px;
+  right: 0;
+  bottom: 0;
   width: 7px;
   height: 7px;
   box-sizing: border-box;
   background: var(--gn-accent);
-  border: 1px solid var(--gn-bg);
+  /* a gap toward the cell's text only: the square touches the outline */
+  border: 0 solid var(--gn-bg);
+  border-width: 1px 0 0 1px;
 }
 
 .gn-range-handle {
@@ -1039,16 +1041,13 @@
 }
 
 /*
- * On the last column or row the handle and its target stay inside the cell: hanging past the
- * content they made the scroll area wider or taller, and focusing an edge cell showed a
- * scrollbar. Two classes, so this wins over the touch size too. The outline stays whole.
+ * On the last column or row the target stays inside the cell too: hanging past the content it
+ * made the scroll area wider or taller, and focusing an edge cell showed a scrollbar.
  */
-.gn-range-edge-right > .gn-range-handle,
 .gn-range-edge-right > .gn-range-handle::before {
   right: 0;
 }
 
-.gn-range-edge-bottom > .gn-range-handle,
 .gn-range-edge-bottom > .gn-range-handle::before {
   bottom: 0;
 }
@@ -3041,10 +3040,9 @@
 /* bigger targets for fingers */
 @media (pointer: coarse) {
   .gn-range-handle {
-    right: -8px;
-    bottom: -8px;
     width: 15px;
     height: 15px;
+    border-width: 1px;
     border-radius: 50%;
   }
 
