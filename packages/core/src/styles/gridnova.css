@@ -1038,6 +1038,21 @@
   inset: -5px;
 }
 
+/*
+ * On the last column or row the handle and its target stay inside the cell: hanging past the
+ * content they made the scroll area wider or taller, and focusing an edge cell showed a
+ * scrollbar. Two classes, so this wins over the touch size too. The outline stays whole.
+ */
+.gn-range-edge-right > .gn-range-handle,
+.gn-range-edge-right > .gn-range-handle::before {
+  right: 0;
+}
+
+.gn-range-edge-bottom > .gn-range-handle,
+.gn-range-edge-bottom > .gn-range-handle::before {
+  bottom: 0;
+}
+
 /* the focused cell (--gn-focus-border); a range uses --gn-range-border */
 .gn-range-single {
   border: var(--gn-focus-border);

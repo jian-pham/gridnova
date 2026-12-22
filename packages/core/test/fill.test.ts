@@ -127,4 +127,47 @@ describe('fill handle', () => {
     grid.setFocusedCell(0, 1);
     expect(handle()).toBeUndefined();
   });
+
+  it('turns the handle inward on the last column and row, so it adds no scroll area', () => {
+    grid = make();
+    const box = () => handle()!.parentElement!;
+    const edges = () => [
+      box().classList.contains('gn-range-edge-right'),
+      box().classList.contains('gn-range-edge-bottom'),
+    ];
+    grid.setFocusedCell(0, 0);
+    expect(edges()).toEqual([false, false]);
+    grid.setFocusedCell(0, 2); // the last column
+    expect(edges()).toEqual([true, false]);
+    grid.setFocusedCell(5, 0); // the last row
+    expect(edges()).toEqual([false, true]);
+    grid.setSelectedRange({ startRow: 3, endRow: 5, startCol: 1, endCol: 2 });
+    expect(edges()).toEqual([true, true]);
+    // one row fewer: the same cell is no longer on the edge
+    grid.setSelectedRange({ startRow: 3, endRow: 4, startCol: 0, endCol: 1 });
+    expect(edges()).toEqual([false, false]);
+  });
+
+  it('keeps the inward handle in the right pinned pane', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    grid = createGrid<Row>(host, {
+      columns: [
+        { field: 'name', pinned: 'left' },
+        { field: 'qty' },
+        { field: 'done', pinned: 'right' },
+      ],
+      rowData: [{ id: 1, name: 'a', qty: 1, done: false }],
+      getRowId: (r) => r.id,
+      editable: true,
+    });
+    grid.setFocusedCell(0, 1);
+    expect(handle()!.parentElement!.classList.contains('gn-range-edge-right')).toBe(false);
+    grid.setFocusedCell(0, 2);
+    const box = host.querySelector<HTMLElement>('.gn-body .gn-pane-right > .gn-range-box')!;
+    expect(box.hidden).toBe(false);
+    expect(box.querySelector<HTMLElement>('.gn-range-handle')!.hidden).toBe(false);
+    expect(box.classList.contains('gn-range-edge-right')).toBe(true);
+    expect(box.classList.contains('gn-range-edge-bottom')).toBe(true);
+  });
 });
