@@ -449,8 +449,8 @@ service after each paint. Links are drawn from a dot past a bar's end (by draggi
 clicks) and removed from an arrow's menu, written through the `dependsOn` column; loops are
 refused. `autoSchedule` moves the tasks that wait later, in order (Kahn's algorithm over the
 tasks after the change), by adding their moves to the same `beforeCellValueChange` write, so
-they are one undo step. `criticalPath` is a backward pass over the same links. `'asap'` moves them earlier too. `workingDays` and `holidays` map dates onto working time (working days before each date), so the same link rules count working days. Not built: moving bars
-from the keyboard, bars in export. A resource scheduler (many events on one row)
+they are one undo step. `criticalPath` is a backward pass over the same links. `'asap'` moves them earlier too. `workingDays` and `holidays` map dates onto working time (working days before each date), so the same link rules count working days. Alt+arrows move a focused bar (the `cellKeyDown`
+event, through the same write as a drag). Not built: bars in export. A resource scheduler (many events on one row)
 needs an events model the grid does not have, and is not started. It becomes a
 package of its own (`@gridnova/gantt`, in this repository, with
 `peerDependencies: { gridnova: '^1' }`) once it has users and outgrows a module. Engines
