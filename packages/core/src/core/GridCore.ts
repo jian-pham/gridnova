@@ -680,6 +680,7 @@ export class GridCore<T = RowData> {
 
   destroy(): void {
     if (this.destroyed) return;
+    this.rowDrag?.finish(false); // its label is outside the grid's element
     this.editing.commitQuietly();
     this.stateSvc.dispose();
     this.edits.async.dispose();

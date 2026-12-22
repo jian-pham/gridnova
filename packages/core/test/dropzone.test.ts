@@ -37,7 +37,9 @@ afterEach(() => {
 });
 
 const mouse = (target: EventTarget, type: string, x = 0, y = 0) =>
-  target.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y }));
+  target.dispatchEvent(
+    new MouseEvent(type, { bubbles: true, button: 0, buttons: 1, clientX: x, clientY: y }),
+  );
 const names = (g: Grid<Row>) => g.getDisplayedRows().map((r) => r.name);
 const handle = (g: Grid<Row>, i: number) =>
   g.elements.root.querySelector<HTMLElement>(`.gn-row[data-r="${i}"] .gn-row-drag`)!;

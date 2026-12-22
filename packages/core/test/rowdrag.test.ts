@@ -36,7 +36,7 @@ const names = () => grid.getDisplayedRows().map((r) => r.name);
 const RH = 34;
 
 function mouse(target: EventTarget, type: string, clientY = 0) {
-  target.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientY }));
+  target.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, buttons: 1, clientY }));
 }
 
 describe('moving rows', () => {
@@ -181,6 +181,124 @@ describe('dragging rows', () => {
     expect(names()).toEqual(['B', 'A']);
   });
 
+  const TREE: Partial<GridOptions<Row>> = {
+    rowData: [
+      {
+        id: 1,
+        name: 'A',
+        children: [
+          { id: 2, name: 'A1' },
+          { id: 3, name: 'A2' },
+        ],
+      },
+      { id: 4, name: 'B', children: [] },
+    ],
+    treeData: { defaultExpanded: true },
+  };
+  const action = () => document.querySelector('.gn-row-drag-action')?.textContent;
+  const parentRow = () => {
+    const p = host.querySelector<HTMLElement>('.gn-row-drop-parent')!;
+    return p.hidden ? null : parseFloat(p.style.top) / RH;
+  };
+
+  it('says where the rows go, and tints their new parent', () => {
+    grid = make(TREE);
+    mouse(handle(3), 'mousedown'); // B
+    expect(document.querySelector('.gn-row-drag-ghost')).toBeNull(); // not before it moves
+    mouse(document, 'mousemove', RH * 2.1); // top of A2
+    expect(document.querySelector('.gn-row-drag-name')!.textContent).toBe('B');
+    expect(action()).toBe('In A, before A2');
+    expect(parentRow()).toBe(0);
+    expect(host.querySelector('.gn-row-drop-level')).not.toBeNull();
+    mouse(document, 'mousemove', RH * 2.5);
+    expect(action()).toBe('Into A2');
+    expect(parentRow()).toBeNull(); // the box is the parent already
+    mouse(document, 'mousemove', RH * 0.1);
+    expect(action()).toBe('Before A');
+    expect(parentRow()).toBeNull();
+    mouse(document, 'mouseup');
+    expect(names()).toEqual(['B', 'A', 'A1', 'A2']);
+    expect(document.querySelector('.gn-row-drag-ghost')).toBeNull();
+    expect(host.querySelector('.gn-row-drop-parent')).toBeNull();
+  });
+
+  it('shows that a row cannot go below itself', () => {
+    grid = make(TREE);
+    mouse(handle(0), 'mousedown'); // A
+    mouse(document, 'mousemove', RH * 1.5); // A1
+    const box = host.querySelector<HTMLElement>('.gn-row-drop-blocked')!;
+    expect(box.hidden).toBe(false);
+    expect(parseFloat(box.style.top)).toBe(RH);
+    expect(action()).toBe('Cannot go inside itself');
+    mouse(document, 'mousemove', RH * 0.5); // back over itself: nothing to say
+    expect(box.hidden).toBe(true);
+    expect(action()).toBe('');
+    mouse(document, 'mousemove', RH * 1.5);
+    mouse(document, 'mouseup');
+    expect(names()).toEqual(['A', 'A1', 'A2', 'B']);
+  });
+
+  it('does not refuse a first child over the lower edge of its parent', () => {
+    grid = make(TREE);
+    mouse(handle(1), 'mousedown'); // A1
+    mouse(document, 'mousemove', RH * 0.9);
+    expect(host.querySelector('.gn-row-drop-blocked')).toBeNull();
+    expect(action()).toBe('');
+    mouse(document, 'mouseup');
+  });
+
+  it('opens a closed parent when the pointer rests on it', () => {
+    vi.useFakeTimers();
+    try {
+      grid = make({ ...TREE, treeData: true });
+      expect(names()).toEqual(['A', 'B']);
+      mouse(handle(1), 'mousedown'); // B
+      mouse(document, 'mousemove', RH * 0.5);
+      vi.advanceTimersByTime(300);
+      mouse(document, 'mousemove', RH * 0.1); // left the middle: the wait starts again
+      vi.advanceTimersByTime(300);
+      mouse(document, 'mousemove', RH * 0.5);
+      vi.advanceTimersByTime(300);
+      mouse(document, 'mousemove', RH * 0.55); // moving within it does not
+      expect(names()).toEqual(['A', 'B']);
+      vi.advanceTimersByTime(250);
+      expect(names()).toEqual(['A', 'A1', 'A2', 'B']);
+      mouse(document, 'mousemove', RH * 2.1);
+      expect(action()).toBe('In A, before A2');
+      mouse(document, 'mouseup');
+      expect(names()).toEqual(['A', 'A1', 'B', 'A2']);
+      // a drag that ended opens nothing
+      grid.toggleNode('1', false);
+      grid.moveRows([4], 1, 'after');
+      mouse(handle(1), 'mousedown');
+      mouse(document, 'mousemove', RH * 0.5);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      vi.advanceTimersByTime(1000);
+      expect(grid.getNode(1)!.expanded).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ends a drag whose release the page did not see, leaving no marker', () => {
+    grid = make(TREE);
+    mouse(handle(3), 'mousedown');
+    mouse(document, 'mousemove', RH * 1.5);
+    document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, buttons: 0 }));
+    expect(host.querySelector('.gn-row-drop')).toBeNull();
+    mouse(document, 'mouseup');
+    expect(names()).toEqual(['A', 'A1', 'A2', 'B']);
+    // or a new drag starts first
+    mouse(handle(3), 'mousedown');
+    mouse(document, 'mousemove', RH * 1.5);
+    mouse(handle(3), 'mousedown');
+    expect(host.querySelectorAll('.gn-row-drop')).toHaveLength(1);
+    // the label is outside the grid: destroying the grid mid-drag takes it away
+    mouse(document, 'mousemove', RH * 1.5);
+    grid.destroy();
+    expect(document.querySelector('.gn-row-drag-ghost')).toBeNull();
+  });
+
   it('puts the line on whole device pixels at a display scale of 125%', () => {
     grid = make();
     const ratio = vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(1.25);
@@ -192,11 +310,11 @@ describe('dragging rows', () => {
     for (const r of [1, 2, 3]) {
       mouse(document, 'mousemove', base + r * RH + RH * 0.8);
       const line = host.querySelector<HTMLElement>('.gn-row-drop')!;
-      // 3 device pixels thick, starting on a device pixel, centred on the row border
-      expect(line.style.getPropertyValue('--gn-row-drop-size')).toBe('2.4px');
+      // 2 device pixels thick, starting on a device pixel, centred on the row border
+      expect(line.style.getPropertyValue('--gn-row-drop-size')).toBe('1.6px');
       const top = (base + parseFloat(line.style.top)) * 1.25;
       expect(Math.abs(top - Math.round(top))).toBeLessThan(1e-6);
-      expect(Math.abs(parseFloat(line.style.top) + 1.2 - (r + 1) * RH)).toBeLessThanOrEqual(0.4);
+      expect(Math.abs(parseFloat(line.style.top) + 0.8 - (r + 1) * RH)).toBeLessThanOrEqual(0.4);
     }
     mouse(document, 'mouseup');
     ratio.mockRestore();
