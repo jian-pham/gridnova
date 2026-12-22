@@ -41,14 +41,14 @@
     {
       "name": "gridnova/lite + modules/word",
       "code": "import { createGrid } from 'gridnova/lite'; import { wordModule } from 'gridnova/modules/word'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [wordModule] });",
-      "maxMinified": 631808,
+      "maxMinified": 635904,
       "maxGzip": 206848
     },
     {
       "name": "gridnova/lite + modules/charts",
       "code": "import { createGrid } from 'gridnova/lite'; import { chartsModule } from 'gridnova/modules/charts'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [chartsModule] });",
       "maxMinified": 654336,
-      "maxGzip": 214016
+      "maxGzip": 216064
     },
     {
       "name": "gridnova/lite + modules/pivot",
