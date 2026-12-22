@@ -648,3 +648,116 @@ describe('scheduler columns in exports', () => {
     expect(grid.getCsv().split('\r\n')[2]).toBe('Bob,"Call 3 Mar 2026, 14:00–15:00"');
   });
 });
+
+describe('review fixes', () => {
+  it('grows a one-lane row to a lane height taller than the row', () => {
+    make({ laneHeight: 44 });
+    expect(px(row(2).style.height)).toBe(44);
+    expect(px(row(3).style.height)).toBe(44);
+    expect(px(row(1).style.height)).toBe(88);
+  });
+
+  it('leaves out an event whose time is no number, and draws the others', () => {
+    make();
+    grid.setSchedulerEvents('plan', [
+      ...events,
+      { id: 9, resourceId: 3, title: 'Broken', start: Number.NaN } as unknown as Booking,
+      { id: 10, resourceId: 3, title: 'Far', start: 1e20 } as unknown as Booking,
+    ]);
+    expect(boxesOf(3)).toHaveLength(0);
+    expect(px(box(2, 'Call').style.left)).toBe(280);
+    expect(grid.getCsv().split('\r\n')[3]).toBe('Cy,');
+  });
+
+  it('writes nothing when the grid is destroyed during a drag', () => {
+    make();
+    const lunch = box(1, 'Lunch');
+    pointer(lunch, 'pointerdown', 100);
+    pointer(document, 'pointermove', 160);
+    grid.destroy();
+    expect(() => pointer(document, 'pointerup', 160)).not.toThrow();
+    expect(find(3).start).toBe('2026-03-02T12:00');
+  });
+
+  it('does not draw the body twice a paint when the function returns a new array', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    const list = bookings();
+    const source = vi.fn(() => list.slice());
+    grid = createGrid<Person>(host, {
+      columns: [
+        { field: 'name' },
+        {
+          colId: 'plan',
+          renderer: 'scheduler',
+          width: 480,
+          scheduler: { events: source, ...DAY } as SchedulerOptions,
+        },
+      ],
+      rowData: PEOPLE,
+      getRowId: (r) => r.id,
+    });
+    expect(boxesOf(1)).toHaveLength(3);
+    const renderer = (grid as any).core.renderer;
+    const redraw = vi.spyOn(renderer, 'redrawBody');
+    renderer.redrawBody();
+    expect(redraw).toHaveBeenCalledTimes(1);
+    // an event added to the app's list is still seen
+    list.push({ id: 5, resourceId: 3, title: 'Late', start: '2026-03-02T18:00' });
+    renderer.redrawBody();
+    expect(boxesOf(3).map((b) => b.textContent)).toEqual(['Late']);
+  });
+
+  it('steps over the hour that summer time skips, in the direction asked', () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'Europe/Berlin';
+    try {
+      host = document.createElement('div');
+      document.body.appendChild(host);
+      // 29 March 2026: Berlin's clocks go from 02:00 to 03:00
+      const list = [
+        { id: 1, resourceId: 1, title: 'A', start: new Date(2026, 2, 29, 3) },
+        {
+          id: 2,
+          resourceId: 2,
+          title: 'B',
+          start: new Date(2026, 2, 29, 1),
+          end: new Date(2026, 2, 29, 1, 45),
+        },
+      ];
+      grid = createGrid<Person>(host, {
+        columns: [
+          { field: 'name' },
+          {
+            colId: 'plan',
+            renderer: 'scheduler',
+            width: 480,
+            scheduler: {
+              events: list,
+              from: '2026-03-29T00:00',
+              to: '2026-03-30T00:00',
+              now: false,
+            } as SchedulerOptions,
+          },
+        ],
+        rowData: PEOPLE,
+        getRowId: (r) => r.id,
+      });
+      grid.setFocusedCell(0, 'plan');
+      press('ArrowLeft', { altKey: true });
+      expect(list[0].start).toEqual(new Date(2026, 2, 29, 1, 45));
+      press('ArrowRight', { altKey: true });
+      expect(list[0].start).toEqual(new Date(2026, 2, 29, 3));
+      // an end one step before the skipped hour is made longer to 03:00, not to 03:15
+      grid.setFocusedCell(1, 'plan');
+      press('ArrowRight', { altKey: true, shiftKey: true });
+      expect(list[1].end).toEqual(new Date(2026, 2, 29, 3));
+      press('ArrowLeft', { altKey: true, shiftKey: true });
+      expect(list[1].end).toEqual(new Date(2026, 2, 29, 1, 45));
+    } finally {
+      grid.destroy();
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+});

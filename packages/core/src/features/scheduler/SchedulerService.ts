@@ -60,6 +60,17 @@ export function placeInLanes(list: Array<{ event: SchedulerEvent; span: EventSpa
   return { placed, lanes: Math.max(1, ends.length) };
 }
 
+/**
+ * Whether two lists hold the same events in the same order: a function that builds a new
+ * array on each call (`() => all.filter(...)`) is then not read as a change on every paint.
+ */
+function sameList(a: readonly SchedulerEvent[], b: readonly SchedulerEvent[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 /** The event the keyboard is on: its column and row, and whether arrows go between events. */
 export interface Current {
   colId: string;
@@ -76,6 +87,8 @@ export class SchedulerService<T> implements FeatureService {
   private readonly indexes = new WeakMap<Column<T>, Index>();
   /** A redraw `painted` started: the paint it causes must not start another. */
   private following = false;
+  /** Gives up the drag under way, if any (set by `drag.ts`, called on destroy). */
+  dragging: (() => void) | null = null;
   private readonly off: () => void;
 
   constructor(readonly g: GridCore<T>) {
@@ -96,10 +109,13 @@ export class SchedulerService<T> implements FeatureService {
     const o = col.def.scheduler!;
     const source = schedulerEvents(o);
     const known = this.indexes.get(col);
-    if (known && known.source === source && known.version === this.version) return known;
+    if (known && known.version === this.version && sameList(known.source, source)) {
+      known.source = source;
+      return known;
+    }
     const rows = new Map<string, { placed: Placed[]; lanes: number }>();
     const spans: EventSpan[] = [];
-    for (const [id, list] of eventsByResource(o)) {
+    for (const [id, list] of eventsByResource(o, source)) {
       rows.set(id, placeInLanes(list));
       for (const x of list) spans.push(x.span);
     }
@@ -124,11 +140,13 @@ export class SchedulerService<T> implements FeatureService {
     return h && h > 0 ? h : this.g.rowHeight;
   }
 
-  /** The height a row needs for its lanes, or undefined when one lane fits the row. */
+  /**
+   * The height a row needs for its lanes (the grid keeps the taller of it and its own), or
+   * undefined for a group or total row.
+   */
   rowHeight(col: Column<T>, node: RowNode<T>): number | undefined {
     if (node.group || node.total) return undefined;
-    const lanes = this.lanes(col, String(node.id));
-    return lanes > 1 ? lanes * this.laneHeight(col) : undefined;
+    return this.lanes(col, String(node.id)) * this.laneHeight(col);
   }
 
   /** A column's axis: its range, pixels a day, scales and snap step. */
@@ -202,7 +220,8 @@ export class SchedulerService<T> implements FeatureService {
     if (!col || !o || !span) return false;
     const start = changes.start !== undefined ? dayOf(changes.start) : span.start;
     const end = changes.end !== undefined ? dayOf(changes.end) : span.end;
-    if (start === null || end === null) return false;
+    if (start === null || end === null || !Number.isFinite(start) || !Number.isFinite(end))
+      return false;
     const resource =
       changes.resourceId !== undefined ? String(changes.resourceId) : eventResource(o, event);
     return changeEvent(this, col, event, { start, end, resource }, 'api');
@@ -221,12 +240,13 @@ export class SchedulerService<T> implements FeatureService {
     if (this.following) return;
     const stale = this.columns().some((col) => {
       const known = this.indexes.get(col);
-      return !!known && known.source !== schedulerEvents(col.def.scheduler!);
+      return !!known && !sameList(known.source, schedulerEvents(col.def.scheduler!));
     });
     if (stale) this.changed();
   }
 
   destroy(): void {
+    this.dragging?.();
     this.off();
     this.current = null;
   }

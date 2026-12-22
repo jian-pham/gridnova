@@ -3,6 +3,7 @@
 // the same writes (`edit.ts`); these are their keyboard and single-pointer ways.
 import type { Column } from '../../model/ColumnModel';
 import type { RowNode, SchedulerEvent } from '../../types';
+import { dayNumber, fromDayNumber } from '../../utils/days';
 import { eventResource, eventSpan } from '../../utils/schedule';
 import type { SchedulerService } from './SchedulerService';
 import { announceEvent, changeEvent, createEvent, removeEvent, resourceName } from './edit';
@@ -10,6 +11,21 @@ import { announceEvent, changeEvent, createEvent, removeEvent, resourceName } fr
 /** How far a step goes: the snap, and the shortest an event is made (a snap, or its length). */
 function stepOf<T>(svc: SchedulerService<T>, col: Column<T>): number {
   return svc.axis(col).snap;
+}
+
+/** Whether the local clock shows a time: not one in the hour summer time skips. */
+function shown(n: number): boolean {
+  return Math.abs(dayNumber(fromDayNumber(n)) - n) < 1e-7;
+}
+
+/**
+ * Steps of `step` from `n` until a time the clock shows: one, or more over the hour summer
+ * time skips (a time in it would be written an hour later, and a step back would go forward).
+ */
+function stepsTo(n: number, step: number): number {
+  let k = 1;
+  while (k < 96 && !shown(n + k * step)) k++;
+  return k * step;
 }
 
 /** The data row above (-1) or below (1) a row among those shown, if any. */
@@ -60,7 +76,7 @@ export function shiftEvent<T>(
   const o = col.def.scheduler!;
   const span = eventSpan(o, event);
   if (!span) return false;
-  const d = dir * stepOf(svc, col);
+  const d = stepsTo(span.start, dir * stepOf(svc, col));
   const ok = changeEvent(
     svc,
     col,
@@ -85,7 +101,7 @@ export function stretchEvent<T>(
   if (!span) return false;
   const step = stepOf(svc, col);
   const min = Math.min(step, span.end - span.start);
-  const end = Math.max(span.start + min, span.end + dir * step);
+  const end = Math.max(span.start + min, span.end + stepsTo(span.end, dir * step));
   const ok = changeEvent(
     svc,
     col,

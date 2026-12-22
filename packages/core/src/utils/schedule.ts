@@ -35,12 +35,18 @@ export interface EventSpan {
   end: number;
 }
 
+/** A field's day number, or null when it is no date (NaN and out-of-range timestamps too). */
+function timeOf(event: SchedulerEvent, field: string): number | null {
+  const n = dayOf(getPath(event, field));
+  return n !== null && Number.isFinite(n) ? n : null;
+}
+
 /** An event's span, or null when its start is no date. */
 export function eventSpan(o: SchedulerOptions, event: SchedulerEvent): EventSpan | null {
   const f = schedulerFields(o);
-  const start = dayOf(getPath(event, f.start));
+  const start = timeOf(event, f.start);
   if (start === null) return null;
-  const end = dayOf(getPath(event, f.end));
+  const end = timeOf(event, f.end);
   return { start, end: end === null ? start : Math.max(start, end) };
 }
 
@@ -114,13 +120,14 @@ export function spansDays(o: SchedulerOptions): boolean {
 
 /**
  * The events of a scheduler column by row id, each row's in time order (start, then the
- * longer first). Events without a start are left out.
+ * longer first). Events without a start are left out. `events`: the list, when already read.
  */
 export function eventsByResource(
   o: SchedulerOptions,
+  events: readonly SchedulerEvent[] = schedulerEvents(o),
 ): Map<string, Array<{ event: SchedulerEvent; span: EventSpan }>> {
   const out = new Map<string, Array<{ event: SchedulerEvent; span: EventSpan }>>();
-  for (const event of schedulerEvents(o)) {
+  for (const event of events) {
     const span = eventSpan(o, event);
     if (!span) continue;
     const id = eventResource(o, event);

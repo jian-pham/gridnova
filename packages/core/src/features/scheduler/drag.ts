@@ -46,8 +46,12 @@ function rowAt<T>(
   return box ? { node, box } : null;
 }
 
-/** Follows the pointer until it is let go (true) or the drag is given up (false). */
-function follow(
+/**
+ * Follows the pointer until it is let go (true) or the drag is given up (false): by Escape,
+ * a cancelled pointer, or the grid destroyed under it (`svc.dragging`).
+ */
+function follow<T>(
+  svc: SchedulerService<T>,
   move: (e: PointerEvent) => void,
   end: (commit: boolean, e?: PointerEvent) => void,
 ): void {
@@ -60,6 +64,7 @@ function follow(
     stop(false);
   };
   const stop = (commit: boolean, e?: PointerEvent) => {
+    if (svc.dragging === cancel) svc.dragging = null;
     document.removeEventListener('pointermove', move);
     document.removeEventListener('pointerup', up);
     document.removeEventListener('pointercancel', cancel);
@@ -70,6 +75,8 @@ function follow(
   document.addEventListener('pointerup', up);
   document.addEventListener('pointercancel', cancel);
   document.addEventListener('keydown', key, true);
+  svc.dragging?.();
+  svc.dragging = cancel;
 }
 
 /** A copy of an event's box where it would go, in a row's cell. */
@@ -151,7 +158,7 @@ export function startDrag<T>(
     ghost.style.left = `${left}px`;
     ghost.style.width = `${Math.max(4, Math.round((place.end - range.from) * perDay * 10) / 10 - left)}px`;
   };
-  follow(move, (commit, ev) => {
+  follow(svc, move, (commit, ev) => {
     elem.classList.remove('gn-sched-dragging');
     ghost?.remove();
     if (!commit) return;
@@ -205,7 +212,7 @@ export function startCreate<T>(
     ghost.style.left = `${l}px`;
     ghost.style.width = `${Math.round((end - range.from) * perDay * 10) / 10 - l}px`;
   };
-  follow(move, (commit) => {
+  follow(svc, move, (commit) => {
     ghost?.remove();
     if (!commit) return;
     if (!place) {
