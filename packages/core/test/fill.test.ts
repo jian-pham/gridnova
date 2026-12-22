@@ -128,7 +128,7 @@ describe('fill handle', () => {
     expect(handle()).toBeUndefined();
   });
 
-  it('turns the handle inward on the last column and row, so it adds no scroll area', () => {
+  it('marks the last column and row, where the target of the handle must add no scroll area', () => {
     grid = make();
     const box = () => handle()!.parentElement!;
     const edges = () => [
@@ -148,7 +148,7 @@ describe('fill handle', () => {
     expect(edges()).toEqual([false, false]);
   });
 
-  it('keeps the inward handle in the right pinned pane', () => {
+  it('marks the edge in the right pinned pane', () => {
     host = document.createElement('div');
     document.body.appendChild(host);
     grid = createGrid<Row>(host, {

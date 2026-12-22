@@ -153,6 +153,30 @@ test.describe('focus on an edge cell', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the handle sits at the same place in every cell', async ({ page }) => {
+    const grid = await openStory(page, FILL);
+    const cols = await columnCount(grid);
+    // from the corner of the outline to the corner of the handle
+    const inset = async () => {
+      await settle(page);
+      return grid.evaluate((root) => {
+        const h = [...root.querySelectorAll<HTMLElement>('.gn-body .gn-range-handle')].find(
+          (k) => k.getClientRects().length > 0,
+        )!;
+        const a = h.getBoundingClientRect();
+        const b = h.parentElement!.getBoundingClientRect();
+        return [Math.round(b.right - a.right), Math.round(b.bottom - a.bottom)];
+      });
+    };
+    await cell(grid, 1, 1).click();
+    const middle = await inset();
+    expect(Math.min(...middle), 'inside the outline').toBeGreaterThanOrEqual(0);
+    await cell(grid, 1, cols - 1).click();
+    expect(await inset(), 'last column').toEqual(middle);
+    await page.keyboard.press('Control+End');
+    expect(await inset(), 'last cell').toEqual(middle);
+  });
+
   const noHandle: Record<string, boolean>[] = [
     { fillHandle: false },
     { enableRangeSelection: false },
