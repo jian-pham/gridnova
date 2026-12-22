@@ -52,6 +52,7 @@ export interface PivotDifferenceFrom {
   /**
    * The item to compare with: `'previous'` (default) or `'next'` among the field's items
    * under the same parent, or a value of the field (a `Date` for date fields).
+   * @defaultValue 'previous'
    */
   item?: unknown;
   /** `(value − base) / base`, shown as a percent, instead of `value − base`. */
@@ -116,18 +117,28 @@ export interface PivotConfig<T = RowData> {
   columns?: string[];
   /** What the cells show. A name alone means its default aggregate. */
   values: Array<string | PivotValue<T>>;
-  /** A "Total" column per value at the right, over all `columns` values. Default true. */
+  /**
+   * A "Total" column per value at the right, over all `columns` values.
+   * @defaultValue true
+   */
   rowTotals?: boolean;
-  /** A total row (the footer) and subtotals of the row groups. Default true. */
+  /**
+   * A total row (the footer) and subtotals of the row groups.
+   * @defaultValue true
+   */
   grandTotals?: boolean;
   /** Rows to leave out before pivoting. */
   filter?: (row: T) => boolean;
 }
 
-/** Data a pivot gives (`grid.getPivot`): ready for `createGrid(el, { columns, rowData: rows })`. */
+/**
+ * Data a pivot gives (`grid.computePivot`): ready for
+ * `createGrid(el, { columns, rowData: rows })`.
+ */
 export interface PivotResult {
   /** Row fields first (pinned left), then one column per `columns` value and value. */
   columns: ColumnDef<PivotRow>[];
+  /** One row per combination of the `rows` fields' values, keyed by the generated column ids. */
   rows: PivotRow[];
   /** Grand totals keyed by the generated column ids. */
   totals: Record<string, unknown>;

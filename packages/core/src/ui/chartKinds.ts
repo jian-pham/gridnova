@@ -25,7 +25,15 @@ import {
 
 /** Numbers of a cell range, ready to chart: one category per row, one series per column. */
 export interface RangeChartData {
+  /**
+   * The category names, one per data row of the range (group rows left out): the range's
+   * first column when it holds text or dates, else the row numbers.
+   */
   categories: string[];
+  /**
+   * One series per number column: its column id, its name (the header) and a value per
+   * category (null where the cell is empty or not a number).
+   */
   series: Array<{ colId: string; name: string; values: Array<number | null> }>;
 }
 
@@ -79,11 +87,13 @@ export interface ChartFormat {
   legend?: 'top' | 'right' | 'bottom' | 'none';
   /** Writes the values on the marks. */
   dataLabels?: boolean;
-  /** Axis titles of charts with axes. */
+  /** The category (x) axis title, in charts with axes. */
   xTitle?: string;
+  /** The value (y) axis title, in charts with axes. */
   yTitle?: string;
-  /** Fixes the value axis (charts with a value axis, not the 100% one). */
+  /** Fixes the bottom of the value axis (charts with a value axis, not the 100% one). */
   yMin?: number;
+  /** Fixes the top of the value axis (charts with a value axis, not the 100% one). */
   yMax?: number;
 }
 

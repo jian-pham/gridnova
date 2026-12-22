@@ -5,7 +5,10 @@ import { timeOfValue } from '../utils/timeOfDay';
 
 /** Options of the time editor (`editor: 'time'`, the column's `timeInput`). */
 export interface TimeEditorOptions {
-  /** Minutes Up / Down add or take in the minutes box. Default 1. */
+  /**
+   * Minutes Up / Down add or take in the minutes box.
+   * @defaultValue 1
+   */
   step?: number;
   /** The earliest time that can be entered, as `'HH:mm'` or `'HH:mm:ss'`. */
   min?: string;

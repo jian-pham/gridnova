@@ -12,16 +12,19 @@ import type { DataSourceParams } from './server';
 export interface AiFillRow<T = RowData> {
   /** The row id (`getRowId`). */
   id: string;
+  /** The row's data, as the grid holds it. */
   data: T;
 }
 
 /** What an AI column's `fill` gets: a batch of rows that need a value. */
 export interface AiFillRequest<T = RowData> {
+  /** The id of the AI column being filled. */
   colId: string;
   /** The column's header text. */
   header: string;
   /** The column's prompt (`ai.prompt`, or the one `setAiPrompt` set). */
   prompt?: string;
+  /** The rows that need a value, at most `batchSize` of them. */
   rows: AiFillRow<T>[];
   /** The grid's columns, as the query assistant sees them: to describe a row to the model. */
   columns: QueryColumn[];
@@ -41,6 +44,7 @@ export type AiFillResult = unknown[] | Record<string, unknown>;
  * store, the loaded ones or every row of the grid's query.
  */
 export interface AiServerFillRequest {
+  /** The id of the AI column being filled. */
   colId: string;
   /** The column's header text. */
   header: string;
@@ -96,9 +100,15 @@ export interface AiColumnOptions<T = RowData> {
   fillServer?: (request: AiServerFillRequest) => AiFillResult | void | Promise<AiFillResult | void>;
   /** The instruction for the model, passed to `fill` (the grid does not read it). */
   prompt?: string;
-  /** Rows per call. Default 20. */
+  /**
+   * Rows per call.
+   * @defaultValue 20
+   */
   batchSize?: number;
-  /** Calls running at once, per column. Default 2. */
+  /**
+   * Calls running at once, per column.
+   * @defaultValue 2
+   */
   concurrency?: number;
   /**
    * Column ids whose change makes a row's value stale, so it is filled again. Default: any
@@ -119,6 +129,7 @@ export interface SmartPasteContext {
   locale?: string;
   /** Today as `YYYY-MM-DD`. */
   today: string;
+  /** Aborted when another smart paste starts; the grid then ignores this answer. */
   signal: AbortSignal;
 }
 
@@ -135,7 +146,10 @@ export type SmartPasteHandler = (
 export interface SmartPasteOptions {
   /** The text. Default the system clipboard (the browser may ask the user). */
   text?: string;
-  /** `new` (default): add the rows; `rows`: write them from the focused row down. */
+  /**
+   * `new`: add the rows; `rows`: write them from the focused row down.
+   * @defaultValue 'new'
+   */
   into?: 'new' | 'rows';
 }
 
@@ -147,6 +161,10 @@ export interface SmartPasteResult {
   rowIds: string[];
   /** Values that were left out: unknown columns, read-only cells, values that did not parse. */
   skipped: string[];
+  /**
+   * Why nothing was pasted: no `smartPaste` hook, empty text, a failed or cancelled call, or
+   * an answer that is not an array of objects. Empty on success.
+   */
   errors: string[];
 }
 
@@ -160,25 +178,39 @@ export type JsonSchema = { [key: string]: unknown };
  * for the shapes other APIs take.
  */
 export interface AgentTool {
+  /** The tool's name, with the `prefix` option in front (`orders_read_rows`). */
   name: string;
+  /** What the tool does, written for the model. */
   description: string;
+  /** A JSON Schema of the tool's arguments. */
   inputSchema: JsonSchema;
 }
 
 /** What running a tool returns, in the shape of an MCP `tools/call` result. */
 export interface AgentToolResult {
+  /** The result as one text part: JSON data, or the error message. */
   content: Array<{ type: 'text'; text: string }>;
   /** The same as data, for code. */
   structuredContent?: unknown;
+  /** True when the input was bad or the change was refused; `content` then says why. */
   isError?: boolean;
 }
 
 /** `grid.getAgentTools()` options. */
 export interface AgentToolOptions {
-  /** Also offer tools that change rows (edit cells, add and delete rows). Default false. */
+  /**
+   * Also offer tools that change rows (edit cells, add and delete rows).
+   * @defaultValue false
+   */
   edits?: boolean;
-  /** Put before every tool name, for several grids in one agent: `orders_`. Default ''. */
+  /**
+   * Put before every tool name, for several grids in one agent: `orders_`.
+   * @defaultValue ''
+   */
   prefix?: string;
-  /** Most rows `read_rows` returns in one call. Default 100. */
+  /**
+   * Most rows `read_rows` returns in one call.
+   * @defaultValue 100
+   */
   maxRows?: number;
 }

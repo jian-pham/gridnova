@@ -23,7 +23,9 @@ export type AggregateName = 'sum' | 'avg' | 'min' | 'max' | 'count';
  * group to tell (tree parents, a server's rows).
  */
 export interface AggregateContext {
+  /** Column ids of the group's grouping columns, outermost first. Empty for the grand total. */
   groupColIds: string[];
+  /** The group's value in each of those columns, in the same order. Empty for the grand total. */
   groupKeys: unknown[];
 }
 export type AggregateFn<T = RowData> = {
@@ -76,10 +78,20 @@ export type OptionList = ReadonlyArray<SelectOption | string | number>;
  * the text has `minLength` characters; a newer search aborts the older one through `signal`.
  */
 export interface ColumnLookup<T = RowData> {
+  /**
+   * Returns the options that match the typed text, for this row. Abort the request on
+   * `signal`: it fires when a newer search starts.
+   */
   search(text: string, row: T, context: { signal: AbortSignal }): Promise<OptionList> | OptionList;
-  /** Characters to type before searching. Default 1. */
+  /**
+   * Characters to type before searching.
+   * @defaultValue 1
+   */
   minLength?: number;
-  /** Milliseconds to wait after the last key before searching. Default 250. */
+  /**
+   * Milliseconds to wait after the last key before searching.
+   * @defaultValue 250
+   */
   delay?: number;
   /**
    * Text of a value, for cells whose value was not picked in this session (loaded with the
@@ -91,11 +103,17 @@ export interface ColumnLookup<T = RowData> {
 
 /** What renderers, formatters and callbacks receive about a cell. */
 export interface CellParams<T = RowData> {
+  /** The cell's value, as the column reads it (`field`, `valueGetter` or `formula`). */
   value: unknown;
+  /** The row's data object. */
   row: T;
+  /** The row's node: id, state, level, group and tree information. */
   node: RowNode<T>;
+  /** The resolved column. Its `def` is the column definition. */
   column: Column<T>;
+  /** The row's index among the displayed rows (in exports, its place in the exported rows). */
   rowIndex: number;
+  /** The grid. */
   api: GridApi<T>;
 }
 
@@ -139,19 +157,17 @@ export interface TimelineOptions<T = RowData> {
    * Bars can be dragged to move them, and their ends dragged to change the start or end,
    * by whole days, as one undoable edit. The drag writes through the columns of `start` and
    * `end` (hidden ones count), so they must be there and editable; `editable: false` on
-   * the timeline column turns dragging off too. Default true.
+   * the timeline column turns dragging off too.
+   * @defaultValue true
    */
   draggable?: boolean;
-  /** A line at the start of today. Default true. */
+  /**
+   * A line at the start of today.
+   * @defaultValue true
+   */
   today?: boolean;
 }
 
-/**
- * What a cell renderer returns: text (shown as text, never parsed), a DOM node,
- * or `{ html }` to insert markup as is.
- *
- * `{ html }` is NOT sanitized: escape values that come from users before putting them in.
- */
 /** Options of the built-in `renderer: 'link'`. */
 export interface LinkOptions<T = RowData> {
   /** The text the cell shows. Default: the address. */
@@ -160,20 +176,28 @@ export interface LinkOptions<T = RowData> {
 
 /** Options of the built-in `renderer: 'sparkline'`. */
 export interface SparklineOptions {
-  /** `line` (default), `area`, `bar` (columns), or `winloss` (up for positive, down for negative). */
+  /**
+   * `line`, `area`, `bar` (columns), or `winloss` (up for positive, down for negative).
+   * @defaultValue 'line'
+   */
   type?: 'line' | 'area' | 'bar' | 'winloss';
   /** Line and bar color. Default: the theme accent (`--gn-spark-color`). */
   color?: string;
-  /** Color of negative bars. Default `--gn-spark-negative`. */
+  /** Color of negative bars. Default: the theme's `--gn-spark-negative`. */
   negativeColor?: string;
-  /** Fixed scale; by default each cell scales to its own values. */
+  /** Bottom of a fixed scale, shared by every cell. Default: each cell scales to its own values. */
   min?: number;
+  /** Top of a fixed scale, shared by every cell. Default: each cell scales to its own values. */
   max?: number;
-  /** Chart height in pixels (at most the row height). Default 22. */
+  /**
+   * Chart height in pixels (at most the row height).
+   * @defaultValue 22
+   */
   height?: number;
   /**
-   * Line and area points: `true` (default) marks the lowest, highest and last; `'all'`
-   * marks every point; `false` none.
+   * Line and area points: `true` marks the lowest, highest and last; `'all'` marks every
+   * point; `false` none.
+   * @defaultValue true
    */
   markers?: boolean | 'all';
   /** Names of the points for their tooltips, such as month names. */
@@ -182,12 +206,21 @@ export interface SparklineOptions {
 
 /** Options of the built-in `renderer: 'bar'`. */
 export interface DataBarOptions {
-  /** Scale. By default 0 to the column's highest value (or from its lowest negative one). */
+  /**
+   * Bottom of the scale (the scale always takes in 0). Default: 0, or the column's lowest
+   * value when it is negative.
+   */
   min?: number;
+  /** Top of the scale (the scale always takes in 0). Default: the column's highest value. */
   max?: number;
+  /** Bar color, a CSS color. Default: the theme accent (`--gn-spark-color`). */
   color?: string;
+  /** Color of the bars of negative values. Default: the theme's `--gn-spark-negative`. */
   negativeColor?: string;
-  /** Shows the formatted number over the bar. Default true. */
+  /**
+   * Shows the formatted number over the bar.
+   * @defaultValue true
+   */
   showValue?: boolean;
 }
 
@@ -201,6 +234,7 @@ export interface ConditionalFormat<T = RowData> {
   when?: (params: CellParams<T>) => boolean;
   /** Class added to the cell. Built-in: `gn-cf-good`, `gn-cf-bad`, `gn-cf-warn`, `gn-cf-strong`. */
   className?: string;
+  /** Inline styles applied to the cell, like `cellStyle`. */
   style?: CellStyle;
   /**
    * Background from the first color (lowest value) to the last (highest), through the middle
@@ -212,6 +246,13 @@ export interface ConditionalFormat<T = RowData> {
   stop?: boolean;
 }
 
+/**
+ * What a cell renderer returns: text (shown as text, never parsed), a DOM node,
+ * `{ html }` to insert markup as is, or content that mounts itself (`MountedContent`).
+ * `null` and `undefined` leave the cell empty.
+ *
+ * `{ html }` is NOT sanitized: escape values that come from users before putting them in.
+ */
 export type CellRendererResult =
   string | number | Node | { html: string } | MountedContent | null | undefined;
 
@@ -222,6 +263,10 @@ export type CellRendererResult =
  * you when a renderer returns JSX or a vnode.
  */
 export interface MountedContent {
+  /**
+   * Puts the content into the cell's empty element. May return a cleanup function, run when
+   * the cell is thrown away.
+   */
   mount: (el: HTMLElement) => void | (() => void);
   /**
    * Optional. When a pushed value redraws a cell in place (`applyTransaction`,
@@ -238,11 +283,21 @@ export interface MountedContent {
 /** Inline styles: CSS properties in camelCase, or custom properties like `--my-color`. */
 export type CellStyle = Partial<Record<keyof CSSStyleDeclaration | `--${string}`, string>>;
 
+/**
+ * One entry of the `columns` option: a data column, or a header group when it has `children`.
+ * The grid's `defaultColumn` is merged under every column, then the column's `preset`, then the
+ * column's own settings.
+ */
 export interface ColumnDef<T = RowData> {
+  // ---- identity and header groups
   /** Property of the row, dot paths allowed (`address.city`). */
   field?: string;
-  /** Unique id. Defaults to `field`, or the header. */
+  /**
+   * Unique id, used by the methods, the events and the saved state. Default: `field`, else
+   * the header, made unique with `_1`, `_2`… when two columns share it.
+   */
   colId?: string;
+  /** Header text. Default: the `field`. */
   header?: string;
   /** Child columns: makes this a header group. */
   children?: ColumnDef<T>[];
@@ -253,7 +308,8 @@ export interface ColumnDef<T = RowData> {
   groupId?: string;
   /**
    * A collapsible header group (one whose children have `columnGroupShow`) starts open.
-   * Default false: it starts closed.
+   * Unset, it starts closed.
+   * @defaultValue false
    */
   openByDefault?: boolean;
   /**
@@ -262,7 +318,52 @@ export interface ColumnDef<T = RowData> {
    * collapse button. Unset: always shown.
    */
   columnGroupShow?: 'open' | 'closed';
+  /**
+   * Name of a registered column preset to start from (see `grid.registerPreset`): a partial
+   * column definition merged under this one, over the grid's `defaultColumn`.
+   */
+  preset?: string;
+
+  // ---- type and value
+  /**
+   * The kind of value. Picks the default sorting, filter, editor, alignment, formatting and
+   * export format. Without it the column is `'text'`, or the type `inferTypes` finds.
+   * @defaultValue 'text'
+   */
   type?: ColumnType;
+  /**
+   * Computes the cell value from the row instead of reading `field`. Sorting, filters,
+   * exports and the formatter see what it returns. Without `field` or `valueSetter` the
+   * column cannot be edited.
+   */
+  valueGetter?: (row: T) => unknown;
+  /**
+   * Stores an edited, pasted or filled value instead of writing it to `field`, for values kept
+   * in another form or in several properties. Makes a column without `field` editable.
+   */
+  valueSetter?(row: T, value: unknown): void;
+  /**
+   * Computes the column from other fields of the row, such as `'qty * price'` or
+   * `'ROUND(total * 1.1, 2)'`. Names are fields, column ids or `[Header text]`; other
+   * formula columns may be used too. The column is read-only. Functions of your own are
+   * added with `registerFunction`.
+   */
+  formula?: string;
+  /**
+   * Lets users type a formula into a cell: text starting with `=` (`=qty*price`) is stored
+   * as is and the cell shows its result. The editor shows the formula again.
+   * @defaultValue false
+   */
+  formulas?: boolean;
+  /**
+   * An AI column: `ai.fill` (the app's own language model) gives the values, a batch of rows
+   * at a time, for rows as they come into view. They are written to the row's `field`, so
+   * sorting, filters and exports see them; a row that has a value is not asked again until a
+   * column it depends on changes or `refillAiColumn` is called.
+   */
+  ai?: AiColumnOptions<T>;
+
+  // ---- sizing
   /**
    * Width in pixels. With `fitColumns` the column may grow past it to fill the grid, never
    * shrink below it.
@@ -281,23 +382,59 @@ export interface ColumnDef<T = RowData> {
   maxWidth?: number;
   /**
    * Share of the free width, like CSS `flex-grow`. When any column has `flex`, only the flex
-   * columns grow and `fitColumns` does nothing. Combine it with `minWidth`.
+   * columns grow and `fitColumns` does nothing. Combine it with `minWidth`. A width chosen by
+   * hand (resize, `setColumnWidth`, autosize, saved state) stops it for that column.
    */
   flex?: number;
-  pinned?: PinSide;
-  hidden?: boolean;
-  align?: 'left' | 'center' | 'right';
-  sortable?: boolean;
   /**
    * The user can resize the column: by dragging the edge of its header, from the keyboard
    * (Alt+Left / Alt+Right) and from the header menu.
    * @defaultValue true
    */
   resizable?: boolean;
+
+  // ---- pinning and visibility
+  /** Keeps the column at the left or right edge while the rest scrolls. Unset: not pinned. */
+  pinned?: PinSide;
+  /**
+   * The column starts hidden. Shown again from the column menu, the side panel or the API.
+   * @defaultValue false
+   */
+  hidden?: boolean;
+  /**
+   * The user can move the column by dragging its header (and in the side panel's column
+   * list). `false` keeps it in place.
+   * @defaultValue true
+   */
   movable?: boolean;
   /**
+   * With `responsive`: when the columns do not fit the grid, the columns with the lowest
+   * priority hide first and show in the row's details instead. Columns without a priority stay,
+   * unless no column has one: then the scrolling columns hide from the last one.
+   */
+  hidingPriority?: number;
+
+  // ---- sorting
+  /**
+   * A header click, the header keyboard and the header menu sort by this column. `false` turns
+   * that off (a natural-language query cannot sort by it either). On a group column (one with
+   * `children`), `false` stops a click on the group header from sorting.
+   * @defaultValue true
+   */
+  sortable?: boolean;
+  /**
+   * The order of two cell values for sorting: negative when `a` comes first, positive when
+   * `b` does, 0 when equal. Write it for ascending order: the grid reverses it for
+   * descending. Blank values reach it too. Default: the order of the column's `type`, blanks
+   * last.
+   */
+  comparator?(a: unknown, b: unknown, rowA: T, rowB: T): number;
+
+  // ---- filtering
+  /**
    * Filter kind for the filter row and the filter popup. `false` disables both. `'multi'`
-   * combines several filters (`filterParts`) with AND in one popup.
+   * combines several filters (`filterParts`) with AND in one popup. Default: from the column
+   * `type` (`select` for `select` and `boolean` columns).
    */
   filter?: 'text' | 'number' | 'date' | 'select' | 'multi' | false;
   /**
@@ -307,7 +444,11 @@ export interface ColumnDef<T = RowData> {
    * column type's conditions, then the values.
    */
   filterParts?: FilterPart[];
-  /** Shows the header's filter button (the Excel-style popup). Default true. */
+  /**
+   * Shows the header's filter button (the Excel-style popup). `false` hides the button and the
+   * popup; `filter: false` hides them too.
+   * @defaultValue true
+   */
   filterMenu?: boolean;
   /**
    * Values for the filter popup's list. With `dataSource` the grid does not have every row,
@@ -320,33 +461,84 @@ export interface ColumnDef<T = RowData> {
    * `in` list of the ticked values. Default: the grid's `filterTree`, else false.
    */
   filterTree?: boolean;
+
+  // ---- editing
+  /**
+   * The column's cells can be edited, or a function that says so for each cell. A column
+   * computed by `formula`, or with neither `field` nor `valueSetter`, is never editable.
+   * Default: the grid's `editable` (false unless set).
+   */
   editable?: boolean | ((params: CellParams<T>) => boolean);
-  required?: boolean;
-  valueGetter?: (row: T) => unknown;
-  valueSetter?(row: T, value: unknown): void;
   /**
-   * Computes the column from other fields of the row, such as `'qty * price'` or
-   * `'ROUND(total * 1.1, 2)'`. Names are fields, column ids or `[Header text]`; other
-   * formula columns may be used too. The column is read-only. See `registerFunction`.
+   * A built-in editor, the name of a registered one, or a factory. Default: by `type`
+   * (`number`, `date`, `select`, `checkbox` for `boolean`, else `text`); `combo` with a
+   * `lookup`; `text` with `formulas`. `'combo'` filters the `options` as you type,
+   * `'textarea'` edits text over several lines.
    */
-  formula?: string;
+  editor?: BuiltinEditor | (string & {}) | EditorFactory<T>;
   /**
-   * Lets users type a formula into a cell: text starting with `=` (`=qty*price`) is stored
-   * as is and the cell shows its result. The editor shows the formula again.
+   * Turns pasted or typed text into a value. Default: by `type` (numbers for `number`, yes /
+   * no words for `boolean`, an option by label or value for `select`, else the text).
    */
-  formulas?: boolean;
-  /** Lights the cell up when its value changes. Default: the grid's `flashChanges`. */
-  flash?: boolean;
-  /** Turns a value into display text. */
-  formatter?(value: unknown, params: CellParams<T>): string;
-  /** Turns pasted or typed text into a value. */
   parser?: (text: string) => unknown;
-  /** Custom cell content: a function returning text or a DOM node, or the name of a registered renderer. */
-  renderer?: string | ((params: CellParams<T>) => CellRendererResult);
-  /** Options of `renderer: 'sparkline'`, a small chart of the numbers in the cell (an array). */
-  sparkline?: SparklineOptions;
-  /** Options of `renderer: 'bar'`, a bar behind the number sized by its value. */
-  dataBar?: DataBarOptions;
+  /**
+   * Choices for `select`, `combo` and `multiselect` columns: a list, or a function of the row
+   * for lists that depend on other cells (country → port; list those cells in `dependsOn`). The
+   * function should return the same array for the same choices: labels are worked out once per
+   * array. A value outside the list is accepted unless the column has the `inOptions` rule.
+   */
+  options?: Array<SelectOption | string | number> | ((row: T) => OptionList | null | undefined);
+  /**
+   * Turns the `combo` editor into a search on the server for long lists (customers,
+   * products). Implies `editor: 'combo'`. See `ColumnLookup`.
+   */
+  lookup?: ColumnLookup<T>;
+  /**
+   * Row form settings. `false` leaves the column out of the form. `span`: how many of the
+   * form's columns the field takes (at most the form's `columns`). `placeholder`: the
+   * field's hint text.
+   */
+  form?: false | { span?: number; placeholder?: string };
+
+  // ---- validation
+  /**
+   * The cell may not be blank: a blank value fails with the "required" message before any
+   * other check. The row form marks the field with `*`.
+   * @defaultValue false
+   */
+  required?: boolean;
+  /**
+   * Built-in checks, run in order after `required` and before `validator`; the first one
+   * that fails gives the cell's message. Skipped when the value is blank: use `required`
+   * to reject blanks.
+   */
+  rules?: ValidationRule<T>[];
+  /**
+   * Column ids whose changes recheck this column on the same row, as when `end` must stay
+   * after `start`. A `compare` rule adds its column without being listed here.
+   */
+  dependsOn?: string[];
+  /** Overrides the grid's `validationMode` for this column. */
+  validationMode?: ValidationMode;
+  /**
+   * Your own check, run after `required` and `rules`. Return `true` or `undefined` when the
+   * value is valid, or an error message.
+   */
+  validator?(value: unknown, row: T): true | string | undefined | void;
+  /**
+   * A check that needs an answer from elsewhere, such as the server saying a code is taken.
+   * Runs when the value passes every other check and is not blank; the editor closes at once
+   * and the cell is marked when the answer comes. `save()` waits for running checks. Abort
+   * your request on `signal`: it fires when the value changed again. A rejected promise
+   * marks the cell, so a failed check never lets a row through.
+   */
+  asyncValidator?(
+    value: unknown,
+    row: T,
+    context: { signal: AbortSignal },
+  ): Promise<true | string | undefined | void>;
+
+  // ---- editor options
   /** Options of the number editor (`type: 'number'`): `min`, `max`, `step`, `decimals`. */
   numberInput?: NumberInputOptions;
   /** Options of the `date`, `datetime` and `daterange` editors: `min`, `max`, `hour12`… */
@@ -355,6 +547,45 @@ export interface ColumnDef<T = RowData> {
   timeInput?: TimeEditorOptions;
   /** Options of `editor: 'multiselect'`: `max`, `search`, `creatable`, `colors`. */
   multiSelect?: MultiSelectEditorOptions;
+  /** The tree of `editor: 'treeselect'` and how it picks: `tree`, `multiple`, `leafOnly`… */
+  treeSelect?: Partial<TreeSelectOptions<T>>;
+  /** Options of `editor: 'file'`, or just its `upload` function. */
+  upload?: FileEditorOptions<T> | FileEditorOptions<T>['upload'];
+  /** Options of `editor: 'slider'`: `min`, `max`, `step`. */
+  slider?: SliderOptions;
+
+  // ---- formatting
+  /**
+   * Horizontal alignment of the cells. A cell format's alignment wins over it. Default: by
+   * `type`, right for `number`, centred for `boolean`, else left.
+   */
+  align?: 'left' | 'center' | 'right';
+  /**
+   * Turns a value into display text, also used by copy and text exports. Default: by `type`,
+   * with `numberFormat` and `dateFormat` in the grid's `locale`; an option's label for
+   * `select` columns.
+   */
+  formatter?(value: unknown, params: CellParams<T>): string;
+  /**
+   * Options of the default number formatter, in the grid's `locale`. Also sets the number
+   * format of the Excel export.
+   */
+  numberFormat?: Intl.NumberFormatOptions;
+  /** Options of the default date formatter, in the grid's `locale`. */
+  dateFormat?: Intl.DateTimeFormatOptions;
+
+  // ---- rendering
+  /**
+   * Custom cell content: a function, or the name of a registered renderer (`'tags'`,
+   * `'rating'`, `'progress'`, `'image'`, `'avatar'`, `'sparkline'`, `'bar'`, `'link'`, or your
+   * own). The function returns text (shown as text), a DOM node, `{ html }` (inserted as
+   * markup, not sanitized) or `{ mount, update? }`.
+   */
+  renderer?: string | ((params: CellParams<T>) => CellRendererResult);
+  /** Options of `renderer: 'sparkline'`, a small chart of the numbers in the cell (an array). */
+  sparkline?: SparklineOptions;
+  /** Options of `renderer: 'bar'`, a bar behind the number sized by its value. */
+  dataBar?: DataBarOptions;
   /** Options of `renderer: 'tags'`: `max` chips, then "+N"; `colors` by value. */
   tags?: TagsRendererOptions;
   /**
@@ -362,14 +593,8 @@ export interface ColumnDef<T = RowData> {
    * `label` is the text shown instead of the address.
    */
   link?: LinkOptions<T>;
-  /** The tree of `editor: 'treeselect'` and how it picks: `tree`, `multiple`, `leafOnly`… */
-  treeSelect?: Partial<TreeSelectOptions<T>>;
-  /** Options of `editor: 'file'`, or just its `upload` function. */
-  upload?: FileEditorOptions<T> | FileEditorOptions<T>['upload'];
   /** Options of `renderer: 'rating'` and `editor: 'rating'`: `max`, `allowHalf`, `color`. */
   rating?: RatingOptions;
-  /** Options of `editor: 'slider'`: `min`, `max`, `step`. */
-  slider?: SliderOptions;
   /** Options of `renderer: 'progress'`: `min`, `max`, `color`. */
   progress?: ProgressOptions;
   /** Options of `renderer: 'image'`. */
@@ -378,34 +603,79 @@ export interface ColumnDef<T = RowData> {
   avatar?: AvatarOptions<T>;
   /** Options of `renderer: 'timeline'` (the timeline module): the fields a row's bar reads. */
   timeline?: TimelineOptions<T>;
-  /** Custom header content: text, a DOM node, `{ html }` (not sanitized) or `{ mount }`. */
-  headerRenderer?: (column: Column<T>) => CellRendererResult;
-  /**
-   * Merges cells down the column while neighbouring rows have the same value
-   * (or while `(a, b) => boolean` says so). Blank values and group rows never merge.
-   * Merging is visual: each row keeps its own value.
-   */
-  merge?: boolean | ((a: T, b: T) => boolean);
-  /** Name of a registered column preset to start from (see `grid.registerPreset`). */
-  preset?: string;
-  /**
-   * Row form settings. `false` leaves the column out of the form. `span`: how many of the
-   * form's columns the field takes (at most the form's `columns`).
-   */
-  form?: false | { span?: number; placeholder?: string };
+
+  // ---- cell style and content
+  /** Classes added to the column's cells: a string, or a function of the cell. */
   cellClass?: string | ((params: CellParams<T>) => string | undefined);
+  /**
+   * Inline styles for the cell element, e.g. `{ color: 'red', fontWeight: '600' }`, or a
+   * function of the cell. Position and size (left, width, height) are the grid's: leave them.
+   */
+  cellStyle?: CellStyle | ((params: CellParams<T>) => CellStyle | undefined);
+  /**
+   * Formatting rules, as in a spreadsheet: a class or style for cells that meet a condition,
+   * or a color scale over the column's values. Every rule that applies is used, in order,
+   * until one with `stop: true`.
+   */
+  conditionalFormats?: ConditionalFormat<T>[];
+  /** Lights the cell up when its value changes. Default: the grid's `flashChanges`. */
+  flash?: boolean;
   /**
    * Cell tooltip: `'overflow'` shows the cell text when it is cut off, `true` always shows it,
    * a function returns the text (or null for none). Set it in `defaultColumn` for every column.
    */
   tooltip?: boolean | 'overflow' | ((params: CellParams<T>) => string | null | undefined);
   /**
-   * An AI column: `ai.fill` (the app's own language model) gives the values, a batch of rows
-   * at a time, for rows as they come into view. They are written to the row's `field`, so
-   * sorting, filters and exports see them; a row that has a value is not asked again until a
-   * column it depends on changes or `refillAiColumn` is called. See [AI column](#ai-column).
+   * Wraps long text onto more lines instead of cutting it off.
+   * @defaultValue false
    */
-  ai?: AiColumnOptions<T>;
+  wrapText?: boolean;
+  /**
+   * Grows the row to fit this cell's content (wrapped text, rich content). Heights are
+   * measured as rows come into view. Implies `wrapText`.
+   * @defaultValue false
+   */
+  autoHeight?: boolean;
+  /**
+   * The column keeps rich text (`{ richText: runs }`, part of the text bold or red) that comes
+   * from outside: a paste with `pasteFormats` of a cell formatted in part, an Excel import with
+   * `richText` (`xlsx: 'full'`). Unset, those give plain text. Rich values the app puts in the
+   * rows are drawn in any column.
+   * @defaultValue false
+   */
+  richText?: boolean;
+
+  // ---- header
+  /** Custom header content: text, a DOM node, `{ html }` (not sanitized) or `{ mount }`. */
+  headerRenderer?: (column: Column<T>) => CellRendererResult;
+  /** A class added to the column's header cell. */
+  headerClass?: string;
+  /** Header tooltip. Without it, the header text shows when it is cut off. */
+  headerTooltip?: string;
+  /**
+   * Wraps long header text onto more lines instead of cutting it off with an ellipsis. Also
+   * on a header group. Lines that do not fit `headerHeight` are cut off: see
+   * `autoHeaderHeight`.
+   * @defaultValue false
+   */
+  wrapHeaderText?: boolean;
+  /**
+   * Grows the header row to fit this header's wrapped text (implies `wrapHeaderText`). On a
+   * header group it grows that group row. Every header in the row gets the same height.
+   * @defaultValue false
+   */
+  autoHeaderHeight?: boolean;
+
+  // ---- spans and merging
+  /**
+   * Merges cells down the column while neighbouring rows have the same value
+   * (or while `(a, b) => boolean` says so). Blank values and group rows never merge.
+   * Merging is visual: each row keeps its own value. Clicks land on the row under the
+   * pointer, arrow keys step over a whole merged cell, and a range that touches one grows to
+   * take all of it, as in Excel.
+   * @defaultValue false
+   */
+  merge?: boolean | ((a: T, b: T) => boolean);
   /**
    * Lets a cell span this many columns to the right (within its pinned side). The cells it
    * covers are not drawn; the keyboard steps over them. Example: a section title row.
@@ -421,116 +691,42 @@ export interface ColumnDef<T = RowData> {
    * Takes precedence over `merge` on the same column.
    */
   rowSpan?: (params: CellParams<T>) => number;
-  /** Puts the master–detail toggle in this column (default: the first data column). */
+
+  // ---- grouping, tree and rows
+  /**
+   * The total of the column on group rows and in the footer (which turns on when a column has
+   * one): a built-in aggregate, the name of a registered one, or a function. A function's
+   * `context` names the group (`{ groupColIds, groupKeys }`, both empty for the footer). With
+   * `treeData.aggregateParents`, tree parents show it too.
+   */
+  aggregate?: AggregateName | (string & {}) | AggregateFn<T>;
+  /** Puts the tree and group toggle in this column. Default: the first shown data column. */
+  tree?: boolean;
+  /** Puts the master–detail toggle in this column. Default: the first data column. */
   detailToggle?: boolean;
-  /**
-   * With `responsive`: when the columns do not fit the grid, the columns with the lowest
-   * priority hide first and show in the row's details instead. Columns without a priority stay,
-   * unless no column has one: then the scrolling columns hide from the last one.
-   */
-  hidingPriority?: number;
-  /** Wraps long text onto more lines instead of cutting it off. */
-  wrapText?: boolean;
-  /**
-   * The column keeps rich text (`{ richText: runs }`, part of the text bold or red) that comes
-   * from outside: a paste with `pasteFormats` of a cell formatted in part, an Excel import with
-   * `richText` (`xlsx: 'full'`). Default false: those give plain text, as before. Rich values
-   * the app puts in the rows are drawn in any column. See [Rich text](#rich-text).
-   */
-  richText?: boolean;
-  /**
-   * Grows the row to fit this cell's content (wrapped text, rich content). Heights are
-   * measured as rows come into view. Implies `wrapText`.
-   */
-  autoHeight?: boolean;
   /**
    * Shows a drag handle in the cell: drag it to move the row up or down, or (tree data)
    * into another row. Rows cannot be moved while sorted, grouped or loaded from a data source.
+   * @defaultValue false
    */
   rowDrag?: boolean;
-  /** Header tooltip. Without it, the header text shows when it is cut off. */
-  headerTooltip?: string;
-  /**
-   * Wraps long header text onto more lines instead of cutting it off with an ellipsis. Also
-   * on a header group. Lines that do not fit `headerHeight` are cut off: see
-   * `autoHeaderHeight`.
-   */
-  wrapHeaderText?: boolean;
-  /**
-   * Grows the header row to fit this header's wrapped text (implies `wrapHeaderText`). On a
-   * header group it grows that group row. Every header in the row gets the same height.
-   */
-  autoHeaderHeight?: boolean;
-  /**
-   * Inline styles for the cell element, e.g. `{ color: 'red', fontWeight: '600' }`, or a
-   * function of the cell. Position and size (left, width, height) are the grid's: leave them.
-   */
-  cellStyle?: CellStyle | ((params: CellParams<T>) => CellStyle | undefined);
-  /**
-   * Formatting rules, as in a spreadsheet: a class or style for cells that meet a condition,
-   * or a color scale over the column's values. Every rule that applies is used, in order,
-   * until one with `stop: true`.
-   */
-  conditionalFormats?: ConditionalFormat<T>[];
-  headerClass?: string;
-  /** A built-in editor, the name of a registered one, or a factory. */
-  editor?: BuiltinEditor | (string & {}) | EditorFactory<T>;
-  /**
-   * Choices for `select` and `combo` columns: a list, or a function of the row for lists that
-   * depend on other cells (country → port; list those cells in `dependsOn`). The function
-   * should return the same array for the same choices: labels are worked out once per array.
-   * A value outside the list is accepted unless the column has the `inOptions` rule.
-   */
-  options?: Array<SelectOption | string | number> | ((row: T) => OptionList | null | undefined);
-  /**
-   * Turns the `combo` editor into a search on the server for long lists (customers,
-   * products). Implies `editor: 'combo'`. See `ColumnLookup`.
-   */
-  lookup?: ColumnLookup<T>;
-  /**
-   * Built-in checks, run in order after `required` and before `validator`; the first one
-   * that fails gives the cell's message. Skipped when the value is blank: use `required`
-   * to reject blanks.
-   */
-  rules?: ValidationRule<T>[];
-  /**
-   * Column ids whose changes recheck this column on the same row, as when `end` must stay
-   * after `start`. A `compare` rule adds its column without being listed here.
-   */
-  dependsOn?: string[];
-  /** Overrides the grid's `validationMode` for this column. */
-  validationMode?: ValidationMode;
-  /** Return `true`/`undefined` when valid, or an error message. */
-  validator?(value: unknown, row: T): true | string | undefined | void;
-  /**
-   * A check that needs an answer from elsewhere, such as the server saying a code is taken.
-   * Runs when the value passes every other check and is not blank; the editor closes at once
-   * and the cell is marked when the answer comes. `save()` waits for running checks. Abort
-   * your request on `signal`: it fires when the value changed again. A rejected promise
-   * marks the cell, so a failed check never lets a row through.
-   */
-  asyncValidator?(
-    value: unknown,
-    row: T,
-    context: { signal: AbortSignal },
-  ): Promise<true | string | undefined | void>;
-  comparator?(a: unknown, b: unknown, rowA: T, rowB: T): number;
-  /** A built-in aggregate, the name of a registered one, or a function. */
-  aggregate?: AggregateName | (string & {}) | AggregateFn<T>;
-  /** Show the tree / group toggle in this column. Defaults to the first data column. */
-  tree?: boolean;
-  /** Options for the default number formatter. */
-  numberFormat?: Intl.NumberFormatOptions;
-  /** Options for the default date formatter. */
-  dateFormat?: Intl.DateTimeFormatOptions;
 }
 
-/** Column summary returned by `getColumns()`. */
+/**
+ * Column summary returned by `getColumns()`: one per data column, the shown ones first in
+ * display order, then the hidden ones.
+ */
 export interface ColumnState<T = RowData> {
+  /** The column's id. */
   colId: string;
+  /** The header text (the `field` when the column has no `header`). */
   header: string;
+  /** The current width in pixels. */
   width: number;
+  /** The side the column is pinned to; undefined when it is not pinned. */
   pinned?: PinSide;
+  /** Whether the column is hidden by the user, the API or its `hidden` setting. */
   hidden: boolean;
+  /** The column definition, as merged with `defaultColumn` and its preset. */
   def: ColumnDef<T>;
 }

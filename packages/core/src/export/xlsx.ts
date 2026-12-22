@@ -18,10 +18,18 @@ import { parseGradient, type CellGradient } from './cellLook';
  * cells. Excel before 365 reads it as an array formula over that range, with those values.
  */
 export interface XlsxFormulaCell {
+  /** The formula without its `=`, as Excel writes it (`SUM(C2:C9)`, `_xlfn.` prefixes kept). */
   formula: string;
+  /** The result shown until Excel works the formula out again; an error as its code (`#DIV/0!`). */
   value?: string | number | boolean | Date | null;
+  /** Writes it as an array formula of its one cell, for range operators before dynamic arrays. */
   array?: boolean;
+  /** Writes it as an Excel 365 dynamic-array formula, whose result spills over `spill`. */
   dynamic?: boolean;
+  /**
+   * The rows and columns a `dynamic` formula spills over from its cell; those cells hold the
+   * values as plain cells. Default: its cell alone.
+   */
   spill?: { rows: number; cols: number };
 }
 
@@ -31,6 +39,7 @@ export interface XlsxFormulaCell {
  * look over the cell's format.
  */
 export interface XlsxRichTextCell {
+  /** The runs of text, in order, each with its own font. */
   richText: RichTextRun[];
 }
 
@@ -73,14 +82,24 @@ const EXCEL_ERRORS = new Set([
 ]);
 
 export interface XlsxColumn {
+  /** The header text, written in the last header row unless `headerRows` gives its own. */
   header: string;
+  /**
+   * Width in pixels, turned into Excel's character units (at least 6 characters).
+   * @defaultValue 100
+   */
   width?: number;
   /** Excel number format code, e.g. `#,##0.00` or `yyyy-mm-dd`. */
   numFmt?: string;
 }
 
 export interface XlsxSheet {
+  /**
+   * The sheet's tab name. Characters Excel forbids (`[]*?/\:`) become spaces, it is cut to 31
+   * characters and made unique; an empty name becomes `SheetN`.
+   */
   name: string;
+  /** The columns, in order: header, width and number format. */
   columns: XlsxColumn[];
   /**
    * Header rows above the data. The last one gets the column headers by default. `span`
@@ -88,6 +107,7 @@ export interface XlsxSheet {
    * own entries for those columns should be empty).
    */
   headerRows?: Array<Array<{ text: string; span?: number; rows?: number }>>;
+  /** The data rows under the header rows, one cell per column. */
   rows: XlsxCell[][];
   /** Rows (0-based in `rows`) drawn bold, e.g. group rows and totals. */
   boldRows?: number[];
@@ -111,9 +131,15 @@ export interface XlsxSheet {
    * at least 2 in all). The value is the one of the top-left cell; the others should be empty.
    */
   merges?: Array<{ row: number; col: number; rows: number; cols?: number }>;
-  /** Columns frozen at the left, beside the frozen header rows. Default 0. */
+  /**
+   * Columns frozen at the left, beside the frozen header rows.
+   * @defaultValue 0
+   */
   frozenColumns?: number;
-  /** Data rows frozen at the top, under the header rows (which are always frozen). Default 0. */
+  /**
+   * Data rows frozen at the top, under the header rows (which are always frozen).
+   * @defaultValue 0
+   */
   frozenRows?: number;
   /**
    * Dropdowns (data validation lists) on whole columns, from the first data row down. Short
@@ -159,21 +185,33 @@ export interface XlsxSheet {
 
 /** A name of an `XlsxSheet` (see `definedNames`). */
 export interface XlsxDefinedName {
+  /** The name formulas use; names are compared without case. */
   name: string;
+  /** What it stands for, without `=`: `'Sheet1'!$C$2:$C$9` or a constant such as `0.1`. */
   formula: string;
+  /**
+   * Writes it once for the whole file when every sheet that gives it gives the same formula;
+   * otherwise it belongs to its sheet.
+   * @defaultValue false
+   */
   workbook?: boolean;
 }
 
 /** Cells of one column of a sheet for a chart: `from` to `to`, 0-based in `rows`, inclusive. */
 export interface XlsxChartRange {
+  /** The column, 0-based. */
   col: number;
+  /** The first row, 0-based in `rows`. */
   from: number;
+  /** The last row, 0-based in `rows`, inclusive. */
   to: number;
 }
 
 /** One series of an `XlsxChart`. */
 export interface XlsxChartSeries {
+  /** The series name shown in the legend. */
   name: string;
+  /** The cells holding the series' values. */
   values: XlsxChartRange;
   /**
    * In a bar, line or area chart: drawn as bars, a line or an area whatever the chart's type.
@@ -191,17 +229,22 @@ export interface XlsxChartSeries {
  * lines or areas make a combo chart.
  */
 export interface XlsxChart {
-  /** The cell it is placed in (`row` 0-based in `rows`), and its size in pixels. */
+  /** The row of the cell it is placed in, 0-based in `rows`; the row grows to fit the chart. */
   row: number;
+  /** The column of the cell it is placed in, 0-based. */
   col: number;
+  /** Width in pixels. */
   width: number;
+  /** Height in pixels. */
   height: number;
+  /** The kind of chart. A pie or doughnut draws the first series only. */
   type: 'bar' | 'line' | 'pie' | 'area' | 'scatter' | 'doughnut';
   /**
    * Bars and areas stacked on each other, or stacked to 100% of each category. Default: bars
    * side by side, areas over each other. A stacked chart has one value axis.
    */
   grouping?: 'stacked' | 'percentStacked';
+  /** The title above the chart; none when left out. */
   title?: string;
   /** The cells naming the categories; without them Excel numbers them. */
   categories?: XlsxChartRange;
@@ -209,6 +252,7 @@ export interface XlsxChart {
   categoryLabels?: string[];
   /** Scatter: the cells of the x values; without them the points are numbered 1, 2, 3… */
   xValues?: XlsxChartRange;
+  /** The series drawn. */
   series: XlsxChartSeries[];
   /** Pie and doughnut: a color per category. */
   pointColors?: Array<string | undefined>;
@@ -221,12 +265,20 @@ export interface XlsxChart {
   other?: string;
   /** The color of the `other` slice. */
   otherColor?: string;
-  /** Default `top` (`right` for a pie or doughnut), and none with one series. */
+  /**
+   * Where the legend goes. Default `top` (`right` for a pie or doughnut), and none with one
+   * series.
+   */
   legend?: 'top' | 'right' | 'bottom' | 'none';
+  /** Shows each point's value on the chart (a pie or doughnut shows percentages). */
   dataLabels?: boolean;
+  /** The title of the category (x) axis. */
   xTitle?: string;
+  /** The title of the value (y) axis. */
   yTitle?: string;
+  /** The lowest value of the value axis; Excel picks it when left out. Unused at 100% stacked. */
   yMin?: number;
+  /** The highest value of the value axis; Excel picks it when left out. Unused at 100% stacked. */
   yMax?: number;
 }
 
@@ -259,20 +311,27 @@ export type XlsxConditionalRule = (
 
 /** The rules of one column, the first winning over the others where they disagree. */
 export interface XlsxConditionalFormat {
+  /** The column, 0-based. */
   col: number;
+  /** Runs of rows `[from, to]`, 0-based in `rows` and inclusive. Default: every data row. */
   rows?: Array<[number, number]>;
+  /** The rules, the first winning where they disagree. */
   rules: XlsxConditionalRule[];
 }
 
 /** A picture in a cell of an `XlsxSheet`. */
 export interface XlsxImage {
+  /** The row of its cell, 0-based in `rows`; the row grows to fit the picture. */
   row: number;
+  /** The column of its cell, 0-based. */
   col: number;
   /** Where the picture comes from: `loadImages` fetches it into `data`. */
   src?: string;
+  /** The PNG, JPEG or GIF bytes; a picture without them is left out. */
   data?: Uint8Array;
-  /** Size in pixels. Default: the picture's own, scaled to `height` when only that is given. */
+  /** Width in pixels. Default: the picture's own, scaled to `height` when only that is given. */
   width?: number;
+  /** Height in pixels. Default: the picture's own, scaled to `width` when only that is given. */
   height?: number;
 }
 

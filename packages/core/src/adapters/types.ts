@@ -87,7 +87,8 @@ export interface AdapterOptions<T> {
   headers?: HeadersInit | (() => HeadersInit | Promise<HeadersInit>);
   /**
    * Reads (rows, values) tried again after a network error, a 5xx or a 429, with a delay
-   * doubling from `delay` ms (default 300). Saves are never tried again. Default 0.
+   * doubling from `delay` ms (default 300). Saves are never tried again.
+   * @defaultValue 0
    */
   retry?: number | { count: number; delay?: number };
   /**
@@ -102,7 +103,8 @@ export interface AdapterOptions<T> {
    */
   parentField?: string;
   /**
-   * The key field(s) of a row, for saving: updates and deletes name the row by them. Default `'id'`.
+   * The key field(s) of a row, for saving: updates and deletes name the row by them.
+   * @defaultValue 'id'
    */
   key?: string | string[];
   /**
@@ -110,7 +112,10 @@ export interface AdapterOptions<T> {
    * Default: the key's value (several keys: their values joined by `|`).
    */
   getRowId?: (row: T) => string | number;
-  /** The server creates the key: inserts are sent without it. Default false. */
+  /**
+   * The server creates the key: inserts are sent without it.
+   * @defaultValue false
+   */
   keyFromServer?: boolean;
   /** Fields never sent in a save (computed or read-only ones), by column id. */
   readOnlyFields?: string[];

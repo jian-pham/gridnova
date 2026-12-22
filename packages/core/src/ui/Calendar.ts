@@ -76,9 +76,14 @@ export interface CalendarOptions {
   container: HTMLElement;
   /** For the texts (`localeText`) and, when not given here, `locale` and `rtl`. */
   api?: TextSource;
+  /** The locale for month and day names and the first day of the week. Default: the grid's. */
   locale?: string;
+  /** Right to left: the arrows are mirrored. Default: the grid's `rtl`. */
   rtl?: boolean;
-  /** `range`: the first pick starts a range, the second ends it. Default `single`. */
+  /**
+   * `range`: the first pick starts a range, the second ends it.
+   * @defaultValue 'single'
+   */
   mode?: 'single' | 'range';
   /** A row of hours and minutes under the days (date-time). */
   time?: boolean;
@@ -86,6 +91,7 @@ export interface CalendarOptions {
   hour12?: boolean;
   /** Days before `min` or after `max` cannot be picked. */
   min?: Date | null;
+  /** The last day that can be picked. */
   max?: Date | null;
   /** Hides the Clear button (a required value). */
   noClear?: boolean;
@@ -158,7 +164,9 @@ interface PeriodCell {
  * the day grid itself. A press on the calendar does not take the focus from its owner.
  */
 export class Calendar {
+  /** The popup element; it is in the container only while it shows. */
   readonly el: HTMLDivElement;
+  /** The popup element's id (`gn-cal-N`), unique on the page. */
   readonly id: string;
   private readonly title: HTMLButtonElement;
   private readonly body: HTMLDivElement;
@@ -179,8 +187,11 @@ export class Calendar {
   private hours = 0;
   private minutes = 0;
 
+  /** The locale in use: the option's, else the grid's. */
   readonly locale: string | undefined;
+  /** True when laid out right to left: the option's, else the grid's `rtl`. */
   readonly rtl: boolean;
+  /** True when the time row shows hours 1–12 with AM / PM. */
   readonly hour12: boolean;
   private readonly firstDay: number;
 
@@ -332,6 +343,7 @@ export class Calendar {
     this.drawTime();
   }
 
+  /** The time row's hours and minutes. */
   get time(): { hours: number; minutes: number } {
     return { hours: this.hours, minutes: this.minutes };
   }
@@ -344,6 +356,7 @@ export class Calendar {
     if (tell) this.o.onActiveChange?.(this.activeDay);
   }
 
+  /** True when `d` is before `min` or after `max`, so it cannot be picked. */
   isDisabled(d: Date): boolean {
     const { min, max } = this.o;
     return (!!min && d < startOfDay(min)) || (!!max && d > startOfDay(max));
@@ -410,6 +423,7 @@ export class Calendar {
 
   private readonly closeNow = (): void => this.hide();
 
+  /** Closes the popup and goes back to the days view; `onClose` is called if it was open. */
   hide(): void {
     const was = this.open;
     document.removeEventListener('mousedown', this.away, true);
@@ -430,6 +444,7 @@ export class Calendar {
     this.body.focus();
   }
 
+  /** Closes the popup and stops listening to the page. */
   destroy(): void {
     this.hide();
   }

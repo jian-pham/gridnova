@@ -75,22 +75,37 @@ export interface SheetLinks {
     | undefined;
 }
 
-/** A leaf column, resolved from a ColumnDef. */
+/**
+ * A leaf column, resolved from a ColumnDef: what renderers, callbacks and events get as
+ * `column`. Its `def` is the definition merged with `defaultColumn` and its preset; the other
+ * members are the column's state now (width, pin, visibility) and how it reads and writes
+ * values.
+ */
 export class Column<T = RowData> {
+  /** The column's id: `colId`, else `field`, else the header, made unique. */
   readonly colId: string;
+  /** The column definition, merged with the grid's `defaultColumn` and the column's preset. */
   readonly def: ColumnDef<T>;
   /** Header groups this column sits under, outermost first. */
   readonly groups: ColumnDef<T>[];
+  /** The current width in pixels, after `flex` and `fitColumns`. */
   width: number;
   /** The width the column asks for, before `fitColumns` grows it to fill the grid. */
   baseWidth: number;
+  /** The side the column is pinned to now; undefined when it scrolls with the rest. */
   pinned: PinSide | undefined;
+  /** Hidden by the user, the API or its `hidden` setting (see also `autoHidden`). */
   hidden: boolean;
   /**
    * Hidden by the grid, not the user: a `responsive` column that does not fit, or the +
    * column while nothing is hidden. Not part of the saved state.
    */
   autoHidden = false;
+  /**
+   * Set on the columns the grid adds itself: row numbers (`rownum`), row status, the
+   * selection check box, row actions, the `responsive` + column, the list view. Undefined on
+   * data columns.
+   */
   readonly special?: SpecialColumn;
   /** Set by the layout: x offset inside its pane. */
   left = 0;
@@ -119,21 +134,27 @@ export class Column<T = RowData> {
     this.hidden = !!def.hidden;
   }
 
+  /** The definition's `field`. */
   get field(): string | undefined {
     return this.def.field;
   }
+  /** The header text: `header`, else `field`, else empty. */
   get header(): string {
     return this.def.header ?? this.def.field ?? '';
   }
+  /** The type the column works with: `type`, else the one `inferTypes` found, else `'text'`. */
   get type(): ColumnType {
     return this.def.type ?? this.inferredType ?? 'text';
   }
+  /** The definition's `minWidth`, else 40. */
   get minWidth(): number {
     return this.def.minWidth ?? 40;
   }
+  /** The definition's `maxWidth`, else 2000. */
   get maxWidth(): number {
     return this.def.maxWidth ?? 2000;
   }
+  /** True for a column of the definitions, false for one the grid adds (`special`). */
   get isData(): boolean {
     return !this.special;
   }
@@ -144,6 +165,10 @@ export class Column<T = RowData> {
     return agg && this.colId in agg ? agg[this.colId] : this.getValue(node.data);
   }
 
+  /**
+   * The value the column shows for a row: the `formula` result, else the value read through
+   * `valueGetter` or `field` (a typed formula worked out, a spilled value in an empty cell).
+   */
   getValue(row: T): unknown {
     if (this.def.formula !== undefined)
       return this.fromFormula(this.evaluate(this.def.formula, row));
@@ -177,10 +202,6 @@ export class Column<T = RowData> {
     dates: Map<string | number, string>;
     numbers: Map<number, string>;
   };
-  /**
-   * The number and date formatters of this column for a locale, kept while its formats and
-   * the locale stay the same: building the lookup key on every cell cost more than formatting.
-   */
   /** The date format of a `datetime` or `time` editor's column that sets none. */
   private defaultDateFormat(): Intl.DateTimeFormatOptions | undefined {
     if (this.def.editor === 'datetime') return DATETIME_FORMAT;
@@ -189,6 +210,10 @@ export class Column<T = RowData> {
     return TIME_FORMATS[h12 === undefined ? 'auto' : h12 ? 'h12' : 'h24'];
   }
 
+  /**
+   * The number and date formatters of this column for a locale, kept while its formats and
+   * the locale stay the same: building the lookup key on every cell cost more than formatting.
+   */
   formatters(locale?: string): {
     number: Intl.NumberFormat;
     date: Intl.DateTimeFormat;
@@ -279,6 +304,7 @@ export class Column<T = RowData> {
     return model.evaluate(this, formula, row);
   }
 
+  /** Writes a value into a row: through `valueSetter`, else into `field` (dot paths allowed). */
   setValue(row: T, value: unknown): void {
     if (this.def.valueSetter) this.def.valueSetter(row, value);
     // `T` has no bound here, but rows are always objects

@@ -3,23 +3,44 @@ import { toNumber } from '../../utils/value';
 
 /** Options of the slider editor (also read from the column's `slider`). */
 export interface SliderOptions {
-  /** Lowest value. Default 0. */
+  /**
+   * Lowest value.
+   * @defaultValue 0
+   */
   min?: number;
-  /** Highest value. Default 100. */
+  /**
+   * Highest value.
+   * @defaultValue 100
+   */
   max?: number;
-  /** Size of one step; values snap to it. Default 1. */
+  /**
+   * Size of one step; values snap to it.
+   * @defaultValue 1
+   */
   step?: number;
-  /** Shows the value next to the track. Default true. */
+  /**
+   * Shows the value next to the track.
+   * @defaultValue true
+   */
   showValue?: boolean;
 }
 
 /** Options of the progress renderer (also read from the column's `progress`). */
 export interface ProgressOptions {
-  /** Value of an empty bar. Default 0. */
+  /**
+   * Value of an empty bar.
+   * @defaultValue 0
+   */
   min?: number;
-  /** Value of a full bar. Default 100. */
+  /**
+   * Value of a full bar.
+   * @defaultValue 100
+   */
   max?: number;
-  /** Shows the value (the column's format) on the bar. Default true. */
+  /**
+   * Shows the value (the column's format) on the bar.
+   * @defaultValue true
+   */
   showValue?: boolean;
   /** Color of the bar. Default: `--gn-progress-color` (the accent). */
   color?: string;

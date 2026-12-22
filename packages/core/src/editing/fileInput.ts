@@ -3,6 +3,7 @@ import { textOf } from '../ui/texts';
 
 /** A file as a cell holds it. */
 export interface FileValue {
+  /** The file name shown in the cell. */
   name: string;
   /** Where it can be downloaded (an uploaded file). */
   url?: string;
@@ -14,6 +15,7 @@ export interface FileValue {
 
 /** What `upload` gets besides the file. */
 export interface FileUploadContext<T = RowData> {
+  /** The row whose cell gets the file. */
   row: T;
   /** Aborted when the user cancels (the cancel button, Escape) or the editor closes. */
   signal: AbortSignal;
@@ -31,7 +33,10 @@ export interface FileEditorOptions<T = RowData> {
   multiple?: boolean;
   /** Largest size in bytes. */
   maxSize?: number;
-  /** Save as soon as the file is picked (and uploaded). Default true. */
+  /**
+   * Save as soon as the file is picked (and uploaded).
+   * @defaultValue true
+   */
   commitOnPick?: boolean;
 }
 

@@ -15,10 +15,13 @@ import type { CellFormat, CellMetaSource, RichTextRun } from './cells';
 
 /** One cell write, as `beforeCellValueChange` and `cellValuesChanged` report it. */
 export interface CellValueChange<T = RowData> {
+  /** The row written. */
   node: RowNode<T>;
+  /** Id of the column written. */
   colId: string;
+  /** The value before the write. */
   oldValue: unknown;
-  /** In `beforeCellValueChange`, set it to write another value. */
+  /** The value written. In `beforeCellValueChange`, set it to write another value. */
   newValue: unknown;
 }
 
@@ -30,20 +33,41 @@ export interface CellValueChange<T = RowData> {
 export type ValueSource =
   'edit' | 'paste' | 'fill' | 'clear' | 'form' | 'api' | 'undo' | 'redo' | 'replace' | 'import';
 
-/** Event payloads, without the fields every event gets (see {@link EventBase}). */
+/**
+ * Event payloads, without the fields every event gets (see {@link EventBase}). Subscribe with
+ * `grid.on(name, handler)`. Handlers run synchronously; an error in one is logged and does not
+ * stop the others.
+ */
 export interface GridEventPayloads<T = RowData> {
+  // ---- lifecycle
+  /**
+   * The grid finished its first render. Fires once, in a microtask after `createGrid` returns,
+   * so a handler added right after `createGrid` sees it.
+   */
   ready: Record<string, never>;
+  /** `destroy()` was called: the grid has let go of its DOM and listeners. Fires last. */
   destroy: Record<string, never>;
 
   // ---- mouse and keyboard
+  /** A click on a data cell. The payload is the cell's `CellParams` and the mouse `event`. */
   cellClick: CellParams<T> & { event: MouseEvent };
+  /**
+   * A double click on a data cell, with its `CellParams` and the mouse `event`. An editable
+   * cell starts editing after it. A double click on a group row toggles it and does not fire.
+   */
   cellDoubleClick: CellParams<T> & { event: MouseEvent };
   /** Right click on a cell. Call `event.preventDefault()` to replace the browser menu. */
   cellContextMenu: CellParams<T> & { event: MouseEvent };
-  /** A key on the focused cell, before the grid handles it. `event.preventDefault()` stops the grid. */
+  /**
+   * A key on the focused cell, before the grid handles it. `event.preventDefault()` keeps the
+   * grid from handling it, so you can take over a shortcut.
+   */
   cellKeyDown: CellParams<T> & { event: KeyboardEvent };
-  /** A click (not a drag) on a column header. */
+  /**
+   * A click (not a drag) on a column header. Sorting follows unless `beforeSort` cancels it.
+   */
   headerClick: { column: Column<T>; event: MouseEvent };
+  /** A double click on a column header: `column` is the column, `event` the mouse event. */
   headerDoubleClick: { column: Column<T>; event: MouseEvent };
   /** Right click on a header. `event.preventDefault()` replaces the built-in menu. */
   headerContextMenu: { column: Column<T>; event: MouseEvent };
@@ -53,28 +77,50 @@ export interface GridEventPayloads<T = RowData> {
    * unless the handler calls `event.preventDefault()` or the group has `sortable: false`.
    */
   headerGroupClick: { group: ColumnDef<T>; columns: Column<T>[]; event: MouseEvent };
+  /**
+   * Right click on a group header: `group` is its definition, `columns` the shown leaves under
+   * it. `event.preventDefault()` replaces the built-in menu.
+   */
   headerGroupContextMenu: { group: ColumnDef<T>; columns: Column<T>[]; event: MouseEvent };
   /** An item chosen in a grid menu (header menu or `openMenu`), before its action runs. */
   menuItemClick: { item: MenuEntry };
 
   // ---- values
-  /** Cancelable. Before values are written. Change `newValue`, or remove entries to skip them. */
+  /**
+   * Cancelable. Before values are written, by any write: typing, paste, fill, Delete, the row
+   * form, `setValue`, find and replace, import (`source` says which). Change `newValue` of a
+   * change, or remove entries from `changes` to skip them. Undo and redo do not ask.
+   */
   beforeCellValueChange: { changes: CellValueChange<T>[]; source: ValueSource };
-  /** One per changed cell. */
+  /**
+   * After a value was written, once per changed cell, with the old and new value and the
+   * `source` of the write. For one call per operation use `cellValuesChanged`.
+   */
   cellValueChanged: CellValueChange<T> & { source: ValueSource };
-  /** Once per operation (one edit, paste, fill, undo, ...) with every changed cell. */
+  /**
+   * Once per operation (one edit, paste, fill, undo, ...) with every changed cell. Listen to
+   * it rather than `cellValueChanged` to save or recalculate once per paste or fill.
+   */
   cellValuesChanged: { changes: CellValueChange<T>[]; source: ValueSource };
 
   // ---- editing
-  /** Cancelable. Before an editor opens. */
+  /** Cancelable. Before an editor opens on a cell; the payload is the cell's `CellParams`. */
   beforeEdit: CellParams<T>;
+  /** An editor opened on the cell of row `node` and column `colId`. */
   editStart: { node: RowNode<T>; colId: string };
+  /**
+   * The cell editor closed: `cancelled` false when the value was committed (it fires after
+   * the write), true when the edit was cancelled (Escape).
+   */
   editStop: { node: RowNode<T>; colId: string; cancelled: boolean };
   /** Full-row editing opened editors on a row. `editStart` does not fire for its cells. */
   rowEditStart: { node: RowNode<T> };
   /** Full-row editing closed: saved (`cancelled` false) or cancelled. */
   rowEditStop: { node: RowNode<T>; cancelled: boolean };
-  /** A value failed its checks. `rejected`: it was not written (blocking); otherwise it was, and the cell is marked. */
+  /**
+   * A value failed its checks: `message` is the first failure, `value` the value checked.
+   * `rejected`: it was not written (blocking); otherwise it was, and the cell is marked.
+   */
   validationError: {
     node: RowNode<T>;
     colId: string;
@@ -84,7 +130,10 @@ export interface GridEventPayloads<T = RowData> {
   };
 
   // ---- clipboard and fill
-  /** After a copy or cut put the range on the clipboard. */
+  /**
+   * After a copy or cut put the range on the clipboard: `text` is what was copied
+   * (tab-separated), `cut` true for a cut.
+   */
   copy: { range: CellRange; text: string; cut: boolean };
   /**
    * Cancelable. Before a paste. Edit `data` (rows of cell texts) to change what is pasted.
@@ -104,9 +153,15 @@ export interface GridEventPayloads<T = RowData> {
     /** With `pasteMerges`: the merged areas of the pasted table, by place in `data`. */
     merges: Array<{ row: number; col: number; rowSpan: number; colSpan: number }> | null;
   };
+  /** After a paste wrote its values: `range` is the pasted area, `changes` every cell written. */
   paste: { range: CellRange; changes: CellValueChange<T>[] };
-  /** Cancelable. Before a fill-handle drag writes `target` from `source`. */
+  /**
+   * Cancelable. Before a fill-handle drag writes `target` from `source`. `invert` is true
+   * when Ctrl is held: it swaps copy and series (one number counts by 1, a series is copied).
+   * Set it to change that.
+   */
   beforeFill: { source: CellRange; target: CellRange; invert: boolean };
+  /** After a fill wrote `target` from `source`; `changes` lists every cell written. */
   fill: { source: CellRange; target: CellRange; changes: CellValueChange<T>[] };
 
   // ---- rows
@@ -116,58 +171,94 @@ export interface GridEventPayloads<T = RowData> {
   beforeImport: { rows: T[]; mode: 'append' | 'replace' | 'update' };
   /** A file or table was imported. */
   imported: ImportResult;
+  /** Rows were added (`addRows` or the user): `nodes` are the new rows, in state `added`. */
   rowsAdded: { nodes: RowNode<T>[] };
   /** Cancelable. Before rows are deleted (marked, or removed when new). */
   beforeRowsDelete: { nodes: RowNode<T>[] };
+  /**
+   * Rows were deleted: rows that existed are marked `deleted` until commit, rows added since
+   * the last commit are removed at once. `nodes` holds both.
+   */
   rowsDeleted: { nodes: RowNode<T>[] };
+  /** Rows marked deleted were restored (`restoreRows`) to the state they had before. */
   rowsRestored: { nodes: RowNode<T>[] };
   /** Rows a transaction took out (`applyTransaction({ remove })`), whatever their state. */
   rowsRemoved: { nodes: RowNode<T>[] };
   /** A transaction brought a server value for a cell the user changed to another value. */
   cellConflict: { node: RowNode<T>; colId: string; localValue: unknown; serverValue: unknown };
-  /** After `applyTransaction`. */
+  /** After `applyTransaction`, with the nodes it added, updated and removed. */
   transactionApplied: { added: RowNode<T>[]; updated: RowNode<T>[]; removed: RowNode<T>[] };
   /** Cancelable. Before rows are moved by dragging or `grid.moveRows`. */
   beforeRowMove: { nodes: RowNode<T>[]; target: RowNode<T>; position: RowDropPosition };
   /** A row's detail panel was opened or closed. */
   rowDetailToggled: { node: RowNode<T>; open: boolean };
+  /**
+   * Rows were moved (drag or `moveRows`): `nodes` went `before` or `after` the `target` row,
+   * or `inside` it as its last children (tree data).
+   */
   rowsMoved: { nodes: RowNode<T>[]; target: RowNode<T>; position: RowDropPosition };
+  /**
+   * The row data was replaced (`setRowData`, the `rowData` option): history, selection and
+   * scroll start over. `rowCount` is the number of rows given.
+   */
   rowDataChanged: { rowCount: number };
   /** `hideRows` / `showRows` changed which rows are hidden; `rowIds`: every hidden row now. */
   hiddenRowsChanged: { rowIds: string[] };
   /** Pivot mode turned on, changed or (with `pivot: null`) off. */
   pivotChanged: { pivot: PivotConfig<T> | null };
+  /**
+   * `commit()` (or a successful `save()`) accepted the changes: every row is `normal` again,
+   * deleted rows are gone and the undo history is cleared.
+   */
   changesCommitted: Record<string, never>;
+  /** `revert()` put every row back as it was at the last commit and cleared the history. */
   changesReverted: Record<string, never>;
+  /**
+   * The undo history changed (an edit, undo, redo, commit, new data): `canUndo` and
+   * `canRedo` say whether `undo()` and `redo()` have anything to do, for toolbar buttons.
+   */
   historyChanged: { canUndo: boolean; canRedo: boolean };
 
   // ---- saving and the row form
   /** Cancelable. After validation, before the save handler runs. */
   beforeSave: { payload: SavePayload<T> };
+  /** The save handler is about to run with `payload`, the changed rows. The grid shows busy. */
   saveStart: { payload: SavePayload<T> };
+  /**
+   * `save()` finished, whatever the outcome (also when invalid, cancelled or with nothing to
+   * save): `result` is what `save()` resolves with.
+   */
   saveEnd: { result: SaveResult };
   /**
    * Cancelable. Before the row form opens (`openRowForm`, or an edit with `editType: 'form'`);
    * `node` is null when adding a row, `colId` the field the keyboard goes to.
    */
   beforeRowForm: { node: RowNode<T> | null; colId?: string };
+  /** The row form opened, for row `node`, or null when adding a row. */
   rowFormOpen: { node: RowNode<T> | null };
   /**
    * The row form saved: `node` is the row written (the new one when adding), `isNew` true
    * when the form added it. Fires before `rowFormClose`.
    */
   rowFormSaved: { node: RowNode<T>; row: T; isNew: boolean };
-  /** `row` is the saved row, or null when the form was cancelled. */
+  /** The row form closed. `row` is the saved row, or null when the form was cancelled. */
   rowFormClose: { node: RowNode<T> | null; row: T | null };
 
   // ---- selection
+  /** The selected rows changed (row selection, not the cell range): `selected` is every one. */
   selectionChanged: { selected: T[] };
+  /** The selected cell range changed; null when there is none. Only on a real change. */
   rangeChanged: { range: CellRange | null };
+  /**
+   * The focused cell changed (`position`: display row and column index), null when no cell
+   * has focus. Only on a real change: clicking the focused cell again does not fire it.
+   */
   focusChanged: { position: CellPosition | null };
 
   // ---- view
-  /** Cancelable. Edit `sort` to sort differently. */
+  /** Cancelable. Before the sort changes, by any means. Edit `sort` to sort differently. */
   beforeSort: { sort: SortItem[] };
+  /** The sort changed (header, menu, `setSortModel`, state): `sort` is the new one. */
   sortChanged: { sort: SortItem[] };
   /**
    * Cancelable. Edit `filter` / `quickFilter` / `advancedFilter` to filter differently.
@@ -179,12 +270,18 @@ export interface GridEventPayloads<T = RowData> {
     /** The cross-column filter (`setAdvancedFilter`, filter builder), or null. */
     advancedFilter: AdvancedFilter | null;
   };
+  /**
+   * The filters changed: column filters (`filter`), the quick filter or the advanced filter.
+   * The payload holds all three as they are now.
+   */
   filterChanged: {
     filter: FilterModel;
     quickFilter: string;
     advancedFilter: AdvancedFilter | null;
   };
+  /** The grouping changed (group panel, menu, `setGroupBy`): `groupBy` is the column ids. */
   groupByChanged: { groupBy: string[] };
+  /** A group row or tree parent was opened (`expanded` true) or closed. */
   rowToggled: { node: RowNode<T>; expanded: boolean };
   /** `expandAll()` / `collapseAll()`. */
   allRowsToggled: { expanded: boolean };
@@ -202,12 +299,22 @@ export interface GridEventPayloads<T = RowData> {
   listViewChanged: { active: boolean };
 
   // ---- columns
+  /**
+   * The column definitions were replaced (`setColumns`, the `columns` option) or, in
+   * spreadsheet mode, rebuilt after a column was inserted or deleted (and on its undo).
+   * `columns` are every leaf column.
+   */
   columnsChanged: { columns: Column<T>[] };
   /** Cancelable. Before a column moves (header drag or `moveColumn`). */
   beforeColumnMove: { colId: string; toIndex: number };
-  /** A column's width changed, by any means (drag, keyboard, autosize, `setColumnWidth`, state). */
+  /**
+   * A column's width changed, by any means (drag, keyboard, autosize, `setColumnWidth`,
+   * state).
+   */
   columnResized: { colId: string; width: number };
+  /** A column was moved; `toIndex` is its new place among the displayed columns. */
   columnMoved: { colId: string; toIndex: number };
+  /** A column was pinned to a side, or unpinned (`pinned` undefined). */
   columnPinned: { colId: string; pinned: PinSide | undefined };
   /** A column was inserted (`insertColumn` or the cell menu in spreadsheet mode). */
   columnInserted: { colId: string; field: string; index: number };
@@ -217,12 +324,16 @@ export interface GridEventPayloads<T = RowData> {
   mergedCellsChanged: { merges: MergeArea[] };
   /** Frozen rows or columns changed (`freezePanes`, the cell menu). */
   freezeChanged: { freeze: Required<FreezePanes> };
+  /** A column was shown (`visible` true) or hidden, by the user or `setColumnVisible`. */
   columnVisible: { colId: string; visible: boolean };
   /** A collapsible header group was opened or closed (`setColumnGroupOpened` or its button). */
   columnGroupOpened: { groupId: string; opened: boolean };
 
   // ---- data source
-  /** A block of rows came from the `dataSource`. `rowCount` is null while the total is unknown. */
+  /**
+   * A block of rows came from the `dataSource`, rows `startRow` to `endRow` of the level
+   * `groupKeys` names. `rowCount` is null while the total is unknown.
+   */
   rowsLoaded: {
     startRow: number;
     endRow: number;
@@ -245,7 +356,10 @@ export interface GridEventPayloads<T = RowData> {
   childrenLoadError: { node: RowNode<T>; error: unknown };
 
   // ---- pages
-  /** The page, the page size or the page count changed (`pagination: true`). Pages count from 0. */
+  /**
+   * The page, the page size or the page count changed (`pagination: true`). Pages count
+   * from 0.
+   */
   pageChanged: { page: number; pageSize: number; pageCount: number; rowCount: number };
 
   // ---- state
@@ -313,9 +427,11 @@ export interface EventBase<T = RowData> {
   type: GridEventName;
   /**
    * `'api'` when the event comes from a call to the grid's API (`setSortModel`, `setValue`,
-   * ...), `'user'` when it comes from the user (click, key, drag, paste).
+   * `undo`, ...), `'user'` when it comes from the user (click, key, drag, paste). Work that
+   * continues after an `await` (inside `save()`, for example) counts as `'user'`.
    */
   origin: 'user' | 'api';
+  /** The grid that fired the event. */
   api: GridApi<T>;
 }
 
@@ -354,6 +470,7 @@ export type GridEvents<T = RowData> = {
     (K extends CancelableEventName ? Cancelable : unknown);
 };
 
+/** The name of any grid event. */
 export type GridEventName = keyof GridEventPayloads;
 
 /** Every event name, for wrappers that forward all events. */

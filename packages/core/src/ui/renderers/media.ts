@@ -7,7 +7,10 @@ export interface ImageOptions<T = RowData> {
   width?: number;
   /** Height in pixels. Default: the row height less a small margin. */
   height?: number;
-  /** `cover` crops to fill the box (default), `contain` shows it whole. */
+  /**
+   * `cover` crops to fill the box, `contain` shows it whole.
+   * @defaultValue 'cover'
+   */
   fit?: 'cover' | 'contain';
   /** Corner radius in pixels. Default: the theme's small radius. */
   radius?: number;
@@ -23,11 +26,20 @@ export interface AvatarOptions<T = RowData> {
   src?: (p: CellParams<T>) => string | undefined;
   /** The person's name, for the initials, the color and the label. Default: the cell value. */
   name?: (p: CellParams<T>) => string;
-  /** Diameter in pixels. Default 24. */
+  /**
+   * Diameter in pixels.
+   * @defaultValue 24
+   */
   size?: number;
-  /** Default `circle`. */
+  /**
+   * The picture's shape: round, or a square with the theme's small radius.
+   * @defaultValue 'circle'
+   */
   shape?: 'circle' | 'square';
-  /** Shows the name after the picture. Default true. */
+  /**
+   * Shows the name after the picture.
+   * @defaultValue true
+   */
   showName?: boolean;
 }
 

@@ -7,8 +7,11 @@ export interface DataSourceParams {
   startRow: number;
   /** One past the last row wanted. */
   endRow: number;
+  /** The sort, first key first. Empty when the rows are not sorted. */
   sort: SortItem[];
+  /** The column filters, keyed by column id. Empty when none is set. */
   filter: FilterModel;
+  /** The quick filter text (`setQuickFilter`); `''` when none. */
   quickFilter: string;
   /**
    * The cross-column filter (`setAdvancedFilter`), when one is set. Rows must pass it as
@@ -49,9 +52,16 @@ export interface DataSourceParams {
 
 /** Pivot settings sent to a data source: names as given to `setPivot`, functions left out. */
 export interface ServerPivot {
+  /** Fields whose values become the rows, as given to `setPivot`. */
   rows: string[];
+  /** Fields whose values become columns; empty for one column per value. */
   columns: string[];
+  /** What the cells show, one entry per value. */
   values: ServerPivotValue[];
+  /**
+   * Whether to answer with a "Total" column per value over all `columns` values. True unless
+   * the pivot sets `rowTotals: false`, and false when there are no `columns` fields.
+   */
   rowTotals: boolean;
 }
 
@@ -105,6 +115,10 @@ export interface PivotSupport {
 
 /** A data source's answer. */
 export interface DataSourceResult<T> {
+  /**
+   * The rows of the block, from `startRow`. At a group level, one row per group; in pivot
+   * mode, pivot rows.
+   */
   rows: T[];
   /**
    * Total rows (or groups, at a group level) that match. Without it the grid finds the end
@@ -154,6 +168,10 @@ export interface ViewportSource<T> {
 
 /** Rows that live on a server: the grid asks for blocks as they scroll into view. */
 export interface DataSource<T> {
+  /**
+   * Called for each block of rows the grid needs, with the current sort, filter, grouping
+   * and pivot. May answer at once or with a promise; stop work when `params.signal` aborts.
+   */
   getRows(params: DataSourceParams): Promise<DataSourceResult<T>> | DataSourceResult<T>;
   /**
    * What the server works out in pivot mode beyond plain aggregates. Default: none, so

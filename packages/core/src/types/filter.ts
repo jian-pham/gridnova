@@ -24,9 +24,13 @@ export type FilterOperator =
   | 'multi';
 
 export interface FilterCondition {
+  /** The comparison. `blank` and `notBlank` take no value; `and` / `or` take `conditions`. */
   op: FilterOperator;
+  /** The value compared with, read as the column's type (number, date, text). */
   value?: unknown;
+  /** The upper bound of `between`, inclusive like `value`. */
   value2?: unknown;
+  /** The values an `in` filter keeps (the set filter's checked items). */
   values?: unknown[];
   /** Nested conditions for `and` / `or`. */
   conditions?: FilterCondition[];
@@ -44,7 +48,9 @@ export type FilterPart = 'text' | 'number' | 'date' | 'values';
 export type FilterModel = Record<string, FilterCondition>;
 
 export interface SortItem {
+  /** The id of the sorted column. */
   colId: string;
+  /** Ascending or descending. */
   dir: 'asc' | 'desc';
 }
 
@@ -62,6 +68,8 @@ export type AdvancedFilterCondition = FilterCondition & {
  * An item with a `colId` is a condition; an item without one is a nested group.
  */
 export interface AdvancedFilter {
+  /** `and`: every item must match; `or`: at least one must. */
   op: 'and' | 'or';
+  /** Conditions (items with a `colId`) and nested groups. */
   conditions: Array<AdvancedFilter | AdvancedFilterCondition>;
 }
