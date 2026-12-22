@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiType } from '../../docs/blocks';
 import * as Stories from './collaboration.stories';
 
 <Meta of={Stories} />
@@ -60,47 +61,54 @@ channel.onmessage = ({ data }) => {
   [Transactions](?path=/docs/data-grid-data-transactions--docs).
 - An open editor stays open. If the user has typed in it, a value that lands under it marks a
   conflict. If not, the editor is outlined (`gn-editor-stale`, the new value in its title) and
-  closing it keeps the remote value instead of writing the old one back.
-- Changes for unknown rows or columns, and for columns without a top-level `field`, are skipped
-  and listed in `skipped`; send those as `applyTransaction` updates of the whole field.
+  closing it keeps the remote value instead of writing the old one back. In full-row editing the
+  same goes for each of the row's editors. The edited row is drawn again when its editor closes.
+- Changes for unknown rows or columns, and for columns without a top-level `field` (computed
+  with `valueGetter`, or a nested path like `meta.note`), are skipped and listed in `skipped`;
+  send those as `applyTransaction` updates of the whole field.
 
 ## Presence
 
 `setPresence(users)` shows the others: `{ id, name, color?, rowId?, colId?, editing? }`. A cell
 gets an outline in the person's color and their name in its corner (dashed while `editing`);
-without `colId` their row is tinted. The tooltip and `aria-description` say who is there. Each
-call replaces the list; `[]` clears it. `getPresence()` returns it.
+without `colId` their row is tinted. Without `color`, one is picked from `id`, the same every
+time. The tooltip and `aria-description` say who is there (`localeText.presenceHere`,
+`presenceEditing`). Each call replaces the list; `[]` clears it. `getPresence()` returns it.
 
 <Canvas of={Stories.Presence} />
+
+The playground's "Collaboration" demo syncs two grids through a `BroadcastChannel`; open it in
+two tabs to see it across windows.
+
+## State
+
+Nothing on this page is part of `getState()`: presence is what `setPresence` was last given,
+and remote values change the rows, which are not part of the state.
 
 ## Reference
 
 ### Methods
 
-| Method                                   | Description                                                            |
-| ---------------------------------------- | ---------------------------------------------------------------------- |
-| `applyRemoteChanges(changes, { flash })` | Writes `[{ rowId, colId, value }]`; `{ updated, conflicts, skipped }`. |
-| `setPresence(users)`                     | Shows other people on cells or rows; `[]` clears.                      |
-| `getPresence()`                          | The list last given to `setPresence`.                                  |
+<ApiMethods pick={['applyRemoteChanges', 'setPresence', 'getPresence']} />
+
+### `applyRemoteChanges`
+
+<ApiType name="RemoteCellChange" />
+
+<ApiType name="RemoteChangeResult" />
 
 ### `PresenceUser`
 
-| Field     | Type               | Description                                         |
-| --------- | ------------------ | --------------------------------------------------- |
-| `id`      | `string`           | Stable id: the same person keeps the same color.    |
-| `name`    | `string`           | Shown on the cell and read out in its tooltip.      |
-| `color`   | `string`           | CSS color. Default: picked from the id.             |
-| `rowId`   | `string \| number` | The row they are on.                                |
-| `colId`   | `string`           | The cell they are on; without it the row is tinted. |
-| `editing` | `boolean`          | They are typing in that cell: drawn dashed.         |
+<ApiType name="PresenceUser" />
 
 ### Events
 
-| Event                | Payload                                      | Cancelable |
-| -------------------- | -------------------------------------------- | ---------- |
-| `cellValuesChanged`  | `changes`, `source` (the user's own edits)   | no         |
-| `focusChanged`       |                                              | no         |
-| `cellConflict`       | `node`, `colId`, `localValue`, `serverValue` | no         |
-| `transactionApplied` | `added`, `updated`, `removed`                | no         |
+<ApiEvents pick={['cellValuesChanged', 'focusChanged', 'cellConflict', 'transactionApplied']} />
 
-Texts are `presenceHere` and `presenceEditing` in `localeText`.
+`cellValuesChanged` carries only the user's own edits: remote values arrive without it.
+
+## Related
+
+- [Transactions](?path=/docs/data-grid-data-transactions--docs): conflicts between server values and unsaved edits.
+- [Live updates](?path=/docs/data-grid-data-live-updates--docs): values pushed for the rows in view.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './menus.stories';
 
 <Meta of={Stories} />
@@ -14,6 +15,13 @@ your own anywhere.
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
 
+## Try it
+
+Turn each menu on and off, then right-click a header, a group header or a cell.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
 <Canvas of={Stories.Basic} />
@@ -22,9 +30,27 @@ your own anywhere.
   group by, hide, and a **Columns** submenu to show or hide columns.
 - **Group header menu** (right-click a column with `children`): pin, autosize and hide all the
   group's columns at once, and the same **Columns** submenu.
-- Arrow keys, Enter and Escape work in every menu. Shift+F10 or the Menu key opens the menu of
-  the focused header or cell. **Move left / right** and **Column width…** are the keyboard ways to
-  reorder and resize columns without a drag.
+- The **Columns** list stays open while columns are shown or hidden one after another (an outside
+  click or Escape closes it), and scrolls when it is taller than 320 pixels
+  (`--gn-column-menu-height`). Any menu taller than the window scrolls.
+- When the columns have header groups, the **Columns** list is a tree: each group (item id
+  `columnGroup:<groupId>`) sits above its columns, and its mark is on, off or mixed. Choosing it
+  shows all its columns, or hides them when all are shown; its button folds its columns out of
+  the list, and a folded group stays folded the next time the list opens.
+
+## Moving and resizing from the menu
+
+- **Move left** / **Move right** (`moveLeft`, `moveRight`) move the column past the next data
+  column shown in its part of the grid, as a header drag would (`beforeColumnMove` can cancel,
+  `columnMoved` fires). Pinned columns stay on their side and hidden columns are stepped over.
+  Left and right are as seen, so in a right-to-left grid **Move left** takes it later in the
+  order. Not offered for a column with `movable: false`; disabled at the edge.
+- **Column width…** (`columnWidth`) opens a small dialog under the header with the width in
+  pixels: Enter or OK sets it, Escape, Cancel or a click outside leave it. Not offered for a
+  column with `resizable: false`. See [Sizing](?path=/docs/data-grid-columns-sizing--docs).
+
+With Alt+arrow keys in the header, these are the ways to reorder and resize columns without a
+drag (WCAG 2.5.7).
 
 ## Header menu items
 
@@ -46,16 +72,35 @@ Header item ids: `sortAsc`, `sortDesc`, `clearSort`, `filter`, `pinLeft`, `pinRi
 The group menu uses `pinLeft`, `pinRight`, `unpin`, `autosize`, `autosizeAll`, `hide` and
 `columns`; change it with `headerGroupMenu({ group, columns, items })`.
 
+An item with `keepOpen` leaves the menu open when chosen and draws the items again after its
+action, so the action can change their `checked`, `disabled` or `label`. `level` and `expanded`
+make a tree of items, as in the **Columns** list.
+
 ## Cell menu
 
-Cells have a built-in menu only when a feature needs one: `notes` (`addNote` / `editNote`,
-`deleteNote`), `userFormatting` (`bold`, `italic`, `underline`, `textColor`, `fillColor`, `align`,
-`clearFormats`), spreadsheet mode (row insert and delete), and **Fill series** when the fill
-handle is on. Without any of them, a right click on a cell shows the browser's menu.
+Cells have a built-in menu only when a feature needs one:
 
-`cellMenu(params)` gets the cell (`node`, `column`, `value`, `rowIndex`, …), the `event` and the
-built-in `items`, and returns the items to show. It runs for every cell, so it can add a menu to
-cells that have none; an empty list leaves the browser's menu.
+- `notes`: `addNote` / `editNote`, `deleteNote` (see
+  [Cell notes](?path=/docs/data-grid-rendering-cell-notes--docs));
+- `userFormatting`: `bold`, `italic`, `underline`, `textColor`, `fillColor`, `align`,
+  `clearFormats`;
+- spreadsheet mode, on a row number: `insertRowAbove`, `insertRowBelow`, `deleteRow`, `hideRows`,
+  `showRows` (see [Spreadsheet mode](?path=/docs/spreadsheet-spreadsheet-mode--docs));
+- the fill handle: where the grid shows a cell menu, it ends with **Fill series** (`fillSeries`,
+  disabled when there is nothing to fill). It never makes a menu appear on a cell on its own. A
+  right click on the fill handle itself opens a menu with just **Fill series** for the selected
+  range: the drag's single-pointer way (not with `cellMenu: false`). See
+  [Fill handle](?path=/docs/data-grid-selection-clipboard-fill-handle--docs);
+- `rowDrag`: where a column has `rowDrag` and rows can move, the cell menu offers the row moves,
+  and a right click on the row's handle opens them (see
+  [Moving rows](?path=/docs/data-grid-rows-moving-rows--docs)).
+
+Without any of them, a right click on a cell shows the browser's menu.
+
+`cellMenu(params)` gets the cell (`node`, `column`, `value`, `rowIndex`, … as in `cellClick`), the
+`event` and the built-in `items`, and returns the items to show. It runs for every cell, group
+rows and special columns included (their `items` are empty), so it can add a menu to cells that
+have none; an empty list leaves the browser's menu.
 
 <Canvas of={Stories.CellMenu} />
 
@@ -97,46 +142,48 @@ built-in cell items off. The context menu events still fire.
 
 <Canvas of={Stories.Off} />
 
+## Keyboard
+
+- Arrow keys, Enter and Escape work in every menu; in a tree of items Right and Left open and
+  close a branch.
+- Shift+F10 or the Menu key opens the menu of the focused header or cell. On a cell it opens the
+  same menu under the cell as a right click would: `cellContextMenu` fires first, with an `event`
+  that is a `contextmenu` `MouseEvent` at the cell's lower left corner, so
+  `grid.openMenu(items, { x: e.event.clientX, y: e.event.clientY })` places a menu of your own
+  there too. With nothing to show, the key is left to the browser.
+
+## State
+
+The menus keep nothing of their own. What their items change is saved by those features: the
+sort, the column order, widths, pinning and hidden columns, and the grouping.
+
+<ApiState pick={['sort', 'columns', 'groupBy']} />
+
 ## Reference
-
-### `MenuItem`
-
-`'separator'`, or:
-
-| Field       | Type         | Description                                      |
-| ----------- | ------------ | ------------------------------------------------ |
-| `id`        | `string`     | Stable id, so a menu function can find the item. |
-| `label`     | `string`     | Text.                                            |
-| `icon`      | `IconSpec`   | SVG or HTML string, element, or function.        |
-| `hint`      | `string`     | Text on the right, e.g. a shortcut.              |
-| `checked`   | `boolean`    | Shows a check mark.                              |
-| `disabled`  | `boolean`    |                                                  |
-| `className` | `string`     | Extra class on the item.                         |
-| `action`    | `() => void` | Runs when chosen; the menu closes first.         |
-| `items`     | `MenuItem[]` | A submenu.                                       |
 
 ### Grid options
 
-| Option            | Type                                                                         | Default | Description                                              |
-| ----------------- | ---------------------------------------------------------------------------- | ------- | -------------------------------------------------------- |
-| `headerMenu`      | `boolean \| ({ column, items }) => MenuItem[]`                               | `true`  | The header menu.                                         |
-| `headerGroupMenu` | `boolean \| ({ group, columns, items }) => MenuItem[]`                       | `true`  | The group header menu; off with `headerMenu: false` too. |
-| `cellMenu`        | `boolean \| ({ node, column, value, rowIndex, event, items }) => MenuItem[]` | `true`  | The cell menu's items.                                   |
+<ApiTable of="GridOptions" pick={['headerMenu', 'headerGroupMenu', 'cellMenu']} />
+
+### `MenuItem`
+
+<ApiType name="MenuItem" />
+
+<ApiTable of="MenuEntry" />
 
 ### Methods
 
-| Method                       | Description                                                          |
-| ---------------------------- | -------------------------------------------------------------------- |
-| `openMenu(items, { x, y })`  | Opens a menu at viewport coordinates.                                |
-| `openHeaderMenu(colId, at?)` | Opens a column's header menu, below its header unless `at` is given. |
-| `closeMenu()`                | Closes the open menu.                                                |
+<ApiMethods pick={['openMenu', 'openHeaderMenu', 'closeMenu']} />
 
 ### Events
 
-| Event                    | Payload                     | Cancelable                                       |
-| ------------------------ | --------------------------- | ------------------------------------------------ |
-| `cellContextMenu`        | cell params, `event`        | `event.preventDefault()` hides the built-in menu |
-| `headerContextMenu`      | `column`, `event`           | `event.preventDefault()` hides the built-in menu |
-| `headerGroupContextMenu` | `group`, `columns`, `event` | `event.preventDefault()` hides the built-in menu |
+<ApiEvents pick={['cellContextMenu', 'headerContextMenu', 'headerGroupContextMenu']} />
 
-Menu texts are in `localeText` (`menuSortAsc`, …).
+Menu texts are in `localeText` (`menuSortAsc`, `menuMoveColumnLeft`, `menuMoveColumnRight`, …).
+
+## Related
+
+- [Moving & hiding columns](?path=/docs/data-grid-columns-moving-hiding-columns--docs): the moves and the Columns list.
+- [Sizing](?path=/docs/data-grid-columns-sizing--docs): the Column width dialog and autosize.
+- [Toolbar](?path=/docs/data-grid-layout-toolbar--docs): buttons with menus above the grid.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

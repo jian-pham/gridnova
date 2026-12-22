@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './fill-handle.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,14 @@ when some column is editable.
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+The handle, the ranges it needs and the editable cells it shows for. The first two rows start
+selected: drag the square at their corner down.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -46,8 +55,10 @@ The same fills run on the selected range without a drag, for a menu or a shortcu
   selected, the row above into it).
 - `fillRight()`: Excel's Fill Right, from the left column.
 
-Each returns `false` when there was nothing to fill. Typed formulas move their relative
-references.
+Each is one undo step and returns `false` when there was nothing to fill. Typed formulas move
+their relative references. In spreadsheet mode Ctrl+D runs `fillDown` and Ctrl+R `fillRight`;
+the cell menu's **Fill series** item runs `fillSeries`, and so does the `fillSeries` key action,
+which has no keys by default.
 
 <Canvas of={Stories.FromCode} />
 
@@ -68,29 +79,35 @@ grid.on('fill', (e) => save(e.changes));
 
 ## Turned off
 
+`fillHandle: false` hides the square; the cells stay editable and the fill methods still work.
+`enableRangeSelection: false` hides it too, as there is no range to drag from.
+
 <Canvas of={Stories.TurnedOff} />
+
+## State
+
+Nothing on this page is part of `getState()`: a fill changes the row data, which you save as
+any edit (see [Change tracking & saving](?path=/docs/data-grid-editing-change-tracking-saving--docs)).
 
 ## Reference
 
 ### Grid options
 
-| Option                 | Type      | Default | Description                                                  |
-| ---------------------- | --------- | ------- | ------------------------------------------------------------ |
-| `fillHandle`           | `boolean` | `true`  | The square on the range. Shown when some column is editable. |
-| `enableRangeSelection` | `boolean` | `true`  | Without ranges there is no fill handle.                      |
-| `editable`             | `boolean` |         | Grid-wide default for the columns' `editable`.               |
+<ApiTable of="GridOptions" pick={['fillHandle', 'enableRangeSelection', 'editable']} />
 
 ### Methods
 
-| Method                   | Description                                          |
-| ------------------------ | ---------------------------------------------------- |
-| `fillSeries(direction?)` | Continues the range's series; `'down'` or `'right'`. |
-| `fillDown()`             | Copies the top row of the range down.                |
-| `fillRight()`            | Copies the left column of the range right.           |
+<ApiMethods pick={['fillSeries', 'fillDown', 'fillRight']} />
 
 ### Events
 
-| Event        | Payload                               | Cancelable                            |
-| ------------ | ------------------------------------- | ------------------------------------- |
-| `beforeFill` | `source`, `target` (ranges), `invert` | yes: `e.cancel()`, or change `invert` |
-| `fill`       | `source`, `target`, `changes`         | no                                    |
+<ApiEvents pick={['beforeFill', 'fill', 'cellValuesChanged']} />
+
+## Related
+
+- [Cell & range selection](?path=/docs/data-grid-selection-clipboard-cell-range-selection--docs):
+  the range the handle sits on.
+- [Clipboard](?path=/docs/data-grid-selection-clipboard-clipboard--docs): copy and paste ranges.
+- [Undo & redo](?path=/docs/data-grid-editing-undo-redo--docs): a fill is one undo step.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Events](?path=/docs/api-reference-events--docs) in the API reference.

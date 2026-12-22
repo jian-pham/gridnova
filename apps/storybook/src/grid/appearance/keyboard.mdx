@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './keyboard.stories';
 
 <Meta of={Stories} />
@@ -20,46 +21,57 @@ Some keys open a feature that is a module: Ctrl+F the find bar (`find`), Shift+F
 
 <Canvas of={Stories.Basic} />
 
-| Keys                                                          | Action                                               |
-| ------------------------------------------------------------- | ---------------------------------------------------- |
-| Arrows, Tab / Shift+Tab                                       | Move                                                 |
-| Shift + arrows                                                | Extend the range                                     |
-| Ctrl + arrows, Home / End, Ctrl+Home / End, PageUp / PageDown | Jump                                                 |
-| Enter / F2 / typing                                           | Edit (Enter commits and moves down; Esc cancels)     |
-| Space                                                         | Toggle a checkbox or row selection                   |
-| Delete / Backspace                                            | Clear the range                                      |
-| Ctrl+C / X / V                                                | Copy / cut / paste (tab-separated, works with Excel) |
-| Ctrl+Z / Ctrl+Y                                               | Undo / redo                                          |
-| Ctrl+A                                                        | Select all                                           |
-| Ctrl+F / Ctrl+H                                               | Find / find and replace                              |
-| Left / Right on a group or tree row                           | Collapse / expand                                    |
-| Alt+Up                                                        | Go to the row's group row or tree parent             |
-| Shift+F2                                                      | Add or edit the cell's note (`notes: true`)          |
-| Ctrl+B / I / U                                                | Bold / italic / underline (`userFormatting: true`)   |
-| Shift+F10 or Menu key                                         | The cell menu                                        |
-| Alt+Shift+Up / Down                                           | Move rows (with a row drag column)                   |
-| Ctrl+Enter on a link cell                                     | Open the link                                        |
+| Keys                                                          | Action                                                          |
+| ------------------------------------------------------------- | --------------------------------------------------------------- |
+| Arrows, Tab / Shift+Tab                                       | Move                                                            |
+| Shift + arrows                                                | Extend the range                                                |
+| Ctrl + arrows, Home / End, Ctrl+Home / End, PageUp / PageDown | Jump                                                            |
+| Enter / F2 / typing                                           | Edit (Enter commits and moves down; Esc cancels)                |
+| Enter / Esc / Tab in full-row editing                         | Save the row / cancel it / next editor of the row               |
+| Space                                                         | Toggle a checkbox or row selection                              |
+| Delete / Backspace                                            | Clear the range                                                 |
+| Ctrl+C / X / V                                                | Copy / cut / paste (tab-separated, works with Excel)            |
+| Ctrl+Z / Ctrl+Y                                               | Undo / redo                                                     |
+| Ctrl+A                                                        | Select all                                                      |
+| Ctrl+F / Ctrl+H                                               | Find / find and replace                                         |
+| Left / Right on a group or tree row                           | Collapse / expand                                               |
+| Alt+Up                                                        | Go to the row's group row or tree parent (then Left closes it)  |
+| Up on the first row                                           | Into the header (below)                                         |
+| Shift+F2                                                      | Add or edit the cell's note (`notes: true`)                     |
+| Ctrl+B / I / U                                                | Bold / italic / underline on the range (`userFormatting: true`) |
+| Shift+F10 or Menu key                                         | The cell menu, when the grid has one                            |
+| Alt+Shift+Up / Down                                           | Move rows (with a row drag column)                              |
+| Ctrl+Enter on a link cell                                     | Open the link                                                   |
 
 ## Header keyboard
 
-Up on the first row moves the keyboard into the header. The focus stays on the grid element;
-`aria-activedescendant` points at the header cell, which gets the class `gn-header-focused`.
+Up on the first row moves the keyboard into the header, onto the column's header. The focus
+stays on the grid element; `aria-activedescendant` points at the header cell, which gets the
+class `gn-header-focused`.
 
 <Canvas of={Stories.Header} />
 
-| Keys (in the header)  | Action                                                                       |
-| --------------------- | ---------------------------------------------------------------------------- |
-| Left / Right          | The next header on the same row                                              |
-| Up / Down             | The group above / the row below; Down from a column header to the rows       |
-| Home / End            | The first / last column                                                      |
-| Enter                 | Sort (Shift+Enter adds to the sort); on a collapsible group, open or close   |
-| Space                 | The select-all checkbox                                                      |
-| Alt+Down              | The column's filter popup                                                    |
-| Alt+Right / Alt+Left  | Widen / narrow the column by 10 px (50 px with Shift); swapped right to left |
-| Shift+F10 or Menu key | The header menu                                                              |
-| Escape / Tab          | Back to the rows                                                             |
+| Keys (in the header)  | Action                                                                     |
+| --------------------- | -------------------------------------------------------------------------- |
+| Left / Right          | The next header on the same row (a group's cell counts once)               |
+| Up / Down             | The group above / the row below; Down from a column header to the rows     |
+| Home / End            | The first / last column                                                    |
+| Enter                 | Sort (Shift+Enter adds to the sort); on a collapsible group, open or close |
+| Space                 | The select-all checkbox                                                    |
+| Alt+Down              | The column's filter popup                                                  |
+| Alt+Right / Alt+Left  | Widen / narrow the column by 10 px (50 px with Shift)                      |
+| Shift+F10 or Menu key | The header (or header group) menu                                          |
+| Escape / Tab          | Back to the rows (Tab then moves as it does there)                         |
 
-A keyboard resize is the same as a drag: `columnResized` fires and the width is read out.
+Down lands on the first row in view (below sticky group rows), in the same column. A click, or
+any move of the cell focus, leaves the header.
+
+A keyboard resize stays within `minWidth` and `maxWidth` and is read out ("Amount, 140 pixels
+wide"). On a group's cell its columns share the step in proportion to their widths ("Sales, 420
+pixels wide"). Right to left the arrows swap. It does nothing on a column with
+`resizable: false`. A keyboard resize is the same as a drag: `columnResized` fires (for each
+column of a group that changed) and `getState()` keeps the width. Alt+Left is the browser's
+Back, so the grid keeps it on any header cell.
 
 ## Moving the grid's keys
 
@@ -82,41 +94,54 @@ createGrid(el, {
 ```
 
 A combination is modifiers and a key joined with `+`: `Mod` (Ctrl, or Cmd on a Mac), `Ctrl`,
-`Meta` / `Cmd`, `Alt` / `Option`, `Shift`, then a `KeyboardEvent.key` name (`F`, `Enter`,
-`Delete`, `ArrowUp`, `F5`, `Space`, `Plus`). Modifiers match exactly. `keyBindings` can change
-with `setOptions`; `DEFAULT_KEY_BINDINGS` holds the defaults.
+`Meta` / `Cmd`, `Alt` / `Option`, `Shift`, then a `KeyboardEvent.key` name in any case (`F`,
+`Enter`, `Delete`, `ArrowUp`, `F5`, `Space`, `Plus` for `+`). Letters and digits also match by
+their place on the keyboard, so `Alt+A` works on a Mac, where Alt+A types "å". Modifiers match
+exactly: `Mod+Z` does not fire on Ctrl+Shift+Z or Ctrl+Alt+Z. A combination that cannot be read
+is skipped with a console warning. `keyBindings` can change with `setOptions`;
+`DEFAULT_KEY_BINDINGS` holds the defaults.
 
-| Action         | Default keys                             |
-| -------------- | ---------------------------------------- |
-| `undo`         | `Mod+Z`                                  |
-| `redo`         | `Mod+Y`, `Mod+Shift+Z`                   |
-| `selectAll`    | `Mod+A`                                  |
-| `find`         | `Mod+F`                                  |
-| `replace`      | `Mod+H`                                  |
-| `copy`         | `Mod+C`                                  |
-| `cut`          | `Mod+X`                                  |
-| `paste`        | `Mod+V`                                  |
-| `smartPaste`   | `Mod+Shift+V`                            |
-| `clear`        | `Delete`, `Backspace`                    |
-| `edit`         | `F2`                                     |
-| `widenColumn`  | `Alt+ArrowRight`, `Alt+Shift+ArrowRight` |
-| `narrowColumn` | `Alt+ArrowLeft`, `Alt+Shift+ArrowLeft`   |
-| `fillDown`     | `Mod+D` (spreadsheet mode)               |
-| `fillRight`    | `Mod+R` (spreadsheet mode)               |
-| `fillSeries`   | none                                     |
-| `moveRowsUp`   | `Alt+Shift+ArrowUp`                      |
-| `moveRowsDown` | `Alt+Shift+ArrowDown`                    |
-| `openLink`     | `Mod+Enter`                              |
-| `groupEarlier` | `Alt+ArrowLeft` (group panel chip)       |
-| `groupLater`   | `Alt+ArrowRight` (group panel chip)      |
-| `ungroup`      | `Delete`, `Backspace` (group panel chip) |
+Copy, cut and paste on their own keys go through the browser's clipboard events. Moved to other
+keys they use the clipboard API (`copySelection`, `pasteFromClipboard`), and the old keys stop
+copying in the grid. Turned off, the grid also ignores the browser's Copy / Paste menu.
+
+| Action         | Default keys                             | Does                                                                               |
+| -------------- | ---------------------------------------- | ---------------------------------------------------------------------------------- |
+| `undo`         | `Mod+Z`                                  | Undo                                                                               |
+| `redo`         | `Mod+Y`, `Mod+Shift+Z`                   | Redo                                                                               |
+| `selectAll`    | `Mod+A`                                  | Select every cell (with range selection)                                           |
+| `find`         | `Mod+F`                                  | Open the find bar (with `findBar`)                                                 |
+| `replace`      | `Mod+H`                                  | Open find and replace                                                              |
+| `copy`         | `Mod+C`                                  | Copy the range                                                                     |
+| `cut`          | `Mod+X`                                  | Cut the range                                                                      |
+| `paste`        | `Mod+V`                                  | Paste at the range                                                                 |
+| `smartPaste`   | `Mod+Shift+V`                            | Smart paste (with the `smartPaste` option)                                         |
+| `clear`        | `Delete`, `Backspace`                    | Clear the range                                                                    |
+| `edit`         | `F2`                                     | Edit the focused cell (Enter and typing too)                                       |
+| `widenColumn`  | `Alt+ArrowRight`, `Alt+Shift+ArrowRight` | On a header: widen the column, or a group's columns (mirrored right to left)       |
+| `narrowColumn` | `Alt+ArrowLeft`, `Alt+Shift+ArrowLeft`   | On a header: narrow the column                                                     |
+| `fillDown`     | `Mod+D`                                  | Fill down (spreadsheet mode only)                                                  |
+| `fillRight`    | `Mod+R`                                  | Fill right (spreadsheet mode only)                                                 |
+| `fillSeries`   | none                                     | Fill series over the range, as the fill handle (any mode); e.g. `'Mod+E'`          |
+| `moveRowsUp`   | `Alt+Shift+ArrowUp`                      | Move the focused rows up (with a `rowDrag` column; else the key extends the range) |
+| `moveRowsDown` | `Alt+Shift+ArrowDown`                    | Move the focused rows down (the same)                                              |
+| `openLink`     | `Mod+Enter`                              | Open the focused cell's link (elsewhere the key stays Enter)                       |
+| `groupEarlier` | `Alt+ArrowLeft`                          | On a group panel chip: one place earlier (mirrored right to left)                  |
+| `groupLater`   | `Alt+ArrowRight`                         | On a group panel chip: one place later                                             |
+| `ungroup`      | `Delete`, `Backspace`                    | On a group panel chip: ungroup it (Enter and Space on its × too)                   |
 
 ## Shortcuts of your own
 
-`registerShortcut(keys, handler, options)` returns a function that removes the shortcut. Its keys
-are tried first (the newest first) while the grid has the keyboard; the key's default is
-prevented unless the handler returns false. `{ inEditors: true }` also fires while a cell editor
-or the find bar has the keyboard; the editor stays open, so call `stopEditing()` to commit first.
+`registerShortcut(keys, handler, options)` takes a combination or a list of them and returns a
+function that removes the shortcut. A key works while the grid itself has the keyboard (not
+inside an editor, the find bar or a menu), also on an empty grid. Its keys are tried first (the
+newest first), after `cellKeyDown` handlers; the key's default is prevented unless the handler
+returns false, which leaves the key to the grid.
+
+`{ inEditors: true }` also fires while a cell editor (cell or full-row editing) or the find bar
+has the keyboard, before their own keys: `Mod+S` can save without leaving the cell first. The
+editor stays open; read `grid.isEditing` and call `stopEditing()` to commit first. Returning
+false leaves the key to the editor.
 
 <Canvas of={Stories.Shortcuts} />
 
@@ -141,23 +166,39 @@ form.
 
 <Canvas of={Stories.CellKeyDown} />
 
+## State
+
+`getState()` keeps the focused cell, by row and column id; `setState` focuses that cell
+again.
+
+<ApiState pick={['focusedCell']} />
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option        | Type          | Description                                     |
-| ------------- | ------------- | ----------------------------------------------- |
-| `keyBindings` | `KeyBindings` | Actions moved to other keys, or `null` for off. |
+<ApiTable of="GridOptions" pick={['keyBindings']} />
 
 ### Methods
 
-| Method                                  | Description                           |
-| --------------------------------------- | ------------------------------------- |
-| `registerShortcut(keys, handler, opts)` | Adds a shortcut; returns its remover. |
+<ApiMethods pick={['registerShortcut', 'getFocusedCell', 'setFocusedCell', 'focus']} />
 
 ### Events
 
-| Event           | Payload                 | Cancelable                              |
-| --------------- | ----------------------- | --------------------------------------- |
-| `cellKeyDown`   | cell params and `event` | `event.preventDefault()` stops the grid |
-| `columnResized` | `colId`, `width`        | no                                      |
+<ApiEvents pick={['cellKeyDown', 'focusChanged', 'columnResized']} />
+
+### Types
+
+<ApiType name="KeyAction" />
+<ApiType name="KeyCombo" />
+<ApiType name="ShortcutOptions" />
+<ApiType name="DEFAULT_KEY_BINDINGS" />
+
+## Related
+
+- [Accessibility](?path=/docs/data-grid-appearance-accessibility--docs): the keyboard path for
+  every drag.
+- [Menus](?path=/docs/data-grid-layout-menus--docs): the cell and header menus Shift+F10 opens.
+- [Sizing](?path=/docs/data-grid-columns-sizing--docs): resizing columns from the keyboard.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Events](?path=/docs/api-reference-events--docs) in the API reference.

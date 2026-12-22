@@ -101,11 +101,29 @@ src/grid/<area>/<feature>.mdx          the guide: what it does, the module table
 ```
 
 Other products have a top-level folder (`src/pivot`, `src/charts`, `src/spreadsheet`, `src/gantt`).
-`src/grid/sorting-filtering/sorting.*` is the template: an intro, the module table (module, entry,
-in `gridnova`, in `gridnova/lite`), sections with `<Canvas of={Stories.X} />`, then a reference
-of the options, methods and events. A product that is not built has an `overview.mdx` that says so
-and no demo. Link pages with `[text](?path=/docs/<id>--docs)`; the id is the title in lower case
-with every run of other characters turned into `-`.
+`src/grid/columns/sizing.*` is the template. A page has, in this order:
+
+1. an intro and the module table (module, entry, in `gridnova`, in `gridnova/lite`);
+2. **Try it**: a `TryIt` story whose Controls are the page's main options
+   (`<Canvas of={Stories.TryIt} />` and `<Controls of={Stories.TryIt} />`);
+3. sections with `<Canvas of={Stories.X} />`, one idea each;
+4. **State**: what `getState()` keeps for the feature (`<ApiState pick={[...]} />`), or a
+   sentence saying it keeps nothing;
+5. **Reference**: `<ApiTable of="GridOptions" pick={[...]} />`, `<ApiTable of="ColumnDef" …>`,
+   `<ApiMethods>`, `<ApiEvents>` (from `src/docs/blocks.tsx`);
+6. **Related**: links to other guides and the API Reference.
+
+The reference tables and the controls (`controlsFor` in `src/docs/controls.ts`) are drawn from
+the JSDoc in `packages/core/src`, read at build time by `api/extract.ts`: never write an
+option's type, default or description in a page. Document it in the source instead: a comment
+above every public member, `@defaultValue x` for its default, and `// ---- name` lines to split
+a long interface into sections. `test/api-docs.test.ts` fails when a block names a member that
+does not exist or a main type has a member without a comment. The **API Reference** section
+(`src/api-reference`) lists every option, method, event and type, with a filter box.
+
+A product that is not built has an `overview.mdx` that says so and no demo. Link pages with
+`[text](?path=/docs/<id>--docs)`; the id is the title in lower case with every run of other
+characters turned into `-`.
 
 `src/showcase` keeps the large demos from before the guide (Playground, Editing, Spreadsheet…).
 Their `meta.id` keeps their story ids, which `apps/e2e` opens. The Storybook toolbar has **Grid
@@ -133,7 +151,7 @@ options left `undefined` are dropped, so the grid's defaults apply. Register oth
 (timers, channels, listeners) with `s.onCleanup` or `s.every`, and explain a mode with `s.note`.
 The smoke test renders every story with its default args, with each of its `variants`, and in
 Vietnamese, right to left and dark. Keep stories self-contained: data from `src/support.ts` and
-helpers from `src/demos`, no imports from the playground. A new feature in `docs/API.md` gets a
+helpers from `src/demos`, no imports from the playground. A new feature gets a
 page, or a section in the page of its area.
 
 ## Browser tests

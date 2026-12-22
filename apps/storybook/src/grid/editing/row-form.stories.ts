@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import type { ColumnDef } from 'gridnova';
+import type { ColumnDef, RowFormLayout } from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { delay, makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is row-form.mdx; these are the demos it shows.
@@ -14,6 +15,46 @@ const columns: ColumnDef<Row>[] = orderColumns.map((c): ColumnDef<Row> => {
 });
 
 let nextId = 1000;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['editType'], { args: { editType: 'form' } }),
+  controlsFor('RowFormLayout', ['columns'], {
+    prefix: 'form.',
+    category: 'form (layout)',
+    args: { 'form.columns': 2 },
+  }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls, then press Enter on a row, or use Add in form. form.columns is the number of fields per line, 1 to 4.',
+    [{ editType: 'cell', 'form.columns': 4 }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        form: argsWith(args, 'form.') as RowFormLayout,
+        columns,
+        rowData: makeOrders(100),
+        getRowId: (r) => r.id,
+        editable: true,
+        statusColumn: true,
+      });
+      s.button(bar, '+ Add in form…', async () => {
+        nextId++;
+        const row = await grid.openRowForm(null, {
+          initial: { id: nextId, code: `NEW-${nextId}`, qty: 1 },
+        });
+        s.log(row ? `added ${String(row.id)}` : 'add cancelled');
+      });
+      grid.on('rowFormSaved', (e) => s.log(`rowFormSaved ${e.node.id}${e.isNew ? ' (new)' : ''}`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './editors.stories';
 
 <Meta of={Stories} />
@@ -22,6 +23,14 @@ with the browser's date box. The `editors` module adds the calendar for `date` a
 `datetime`, `daterange`, `time`, `multiselect`, `treeselect`, `file`, `rating` and `slider`.
 The `renderers` module draws their values in cells: chips, stars, progress bars, file names.
 
+## Try it
+
+A few editor options, live: the number box of Qty, the stars of Rating, the slider of Done,
+and the browser's own controls.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
 <Canvas of={Stories.Basic} />
@@ -37,15 +46,24 @@ The `renderers` module draws their values in cells: chips, stars, progress bars,
 The number box types the locale's decimal separator; Alt+Up / Alt+Down step. Typing a letter
 on a `select` cell opens the drop-down on the first choice that begins with it.
 
+The grid's drop-down works like a native select: the arrows, Home / End, Enter or Space,
+Alt+Down, typing the first letters, and Escape to close. In the editor the list opens with the
+cell, the arrows change the value, and Enter, Tab and Escape are the grid's (save and move on,
+cancel).
+
 ## Combo and textarea
 
 `editor: 'combo'` is a text box that narrows the column's `options` as you type, for long
-lists. `editor: 'textarea'` edits text over several lines; line breaks show in cells with
-`wrapText` or `autoHeight`.
+lists; the arrows and Enter, or a click, pick one. `editor: 'textarea'` edits text over
+several lines: Alt+Enter or Shift+Enter adds a line, Enter finishes. Line breaks show in cells
+with `wrapText` or `autoHeight`.
 
 <Canvas of={Stories.ComboTextarea} />
 
 ## Dates and times
+
+Type a date, or pick one in the calendar (Alt+Down or F4 open it; the arrows and PageUp /
+PageDown move in it, Enter picks, Escape closes only the calendar).
 
 <Canvas of={Stories.DatesTimes} />
 
@@ -56,11 +74,17 @@ lists. `editor: 'textarea'` edits text over several lines; line breaks show in c
 { field: 'opens', editor: 'time', timeInput: { step: 5, min: '06:00', max: '22:00' } }, // 'HH:mm:ss'
 ```
 
+- `datetime` shows date and time in the cell; `daterange` shows `from – to`.
+- `time` keeps `'HH:mm:ss'`, or the day of a `Date` or ISO date-time value. Type a time or pick
+  it in the popup: a scrolling column each for hours, minutes, seconds and AM / PM (click a
+  value, or Up / Down, or digits). The cell shows only the time.
+
 ## Multi select and tree select
 
 `multiselect` keeps an array of option values and shows them as chips (`tags: { max }` limits
-how many show in the cell). `treeselect` picks from a tree; `leafOnly` allows only leaves,
-`multiple` keeps an array, `showPath` shows the path in the cell.
+how many show in the cell; an option's `color` colours its chip). `treeselect` picks from a
+tree; `leafOnly` allows only leaves, `multiple` keeps an array, `showPath` shows the path in
+the cell.
 
 <Canvas of={Stories.Lists} />
 
@@ -70,6 +94,9 @@ how many show in the cell). `treeselect` picks from a tree; `leafOnly` allows on
 ```
 
 ## Rating and slider
+
+Click a star, or type a digit on the cell. The slider is an editor; the `progress` renderer
+draws the value as a bar.
 
 <Canvas of={Stories.RatingSlider} />
 
@@ -82,57 +109,183 @@ how many show in the cell). `treeselect` picks from a tree; `leafOnly` allows on
 
 The value is `{ name, url?, size?, type? }` (an array with `multiple`). The `upload` function
 gets the file and `{ signal, onProgress }`, sends it, and resolves to its URL (or a whole
-value). Without `upload` the
-value is `{ name, size, type }`, and `fileOf(value)` gives the browser `File` to send when the
-row is saved. A file too big (`maxSize`) or of a type `accept` refuses shows a message and
-leaves the value as it was.
+value). Without `upload` the value is `{ name, size, type }`, and `fileOf(value)` gives the
+browser `File` to send when the row is saved. A file too big (`maxSize`) or of a type `accept`
+refuses shows a message and leaves the value as it was.
 
 <Canvas of={Stories.FileUpload} />
 
+```ts
+{ field: 'doc', editor: 'file', upload: async (file, { onProgress }) => uploadTo('/files', file, onProgress) },
+```
+
 ## Browser controls
 
-`nativeControls: true` uses the browser's `<select>` and date box instead of the grid's.
-`'touch'` does so only on touch screens, where the phone's own picker is easier to use.
+`nativeControls: true` uses the browser's `<select>`, date box and number box instead of the
+grid's. `'touch'` does so only on touch screens, where the phone's own picker is easier to use.
+With it the `date` editor is the browser's date box again.
 
 <Canvas of={Stories.NativeControls} />
 
 ## Your own controls
 
-`components` swaps the grid's controls for your design system's: `select` (every drop-down,
-the editor's too), and `date`, `number`, `checkbox` and `input` for the boxes outside cells
-(the filter row and popup, the row form, the pager). It wins over `nativeControls`.
+`components` swaps the grid's controls for your design system's. It wins over
+`nativeControls`.
 
 <Canvas of={Stories.OwnControls} />
 
-A `select` factory gets `options`, `value`, `className`, `label`, `container` (for pop-ups),
-`editor` and `onChange(value)`, and returns `{ el, value, setOptions, focus, destroy? }`. To
-replace only one editor, see [Custom editor](?path=/docs/data-grid-editing-custom-editor--docs).
+| Key        | Builds                                                                                                                                                                                                   |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `select`   | Every drop-down: the `select` editor, the filter row, the filter popup and builder, the pager, the row form and the side panel.                                                                          |
+| `date`     | The date boxes outside cells: the filter row, the filter popup and builder, the row form.                                                                                                                |
+| `number`   | The number boxes outside cells: the filter popup and builder, the row form, the pager's page, the column width dialog, the chart's axis range.                                                           |
+| `checkbox` | The grid's own check boxes outside cells: the filter popup, the side panel, the find bar, the chart panel, the row form.                                                                                 |
+| `input`    | The text boxes outside cells: the filter row, the filter popup, the side panel's and toolbar's search, the ask bar, the find bar, the row form's text fields, the note editor, the chart panel's titles. |
+
+Each factory gets its params and returns a control: `el`, a `value` (or `checked`) the grid
+reads and sets, `focus`, and optional `disabled` and `destroy`. A `select` gets `options`,
+`value`, `className`, `label`, `container` (for pop-ups), `editor` and `onChange(value)`, and
+also returns `setOptions`.
+
+```ts
+createGrid(el, {
+  columns,
+  components: {
+    select: (p) => {
+      const ui = new MySelect({ items: p.options, value: p.value, label: p.label });
+      ui.on('change', (v: string) => p.onChange(v));
+      ui.el.className += ` ${p.className ?? ''}`;
+      return {
+        el: ui.el,
+        get value() {
+          return ui.value;
+        },
+        set value(v) {
+          ui.value = v;
+        },
+        setOptions: (items) => ui.setItems(items),
+        focus: () => ui.focus({ open: p.editor }),
+        destroy: () => ui.destroy(),
+      };
+    },
+  },
+});
+```
+
+- `date` params hold a `Date`, `[from, to]` with `mode: 'range'`, or null, and the grid's
+  `locale`, `rtl` and `localeText`. In the filter row they also carry `text` (the typed
+  filter), `onInput(text)` and `format(value)`: a control that can hold the text calls
+  `onInput`; one that cannot calls `onChange`, and the row then filters by the picked day or
+  range.
+- The pager and the width dialog act on Enter and on `change`: let both reach the grid from
+  your number control's element.
+- Keys typed in an `input` control must reach its `el`: Enter and Escape act in the find bar,
+  the popups and the dialogs. The formula bar, its name box, the row form's lookup field and a
+  workbook's tab names keep the browser's box.
+- The selection boxes in cells and headers are drawn by the grid: change them with
+  `icons.check` and `icons.indeterminate`.
+- Cell editors keep their own: `editor` on the column, or `registerEditor('select' | 'date' |
+'checkbox', factory)` for every column. To replace only one editor, see
+  [Custom editor](?path=/docs/data-grid-editing-custom-editor--docs).
+
+### The grid's own controls
+
+Without `components` and `nativeControls`, the grid draws:
+
+- the drop-down: a `.gn-select` button (the chosen key in `data-value`) and a `.gn-list` of
+  `.gn-list-option` lines (`.gn-active`, `.gn-current`);
+- the date box: a `.gn-date-field` holding a `.gn-date-field-input` and a
+  `.gn-date-field-btn`; `.gn-date-invalid` marks text that names no day. In the filter row it
+  still takes the typed filters (`>2024-01-01`, `a..b`, `|`), and a range picked in the
+  calendar is written as `from..to`. Without the `editors` module it is the browser's
+  `<input type=date>`;
+- the number box: an `input.gn-number-box`, lined up on the end edge, that takes only a number
+  with the locale's separators (Alt+Up / Alt+Down step, PageUp / PageDown ten steps);
+- check boxes and radio buttons in the grid's style, filled with `--gn-accent` when checked.
+  The rules use `:where()`, so any rule of yours wins.
+
+### In your own code
+
+The same pieces are exported: `attachNumberInput(input, options)` turns any text box into a
+number-only one, `new Calendar({ container, … }).show(anchor)` opens the calendar, and
+`numberEditor`, `dateEditor`, `dateTimeEditor`, `dateRangeEditor`, `multiSelectEditor`,
+`treeSelectEditor`, `fileEditor`, `ratingEditor` and `sliderEditor` take options in code.
+Their texts are in `localeText` (`calendarToday`, `fileChoose`, …) for every built-in language.
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
 ### Column options
 
-| Option        | Type                                                                                                                                                                                                                   | Description                                                      |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `editor`      | `'text' \| 'number' \| 'date' \| 'datetime' \| 'daterange' \| 'time' \| 'select' \| 'combo' \| 'textarea' \| 'multiselect' \| 'treeselect' \| 'checkbox' \| 'file' \| 'rating' \| 'slider' \| string \| EditorFactory` | The editor; default from `type`.                                 |
-| `options`     | `Array<{ value, label } \| string \| number> \| (row) => list`                                                                                                                                                         | Choices of `select`, `combo` and `multiselect`.                  |
-| `numberInput` | `{ min, max, step, decimals }`                                                                                                                                                                                         | The number box.                                                  |
-| `dateInput`   | `{ min, max, locale, hour12 }`                                                                                                                                                                                         | The calendar.                                                    |
-| `timeInput`   | `{ step, min, max, hour12 }`                                                                                                                                                                                           | The time popup: `step` is the minutes Up / Down add (default 1). |
-| `multiSelect` | `{ max, search, creatable }`                                                                                                                                                                                           | The multi select.                                                |
-| `tags`        | `{ max, colors }`                                                                                                                                                                                                      | How the chips show in the cell.                                  |
-| `treeSelect`  | `{ tree, multiple, leafOnly, showPath, search }`                                                                                                                                                                       | The tree select.                                                 |
-| `upload`      | `upload(file, ctx)` or `{ upload, accept, maxSize, multiple }`                                                                                                                                                         | The file editor.                                                 |
-| `rating`      | `{ max, allowHalf, color, readOnly }`                                                                                                                                                                                  | Stars.                                                           |
-| `slider`      | `{ min, max, step }`                                                                                                                                                                                                   | The slider.                                                      |
+<ApiTable
+  of="ColumnDef"
+  pick={[
+    'editor',
+    'options',
+    'numberInput',
+    'dateInput',
+    'timeInput',
+    'multiSelect',
+    'tags',
+    'treeSelect',
+    'upload',
+    'rating',
+    'slider',
+  ]}
+/>
 
 ### Grid options
 
-| Option           | Type                                             | Default | Description                               |
-| ---------------- | ------------------------------------------------ | ------- | ----------------------------------------- |
-| `nativeControls` | `boolean \| 'touch'`                             | `false` | The browser's own select and date box.    |
-| `components`     | `{ select?, date?, number?, checkbox?, input? }` |         | Your own controls in place of the grid's. |
+<ApiTable of="GridOptions" pick={['nativeControls', 'components']} />
 
-The editors are also exported as factories that take options in code: `numberEditor`,
-`dateEditor`, `dateTimeEditor`, `dateRangeEditor`, `multiSelectEditor`, `treeSelectEditor`,
-`fileEditor`, `ratingEditor` and `sliderEditor`.
+### Editor options
+
+`numberInput`
+
+<ApiTable of="NumberInputOptions" />
+
+`dateInput`
+
+<ApiTable of="DateEditorOptions" />
+
+`timeInput`
+
+<ApiTable of="TimeEditorOptions" />
+
+`multiSelect` and `tags`
+
+<ApiTable of="MultiSelectEditorOptions" />
+<ApiTable of="TagsRendererOptions" />
+
+`treeSelect`
+
+<ApiTable of="TreeSelectOptions" />
+
+`upload`
+
+<ApiTable of="FileEditorOptions" />
+
+`rating` and `slider`
+
+<ApiTable of="RatingOptions" />
+<ApiTable of="SliderOptions" />
+
+### Your own controls
+
+<ApiTable of="GridComponents" />
+<ApiTable of="SelectParams" />
+<ApiTable of="SelectControl" />
+
+### Methods
+
+<ApiMethods pick={['registerEditor']} />
+
+## Related
+
+- [Custom editor](?path=/docs/data-grid-editing-custom-editor--docs): write an editor of your own.
+- [Dependent options & server lookups](?path=/docs/data-grid-editing-dependent-options-server-lookups--docs): lists that depend on the row, and server search.
+- [Renderers](?path=/docs/data-grid-rendering-renderers--docs): chips, stars and progress bars in cells.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) and [Types](?path=/docs/api-reference-types--docs) in the API reference.

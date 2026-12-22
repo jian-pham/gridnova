@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './merge-cells.stories';
 
 <Meta of={Stories} />
@@ -34,8 +35,11 @@ createGrid(el, {
 - A selection that touches a box grows to hold all of it; arrow keys step over it.
 - An area is kept by the ids of its rows and columns (`rowIds`, `colIds`). It is drawn over
   those that show, when they are next to each other on one pinned side: a filtered-out row
-  leaves the rest merged; a sort that parts its rows hides the area until they are back. Excel
-  refuses to sort merged ranges; the grid does not.
+  leaves the rest merged; a sort that parts its rows or turns them around hides the area until
+  they are back. Excel refuses to sort merged ranges; the grid does not.
+- An area given by `rowSpan` / `colSpan` takes the rows and columns next to its anchor in
+  display order when the anchor first shows, stopping at the edge of its pinned side and at group
+  rows. From then on it is kept by their ids.
 - Merging a range across a pinned edge, or with group rows, is refused (`false`).
 
 ## From code
@@ -52,8 +56,6 @@ grid.setMergedCells([]);
 
 - Merging and unmerging (menu, `mergeCells`, `unmergeCells`) are undo steps; `setMergedCells`
   and the option are not.
-- Areas are the `merges` part of `getState` (and of `persistState` by default);
-  `setState({ merges })` replaces them.
 - Merging and unmerging are refused while the sheet is protected.
 
 ## Export, import and paste
@@ -65,37 +67,39 @@ grid.setMergedCells([]);
 - Inserting a column or row inside an area takes it in; deleting a column takes it out of the
   areas over it.
 
+## State
+
+`getState()` keeps the merged areas in `merges`, by the ids of their rows and columns, when there
+are any or in spreadsheet mode; `persistState` keeps them by default. `setState({ merges })`
+replaces them, so restoring an empty list unmerges. See
+[Saving the state](?path=/docs/data-grid-data-saving-the-state--docs).
+
+<ApiState pick={['merges']} />
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option        | Type          | Default | Description                                   |
-| ------------- | ------------- | ------- | --------------------------------------------- |
-| `mergeCells`  | `MergeArea[]` |         | Areas merged from the start.                  |
-| `pasteMerges` | `boolean`     | `false` | A paste with merged areas merges those cells. |
+<ApiTable of="GridOptions" pick={['mergeCells', 'pasteMerges']} />
 
-### `MergeArea`
+### Merged area
 
-| Setting   | Type                      | Description                                       |
-| --------- | ------------------------- | ------------------------------------------------- |
-| `rowId`   | `string \| number`        | Row id of the top-left cell.                      |
-| `colId`   | `string`                  | Column id of the top-left cell.                   |
-| `rowSpan` | `number`                  | Rows covered, counting the first.                 |
-| `colSpan` | `number`                  | Columns covered, counting the first.              |
-| `rowIds`  | `Array<string \| number>` | The rows covered; given, they define the area.    |
-| `colIds`  | `string[]`                | The columns covered; given, they define the area. |
+<ApiType name="MergeArea" />
 
 ### Methods
 
-| Method                 | Description                                                 |
-| ---------------------- | ----------------------------------------------------------- |
-| `mergeCells(range?)`   | Merges a range (default the selection). False when refused. |
-| `unmergeCells(range?)` | Unmerges the areas a range touches.                         |
-| `getMergedCells()`     | Every merged area.                                          |
-| `setMergedCells(list)` | Replaces every merged area.                                 |
+<ApiMethods pick={['mergeCells', 'unmergeCells', 'getMergedCells', 'setMergedCells']} />
 
 ### Events
 
-| Event                | Payload  | Cancelable |
-| -------------------- | -------- | ---------- |
-| `mergedCellsChanged` | `merges` | no         |
+<ApiEvents pick={['mergedCellsChanged']} />
+
+## Related
+
+- [Spreadsheet mode](?path=/docs/spreadsheet-spreadsheet-mode--docs): the Merge and Unmerge items
+  of the cell menu.
+- [Column & row spans](?path=/docs/data-grid-columns-column-row-spans--docs): spans worked out
+  from the data instead.
+- [Clipboard](?path=/docs/data-grid-selection-clipboard-clipboard--docs): `pasteMerges`.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and
+  [State](?path=/docs/api-reference-state--docs) in the API reference.

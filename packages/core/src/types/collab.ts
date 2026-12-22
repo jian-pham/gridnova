@@ -3,8 +3,11 @@ import type { RowNode } from './row';
 
 /** One cell changed by someone else, to apply with `applyRemoteChanges`. */
 export interface RemoteCellChange {
+  /** The id (`getRowId`) of the changed row. */
   rowId: string | number;
+  /** The id of the changed column; it must have a top-level `field`. */
   colId: string;
+  /** The new value, written to the row's field. */
   value: unknown;
 }
 

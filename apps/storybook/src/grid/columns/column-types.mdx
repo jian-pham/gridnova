@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './column-types.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,14 @@ alignment and the cell type in exports, so one property sets up most of a column
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+No column below has a `type`. Turn `inferTypes` on and they take one from their values; change
+`locale` to see the number and date text follow, and `align` to move Qty's text.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -59,8 +68,10 @@ display text.
 
 `inferTypes: true` gives each column without a `type` one from its values in the first 20 rows
 (`inferTypes: 50` looks at 50). A column becomes `number` (finite numbers), `boolean`, `date`
-(`Date` objects or ISO date strings) or stays `text`. Every non-blank value must agree. The
-data is never converted, so strings of digits stay text.
+(`Date` objects or ISO date strings such as `2024-05-01` or `2024-05-01T10:30`) or stays
+`text`. Every non-blank value must agree; one that does not makes the column `text`. The column
+then gets the matching editor, filter, alignment, format and export cell type, as if `type` were
+set. The data is never converted, so strings of digits stay text.
 
 <Canvas of={Stories.Inferred} />
 
@@ -73,29 +84,34 @@ grid.getColumnType('qty'); // 'number'
   `inferTypes` changes through `setOptions`.
 - A column with `type`, `options`, `lookup`, `formula` or `formulas` is left alone.
 - With a `dataSource` there are no rows to look at: set `type`.
+- `getColumnType(colId)` tells what a column ended up with.
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
 ### Column options
 
-| Option         | Type                                                    | Default  | Description                            |
-| -------------- | ------------------------------------------------------- | -------- | -------------------------------------- |
-| `type`         | `'text' \| 'number' \| 'date' \| 'boolean' \| 'select'` | `'text'` | The kind of value.                     |
-| `options`      | `Array<{ value, label } \| string \| number>`           |          | Choices of a `select` column.          |
-| `align`        | `'left' \| 'center' \| 'right'`                         | by type  | Overrides the type's alignment.        |
-| `numberFormat` | `Intl.NumberFormatOptions`                              |          | Display (and Excel) format of numbers. |
-| `dateFormat`   | `Intl.DateTimeFormatOptions`                            |          | Display format of dates.               |
-| `formatter`    | `(value, params) => string`                             |          | Display text, for anything else.       |
+<ApiTable
+  of="ColumnDef"
+  pick={['type', 'options', 'align', 'numberFormat', 'dateFormat', 'formatter']}
+/>
 
 ### Grid options
 
-| Option       | Type                | Default | Description                                                    |
-| ------------ | ------------------- | ------- | -------------------------------------------------------------- |
-| `inferTypes` | `boolean \| number` | `false` | Columns without `type` take one from the first 20 (or n) rows. |
-| `locale`     | `string`            |         | Locale of number and date text, e.g. `vi-VN`.                  |
+<ApiTable of="GridOptions" pick={['inferTypes', 'locale']} />
 
 ### Methods
 
-| Method                 | Description                                       |
-| ---------------------- | ------------------------------------------------- |
-| `getColumnType(colId)` | The `type`, else the inferred one, else `'text'`. |
+<ApiMethods pick={['getColumnType']} />
+
+## Related
+
+- [Value formatting](?path=/docs/data-grid-rendering-value-formatting--docs): `formatter` and
+  formats in depth.
+- [Editors](?path=/docs/data-grid-editing-editors--docs): the editor each type gets.
+- [Filter row](?path=/docs/data-grid-sorting-filtering-filter-row--docs): the filter input each
+  type gets.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) in the API reference.

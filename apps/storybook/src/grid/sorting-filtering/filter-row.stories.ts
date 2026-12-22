@@ -1,9 +1,35 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { controlsFor, gridArgs } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is filter-row.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Sorting & filtering/Filter row' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor('GridOptions', ['filterRow', 'filterMenu'], {
+  args: { filterRow: true },
+});
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Turn the filter row and the filter menu on and off in Controls. Type ">10" under Qty or "^an" under Customer; the log shows the filter model.',
+    [{ filterRow: false, filterMenu: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: orderColumns,
+        rowData: makeOrders(500),
+        getRowId: (r) => r.id,
+        statusBar: true,
+      });
+      grid.on('filterChanged', () => s.log(`filter ${JSON.stringify(grid.getFilterModel())}`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

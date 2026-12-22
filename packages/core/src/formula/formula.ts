@@ -974,6 +974,7 @@ function attempt(f: () => unknown): unknown {
 export interface FormulaReference {
   /** The sheet named before `!`, if any. */
   sheet?: string;
+  /** The cell, or the start of a range. */
   from: CellAddress;
   /** The end of a range; absent for a single cell. */
   to?: CellAddress;

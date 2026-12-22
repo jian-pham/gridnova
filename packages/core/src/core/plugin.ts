@@ -17,6 +17,11 @@ import type { Grid } from '../api/Grid';
  * ```
  */
 export interface GridPlugin<T = RowData> {
+  /** A name for the plugin, for your own logs and debugging; the grid does not read it. */
   name: string;
+  /**
+   * Called once with the grid API: at creation for the `plugins` option (before the first
+   * render), or at `grid.use`. A function returned runs when the grid is destroyed.
+   */
   init(grid: Grid<T>): void | (() => void);
 }

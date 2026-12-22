@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineMain } from '@storybook/html-vite/node';
+import remarkGfm from 'remark-gfm';
+import { gridnovaApi } from '../api/vite-plugin.ts';
 
 const core = (path: string) =>
   fileURLToPath(new URL(`../../../packages/core/${path}`, import.meta.url));
@@ -8,7 +10,13 @@ export default defineMain({
   framework: { name: '@storybook/html-vite', options: {} },
   // the guides (MDX, one beside each feature's stories) and the stories they show
   stories: ['../src/**/*.mdx', '../src/**/*.stories.ts'],
-  addons: ['@storybook/addon-docs'],
+  addons: [
+    {
+      name: '@storybook/addon-docs',
+      // GitHub-flavoured markdown: without it every table in the guides printed as raw pipes
+      options: { mdxPluginOptions: { mdxCompileOptions: { remarkPlugins: [remarkGfm] } } },
+    },
+  ],
   core: { disableTelemetry: true },
   // the core sources, as in the playground, so stories show edits without a build
   viteFinal: (config) => {
@@ -27,6 +35,8 @@ export default defineMain({
           ...Object.entries(alias).map(([find, replacement]) => ({ find, replacement })),
         ]
       : { ...(existing as Record<string, string> | undefined), ...alias };
+    // the API model the reference tables and controls are drawn from
+    config.plugins = [...(config.plugins ?? []), gridnovaApi()];
     // Storybook's own preview bundle is over the default 500 kB warning
     config.build = { ...config.build, chunkSizeWarningLimit: 2000 };
     return config;

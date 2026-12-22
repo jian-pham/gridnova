@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './lazy-tree.stories';
 
 <Meta of={Stories} />
@@ -39,7 +40,9 @@ createGrid(el, {
 
 - Opening a row with `isParent` true and no children calls `getChildren` once; a loading row
   (grey bars, `aria-busy` on the parent) shows until it resolves. Closing and opening again does
-  not ask again. A row whose children come back empty becomes a leaf.
+  not ask again. A row whose children come back empty becomes a leaf. The rows it gives become
+  the row's children with their own `isParent`, so they open the same way, and `childrenLoaded`
+  fires with the new nodes.
 - The children are the server's rows: no row state (I/U/D), no undo step, as with
   `applyTransaction`. The user can still edit, add and delete them as usual.
 - Rows open by default (`defaultExpanded`) or restored open load as soon as they show.
@@ -49,7 +52,9 @@ createGrid(el, {
 
 On failure the parent shows an error row, "Could not load the rows", with a **Retry** button
 (Enter on the row does the same), and `childrenLoadError` fires. `node.childrenState` is
-`'loading'`, `'error'` or `'loaded'`. `refreshChildren(id)` loads a row's children again.
+`'loading'`, `'error'` or `'loaded'`. `refreshChildren(id)` loads a row's children again, and opens
+the row. The texts are `childrenLoadError` and `childrenRetry` in `localeText`; the classes
+`gn-children-error` and `gn-children-retry`.
 
 <Canvas of={Stories.Errors} />
 
@@ -66,7 +71,8 @@ whole tree, one request per parent. `collapseAll()` keeps the loaded children.
 With a `dataSource`, `treeData.isParent` and no `groupBy`, each open row's children load in
 blocks of `serverBlockSize`, with `parentId` set (and the sort and filters); the top level comes
 without it. `getChildCount(row)` can size a level before it loads. Open rows stay open across a
-new sort or filter, and are part of the saved state.
+new sort or filter, and are part of the saved state. `rowsLoaded` and `rowsLoadError` carry the
+`parentId` of the level.
 
 <Canvas of={Stories.FromDataSource} />
 
@@ -92,32 +98,34 @@ createGrid(el, {
 With a data source, `refreshChildren(id)` reloads that level and forgets the levels below it
 (also for a group row's id). `expandAll()` loads only the blocks in view.
 
+## State
+
+`getState()` keeps the open rows in `expanded`, loaded or not. Rows restored open load their
+children as soon as they show.
+
+<ApiState pick={['expanded']} />
+
 ## Reference
+
+### Tree data options
+
+<ApiTable of="TreeDataOptions" pick={['isParent', 'getChildren']} />
 
 ### Grid options
 
-| Option                 | Type                                         | Description                                         |
-| ---------------------- | -------------------------------------------- | --------------------------------------------------- |
-| `treeData.isParent`    | `(row) => boolean`                           | Rows that can open before their children are known. |
-| `treeData.getChildren` | `(parent, { node, signal }) => Promise<T[]>` | Loads a row's children (rows in memory).            |
-| `dataSource`           | `{ getRows(params) }`                        | Gets `parentId` for a tree level.                   |
-| `getChildCount`        | `(row) => number`                            | Sizes a level before it loads (data source).        |
+<ApiTable of="GridOptions" pick={['dataSource', 'getChildCount', 'serverBlockSize']} />
 
 ### Methods
 
-| Method                          | Description                                              |
-| ------------------------------- | -------------------------------------------------------- |
-| `refreshChildren(id)`           | Loads one row's children again.                          |
-| `expandAll()` / `collapseAll()` | Opens every parent and loads its children / closes them. |
+<ApiMethods pick={['refreshChildren', 'expandAll', 'collapseAll']} />
 
 ### Events
 
-| Event               | Payload                                      | Cancelable |
-| ------------------- | -------------------------------------------- | ---------- |
-| `childrenLoaded`    | `node`, `children`                           | no         |
-| `childrenLoadError` | `node`, `error`                              | no         |
-| `rowsLoaded`        | `startRow`, `endRow`, `rowCount`, `parentId` | no         |
-| `rowsLoadError`     | `startRow`, `endRow`, `parentId`, `error`    | no         |
+<ApiEvents pick={['childrenLoaded', 'childrenLoadError', 'rowsLoaded', 'rowsLoadError']} />
 
-Texts are `childrenLoadError` and `childrenRetry` in `localeText`; classes `gn-children-error`
-and `gn-children-retry`.
+## Related
+
+- [Tree data](?path=/docs/data-grid-data-tree-data--docs): the tree itself.
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): how a data source loads blocks.
+- [Data adapters](?path=/docs/data-grid-data-data-adapters--docs): tree levels from OData, REST or GraphQL (`parentField`).
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

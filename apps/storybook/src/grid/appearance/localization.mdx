@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './localization.stories';
 
 <Meta of={Stories} />
@@ -15,6 +16,13 @@ language it imports. `locale` picks how numbers and dates are written, separatel
 
 Column headers, options and messages of your own are your texts: the grid does not translate
 them.
+
+## Try it
+
+`locale`, live: numbers and dates follow it, the texts do not.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -47,7 +55,9 @@ createGrid(el, { columns, rowData, localeText: vi, locale });
 | `gridnova/locales/id`    | Indonesian ¹          | `id`   | `id-ID`  |
 | `gridnova/locales/th`    | Thai ¹                | `th`   | `th-TH`  |
 
-¹ Not yet reviewed by a native speaker. Corrections are welcome.
+¹ Not yet reviewed by a native speaker. Counted texts are worded so they read for any number
+(Polish and Russian have several plural forms, which `{count}` cannot choose between).
+Corrections are welcome.
 
 The **Language** picker in the Storybook toolbar applies a translation to every story.
 
@@ -75,7 +85,8 @@ createGrid(el, { localeText: { noRows: 'No orders yet' } }); // English, one tex
 ```
 
 Texts with `{placeholders}` keep the same names in every language. The package's tests check
-that each translation has exactly the English keys and the same placeholders.
+that each translation has exactly the English keys and the same placeholders, so a new English
+text cannot ship without its translations.
 
 ## Numbers and dates
 
@@ -87,18 +98,31 @@ not the grid's texts.
 Right-to-left languages also need `rtl: true`: see
 [Right to left](?path=/docs/data-grid-appearance-right-to-left--docs).
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option       | Type                  | Default   | Description                                 |
-| ------------ | --------------------- | --------- | ------------------------------------------- |
-| `localeText` | `Partial<LocaleText>` | English   | The grid's texts.                           |
-| `locale`     | `string`              | browser's | Locale for numbers, dates and text sorting. |
+<ApiTable of="GridOptions" pick={['localeText', 'locale']} />
+
+### Methods
+
+<ApiMethods pick={['setOptions']} />
 
 ### Exports
 
-| Export                | Description                     |
-| --------------------- | ------------------------------- |
-| `DEFAULT_LOCALE_TEXT` | The English texts.              |
-| `LocaleText`          | The type of a full translation. |
+`DEFAULT_LOCALE_TEXT` holds the English texts, every key a translation has.
+
+<ApiType name="LocaleText" />
+
+## Related
+
+- [Right to left](?path=/docs/data-grid-appearance-right-to-left--docs): Arabic, Hebrew and
+  Persian.
+- [Value formatting](?path=/docs/data-grid-rendering-value-formatting--docs): number and date
+  formats of your columns.
+- [Accessibility](?path=/docs/data-grid-appearance-accessibility--docs): the announcement texts.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

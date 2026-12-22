@@ -7,9 +7,15 @@ import { createTag, tagValues } from '../ui/renderers/tags';
 export interface MultiSelectEditorOptions {
   /** Most values a cell may hold; past it the other lines are disabled. Default: no limit. */
   max?: number;
-  /** A text box that narrows the list as you type. Default true. */
+  /**
+   * A text box that narrows the list as you type.
+   * @defaultValue true
+   */
   search?: boolean;
-  /** Enter on text no option matches adds the text as a value. Default false. */
+  /**
+   * Enter on text no option matches adds the text as a value.
+   * @defaultValue false
+   */
   creatable?: boolean;
   /** Colours by value for the chips, as in `tagsRenderer`. */
   colors?: Record<string, string>;

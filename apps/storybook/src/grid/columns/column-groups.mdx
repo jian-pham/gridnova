@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './column-groups.stories';
 
 <Meta of={Stories} />
@@ -12,6 +13,14 @@ and closed, as the years and quarters of a report.
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+The header options, live: `headerHeight` for the grid, the others on the Delivery group. Delivery
+is collapsible: closed, it shows only Status.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -80,14 +89,19 @@ chevron in its header.
 }
 ```
 
-- A group is closed at start unless it has `openByDefault: true`.
+- A group is closed at start unless it has `openByDefault: true`. A group without
+  `columnGroupShow` children is not collapsible and has no chevron.
 - Its id is `groupId`, else its header (with `_1`, `_2`… when two groups share a header).
   `setColumnGroupOpened(id, open)` opens or closes it; `isColumnGroupOpened(id)` reads it.
 - Columns of a closed group are left out like hidden columns (not drawn, not exported), but
   are not `hidden`: `getColumns()` lists them after the shown ones.
-- The open groups are part of the saved state (`columnGroups`).
+- `columnGroupOpened` (`{ groupId, opened }`) fires on each change, from the chevron or from
+  code. The open state is kept when the columns are set again (`setColumns`) and is part of the
+  saved state (`columnGroups`).
 - Nested groups collapse level by level: a group can itself have `columnGroupShow`.
 - From the keyboard: Up into the header, Up again onto the group, Enter opens or closes it.
+- The chevron's label is `localeText.columnGroupExpand` / `columnGroupCollapse`, where `{group}`
+  is the header.
 
 ## Header height and wrapping
 
@@ -99,39 +113,52 @@ off with an ellipsis.
 - `wrapHeaderText: true` on a column or a group lets its text wrap inside that height.
 - `autoHeaderHeight: true` (implies `wrapHeaderText`) grows the row to fit. A group row fits
   its tallest such group, the column header row its tallest such column. A row is never
-  shorter than `headerHeight`.
+  shorter than `headerHeight`. Every header in a row takes the row's height. Heights are measured
+  again when columns are resized, shown or hidden.
 - Set either in `defaultColumn` to apply it to every column and every group.
+- The filter row, pinned rows and the body move down with the header.
+
+## State
+
+`getState()` keeps which collapsible groups are open, in `columnGroups`, by group id. It is
+there only when the columns have such groups. `setState` and `persistState` give it back.
+
+<ApiState pick={['columnGroups']} />
 
 ## Reference
 
 ### Column options
 
-| Option             | Type                 | Default | Description                                                     |
-| ------------------ | -------------------- | ------- | --------------------------------------------------------------- |
-| `children`         | `ColumnDef[]`        |         | Makes the column a header group.                                |
-| `groupId`          | `string`             | header  | Id of the group, for `setColumnGroupOpened` and the state.      |
-| `openByDefault`    | `boolean`            | `false` | A collapsible group starts open.                                |
-| `columnGroupShow`  | `'open' \| 'closed'` |         | Shown only while its group is open, or only while it is closed. |
-| `wrapHeaderText`   | `boolean`            | `false` | Header text wraps instead of ending in an ellipsis.             |
-| `autoHeaderHeight` | `boolean`            | `false` | The header row grows to fit this header.                        |
+<ApiTable
+  of="ColumnDef"
+  pick={[
+    'children',
+    'groupId',
+    'openByDefault',
+    'columnGroupShow',
+    'wrapHeaderText',
+    'autoHeaderHeight',
+  ]}
+/>
 
 ### Grid options
 
-| Option         | Type     | Default | Description                    |
-| -------------- | -------- | ------- | ------------------------------ |
-| `headerHeight` | `number` | `38`    | Height of each header row, px. |
+<ApiTable of="GridOptions" pick={['headerHeight']} />
 
 ### Methods
 
-| Method                           | Description                                                    |
-| -------------------------------- | -------------------------------------------------------------- |
-| `setColumnGroupOpened(id, open)` | Opens or closes a collapsible group.                           |
-| `isColumnGroupOpened(id)`        | Whether it is open; `undefined` for an unknown or plain group. |
+<ApiMethods pick={['setColumnGroupOpened', 'isColumnGroupOpened']} />
 
 ### Events
 
-| Event                    | Payload             | Cancelable |
-| ------------------------ | ------------------- | ---------- |
-| `columnGroupOpened`      | `groupId`, `opened` | no         |
-| `headerGroupClick`       | `group`, `columns`  | no         |
-| `headerGroupContextMenu` | `group`, `columns`  | no         |
+<ApiEvents pick={['columnGroupOpened', 'headerGroupClick', 'headerGroupContextMenu']} />
+
+## Related
+
+- [Column definitions](?path=/docs/data-grid-columns-column-definitions--docs): the columns
+  inside a group.
+- [Moving & hiding columns](?path=/docs/data-grid-columns-moving-hiding-columns--docs): a closed
+  group's columns are left out like hidden ones.
+- [Saving the state](?path=/docs/data-grid-data-saving-the-state--docs): `columnGroups`.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) and
+  [Events](?path=/docs/api-reference-events--docs) in the API reference.

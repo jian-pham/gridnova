@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './filter-menu.stories';
 
 <Meta of={Stories} />
@@ -16,6 +17,14 @@ values to tick. The header menu has the same popup under **Filter…**. It is on
 The [filter row](?path=/docs/data-grid-sorting-filtering-filter-row--docs) and `setFilterModel`
 work without this module.
 
+## Try it
+
+The popup on the grid and on Customer, and the date tree on the grid and on Date. Open the Date
+filter to see the tree.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
 The popup holds:
@@ -31,7 +40,13 @@ The popup holds:
 
 Ticking values gives an `in` filter. With a condition as well, the filter is
 `{ op: 'and', conditions: [condition, { op: 'in', values }] }`, so `getFilterModel()` and
-`setFilterModel()` save and restore it, and the popup reads it back when it opens again.
+`setFilterModel()` save and restore it, and the popup reads it back when it opens again. The
+filter row and the popup edit the same filter.
+
+The popup sets a column filter, so `getFilterModel`, `setColumnFilter`, `beforeFilter` and
+`filterChanged` apply: see [Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs).
+With a `dataSource` the grid does not have every row: set `filterValues` on a column to give its
+list.
 
 ## Combined filters
 
@@ -56,17 +71,25 @@ grid.setColumnFilter('qty', {
 ```
 
 - The model is `{ op: 'multi', filters }`: one entry per part, in the order of `filterParts`,
-  `null` for a part that does not filter. A `'text'` part on a number or date column matches the
-  shown (formatted) text.
+  `null` for a part that does not filter. A popup with nothing set in any part clears the
+  filter. A `'text'` part on a number or date column matches the shown (formatted) text.
 - The value list shows the values left by the other columns' filters and the column's own
   condition parts, as they were when the popup opened.
 - The filter row edits the first condition part (or the values, when there is none) and keeps
   the others.
+- A plain filter set by code on such a column (`{ op: 'in', … }`, a condition) shows in the
+  values part or the first condition part.
+- It is saved in the state like any column filter and works in an advanced filter condition. A
+  `dataSource` gets it as it is in `filter`: test each part that is not `null` as the kind of
+  its `filterParts` entry.
+- The headings are `filterPartText`, `filterPartNumber`, `filterPartDate` and
+  `filterPartValues` in `localeText`. Each part is a `role="group"` labelled by its heading,
+  with the class `gn-fm-part gn-fm-part-<kind>`.
 
 ## Date tree
 
 `filterTree: true` on a date column, or on the grid for every date column, lists the values as
-years → months → days instead of one long list of dates.
+years → months → days, as Excel does, instead of one long list of dates. It is off by default.
 
 <Canvas of={Stories.DateTree} />
 
@@ -80,16 +103,22 @@ createGrid(el, {
 });
 ```
 
-- Years and months have tri-state check marks: ticking one ticks every day in it. Counts are the
-  rows below each entry.
-- Month names come from `Intl.DateTimeFormat` in the grid's `locale`. Values on the same day at
-  different times are one day.
-- The search box keeps the years, months and days that match ("2024", "march", a date as the
-  column shows it).
-- Keyboard: ↑ / ↓ move, → opens or goes in, ← closes or goes to the parent, Home / End, Space
-  ticks.
-- The filter is still `{ op: 'in', values }`, so the saved state and a `dataSource` see no
-  difference.
+- Years and months have tri-state check marks: ticked, unticked, or mixed when some of their
+  days are ticked. Ticking a year or a month ticks every day in it. Counts are the rows below
+  each entry.
+- Months are named by `Intl.DateTimeFormat` in the grid's `locale` ("März" in `de-DE`), years
+  and days too ("2024年", "5日" in `ja-JP`). Values on the same day at different times are one
+  day. Blanks and values that are not dates follow the years as entries of their own.
+- Years start closed; a single year starts open.
+- The search box keeps the years, months and days that match, and the branches leading to them,
+  opened: a year ("2024"), a month name ("march" finds March of every year) or a date as the
+  column shows it. **(Select all)**, the check marks and the counts then act on the days shown.
+- The filter is still `{ op: 'in', values }` with the ticked values, so `getFilterModel()`, the
+  saved state, a `dataSource`'s request and the filter builder see no difference. With a
+  `dataSource` the tree is built from `filterValues`; in a combined filter it is the values
+  part.
+- Restyle it with `.gn-fm-tree`, `.gn-fm-tree-item` and `.gn-fm-twisty`; the indent is
+  `--gn-fm-level` × 16 px.
 
 ## Opening and turning off
 
@@ -99,32 +128,50 @@ button and popup, and on the grid hides them all. `filter: false` on a column hi
 
 <Canvas of={Stories.TurnedOff} />
 
+Texts are in `localeText` (`filterSelectAll`, `filterBlanks`, `opContains`, `filterPartText`,
+…).
+
+## Keyboard
+
+- Alt+Down on a focused header opens its popup.
+- In the popup, Enter applies (as **OK**) and Esc closes (as **Cancel**).
+- The date tree is a WAI-ARIA tree (`role="tree"`, named like the list) and one Tab stop: ↑ / ↓
+  move, → opens a year or month and then goes into it, ← closes it or goes to its parent
+  (mirrored right to left), Home / End go to the first and last entry, Space ticks. Each entry is
+  a `treeitem` with `aria-level`, `aria-setsize`, `aria-posinset`, `aria-expanded` and
+  `aria-checked` (`mixed` for a partly ticked one).
+
+## State
+
+What the popup sets is a column filter: `getState()` keeps it in `filter`, and `persistState`
+saves it by default. Whether a popup is open is not saved.
+
+<ApiState pick={['filter']} />
+
 ## Reference
 
 ### Grid options
 
-| Option       | Type      | Default | Description                                     |
-| ------------ | --------- | ------- | ----------------------------------------------- |
-| `filterMenu` | `boolean` | `true`  | A filter button on each header opens the popup. |
-| `filterTree` | `boolean` | `false` | Date columns list their values as a year tree.  |
+<ApiTable of="GridOptions" pick={['filterMenu', 'filterTree']} />
 
 ### Column options
 
-| Option         | Type                                                           | Description                                                            |
-| -------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `filterMenu`   | `boolean`                                                      | `false` hides this column's filter button and popup.                   |
-| `filter`       | `'text' \| 'number' \| 'date' \| 'select' \| 'multi' \| false` | `'multi'` combines several filters in the popup.                       |
-| `filterParts`  | `Array<'text' \| 'number' \| 'date' \| 'values'>`              | The parts of a `'multi'` filter, in order.                             |
-| `filterTree`   | `boolean`                                                      | On a date column: the year tree. Default: the grid's `filterTree`.     |
-| `filterValues` | `unknown[]`                                                    | Values for the list. With a `dataSource` the list shows only when set. |
+<ApiTable
+  of="ColumnDef"
+  pick={['filterMenu', 'filter', 'filterParts', 'filterTree', 'filterValues']}
+/>
 
 ### Methods
 
-| Method                       | Description                                                  |
-| ---------------------------- | ------------------------------------------------------------ |
-| `openFilterMenu(colId, at?)` | Opens the column's popup, under its header or at `{ x, y }`. |
-| `closeFilterMenu()`          | Closes it.                                                   |
+<ApiMethods pick={['openFilterMenu', 'closeFilterMenu']} />
 
-The popup sets a column filter, so `getFilterModel`, `setColumnFilter`, `beforeFilter` and
-`filterChanged` apply: see [Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs).
-Texts are in `localeText` (`filterSelectAll`, `filterBlanks`, `opContains`, `filterPartText`, …).
+## Related
+
+- [Filter row](?path=/docs/data-grid-sorting-filtering-filter-row--docs): inputs under the
+  header that edit the same filter.
+- [Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs): the conditions the
+  popup writes.
+- [Filter builder](?path=/docs/data-grid-sorting-filtering-filter-builder--docs): a filter across
+  columns.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) and
+  [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

@@ -21,13 +21,10 @@ export interface ClipboardHtml {
 
 // @public
 export interface ClipboardHtmlCell {
-    // (undocumented)
     colSpan?: number;
     covered?: boolean;
-    // (undocumented)
     format?: CellFormat | null;
     num?: number;
-    // (undocumented)
     rowSpan?: number;
     // Warning: (ae-forgotten-export) The symbol "RichTextRun" needs to be exported by the entry point clipboard-html.d.ts
     runs?: RichTextRun[];

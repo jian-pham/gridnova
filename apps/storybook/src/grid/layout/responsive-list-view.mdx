@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './responsive-list-view.stories';
 
 <Meta of={Stories} />
@@ -16,10 +17,18 @@ each row as a card with your own renderer. Both follow the grid's own width, not
 The one module does both: it measures the grid and switches columns or cards. Without it,
 `responsive` and `listView` do nothing.
 
+## Try it
+
+Change the options, then narrow the grid with the buttons above it.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Responsive columns
 
-`responsive: true`: when the columns do not fit, they hide one by one, and a **+** column at the
-start opens a panel under the row with the hidden columns' names and values.
+`responsive: true` fits the columns to narrow grids instead of scrolling sideways: when they do
+not fit, columns hide one by one, and a **+** column at the start opens a panel under the row
+with the hidden columns' names and values.
 
 <Canvas of={Stories.Responsive} />
 
@@ -34,21 +43,28 @@ createGrid(el, {
 });
 ```
 
-- With a `hidingPriority` on some column, only those columns hide, lowest first. Without any, the
-  scrolling (not pinned) data columns hide from the last one.
+- Columns are measured at the width they ask for (`width`, or the width set by hand), before
+  `fitColumns` grows the ones left to fill the grid.
+- With a `hidingPriority` on some column, only those columns hide, lowest first (on a tie, the
+  later column first). Without any, the scrolling (not pinned) data columns hide from the last
+  one.
 - The column with the tree or group toggles never hides, and one data column always stays.
-- Columns come back as room comes back. Columns the user hid stay hidden; the grid's own hiding is
-  not part of `getState()` and does not change `getColumns()`.
-- The + opens with a click, or with Enter, Space or → on the focused + cell; `rowDetailToggled`
-  fires. The values show as the cells would and follow edits; they are not edited there.
-- The quick filter and the exports still include the hidden columns; copy takes the cells on
-  screen. With `detailRenderer` too, the + opens both.
+- Columns come back as room comes back. Columns the user hid stay hidden; the grid's own hiding
+  does not change `getColumns()`.
+- The + opens with a click, or with Enter, Space or → on the focused + cell, and closes with
+  Enter, Space or ←; `rowDetailToggled` fires. The values show as the cells would (formatter,
+  renderer, check box) and follow edits; they are not edited there.
+- The quick filter and the exports (CSV, Excel, PDF, print) still include the hidden columns;
+  copy takes the cells on screen.
+- With `detailRenderer` too, the + opens both: the hidden values first, then the detail content
+  (at its `detailHeight`; see [Master–detail](?path=/docs/data-grid-rows-master-detail--docs)).
 
 ## List view
 
 `listView` shows each row as a card drawn by `renderer`. The grid keeps sorting, filters, the
-quick filter, grouping and tree data, selection, the keyboard (↑ ↓ move between cards),
-pagination and virtual scrolling.
+quick filter, grouping and tree data (group rows keep their toggle), selection (click, the
+checkbox column, Shift and Ctrl), the keyboard (↑ ↓ move between cards), pagination and virtual
+scrolling.
 
 <Canvas of={Stories.ListView} />
 
@@ -66,52 +82,59 @@ createGrid(el, {
 
 - `renderer({ data, node, rowIndex, api })` returns an element, `{ html }` (not sanitized),
   `{ mount }` (a framework component; the React and Vue wrappers take components) or text.
-- `rowHeight` defaults to three table rows; `'auto'` measures each card as it comes into view.
-  Group rows keep the table's row height.
+- `rowHeight` defaults to three table rows (102 px at the default `rowHeight`); `'auto'`
+  measures each card as it comes into view. Group rows keep the table's row height.
 - The header, filter row and footer are hidden while cards show; the checkbox column stays. Use
   the [toolbar](?path=/docs/data-grid-layout-toolbar--docs), the
   [side panel](?path=/docs/data-grid-layout-side-panel--docs) or the API for sorting and filters.
   Cells are not edited in a card (use `openRowForm`).
+- Exports, the quick filter and `getColumns()` still work on the columns.
 
 ## Breakpoint
 
-With `breakpoint`, the grid shows cards below that width in pixels and the table from it up.
-`listViewChanged` (`active`) fires when it switches; `grid.isListView()` says which is shown.
+With `breakpoint`, the grid shows cards below that width in pixels and the table from it up;
+without it, cards always. The width is the grid's own, so a grid in a narrow side panel switches
+too. `listViewChanged` (`active`) fires when it switches; `grid.isListView()` says which is shown.
 
 <Canvas of={Stories.Breakpoint} />
+
+## State
+
+Nothing on this page is part of `getState()`: columns hidden for the width are not saved as
+hidden, and whether cards show is not saved either.
 
 ## Reference
 
 ### Grid options
 
-| Option       | Type                                                      | Default | Description                   |
-| ------------ | --------------------------------------------------------- | ------- | ----------------------------- |
-| `responsive` | `boolean`                                                 | `false` | Hide columns that do not fit. |
-| `listView`   | `{ renderer, breakpoint?, rowHeight?: number \| 'auto' }` |         | Rows as cards.                |
+<ApiTable of="GridOptions" pick={['responsive', 'listView']} />
+
+### `ListViewOptions`
+
+<ApiTable of="ListViewOptions" />
 
 ### Column options
 
-| Option           | Type     | Description                                   |
-| ---------------- | -------- | --------------------------------------------- |
-| `hidingPriority` | `number` | Lowest hides first; columns without one stay. |
+<ApiTable of="ColumnDef" pick={['hidingPriority']} />
 
 ### Methods
 
-| Method                  | Description                              |
-| ----------------------- | ---------------------------------------- |
-| `getResponsiveHidden()` | Ids of the columns hidden for the width. |
-| `isListView()`          | Whether cards are shown.                 |
+<ApiMethods pick={['getResponsiveHidden', 'isListView']} />
 
 ### Events
 
-| Event                      | Payload        | Cancelable |
-| -------------------------- | -------------- | ---------- |
-| `responsiveColumnsChanged` | `hidden`       | no         |
-| `rowDetailToggled`         | `node`, `open` | no         |
-| `listViewChanged`          | `active`       | no         |
+<ApiEvents pick={['responsiveColumnsChanged', 'rowDetailToggled', 'listViewChanged']} />
 
 ### Styling
 
 `.gn-expand-toggle`, `.gn-responsive-detail`, `.gn-responsive-label`, `.gn-responsive-value`;
 `.gn-list-view` (on the root) and `.gn-cell-list` (each card's cell). Texts:
-`localeText.responsiveExpand`, `responsiveCollapse`, `responsiveDetailLabel`.
+`localeText.responsiveExpand` and `responsiveCollapse` (the + button's name) and
+`responsiveDetailLabel` (the panel's).
+
+## Related
+
+- [Moving & hiding columns](?path=/docs/data-grid-columns-moving-hiding-columns--docs): columns the user hides.
+- [Master–detail](?path=/docs/data-grid-rows-master-detail--docs): detail panels under rows.
+- [Toolbar](?path=/docs/data-grid-layout-toolbar--docs): search and menus when the header is gone.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

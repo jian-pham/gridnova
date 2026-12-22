@@ -64,6 +64,7 @@ import { chartSources, type ChartSource } from '../../ui/RangeChart';
 import { SLOTS } from '../../ui/chartParts';
 import { cellImages } from '../../export/cellLook';
 import { cellLink, linkable } from '../../export/links';
+import { TIMELINE_COLOR, timelineCells } from '../../export/timelineCells';
 
 /** The defined names of an exported sheet: one by its name, and all the file can hold. */
 interface ExportNames {
@@ -193,6 +194,7 @@ export class ExportService<T> {
     const lines: string[][] = [cols.map((c) => c.header)];
     const rows = this.rows(o);
     const spans = this.rowSpans(cols, rows);
+    const timelines = timelineCells(cols, rows, this.g.opts.locale);
     rows.forEach((node, i) => {
       lines.push(
         cols.map((c) => {
@@ -203,6 +205,8 @@ export class ExportService<T> {
             if (v === undefined || v === null) return '';
             return formatted ? this.format(c, v) : String(v);
           }
+          const timeline = timelines.get(c);
+          if (timeline) return timeline(node).text;
           const v = c.valueOf(node);
           if (formatted) return this.format(c, v, node);
           if (v === null || v === undefined) return '';
@@ -727,7 +731,11 @@ export class ExportService<T> {
     const linked = cols.map((c) => linkable(g, c));
     const anyLinked = linked.some(Boolean);
     const hyperlinks: NonNullable<XlsxSheet['hyperlinks']> = [];
+    // timeline columns: each row's dates, as text
+    const timelines = timelineCells(cols, list, g.opts.locale);
     const cell = (c: Column<T>, node: RowNode<T>): XlsxCell => {
+      const timeline = timelines.get(c);
+      if (timeline) return timeline(node).text || null;
       const v = c.valueOf(node);
       const fx = formulaOf?.(node, c, first + rows.length);
       if (!fx) return value(c, v, node);
@@ -1101,6 +1109,8 @@ export class ExportService<T> {
     const spans = this.rowSpans(cols, list);
     // link cells: the PDF and Word files link them, the printed page too
     const linked = cols.map((c) => linkable(g, c));
+    // timeline columns: the dates, and the bar for the PDF and the printed page to draw
+    const timelines = timelineCells(cols, list, g.opts.locale);
     for (const [i, node] of list.entries()) {
       if (node.group) {
         const grp = node.group;
@@ -1124,6 +1134,13 @@ export class ExportService<T> {
             // a row span prints once, over its rows: the rows under it point back to it
             if (runs && runs.start[i] !== i) return { text: '', spanned: true };
             const rowSpan = runs ? runs.end[i] - i + 1 : 1;
+            const timeline = timelines.get(c)?.(node);
+            if (timeline) {
+              const { text, bar } = timeline;
+              return bar
+                ? { text, bar, indent: indent(node, c) }
+                : { text, indent: indent(node, c) };
+            }
             const v = c.valueOf(node);
             const format = withFormats ? g.formats.of(node, c.colId) : undefined;
             // a cell's own number format (from an Excel import) before the column's
@@ -1218,7 +1235,20 @@ ${css}</style></head><body>${body}</body></html>`;
     const indents = new Set<number>();
     // the looks of rich text runs as classes too
     const runLooks = new Map<string, number>();
+    // timeline bars as classes too: their place and colour
+    const bars = new Map<string, number>();
+    const barHtml = (b: NonNullable<PrintCell['bar']>, text: string) => {
+      const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
+      const css = b.milestone
+        ? `left: ${pct(b.from)}; background: ${b.color ?? TIMELINE_COLOR};`
+        : `left: ${pct(b.from)}; width: ${pct(b.to - b.from)};${b.summary ? '' : ` background: ${b.color ?? TIMELINE_COLOR};`}`;
+      let n = bars.get(css);
+      if (n === undefined) bars.set(css, (n = bars.size));
+      const kind = b.milestone ? ' tl-milestone' : b.summary ? ' tl-summary' : '';
+      return `<div class="tl"><span class="tl-bar${kind} b-${n}" role="img" aria-label="${html(text)}"></span></div>`;
+    };
     const content = (c: PrintCell) => {
+      if (c.bar) return barHtml(c.bar, c.text);
       if (!c.runs) return html(c.text);
       return c.runs
         .map((run) => {
@@ -1267,7 +1297,16 @@ tr.total td { font-weight: 700; border-top: 2px solid #000; }
 ${[...indents].map((n) => `.i-${n} { padding-left: ${8 + n}px; }`).join('\n')}
 ${[...looks].map(([css, n]) => `td.f-${n} { ${css} }`).join('\n')}
 ${[...runLooks].map(([css, n]) => `span.r-${n} { ${css} }`).join('\n')}
-`;
+${
+  bars.size
+    ? `.tl { position: relative; height: 1.35em; }
+.tl-bar { position: absolute; top: 20%; bottom: 20%; min-width: 1px; border-radius: 2px; }
+.tl-summary { top: 40%; bottom: 40%; background: #444; }
+.tl-milestone { width: 0.7em; margin-left: -0.35em; transform: rotate(45deg) scale(0.7); top: 0; bottom: 0; }
+${[...bars].map(([css, n]) => `.b-${n} { ${css} }`).join('\n')}
+`
+    : ''
+}`;
     return {
       title,
       css,

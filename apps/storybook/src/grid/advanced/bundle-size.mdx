@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './bundle-size.stories';
 
 <Meta of={Stories} />
@@ -6,8 +7,11 @@ import * as Stories from './bundle-size.stories';
 # Bundle size & the lite entry
 
 `gridnova` brings every feature. `gridnova/lite` is the same grid without the heavy features
-(Excel, PDF and Word files, charts, pivot, the formula functions, AI hooks, the rich clipboard):
-each of those is a module the app imports and passes in, so an app pays only for what it uses.
+(Excel, PDF and Word files, charts, pivot, the formula functions, AI hooks, the rich clipboard,
+the timeline): each of those is a module the app imports and passes in, so an app pays only for
+what it uses. Rows, columns, sorting, filters, selection, editing and its controls, keyboard,
+ARIA, themes, grouping, tree data, server data, CSV export and import and printing all stay in
+the lite grid.
 
 | Entry                     | What it holds                                      |
 | ------------------------- | -------------------------------------------------- |
@@ -41,6 +45,10 @@ registerModules(excelModule); // once, at start-up
 Storybook imports `gridnova` (aliased to the sources), so every story has every module; the
 stories cannot show a lite grid on its own.
 
+`gridnova/modules` exports every module and helper at once (`allModules` too); with a bundler
+that drops unused code, importing one module from there costs the same as from its own entry
+point.
+
 ## A missing module throws
 
 A method whose module the grid does not have throws an error that names the import to add:
@@ -51,93 +59,115 @@ gridnova: the pdf module (PDF export) is not registered for this grid. Add
 ```
 
 So do the options that need a module at creation (`smartPaste`, `queryAssistant`, a column with
-`ai`). The toolbar's Export menu lists only the formats the grid can write.
+`ai`). The toolbar's Export menu lists only the formats the grid can write, unless its
+`exportFormats` names them.
 
 - **Formulas without `formulaModule`** still work out operators, references, names and functions
   added with `registerFunction`; a built-in function gives `#NAME?`, and the grid warns once in
-  the console.
+  the console when its columns use formulas. The formula functions are shared: once a grid got
+  `formulaModule`, every grid has them.
 - **Copy without `clipboardHtmlModule`** puts only text on the clipboard, and paste reads only
   text (no formats, no HTML tables).
 - Importing `gridnova` anywhere in an app registers every module, for its lite grids too.
 
 ## The modules
 
-| Module                | Entry                             | In `gridnova/lite` | Brings                                           |
-| --------------------- | --------------------------------- | ------------------ | ------------------------------------------------ |
-| `excelModule`         | `gridnova/modules/excel`          | no                 | Excel export and workbooks, `.xlsx` import       |
-| `pdfModule`           | `gridnova/modules/pdf`            | no                 | PDF export                                       |
-| `wordModule`          | `gridnova/modules/word`           | no                 | Word export                                      |
-| `chartsModule`        | `gridnova/modules/charts`         | no                 | Range and pivot charts                           |
-| `pivotModule`         | `gridnova/modules/pivot`          | no                 | Pivot mode                                       |
-| `formulaModule`       | `gridnova/modules/formulas`       | no                 | The built-in functions (SUM, IF, VLOOKUP, …)     |
-| `clipboardHtmlModule` | `gridnova/modules/clipboard-html` | no                 | Copying and pasting HTML tables with formats     |
-| `aiModule`            | `gridnova/modules/ai`             | no                 | AI columns, smart paste, `ask`, agent tools      |
-| `formulaEngineModule` | `gridnova/modules/formula-engine` | yes                | The formula parser and evaluator                 |
-| `rowFormModule`       | `gridnova/modules/row-form`       | yes                | The row form                                     |
-| `importModule`        | `gridnova/modules/import`         | yes                | `importFile`, `importRows`, `openImportDialog`   |
-| `findModule`          | `gridnova/modules/find`           | yes                | Find and replace                                 |
-| `exportModule`        | `gridnova/modules/export`         | yes                | CSV, print, and the base of the file exports     |
-| `sheetModule`         | `gridnova/modules/sheet`          | yes                | Insert and delete rows and columns               |
-| `serverRowsModule`    | `gridnova/modules/server-rows`    | yes                | `dataSource`                                     |
-| `flashModule`         | `gridnova/modules/flash`          | yes                | Cell flash                                       |
-| `alignedGridsModule`  | `gridnova/modules/aligned-grids`  | yes                | Aligned grids                                    |
-| `responsiveModule`    | `gridnova/modules/responsive`     | yes                | Responsive columns                               |
-| `lazyTreeModule`      | `gridnova/modules/lazy-tree`      | yes                | Tree children loaded when a row opens            |
-| `filterBuilderModule` | `gridnova/modules/filter-builder` | yes                | The filter builder dialog                        |
-| `columnWidthModule`   | `gridnova/modules/column-width`   | yes                | The "Column width…" dialog                       |
-| `noteEditorModule`    | `gridnova/modules/note-editor`    | yes                | Editing cell notes                               |
-| `sidePanelModule`     | `gridnova/modules/side-panel`     | yes                | The side panel                                   |
-| `toolbarModule`       | `gridnova/modules/toolbar`        | yes                | The toolbar                                      |
-| `groupPanelModule`    | `gridnova/modules/group-panel`    | yes                | The group panel                                  |
-| `statusBarModule`     | `gridnova/modules/status-bar`     | yes                | The status bar and the question input            |
-| `liveViewportModule`  | `gridnova/modules/live-viewport`  | yes                | Live values for the rows in view                 |
-| `filterMenuModule`    | `gridnova/modules/filter-menu`    | yes                | The column filter popup                          |
-| `editorsModule`       | `gridnova/modules/editors`        | yes                | The calendar and the rich editors                |
-| `renderersModule`     | `gridnova/modules/renderers`      | yes                | Renderers by name (`rating`, `image`, `tags`, …) |
+| Module                | Entry                             | In `gridnova/lite` | Brings                                                                                           |
+| --------------------- | --------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------ |
+| `excelModule`         | `gridnova/modules/excel`          | no                 | Excel export and workbooks, `.xlsx` import (`importFile`, `importWorkbook`, `readXlsx`, …)       |
+| `pdfModule`           | `gridnova/modules/pdf`            | no                 | PDF export                                                                                       |
+| `wordModule`          | `gridnova/modules/word`           | no                 | Word export                                                                                      |
+| `chartsModule`        | `gridnova/modules/charts`         | no                 | `openChart`, `openPivotChart`, `getChartData`; `pivotChartData`                                  |
+| `pivotModule`         | `gridnova/modules/pivot`          | no                 | Pivot mode (`pivot`, `setPivot`), the drill-down dialog; `serverPivot`, `PivotCache`, …          |
+| `formulaModule`       | `gridnova/modules/formulas`       | no                 | The built-in functions (SUM, IF, VLOOKUP, …); `formulaFunctionNames`                             |
+| `clipboardHtmlModule` | `gridnova/modules/clipboard-html` | no                 | Copying and pasting HTML tables with formats; `toClipboardHtml`, `parseClipboardHtml`            |
+| `aiModule`            | `gridnova/modules/ai`             | no                 | AI columns, smart paste, `ask`, `applyQuery` / `getQuery`, agent tools; `agentToolsAs`           |
+| `timelineModule`      | `gridnova/modules/timeline`       | no                 | The Gantt timeline column (`renderer: 'timeline'`)                                               |
+| `formulaEngineModule` | `gridnova/modules/formula-engine` | yes                | The formula parser and evaluator                                                                 |
+| `rowFormModule`       | `gridnova/modules/row-form`       | yes                | The row form (`openRowForm`, `editType: 'form'`)                                                 |
+| `importModule`        | `gridnova/modules/import`         | yes                | `importFile`, `importRows`, `openImportDialog` (`.xlsx` also needs `excelModule`)                |
+| `findModule`          | `gridnova/modules/find`           | yes                | Find and replace: Ctrl+F / Ctrl+H, `openFind`, `find`, `findNext`, `replace`                     |
+| `exportModule`        | `gridnova/modules/export`         | yes                | CSV, print, and the sheet the file exports write (they need their own module as well)            |
+| `sheetModule`         | `gridnova/modules/sheet`          | yes                | Insert and delete rows and columns, with formulas following the cells; spreadsheet mode needs it |
+| `serverRowsModule`    | `gridnova/modules/server-rows`    | yes                | `dataSource`, `refreshServerRows`, `applyServerTransaction`                                      |
+| `flashModule`         | `gridnova/modules/flash`          | yes                | Cell flash (`flashChanges`, `ColumnDef.flash`, `flashCells`)                                     |
+| `alignedGridsModule`  | `gridnova/modules/aligned-grids`  | yes                | Aligned grids (`alignedGrids`, `setAlignedGrids`)                                                |
+| `responsiveModule`    | `gridnova/modules/responsive`     | yes                | Responsive columns                                                                               |
+| `lazyTreeModule`      | `gridnova/modules/lazy-tree`      | yes                | Tree children loaded when a row opens (`treeData.getChildren`)                                   |
+| `filterBuilderModule` | `gridnova/modules/filter-builder` | yes                | The filter builder dialog; `setAdvancedFilter` works without it                                  |
+| `columnWidthModule`   | `gridnova/modules/column-width`   | yes                | The "Column width…" dialog                                                                       |
+| `noteEditorModule`    | `gridnova/modules/note-editor`    | yes                | Editing cell notes (notes show without it)                                                       |
+| `sidePanelModule`     | `gridnova/modules/side-panel`     | yes                | The side panel                                                                                   |
+| `toolbarModule`       | `gridnova/modules/toolbar`        | yes                | The toolbar                                                                                      |
+| `groupPanelModule`    | `gridnova/modules/group-panel`    | yes                | The group panel                                                                                  |
+| `statusBarModule`     | `gridnova/modules/status-bar`     | yes                | The status bar and the question input                                                            |
+| `liveViewportModule`  | `gridnova/modules/live-viewport`  | yes                | Live values for the rows in view (`viewportSource`)                                              |
+| `filterMenuModule`    | `gridnova/modules/filter-menu`    | yes                | The column filter popup; the filter row works without it                                         |
+| `editorsModule`       | `gridnova/modules/editors`        | yes                | The calendar for `date` columns (else the browser's date input) and the rich editors             |
+| `renderersModule`     | `gridnova/modules/renderers`      | yes                | Renderers by name (`rating`, `image`, `tags`, …; `sparkline` and `bar` need none)                |
 
 The modules marked "yes" were part of the grid before the split, so `gridnova/lite` registers
 them to keep apps on it working. The grid is being split further (`docs/MODULES.md`).
 
 ## Sizes
 
-An app that only calls `createGrid`, bundled with esbuild (ES modules, unused code dropped,
-minified). `pnpm --filter gridnova size` measures it and fails when an entry grows past its
-budget.
+An app that only calls `createGrid`, bundled with esbuild from the source (ES modules, unused
+code dropped, minified). `pnpm --filter gridnova size` (also part of `pnpm test`) measures it
+and fails when an entry is larger than its budget in `packages/core/size-budget.json` (the size
+when set, plus 5 %). KB are 1,024 bytes; gzip at level 9.
 
-| Entry point                             | Minified |     Gzip |
-| --------------------------------------- | -------: | -------: |
-| `gridnova`                              | 723.7 KB | 241.3 KB |
-| `gridnova/lite`                         | 533.0 KB | 171.4 KB |
-| `gridnova/lite` + `excelModule`         | 590.7 KB | 193.5 KB |
-| `gridnova/lite` + `pdfModule`           | 555.2 KB | 181.5 KB |
-| `gridnova/lite` + `wordModule`          | 546.4 KB | 176.8 KB |
-| `gridnova/lite` + `chartsModule`        | 568.0 KB | 184.6 KB |
-| `gridnova/lite` + `pivotModule`         | 542.8 KB | 175.5 KB |
-| `gridnova/lite` + `formulaModule`       | 557.6 KB | 180.0 KB |
-| `gridnova/lite` + `clipboardHtmlModule` | 542.0 KB | 174.9 KB |
-| `gridnova/lite` + `aiModule`            | 562.1 KB | 180.0 KB |
-| `gridnova/locales/vi` (one translation) |  17.7 KB |   5.3 KB |
+| Entry point                                         | Minified |     Gzip |
+| --------------------------------------------------- | -------: | -------: |
+| `gridnova`, before the split (round 6)              | 725.4 KB | 241.6 KB |
+| `gridnova`                                          | 723.7 KB | 241.3 KB |
+| `gridnova/lite`                                     | 533.0 KB | 171.4 KB |
+| `gridnova/lite` + `excelModule`                     | 590.7 KB | 193.5 KB |
+| `gridnova/lite` + `pdfModule`                       | 555.2 KB | 181.5 KB |
+| `gridnova/lite` + `wordModule`                      | 546.4 KB | 176.8 KB |
+| `gridnova/lite` + `chartsModule`                    | 568.0 KB | 184.6 KB |
+| `gridnova/lite` + `pivotModule`                     | 542.8 KB | 175.5 KB |
+| `gridnova/lite` + `formulaModule`                   | 557.6 KB | 180.0 KB |
+| `gridnova/lite` + `clipboardHtmlModule`             | 542.0 KB | 174.9 KB |
+| `gridnova/lite` + `aiModule`                        | 562.1 KB | 180.0 KB |
+| `gridnova/lite` + every module (`gridnova/modules`) | 723.7 KB | 241.8 KB |
+| `gridnova/locales/vi` (one translation)             |  17.7 KB |   5.3 KB |
 
-The lite grid is about 29 % smaller gzipped. What it still holds is mostly the grid itself and
-the modules it registers; splitting those out further is not done yet.
+The lite grid is 26 % smaller (29 % gzipped) than the full one, and a module costs about what it
+brings. What `gridnova/lite` still holds is the grid itself and the features that stay in it:
+the largest parts are the body and the row and column models, the CSV and print export with the
+code they share with the file writers (about 27 KB), merged cells, freeze panes and named ranges
+(about 17 KB), the date picker (about 14 KB), the side panel, server rows and the English texts
+(about 12 KB each). Grids built for size alone (about 100 KB) carry far less; splitting further
+is not done yet.
 
 ## Limits
 
-- `gridnova/lite` and the modules are ES modules only (no `require`).
+- `gridnova/lite` and the modules are ES modules only (no `require`): they share their code with
+  each other and with `gridnova` through chunk files, which a CommonJS build cannot do.
+- `gridnova`'s and `gridnova/lite`'s entry files are listed in `sideEffects` (package.json):
+  their import registers modules, which a bundler must keep.
 - The framework packages (`gridnova-react`, `-vue`, `-angular`, `-svelte`, `-element`) import
   `gridnova`, so they have every module; they have no lite build.
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option    | Type           | Description                                     |
-| --------- | -------------- | ----------------------------------------------- |
-| `modules` | `GridModule[]` | Modules for this grid; read when it is created. |
+<ApiTable of="GridOptions" pick={['modules']} />
 
 ### Functions
 
-| Function                      | Description                                       |
-| ----------------------------- | ------------------------------------------------- |
-| `registerModules(...modules)` | Registers modules for every grid made afterwards. |
-| `allModules`                  | Every feature module (what `gridnova` registers). |
+<ApiType name="registerModules" />
+<ApiType name="allModules" />
+<ApiType name="GridModule" />
+
+## Related
+
+- [Extending](?path=/docs/data-grid-advanced-extending--docs): plugins and registered renderers.
+- [Performance](?path=/docs/data-grid-advanced-performance--docs): speed rather than size.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and
+  [Types](?path=/docs/api-reference-types--docs) in the API reference.

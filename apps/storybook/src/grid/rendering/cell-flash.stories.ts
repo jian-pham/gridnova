@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { money, mount, params, seeded, type Row } from '../../support';
 
 // The guide is cell-flash.mdx; these are the demos it shows.
@@ -27,6 +28,40 @@ function tick(rnd: () => number, rows: Row[]): Row[] {
       return { ...r };
     });
 }
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['flashChanges', 'flashDuration'], {
+    args: { flashChanges: true, flashDuration: 1000 },
+  }),
+  controlsFor('ColumnDef', ['flash'], { prefix: 'volume.', category: 'Volume column' }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls. The grid options apply to every column; flash on Volume overrides flashChanges for that column.',
+    [{ flashChanges: false, 'volume.flash': true }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const rows = quotes();
+      const rnd = seeded(5);
+      const grid = s.grid<Row>(
+        {
+          ...gridArgs(args),
+          columns: quoteColumns.map((c) =>
+            'field' in c && c.field === 'volume' ? { ...c, ...argsWith(args, 'volume.') } : c,
+          ),
+          rowData: rows.map((r) => ({ ...r })),
+          getRowId: (r) => r.id,
+        },
+        { height: 380 },
+      );
+      s.every(1000, () => grid.applyTransaction({ update: tick(rnd, rows) }));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

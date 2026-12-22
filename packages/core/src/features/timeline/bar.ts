@@ -5,12 +5,12 @@ import type { CellParams, RowNode, TimelineOptions } from '../../types';
 import { el } from '../../ui/elements';
 import { getPath, toNumber } from '../../utils/value';
 import {
-  dateText,
   dayNumber,
   dayOf,
   dayWidth,
   rangeOf,
   spanOf,
+  spanText,
   writeLike,
   type Range,
   type Span,
@@ -20,6 +20,9 @@ import { isLate, typeText } from './linkMath';
 import { canLinkTo, startLink } from './linkEdit';
 import { criticalOf } from './critical';
 import { calendarOf, hasCalendar, toWorkSpan, type Calendar } from './calendar';
+
+/** The connector dot's width (`.gn-timeline-connector`). */
+const DOT = 10;
 
 /** Below this many pixels a day, days off are not shaded: the stripes would be noise. */
 const OFF_MIN = 3;
@@ -73,9 +76,7 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
 
   const color = typeof o.color === 'function' ? o.color(p.row) : o.color;
   const label = labelOf(o, p.row);
-  const dates = span.milestone
-    ? dateText(span.start, g.opts.locale)
-    : `${dateText(span.start, g.opts.locale)} – ${dateText(lastDay(span), g.opts.locale)}`;
+  const dates = spanText(span, g.opts.locale);
 
   // the arrows are drawn for the eye: the name says which tasks this one waits for
   const after = o.dependsOn ? waitsFor(g, o, p.node, span) : null;
@@ -118,7 +119,9 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
   if (!span.summary && o.dependsOn && linkable(g, col)) {
     // a dot past the end: drawn from, it links a task that waits for this one
     const dot = el('span', 'gn-timeline-connector', box);
-    dot.style.left = `${x(span.end) + (span.milestone ? 8 : 2)}px`;
+    // past the end; inside it when the end is at the column's edge, where it would be cut off
+    const past = x(span.end) + (span.milestone ? 8 : 2);
+    dot.style.left = `${past + DOT <= col.width ? past : Math.max(0, col.width - DOT - 1)}px`;
     dot.title = g.text('timelineLinkFrom');
     dot.setAttribute('aria-hidden', 'true');
     dot.addEventListener('pointerdown', (e) => startLink(g, col, p.node, dot, e));
@@ -149,11 +152,6 @@ function waitsFor<T>(
     if (s && isLate(type, lag, toWorkSpan(cal, s), toWorkSpan(cal, span))) late = true;
   }
   return { names, late };
-}
-
-/** The last day a span covers, for people: an end without a time is its own day. */
-function lastDay(span: Span): number {
-  return span.end === Math.floor(span.end) && span.end > span.start ? span.end - 1 : span.end;
 }
 
 /**
@@ -222,9 +220,7 @@ export function timelineKey<T>(g: GridCore<T>, p: CellParams<T>, e: KeyboardEven
   const now = spanOf(o, p.node);
   if (now) {
     const label = labelOf(o, p.node.data);
-    const dates = now.milestone
-      ? dateText(now.start, g.opts.locale)
-      : `${dateText(now.start, g.opts.locale)} – ${dateText(lastDay(now), g.opts.locale)}`;
+    const dates = spanText(now, g.opts.locale);
     g.announcer.announce(label ? `${label}: ${dates}` : dates);
   }
   return true;

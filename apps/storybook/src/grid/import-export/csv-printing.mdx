@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './csv-printing.stories';
 
 <Meta of={Stories} />
@@ -17,6 +18,13 @@ need it as well.
 | -------- | ------------------------- | ------------- | ------------------ |
 | `export` | `gridnova/modules/export` | yes           | yes                |
 
+## Try it
+
+The options of `getCsv`, live: the log shows the first lines of the text.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
 <Canvas of={Stories.Basic} />
@@ -29,7 +37,9 @@ const text = grid.getCsv(); // the same text
 ## Export options
 
 The options are shared by every export. CSV writes formatted text by default (`formatted:
-true`); `formatted: false` writes the raw values.
+true`); `formatted: false` writes the raw values. `columns` defaults to every visible data
+column, in the grid's order. `includeHiddenRows: true` also writes the rows hidden by
+`hideRows`, in their place; the footer totals stay those of the rows shown.
 
 <Canvas of={Stories.Options} />
 
@@ -42,17 +52,22 @@ grid.getCsv({ onlySelected: true }); // the selected range
 ## Group rows
 
 CSV is data to read back, so group rows and total rows are left out by default: the file holds
-the data rows, those of closed groups included, and imports back as they were.
-`includeGroupRows: true` writes the group rows too. A pivot keeps its rows, which are its
-data. Excel, print, PDF and Word write group rows by default.
+the data rows, those of closed groups included, in the grid's order, and `importFile` reads it
+back as they were. `includeGroupRows: true` writes the group rows (label and count, and their
+totals) too. A pivot keeps its rows, which are its data, and server groups keep theirs (the rows
+of a closed server group are not loaded).
+
+Excel, print, PDF and Word write group rows by default; with `includeGroupRows: false` they too
+write the rows of closed groups in their place.
 
 <Canvas of={Stories.Groups} />
 
 ## Printing
 
-`print()` resolves when the print dialog closes. Group rows and the totals row are included and
-numbers stay right-aligned. `includeCellFormats: true` prints the [cell formats](?path=/docs/data-grid-appearance-styling--docs)
-too (default false). `getPrintHtml()` returns the page, for printing your own way.
+`print()` prints through a hidden frame, so the page itself does not change, and resolves when
+the print dialog closes. Column headers, header groups included, repeat at the top of each
+printed page; group rows and the totals row are included and numbers stay right-aligned.
+`getPrintHtml()` returns the page, for printing your own way.
 
 <Canvas of={Stories.Printing} />
 
@@ -61,46 +76,59 @@ await grid.print({ title: 'Orders, May', orientation: 'landscape', fontSize: 10 
 const html = grid.getPrintHtml({ onlySelected: true });
 ```
 
-The print page sets no `style` attribute and works under a strict
+`includeCellFormats: true` prints the [cell formats](?path=/docs/spreadsheet-cell-formats--docs)
+too (default false): bold, italic, underline, text and fill colors, alignment, number formats,
+borders, font names and sizes. A color, border or font that is not a plain CSS value is left
+out. [Rich text](?path=/docs/data-grid-rendering-links-rich-text--docs) prints its runs, with or without
+`includeCellFormats`.
+
+The print page sets no `style` attribute: cell formats and rich text go in as classes of the
+page's stylesheet, so it works under a strict
 [Content Security Policy](?path=/docs/data-grid-advanced-content-security-policy--docs).
 
 The toolbar's Export menu (`toolbar: true`) offers CSV, print and the file formats whose module
 the grid has.
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
 ### Export options
 
-| Option              | Type       | Default             | Description                                 |
-| ------------------- | ---------- | ------------------- | ------------------------------------------- |
-| `fileName`          | `string`   |                     | Download name (`exportCsv`).                |
-| `columns`           | `string[]` | visible             | Column ids to export.                       |
-| `onlySelected`      | `boolean`  | `false`             | Only the selected range.                    |
-| `formatted`         | `boolean`  | `true`              | Formatted text instead of raw values (CSV). |
-| `separator`         | `string`   | `,`                 | The CSV separator.                          |
-| `includeGroupRows`  | `boolean`  | `true`, CSV `false` | Group and total rows.                       |
-| `includeHiddenRows` | `boolean`  | `false`             | Rows hidden by `hideRows`, in their place.  |
+`getCsv`, `exportCsv` and the other exports take these. The options marked Excel are for
+[Excel export](?path=/docs/data-grid-import-export-excel-export--docs) only.
+
+<ApiTable
+  of="ExportOptions"
+  pick={[
+    'fileName',
+    'columns',
+    'onlySelected',
+    'formatted',
+    'separator',
+    'includeGroupRows',
+    'includeHiddenRows',
+    'includeCellFormats',
+  ]}
+/>
 
 ### Print options
 
-The export options except `fileName`, `separator` and `formatted`, plus:
+`print` and `getPrintHtml` take the export options except `fileName`, `sheetName`, `separator`
+and `formatted`, plus:
 
-| Option               | Type                        | Default          | Description              |
-| -------------------- | --------------------------- | ---------------- | ------------------------ |
-| `title`              | `string`                    |                  | Heading above the table. |
-| `orientation`        | `'portrait' \| 'landscape'` | browser's choice | Page orientation.        |
-| `fontSize`           | `number`                    | `11`             | Text size in px.         |
-| `includeCellFormats` | `boolean`                   | `false`          | Print the cell formats.  |
+<ApiTable of="PrintOptions" />
 
 ### Methods
 
-| Method               | Description                                    |
-| -------------------- | ---------------------------------------------- |
-| `getCsv(opts)`       | The CSV text of the displayed rows.            |
-| `exportCsv(opts)`    | Downloads it.                                  |
-| `print(opts)`        | Prints; resolves when the print dialog closes. |
-| `getPrintHtml(opts)` | The page `print()` prints, as HTML.            |
+<ApiMethods pick={['getCsv', 'exportCsv', 'print', 'getPrintHtml']} />
 
-Excel, PDF and Word: see [Excel export](?path=/docs/data-grid-import-export-excel-export--docs),
-[PDF export](?path=/docs/data-grid-import-export-pdf-export--docs) and
-[Word export](?path=/docs/data-grid-import-export-word-export--docs).
+## Related
+
+- [Excel export](?path=/docs/data-grid-import-export-excel-export--docs),
+  [PDF export](?path=/docs/data-grid-import-export-pdf-export--docs) and
+  [Word export](?path=/docs/data-grid-import-export-word-export--docs): the same rows as files.
+- [Importing files](?path=/docs/data-grid-import-export-importing-files--docs): reading CSV back.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

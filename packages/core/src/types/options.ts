@@ -17,19 +17,34 @@ import type { SmartPasteHandler } from './ai';
 import type { ImageLoader } from '../export/images';
 import type { RowFormLayout } from './form';
 
+/** Tree rows (`treeData`): nested (a `children` array) or flat (each row names its parent). */
 export interface TreeDataOptions<T = RowData> {
-  /** Field that holds child rows (nested data). Default `children`. */
+  /**
+   * Field that holds child rows (nested data).
+   * @defaultValue 'children'
+   */
   childrenField?: string;
-  /** Field that holds the parent id (flat data). Used when set. */
+  /**
+   * Field that holds the parent id (flat data). Used when set: the rows are then a flat list,
+   * and rows whose parent is not in the list are top-level rows.
+   */
   parentIdField?: string;
-  /** Field that holds the row id, for `parentIdField`. Default `id`. */
+  /**
+   * Field that holds the row id, the one `parentIdField` refers to.
+   * @defaultValue 'id'
+   */
   idField?: string;
-  /** `true` expands all, a number expands that many levels. */
+  /**
+   * Opens rows when they load: `true` every level, a number that many levels. `expandAll()`,
+   * `collapseAll()` and `toggleNode()` do it from code.
+   * @defaultValue false
+   */
   defaultExpanded?: boolean | number;
   /**
    * Parent rows show, in every column with `aggregate`, the total of the rows below them
    * (the leaf rows that pass the filters) instead of their own value. Those cells are
-   * read-only. The footer then totals the leaf rows only. Default false.
+   * read-only. The footer then totals the leaf rows only.
+   * @defaultValue false
    */
   aggregateParents?: boolean;
   /**
@@ -37,7 +52,7 @@ export interface TreeDataOptions<T = RowData> {
    * it resolves to become that row's children (not changes, not undoable). While it runs a
    * loading row shows under the parent; on failure an error row with a retry button.
    * `refreshChildren(id)` loads them again. Not used with `dataSource` (the data source gets
-   * `parentId` instead).
+   * `parentId` instead). With `gridnova/lite`, needs `lazyTreeModule`.
    */
   getChildren?: (parent: T, params: { node: RowNode<T>; signal: AbortSignal }) => Promise<T[]>;
   /**
@@ -67,24 +82,36 @@ export type SidePanelName = 'columns' | 'filters' | 'pivot';
 
 /** The panel at the right of the grid (`sidePanel`). */
 export interface SidePanelOptions {
-  /** Tabs to offer, in order. Default `['columns', 'filters']`; add `'pivot'` for pivot mode. */
+  /**
+   * Tabs to offer, in order; add `'pivot'` for pivot mode.
+   * @defaultValue ['columns', 'filters']
+   */
   panels?: SidePanelName[];
-  /** Panel open at start. Default none: only the tabs show. */
+  /** Panel open at start. Unset: none is open, only the tabs show. */
   open?: SidePanelName;
-  /** Width of the open panel in pixels. Default 260. */
+  /**
+   * Width of the open panel in pixels.
+   * @defaultValue 260
+   */
   width?: number;
 }
 
 /** Rows dropped on a target of `grid.addRowDropTarget`. */
 export interface RowDropTargetParams<T = RowData> {
+  /** The data of the dropped rows. */
   rows: T[];
+  /** The row nodes of the dropped rows, in the same order as `rows`. */
   nodes: RowNode<T>[];
   /** The mouse or pointer event of the drop. */
   event: MouseEvent;
 }
 
+/** Options of `grid.addRowDropTarget`. */
 export interface RowDropTargetOptions<T = RowData> {
-  /** Another grid: add copies there and keep the rows here. Default false: the rows move. */
+  /**
+   * Another grid: add copies there and keep the rows here. False: the rows move.
+   * @defaultValue false
+   */
   copy?: boolean;
   /** Called after the drop. For an element target this is the whole drop. */
   onDrop?: (params: RowDropTargetParams<T>) => void;
@@ -110,7 +137,7 @@ export interface StatusBarPanel<T = RowData> {
   id: StatusBarPanelName | (string & {});
   /**
    * Side of the bar: `'left'` (the start, right in a right-to-left grid) or `'right'` (the
-   * end). Default: `'right'` for `aggregates`, else `'left'`.
+   * end). Unset: `'right'` for `aggregates`, else `'left'`.
    */
   align?: 'left' | 'right';
   /**
@@ -129,11 +156,15 @@ export interface StatusBarPanel<T = RowData> {
 /** The bar under the grid (`statusBar`). */
 export interface StatusBarOptions<T = RowData> {
   /**
-   * Row count on the left ("1,200 rows", "35 of 1,200 rows · 3 selected"). Default true.
+   * Row count on the left ("1,200 rows", "35 of 1,200 rows · 3 selected").
    * Not used with `panels`: leave `rows` out of the list instead.
+   * @defaultValue true
    */
   rows?: boolean;
-  /** What to show for a selected range of two or more cells. Default `['avg', 'count', 'sum']`. */
+  /**
+   * What to show for a selected range of two or more cells.
+   * @defaultValue ['avg', 'count', 'sum']
+   */
   aggregates?: Array<'count' | 'sum' | 'avg' | 'min' | 'max'>;
   /**
    * The panels, in order on each side: built-in ids and panels of the app's own. Unset: the
@@ -151,9 +182,13 @@ export interface RangeSummary {
   count: number;
   /** Cells holding a number; `sum`, `avg`, `min` and `max` cover these. */
   numbers: number;
+  /** Sum of the numbers; 0 when there are none. */
   sum: number;
+  /** Average of the numbers, or null when there are none. */
   avg: number | null;
+  /** Smallest number, or null when there are none. */
   min: number | null;
+  /** Largest number, or null when there are none. */
   max: number | null;
 }
 
@@ -191,8 +226,12 @@ export interface ToolbarButton<T = RowData> {
   label?: string;
   /** Any icon: SVG / HTML string, element, or a function returning a node. */
   icon?: IconSpec;
-  /** Tooltip. Default `label`. */
+  /** Tooltip. Unset: the `label`. */
   title?: string;
+  /**
+   * Shows the button disabled: it ignores presses. Read when the toolbar is built.
+   * @defaultValue false
+   */
   disabled?: boolean;
   /** Runs when the button is pressed. */
   onClick?: (api: GridApi<T>) => void;
@@ -210,13 +249,14 @@ export type ToolbarItem<T = RowData> = ToolbarItemName | ToolbarButton<T>;
 /** The bar above the grid (`toolbar`). */
 export interface ToolbarOptions<T = RowData> {
   /**
-   * Items in order. Default `['search', 'spacer', 'columns', 'filterBuilder', 'density',
-   * 'export']`.
+   * Items in order.
+   * @defaultValue ['search', 'spacer', 'columns', 'filterBuilder', 'density', 'export']
    */
   items?: ToolbarItem<T>[];
   /**
-   * What the Export menu offers, in order. Default `['csv', 'excel', 'pdf', 'word', 'print']`.
-   * `word` shows only when the grid has `exportWord`.
+   * What the Export menu offers, in order. `word` shows only when the grid has `exportWord`.
+   * Unless this is set, the menu lists only the formats the grid can write (its modules).
+   * @defaultValue ['csv', 'excel', 'pdf', 'word', 'print']
    */
   exportFormats?: ToolbarExportFormat[];
   /** Options passed to the export the menu runs: file names, PDF fonts, … */
@@ -227,16 +267,22 @@ export interface ToolbarOptions<T = RowData> {
     print?: PrintOptions;
     word?: Record<string, unknown>;
   };
-  /** Milliseconds after the last key before the search box filters. Default 250. */
+  /**
+   * Milliseconds after the last key before the search box filters.
+   * @defaultValue 250
+   */
   searchDelay?: number;
 }
 
 /** What a list view item is drawn for (`listView.renderer`). */
 export interface ListItemParams<T = RowData> {
+  /** The row's data. */
   data: T;
+  /** The row's node. */
   node: RowNode<T>;
   /** Index of the row among the displayed rows (of the page shown). */
   rowIndex: number;
+  /** The grid's API. */
   api: GridApi<T>;
 }
 
@@ -249,35 +295,74 @@ export interface ListViewOptions<T = RowData> {
    * Leave it out to always show cards.
    */
   breakpoint?: number;
-  /** Height of a card in pixels, or `'auto'` to fit each card's content. Default 3 rows. */
+  /**
+   * Height of a card in pixels, or `'auto'` to fit each card's content. Unset: three times
+   * `rowHeight`.
+   */
   rowHeight?: number | 'auto';
 }
 
 /** What a detail panel is drawn for (`detailRenderer`, `detailHeight`). */
 export interface DetailParams<T = RowData> {
+  /** The data of the row the panel opens under. */
   data: T;
+  /** The node of that row. */
   node: RowNode<T>;
 }
 
+/** The options of `createGrid`. Most can be changed later with `setOptions`. */
 export interface GridOptions<T = RowData> {
+  // ---- columns and rows
+  /** Columns. A column with `children` is a header group. */
   columns: ColumnDef<T>[];
+  /**
+   * Rows. Not used with `dataSource`.
+   * @defaultValue []
+   */
   rowData?: T[];
+  /**
+   * Stable row ids. Needed for `getNode`, `setValue`, `deleteRows([id])`, saving and live
+   * data. Unset (or a duplicate id): the grid generates an id for the row.
+   */
   getRowId?: (row: T) => string | number;
+  /** Defaults merged under every column's own definition. */
   defaultColumn?: Partial<ColumnDef<T>>;
+  /**
+   * Columns without `type` take one from their values: number, date (`Date` objects or ISO
+   * date strings), boolean, else text, so they get the matching editor, filter, alignment and
+   * format. `true` looks at the first 20 rows, a number at that many. Worked out again when
+   * the rows or columns are replaced. Columns with `options`, `lookup`, `formula` or
+   * `formulas` are left alone.
+   * @defaultValue false
+   */
+  inferTypes?: boolean | number;
+
+  // ---- sizing
+  /**
+   * Height of a row in pixels. `density` scales it.
+   * @defaultValue 34
+   */
   rowHeight?: number;
+  /**
+   * Height of each header row in pixels (every level of header groups, then the column
+   * headers). `density` scales it; a column's `autoHeaderHeight` can make a row taller.
+   * @defaultValue 38
+   */
   headerHeight?: number;
   /**
    * Columns grow to fill the grid's width when they are narrower than it, in proportion to their
-   * widths (default `true`). They never shrink below their width: a wider set scrolls. Columns
-   * with `flex`, pinned columns and columns whose width was set by hand are left alone.
+   * widths. They never shrink below their width: a wider set scrolls. Columns with `flex`,
+   * pinned columns and columns whose width was set by hand are left alone.
+   * @defaultValue true
    */
   fitColumns?: boolean;
   /**
    * What autosize (the header menu's Autosize items, `autoSizeColumns`) does with the width it
-   * measured. `true` (default): it becomes the column's own width, as if set in its
+   * measured. `true`: it becomes the column's own width, as if set in its
    * definition, so `fitColumns` still grows the columns to fill the grid and `flex` columns
    * keep filling what is left. `false`: each column is held at exactly its content width, as
    * if resized by hand, and the grid may leave room on the right.
+   * @defaultValue true
    */
   autoSizeFill?: boolean;
   /**
@@ -286,88 +371,127 @@ export interface GridOptions<T = RowData> {
    */
   getRowHeight?: (params: { data: T; node: RowNode<T> }) => number | null | undefined;
   /**
+   * Extra rows rendered above and below the viewport.
+   * @defaultValue 6
+   */
+  rowBuffer?: number;
+
+  // ---- master-detail and pinned rows
+  /**
    * Master–detail: content shown under a row when it is opened with its toggle: an
    * element, `{ html }`, `{ mount }` (a framework component, another grid) or text.
    * The toggle sits in the column with `detailToggle`, else the first data column.
    */
   detailRenderer?: (params: DetailParams<T>) => CellRendererResult;
   /**
-   * Height of a detail panel in pixels (default 240), per row with a function, or `'auto'`
-   * to fit the content.
+   * Height of a detail panel in pixels, per row with a function, or `'auto'` to fit the
+   * content.
+   * @defaultValue 240
    */
   detailHeight?: number | 'auto' | ((params: DetailParams<T>) => number);
-  /** Which rows can be opened. Default: every data row. */
+  /** Which rows can be opened. Unset: every data row. */
   isRowMaster?: (data: T) => boolean;
-  /** Rows that stay under the header (totals, a summary): not sorted, filtered or edited. */
-  pinnedTopRowData?: T[];
-  /** Rows that stay above the footer. */
-  pinnedBottomRowData?: T[];
   /**
-   * Tabs at the right edge that open a Columns panel (show, hide, reorder, group by) and a
-   * Filters panel. Default false.
+   * Rows that stay under the header (totals, a summary): not sorted, filtered, paged or
+   * edited. `setPinnedRows` changes them.
+   */
+  pinnedTopRowData?: T[];
+  /** Rows that stay above the footer, as `pinnedTopRowData` does under the header. */
+  pinnedBottomRowData?: T[];
+
+  // ---- layout and chrome
+  /**
+   * Tabs at the right edge that open a Columns panel (show, hide, reorder, group by), a
+   * Filters panel and, when listed, a Pivot panel. With `gridnova/lite`, needs
+   * `sidePanelModule`.
+   * @defaultValue false
    */
   sidePanel?: boolean | SidePanelOptions;
   /**
-   * A bar above the grid with a quick search box, Columns, Filters, Density and Export menus
-   * and items of your own. `true` shows the default items. Default false.
-   * See [Toolbar](#toolbar).
+   * A bar above the grid with a quick search box, Columns, Filters, Density and Export menus,
+   * print, undo / redo and items of your own. `true` shows the default items; a list gives
+   * the items.
+   * @defaultValue false
    */
   toolbar?: boolean | ToolbarItem<T>[] | ToolbarOptions<T>;
   /**
    * Row and header height: `compact` (0.75 times `rowHeight` / `headerHeight`), `standard`
-   * or `comfortable` (1.3 times). The toolbar's Density menu changes it. Default `standard`.
+   * or `comfortable` (1.3 times). The toolbar's Density menu and `setDensity` change it.
+   * @defaultValue 'standard'
    */
   density?: Density;
   /**
    * Hides columns that do not fit the grid's width, lowest `hidingPriority` first (never the
    * last data column), and shows their values in an expandable row detail opened from a +
-   * column. See [Responsive columns](#responsive-columns). Default false.
+   * column.
+   * @defaultValue false
    */
   responsive?: boolean;
   /**
    * Shows rows as cards drawn by `renderer`, below `breakpoint` pixels or always. Sort, filter,
-   * selection, grouping and virtual scrolling keep working. See [List view](#list-view).
+   * selection, grouping and virtual scrolling keep working.
    */
   listView?: ListViewOptions<T>;
+  /**
+   * Right-to-left layout for Arabic, Hebrew, …: the first column at the right, pinned
+   * `left` columns at the right edge, text and arrow keys right to left.
+   * @defaultValue false
+   */
+  rtl?: boolean;
+
+  // ---- accessibility
   /** Accessible name of the grid, read by screen readers ("Orders"). */
   ariaLabel?: string;
   /**
-   * A polite live region reads sort, filter and grouping changes and keyboard column resizes
-   * out to screen readers ("Sorted by Amount, descending"). Default true; false silences it.
-   * See [Accessibility](#accessibility).
+   * A polite live region reads sort, filter and grouping changes, keyboard column resizes and
+   * keyboard row moves out to screen readers ("Sorted by Amount, descending"). Changes within
+   * 300 ms are read once. The texts are the `announce…` keys of `localeText`. `false` silences
+   * it.
+   * @defaultValue true
    */
   announcements?: boolean;
+
+  // ---- status bar and AI
   /**
    * A bar under the grid with the row count and, for a selected range, its count, sum and
    * average, as in a spreadsheet; `panels` picks and orders its panels and adds the app's
-   * own. Default false.
+   * own.
+   * @defaultValue false
    */
   statusBar?: boolean | StatusBarOptions<T>;
   /**
    * Natural-language queries: turns a question ("orders over 1,000 in Hanoi, newest first")
    * into a view (sort, filters, grouping, pivot) that the grid checks and applies as one undo
    * step. Typically calls the app's own language model; the grid has no provider or network.
-   * Used by `grid.ask()` and by an input in the status bar. See `QueryAssistant`.
+   * Used by `grid.ask()` and by an input in the status bar. See `QueryAssistant`. With
+   * `gridnova/lite`, needs `aiModule`.
    */
   queryAssistant?: QueryAssistant;
-  /** With `queryAssistant`: show the question input in the status bar. Default true. */
+  /**
+   * With `queryAssistant`: show the question input in the status bar.
+   * @defaultValue true
+   */
   queryBar?: boolean;
   /**
    * Smart paste: turns free text (an e-mail, an address) into rows, typically with the app's
    * language model. Ctrl+Shift+V, the cell menu's Smart paste and `grid.smartPaste()` use it;
-   * the values are checked as a paste's are. See `SmartPasteHandler`.
+   * the values are checked as a paste's are. See `SmartPasteHandler`. With `gridnova/lite`,
+   * needs `aiModule`.
    */
   smartPaste?: SmartPasteHandler;
-  /** Extra rows rendered above and below the viewport. */
-  rowBuffer?: number;
-  /** Grid-wide default for `editable`. */
+
+  // ---- editing
+  /**
+   * Grid-wide default for the columns' `editable`.
+   * @defaultValue false
+   */
   editable?: boolean;
   /**
-   * What Enter, F2, typing and double click open: `cell` (default) one cell's editor; `row`
-   * editors in every editable cell of the row, checked and saved together as one undo step
-   * (Enter), or cancelled together (Escape); `form` the row form (`openRowForm`) on that
-   * row, with the keyboard in that column's field. See [Full-row editing](#full-row-editing)
-   * and [Row form](#row-form).
+   * What Enter, F2, typing and double click open: `cell` one cell's editor; `row` editors in
+   * every editable cell of the row, checked and saved together as one undo step (Enter), or
+   * cancelled together (Escape); `form` the row form (`openRowForm`) on that row, with the
+   * keyboard in that column's field.
+   * @defaultValue 'cell'
    */
   editType?: 'cell' | 'row' | 'form';
   /**
@@ -377,82 +501,116 @@ export interface GridOptions<T = RowData> {
   form?: RowFormLayout;
   /**
    * Adds a column pinned right with an Edit button on each row, and Save / Cancel on the row
-   * being edited (full-row editing, whatever `editType` is). Default false.
+   * being edited (full-row editing, whatever `editType` is).
+   * @defaultValue false
    */
   rowEditActions?: boolean;
-  rowSelection?: 'none' | 'single' | 'multiple';
-  /** Adds a pinned checkbox column for row selection. */
-  checkboxColumn?: boolean;
   /**
    * Where `addRows` (and the add-row form) puts new rows when no `index` is given.
-   * `focused` (default): under the focused row, or at the top of the page shown when no row is
+   * `focused`: under the focused row, or at the top of the page shown when no row is
    * focused. `top`: at the top of the page shown (of all rows without pages). `bottom`: after
    * the last row. With a `dataSource`, new rows always go on top until they are saved.
+   * @defaultValue 'focused'
    */
   newRowPosition?: 'focused' | 'top' | 'bottom';
-  /** Adds a pinned row number column. */
+  /**
+   * Hide rows marked deleted (until they are saved) instead of showing them struck through.
+   * Not available with a `dataSource`.
+   * @defaultValue false
+   */
+  hideDeletedRows?: boolean;
+  /**
+   * Most steps kept in the undo history; the oldest go first.
+   * @defaultValue 100
+   */
+  undoLimit?: number;
+
+  // ---- selection and row columns
+  /**
+   * How many rows can be selected. `none` turns row selection off; with `single` or
+   * `multiple`, a click selects the row (unless `checkboxColumn` is on).
+   * @defaultValue 'multiple'
+   */
+  rowSelection?: 'none' | 'single' | 'multiple';
+  /**
+   * Adds a pinned checkbox column for row selection. Drag down it to select (or clear) every
+   * row it passes; Shift+click selects from the last row clicked. A click elsewhere in the row
+   * then no longer selects it.
+   * @defaultValue false
+   */
+  checkboxColumn?: boolean;
+  /**
+   * Adds a pinned row number column. Click a number to select the whole row's cells.
+   * @defaultValue false
+   */
   rowNumbers?: boolean;
-  /** Adds a pinned column that shows the row state (I/U/D). */
+  /**
+   * Adds a pinned column that shows each row's unsaved state: I (added), U (changed), D
+   * (deleted); blank when unchanged. Hover for an explanation.
+   * @defaultValue false
+   */
   statusColumn?: boolean;
-  /** Shows a filter input under the header. */
+
+  // ---- filtering
+  /**
+   * Shows a filter input under each header.
+   * @defaultValue false
+   */
   filterRow?: boolean;
   /**
    * Excel-style filter popup from a button on each header: sort, up to two conditions, and
-   * a searchable list of the column's values to tick. Default true.
+   * a searchable list of the column's values to tick.
+   * @defaultValue true
    */
   filterMenu?: boolean;
   /**
    * The filter popup of every date column lists its values as a tree of years, months and
-   * days. A column's own `filterTree` wins. Default false: a flat list.
+   * days. A column's own `filterTree` wins. False: a flat list.
+   * @defaultValue false
    */
   filterTree?: boolean;
   /**
    * Adds a "Filter builder…" entry to the header menu and to the side panel's filters panel.
    * The builder (`openFilterBuilder`) is a dialog for a filter across columns, with and / or
-   * groups. The API works without this option. Default false.
+   * groups. The API works without this option. The header menu item has id `filterBuilder`
+   * and is checked while an advanced filter is set.
+   * @defaultValue false
    */
   filterBuilder?: boolean;
-  /**
-   * Live values for the rows in view: the grid subscribes for the rows on screen and applies
-   * what the source pushes, as `applyTransaction` updates. Needs `getRowId`. Works with
-   * `rowData` and with a `dataSource`; cells flash as `flashChanges` and `flash` say.
-   */
-  viewportSource?: ViewportSource<T>;
-  /** Milliseconds the rows in view must stay the same before the grid subscribes. Default 100. */
-  viewportDebounce?: number;
-  /** Shows the aggregate footer. Defaults to true when a column has `aggregate`. */
+
+  // ---- totals
+  /** Shows the aggregate footer. Unset: shown when a column has `aggregate`. */
   footer?: boolean;
   /**
-   * With group by: where a group shows its totals. `'top'` (the default) in the group row;
-   * `'bottom'` in a total row under the group's rows while it is open (the open group row
-   * then leaves its total cells empty; a closed one still shows them).
+   * With group by: where a group shows its totals. `'top'` in the group row; `'bottom'` in a
+   * total row under the group's rows while it is open (the open group row then leaves its
+   * total cells empty; a closed one still shows them).
+   * @defaultValue 'top'
    */
   groupTotalRow?: 'top' | 'bottom';
   /**
    * A row with the totals of every row that passes the filters. `'top'` / `'bottom'`: the
    * first / last row of the list, scrolling with the rows. `'pinnedBottom'`: the footer,
    * which stays above the bottom edge. Unless `footer` is set, the footer then shows only
-   * for `'pinnedBottom'`. Default: none (the footer as `footer` says).
+   * for `'pinnedBottom'`. Unset: no total row (the footer as `footer` says).
    */
   grandTotalRow?: 'top' | 'bottom' | 'pinnedBottom';
   /**
    * Most numbers (8 bytes each) the grid keeps between value pushes so the footer and group
    * totals move by the difference instead of reading every row: one per row and aggregate
    * column, and per row and grouping level in a grouped list. Above it a push adds the totals
-   * up from the rows, as any other change does. Default 16,777,216 (128 MB); `0` keeps none.
+   * up from the rows, as any other change does. The default is 2^24 (128 MB); `0` keeps none.
+   * @defaultValue 16777216
    */
   totalsCacheSize?: number;
-  groupBy?: string[];
-  /**
-   * A bar above the header: drag a column header onto it to group rows by that column;
-   * drag the chips to reorder or off the bar to ungroup. Default false.
-   */
-  groupPanel?: boolean;
+
+  // ---- spreadsheet
   /**
    * Spreadsheet mode: column letters (A, B, C…) over the headers, row numbers, a name box
    * with the active cell's address (type `B12` and Enter to go there; Ctrl+G focuses it) and
    * a formula bar that edits the raw value or formula of the active cell. Addresses are the
-   * ones formulas use. `true` turns every part on. Default false.
+   * ones formulas use. `true` turns every part on.
+   * @defaultValue false
    */
   spreadsheet?: boolean | SpreadsheetOptions;
   /**
@@ -464,8 +622,9 @@ export interface GridOptions<T = RowData> {
   /**
    * Formulas read dates as Excel serial numbers (days since 1899-12-30, 45292 is 2024-01-01):
    * `=A1*1` gives a day number, `YEAR(45292)` reads it as a date, a number a formula gives
-   * in a date column shows as a date and a date in a number column as its serial. Default
-   * false: dates stay dates and count in milliseconds where a number is needed.
+   * in a date column shows as a date and a date in a number column as its serial. False:
+   * dates stay dates and count in milliseconds where a number is needed.
+   * @defaultValue false
    */
   dateSerials?: boolean;
   /**
@@ -482,75 +641,67 @@ export interface GridOptions<T = RowData> {
    * `freezePanes` (or the cell menu in spreadsheet mode).
    */
   freeze?: FreezePanes;
+
+  // ---- grouping, tree and pivot
   /**
-   * Right-to-left layout for Arabic, Hebrew, …: the first column at the right, pinned
-   * `left` columns at the right edge, text and arrow keys right to left. Default false.
+   * Column ids or fields to group rows by, outermost first; `'date:month'` groups dates by an
+   * interval.
+   * @defaultValue []
    */
-  rtl?: boolean;
+  groupBy?: string[];
   /**
-   * The page's Content Security Policy nonce. The grid sets no inline style the policy refuses;
-   * this is only given to the `<style>` of the `print()` frame in a browser without
-   * constructable stylesheets (which need no nonce).
+   * A bar above the header: drag a column header onto it to group rows by that column;
+   * drag the chips to reorder or off the bar to ungroup. With `gridnova/lite`, needs
+   * `groupPanelModule`.
+   * @defaultValue false
    */
-  cspNonce?: string;
+  groupPanel?: boolean;
   /**
-   * Grids whose columns stay lined up with this one's, both ways: horizontal scroll, column
-   * widths, order, visibility and pinning follow each other for the columns they share by
-   * `colId`. On creation this grid takes the layout of the first grid listed. For a totals
-   * grid under a main grid, or a second header. See `setAlignedGrids`.
+   * Opens group rows when they are made: `true` every level, a number that many levels.
+   * @defaultValue false
    */
-  alignedGrids?: AnyGrid[];
-  /**
-   * Cells light up for a moment when their value changes (edits, paste, `setValue`…):
-   * green when a number went up, red when it went down. A column's `flash` overrides it.
-   * Default false.
-   */
-  flashChanges?: boolean;
-  /** How long a flash lasts, in milliseconds. Default 1000. */
-  flashDuration?: number;
-  /** Starts in pivot mode with these settings. See `setPivot`. Not with `dataSource`. */
-  pivot?: PivotConfig<T>;
-  /**
-   * In pivot mode, double-click (or Enter) on a value cell, a subtotal or a footer total
-   * opens the source rows behind its number. `true`: in a dialog with a read-only grid of
-   * them; a function gets them instead, to show them its own way. Default false.
-   */
-  pivotDrillDown?: boolean | ((params: PivotDrillDownParams<T>) => void);
   groupDefaultExpanded?: boolean | number;
   /**
    * While the rows of an open group (grouping or tree data) scroll under the header, its group
    * row stays pinned there, with its parents' rows stacked above it; click one to collapse its
-   * group. Default false.
+   * group.
+   * @defaultValue false
    */
   stickyGroupRows?: boolean;
   /**
    * With group by, a filter on a column with `aggregate` tests each group's aggregate
    * (its sum, avg, ...) instead of the rows, like SQL HAVING. Groups that fail are hidden.
+   * Nested groups are tested from the deepest level up. Filters on other columns, the quick
+   * filter and the advanced filter still test rows. The filter row of such a column shows a
+   * `Σ` placeholder.
+   * @defaultValue false
    */
   groupAggFiltering?: boolean;
   /** With group by, keeps only the groups this returns true for (level 0 is the outermost). */
   groupFilter?: (group: GroupInfo<T>, level: number) => boolean;
+  /**
+   * Tree rows: rows that contain other rows, nested (a `children` array) or flat (each row
+   * names its parent). `true` takes the defaults of `TreeDataOptions`. Filters keep the
+   * parents of the rows that pass, and sorting sorts each level on its own.
+   */
   treeData?: TreeDataOptions<T> | boolean;
   /**
-   * Rows slide to their new place after sorting, filtering, opening or closing a group, moving,
-   * adding or removing rows. Rows coming from outside the viewport just appear; nothing moves
-   * when the system asks for reduced motion. Default false.
+   * Starts in pivot mode with these settings. See `setPivot`. Not with `dataSource`. With
+   * `gridnova/lite`, needs `pivotModule`.
    */
-  animateRows?: boolean;
-  /** Hide rows marked deleted instead of showing them struck through. */
-  hideDeletedRows?: boolean;
+  pivot?: PivotConfig<T>;
   /**
-   * Columns without `type` take one from their values: number, date (`Date` objects or ISO
-   * date strings), boolean, else text, so they get the matching editor, filter, alignment and
-   * format. `true` looks at the first 20 rows, a number at that many. Worked out again when
-   * the rows or columns are replaced. Columns with `options`, `lookup`, `formula` or
-   * `formulas` are left alone. Default false.
+   * In pivot mode, double-click (or Enter) on a value cell, a subtotal or a footer total
+   * opens the source rows behind its number. `true`: in a dialog with a read-only grid of
+   * them; a function gets them instead, to show them its own way.
+   * @defaultValue false
    */
-  inferTypes?: boolean | number;
-  undoLimit?: number;
+  pivotDrillDown?: boolean | ((params: PivotDrillDownParams<T>) => void);
+
+  // ---- appearance
   /**
    * Extra classes on the root, separated by spaces: a built-in theme such as `gn-theme-dark`,
-   * or your own class to hang styles on. See [Styling the parts](#styling-the-parts).
+   * or your own class to hang styles on.
    */
   theme?: string;
   /**
@@ -559,7 +710,7 @@ export interface GridOptions<T = RowData> {
    * root, so the id reaches them too.
    */
   id?: string;
-  /** Locale for number and date formatting, e.g. `vi-VN`. */
+  /** Locale for number and date formatting, e.g. `vi-VN`. Unset: the browser's. */
   locale?: string;
   /**
    * Replaces the grid's own icons, from any icon set. See `IconSpec`.
@@ -573,21 +724,59 @@ export interface GridOptions<T = RowData> {
    */
   components?: GridComponents;
   /**
-   * The browser's own controls (`<select>`) instead of the grid's themed ones: `true`
-   * always, `'touch'` on touch screens only (where the phone's picker is easier). Default
-   * false.
+   * The browser's own controls (`<select>`, date and time boxes) instead of the grid's themed
+   * ones: `true` always, `'touch'` on touch screens only (where the phone's picker is easier).
+   * @defaultValue false
    */
   nativeControls?: boolean | 'touch';
+  /**
+   * Overrides for the texts the grid shows (translations): `noRows`, `total`, `loading`, … .
+   * Unset: English. Translations ship as `gridnova/locales/<code>`.
+   */
+  localeText?: Partial<LocaleText>;
+  /**
+   * Shows a spinner over the body and marks the grid `aria-busy`; a string replaces
+   * `localeText.loading`. The header stays usable. See also `grid.setLoading`.
+   * @defaultValue false
+   */
+  loading?: boolean | string;
+  /** Extra classes on a row (separated by spaces), from its node; nothing for none. */
+  rowClass?: (node: RowNode<T>) => string | undefined;
+  /** Inline styles for a row (each pane's row element). Leave position and size to the grid. */
+  rowStyle?: (node: RowNode<T>) => CellStyle | undefined;
+  /**
+   * Cells light up for a moment when their value changes (edits, paste, `setValue`…):
+   * green when a number went up, red when it went down. A column's `flash` overrides it.
+   * With `gridnova/lite`, needs `flashModule`.
+   * @defaultValue false
+   */
+  flashChanges?: boolean;
+  /**
+   * How long a flash lasts, in milliseconds.
+   * @defaultValue 1000
+   */
+  flashDuration?: number;
+  /**
+   * Rows slide to their new place after sorting, filtering, opening or closing a group, moving,
+   * adding or removing rows. Rows coming from outside the viewport just appear; nothing moves
+   * when the system asks for reduced motion.
+   * @defaultValue false
+   */
+  animateRows?: boolean;
+
+  // ---- menus
   /**
    * The right-click menu of column headers. `false` turns it off; a function gets the
    * built-in items and returns the items to show (add, remove, reorder).
    * A `headerContextMenu` handler that calls `event.preventDefault()` also skips it.
+   * @defaultValue true
    */
   headerMenu?: boolean | ((params: HeaderMenuParams<T>) => MenuItem[]);
   /**
    * Right-click menu on group headers (columns with `children`): pin, autosize and hide the
    * group, and show / hide columns. `false` turns it off; a function edits the built-in items.
-   * Off as well when `headerMenu` is false. Default true.
+   * Off as well when `headerMenu` is false.
+   * @defaultValue true
    */
   headerGroupMenu?: boolean | ((params: HeaderGroupMenuParams<T>) => MenuItem[]);
   /**
@@ -595,32 +784,55 @@ export interface GridOptions<T = RowData> {
    * the built-in items (notes, cell formats: often none) and returns the items to show, so an
    * app adds its own next to them. An empty list leaves the browser's menu. The function runs
    * for every cell, group and special cells included. A `cellContextMenu` handler that calls
-   * `event.preventDefault()` skips it. Default true.
+   * `event.preventDefault()` skips it.
+   * @defaultValue true
    */
   cellMenu?: boolean | ((params: CellMenuParams<T>) => MenuItem[]);
+
+  // ---- ranges, clipboard and keys
   /**
-   * Turns whatever a cell or header renderer returned into something the grid can show.
-   * Used by the React and Vue wrappers to accept components; rarely needed directly.
+   * Cell ranges: drag or Shift+click to select a block of cells, Ctrl+A for the whole sheet.
+   * `false` also removes the fill handle.
+   * @defaultValue true
    */
-  adaptContent?: (out: unknown) => CellRendererResult;
-  /** Overrides for the texts the grid shows (translations). */
-  localeText?: Partial<LocaleText>;
-  /**
-   * Shows a spinner over the body and marks the grid `aria-busy`; a string replaces
-   * `localeText.loading`. The header stays usable. See also `grid.setLoading`. Default false.
-   */
-  loading?: boolean | string;
-  /** Select the whole sheet range with Ctrl+A. Default true. */
   enableRangeSelection?: boolean;
   /**
    * The small square on the range: drag it to copy the range or continue its series into the
    * cells next to it (numbers, dates, "Item 1"). Hold Ctrl to switch between copy and series.
-   * Shown when some column is editable. Default true.
+   * One undo step; read-only cells are skipped. Shown when some column is editable.
+   * @defaultValue true
    */
   fillHandle?: boolean;
   /**
+   * A paste takes the cell formats (bold, colors, fill, alignment, borders, fonts, number
+   * formats) the copying app put in its HTML: Excel, LibreOffice Calc, Google Sheets or another
+   * grid.
+   * @defaultValue false
+   */
+  pasteFormats?: boolean;
+  /**
+   * A paste of a table with merged areas (`colspan` / `rowspan` in the clipboard's HTML, as
+   * Excel, LibreOffice Calc, Google Sheets and the grid write them) merges those cells in the
+   * grid, and the cells pasted over lose the merged areas they had, as in Excel.
+   * @defaultValue false
+   */
+  pasteMerges?: boolean;
+  /**
+   * Copy, cut and paste with Ctrl+C / Ctrl+X / Ctrl+V.
+   * @defaultValue true
+   */
+  enableClipboard?: boolean;
+  /**
+   * Moves the grid's own key actions to other keys, or turns them off with null:
+   * `{ find: 'Mod+Shift+F', clear: null }`. `Mod` is Ctrl, or Cmd on a Mac. Actions left out
+   * keep their keys.
+   */
+  keyBindings?: KeyBindings;
+
+  // ---- state and pagination
+  /**
    * State to start with (column order, widths, sort, filter, grouping, open rows, …), e.g. from
-   * `getState()`. See [Saving the state](#saving-the-state).
+   * `getState()`.
    */
   initialState?: GridState;
   /**
@@ -631,15 +843,25 @@ export interface GridOptions<T = RowData> {
   /**
    * Shows rows a page at a time, with a page bar under the grid. Row indexes in the API
    * (`getNodeAt`, ranges, focus) are positions on the current page.
+   * @defaultValue false
    */
   pagination?: boolean;
-  /** Rows per page. Default 100. */
+  /**
+   * Rows per page.
+   * @defaultValue 100
+   */
   pageSize?: number;
-  /** Choices in the page bar's "Rows per page". Default `[20, 50, 100, 500]`; `[]` hides it. */
+  /**
+   * Choices in the page bar's "Rows per page"; `[]` hides it.
+   * @defaultValue [20, 50, 100, 500]
+   */
   pageSizes?: number[];
+
+  // ---- server and live data
   /**
    * Rows from a server: the grid asks for blocks of rows as they scroll into view, and sends
-   * sort, filters and quick filter along. `rowData` is not used. See [Server-side data](#server-side-data).
+   * sort, filters and quick filter along. `rowData` is not used. With `gridnova/lite`, needs
+   * `serverRowsModule`.
    */
   dataSource?: DataSource<T>;
   /**
@@ -647,32 +869,61 @@ export interface GridOptions<T = RowData> {
    * shown next to the group label. Without it no count is shown.
    */
   getChildCount?: (groupRow: T) => number | undefined;
-  /** Rows per request with `dataSource`. Default 100. */
+  /**
+   * Rows per request with `dataSource`.
+   * @defaultValue 100
+   */
   serverBlockSize?: number;
-  /** Blocks kept in memory with `dataSource`; the ones seen longest ago go first. Default 100. */
+  /**
+   * Blocks kept in memory with `dataSource`; the ones seen longest ago go first.
+   * @defaultValue 100
+   */
   serverMaxBlocks?: number;
-  /** Requests at the same time with `dataSource`. Default 2. */
+  /**
+   * Requests at the same time with `dataSource`.
+   * @defaultValue 2
+   */
   serverMaxRequests?: number;
-  /** Ctrl+F opens a find bar, Ctrl+H find and replace. Default true. */
+  /**
+   * Live values for the rows in view: the grid subscribes for the rows on screen and applies
+   * what the source pushes, as `applyTransaction` updates. Needs `getRowId`. Works with
+   * `rowData` and with a `dataSource`; cells flash as `flashChanges` and `flash` say.
+   */
+  viewportSource?: ViewportSource<T>;
+  /**
+   * Milliseconds the rows in view must stay the same before the grid subscribes.
+   * @defaultValue 100
+   */
+  viewportDebounce?: number;
+
+  // ---- find, notes and formats
+  /**
+   * Ctrl+F opens a find bar, Ctrl+H find and replace.
+   * @defaultValue true
+   */
   findBar?: boolean;
-  /** Milliseconds of hover before a tooltip shows. Default 500. */
+  /**
+   * Milliseconds of hover before a tooltip shows.
+   * @defaultValue 500
+   */
   tooltipDelay?: number;
   /**
    * Lets the user add, edit and delete cell notes: "Add / Edit / Delete note" in the cell's
    * right-click menu, and Shift+F2. Notes set with `cellNotes` or `setNote` show (corner mark
-   * and tooltip) whether this is on or not. Default false.
+   * and tooltip) whether this is on or not.
+   * @defaultValue false
    */
   notes?: boolean;
-  /** Notes to start with. See [Cell notes](#cell-notes). */
+  /** Notes to start with: `{ rowId, colId, text }` each. */
   cellNotes?: CellNote[];
   /**
    * Lets the user format cells: Ctrl+B / I / U and bold, italic, underline, text color, fill
    * and alignment in the cell's right-click menu, on the selected range. An object picks the
    * menu's colors. Formats set with `cellFormats` or `setCellFormat` show either way.
-   * Default false.
+   * @defaultValue false
    */
   userFormatting?: boolean | UserFormattingOptions;
-  /** Cell formats to start with. See [Cell formats](#cell-formats). */
+  /** Cell formats to start with: `{ rowId, colId, format }` each. */
   cellFormats?: CellFormatEntry[];
   /**
    * Sheet protection, as Excel's Protect Sheet: `true` or an object protects the sheet, and
@@ -680,41 +931,40 @@ export interface GridOptions<T = RowData> {
    * locked by default); the object's `allow…` flags say what else stays allowed. `false`
    * leaves the sheet unprotected but adds "Locked" to the cell menu of `userFormatting`.
    * Code (`setValue`, `applyTransaction`…) is not stopped. Change it with `protectSheet` /
-   * `unprotectSheet`. Default: no protection. See [Sheet protection](#sheet-protection).
+   * `unprotectSheet`. Unset: no protection.
    */
   protection?: boolean | SheetProtection;
-  /**
-   * A paste takes the cell formats (bold, colors, fill, alignment, borders, fonts, number
-   * formats) the copying app put in its HTML: Excel, LibreOffice Calc, Google Sheets or another
-   * grid. Default false. See [Clipboard](#clipboard).
-   */
-  pasteFormats?: boolean;
-  /**
-   * A paste of a table with merged areas (`colspan` / `rowspan` in the clipboard's HTML, as
-   * Excel, LibreOffice Calc, Google Sheets and the grid write them) merges those cells in the
-   * grid, and the cells pasted over lose the merged areas they had, as in Excel. Default false.
-   * See [Clipboard](#clipboard).
-   */
-  pasteMerges?: boolean;
-  /** Enable Ctrl+C / Ctrl+V. Default true. */
-  enableClipboard?: boolean;
-  /**
-   * Moves the grid's own key actions to other keys, or turns them off with null:
-   * `{ find: 'Mod+Shift+F', clear: null }`. `Mod` is Ctrl, or Cmd on a Mac. Actions left out
-   * keep their keys. See [Keyboard](#keyboard).
-   */
-  keyBindings?: KeyBindings;
-  rowClass?: (node: RowNode<T>) => string | undefined;
-  /** Inline styles for a row (each pane's row element). Leave position and size to the grid. */
-  rowStyle?: (node: RowNode<T>) => CellStyle | undefined;
+
+  // ---- extension and integration
   /** Plugins, set up in order when the grid is created. */
   plugins?: GridPlugin<T>[];
   /**
    * Feature modules for this grid (`gridnova/lite`): `[excelModule, pdfModule, …]` from
    * `gridnova/modules`. The `gridnova` entry registers every module, so it needs none.
-   * Read when the grid is created. See [Light entry point](#light-entry-point).
+   * Read when the grid is created.
    */
   modules?: GridModule[];
+  /**
+   * Turns whatever a cell or header renderer returned into something the grid can show.
+   * Used by the React and Vue wrappers to accept components; rarely needed directly.
+   */
+  adaptContent?: (out: unknown) => CellRendererResult;
+  /**
+   * Grids whose columns stay lined up with this one's, both ways: horizontal scroll, column
+   * widths, order, visibility and pinning follow each other for the columns they share by
+   * `colId`. On creation this grid takes the layout of the first grid listed. For a totals
+   * grid under a main grid, or a second header. See `setAlignedGrids`. With `gridnova/lite`,
+   * needs `alignedGridsModule`.
+   */
+  alignedGrids?: AnyGrid[];
+  /**
+   * The page's Content Security Policy nonce. The grid sets no inline style the policy refuses;
+   * this is only given to the `<style>` of the `print()` frame in a browser without
+   * constructable stylesheets (which need no nonce).
+   */
+  cspNonce?: string;
+
+  // ---- validation and saving
   /**
    * Cross-field validation, run with the column validators. Return messages keyed by
    * column id (or `_row` for the row as a whole).
@@ -722,7 +972,8 @@ export interface GridOptions<T = RowData> {
   rowValidator?: (row: T) => Record<string, string> | void;
   /**
    * Check the whole row (every column and `rowValidator`) after each change to it, instead
-   * of only the changed cells and the columns that depend on them. Default false.
+   * of only the changed cells and the columns that depend on them.
+   * @defaultValue false
    */
   validateRowOnEdit?: boolean;
   /**
@@ -732,13 +983,14 @@ export interface GridOptions<T = RowData> {
   validationMode?: ValidationMode;
   /**
    * Milliseconds an `asyncValidator` may take. After that its request is aborted and the cell
-   * is marked `localeText.asyncValidationTimedOut`, so `save()` does not wait forever.
-   * Default 15000; `0` waits without a limit.
+   * is marked `localeText.asyncValidationTimedOut`, so `save()` does not wait forever. `0`
+   * waits without a limit.
+   * @defaultValue 15000
    */
   asyncValidationTimeout?: number;
   /** Default handler for `grid.save()`: send the changes to your API. */
   onSave?: SaveHandler<T>;
-  /** Asked before `grid.confirmDeleteRows()` deletes. Default: the browser `confirm()`. */
+  /** Asked before `grid.confirmDeleteRows()` deletes. Unset: the browser's `confirm()`. */
   confirmDelete?: (rows: T[]) => boolean | Promise<boolean>;
 }
 
@@ -762,13 +1014,23 @@ export type SaveHandler<T = RowData> = (
   payload: SavePayload<T>,
 ) => Promise<SaveResponse<T> | void> | SaveResponse<T> | void;
 
+/** What `grid.save()` resolves to. */
 export interface SaveResult {
+  /** True when the changes were saved and committed, or there was nothing to save. */
   ok: boolean;
   /** Rows sent to the handler. */
   saved: number;
+  /**
+   * The cells that stopped the save: client validation errors (`reason: 'invalid'`) or the
+   * handler's `errors` (`reason: 'server'`). Empty otherwise.
+   */
   errors: Array<{ rowId: string; colId?: string; message: string }>;
-  /** Why it did not save: client validation, server errors or an exception. */
+  /**
+   * Why it did not save: client validation, server errors, an exception, or a `beforeSave`
+   * handler that cancelled it.
+   */
   reason?: 'invalid' | 'server' | 'exception' | 'cancelled';
+  /** With `reason: 'exception'`: what the handler threw (or a save already in progress). */
   error?: unknown;
 }
 
@@ -779,9 +1041,12 @@ export interface PrintOptions extends Omit<
 > {
   /** Heading above the table, and the document title. */
   title?: string;
-  /** Page orientation. Default: the browser's choice. */
+  /** Page orientation. Unset: the browser's choice. */
   orientation?: 'portrait' | 'landscape';
-  /** Text size in px. Default 11. */
+  /**
+   * Text size in px.
+   * @defaultValue 11
+   */
   fontSize?: number;
 }
 
@@ -790,18 +1055,30 @@ export type PdfFontData = ArrayBuffer | Uint8Array;
 
 /** `getPdfBytes()` / `exportPdf()`: the print options, plus paper and fonts. */
 export interface PdfOptions extends Omit<PrintOptions, 'fontSize' | 'orientation'> {
-  /** Download name; `.pdf` is added when missing. Default `export.pdf`. */
+  /**
+   * Download name (`exportPdf` only); `.pdf` is added when missing.
+   * @defaultValue 'export'
+   */
   fileName?: string;
-  /** Paper size. Default `'a4'`. */
+  /**
+   * Paper size.
+   * @defaultValue 'a4'
+   */
   pageSize?: 'a4' | 'letter';
   /**
-   * Page orientation. Default: portrait, or landscape when the columns at their grid widths
+   * Page orientation. Unset: portrait, or landscape when the columns at their grid widths
    * would not fit a portrait page.
    */
   orientation?: 'portrait' | 'landscape';
-  /** Text size in points. Default 9. */
+  /**
+   * Text size in points.
+   * @defaultValue 9
+   */
   fontSize?: number;
-  /** Page margin in points. Default 34 (12 mm). */
+  /**
+   * Page margin in points (34 is 12 mm).
+   * @defaultValue 34
+   */
   margin?: number;
   /**
    * TrueType fonts to embed, for text outside Latin-1 (Vietnamese, CJK, …). Without
@@ -820,11 +1097,15 @@ export interface PdfOptions extends Omit<PrintOptions, 'fontSize' | 'orientation
     families?: Record<string, PdfFontData | { regular: PdfFontData; bold?: PdfFontData }>;
   };
   /**
-   * Embed only the glyphs used from `fonts` (a subset font), not the whole file. Default
-   * true; `false` embeds the files as given, e.g. for a PDF that is edited afterwards.
+   * Embed only the glyphs used from `fonts` (a subset font), not the whole file. `false`
+   * embeds the files as given, e.g. for a PDF that is edited afterwards.
+   * @defaultValue true
    */
   subsetFonts?: boolean;
-  /** Flate-compress the page contents and the embedded fonts. Default true. */
+  /**
+   * Flate-compress the page contents and the embedded fonts.
+   * @defaultValue true
+   */
   compress?: boolean;
   /**
    * Charts (from `openChart` / `openPivotChart`) on pages after the table, as pictures. Only
@@ -838,31 +1119,58 @@ export interface PdfOptions extends Omit<PrintOptions, 'fontSize' | 'orientation
  * anything that draws itself on a canvas.
  */
 export interface ExportChart {
+  /**
+   * Draws the chart on a new canvas, at `scale` times its size on screen. The exports call it
+   * with 2.
+   */
   toCanvas(scale?: number): Promise<HTMLCanvasElement>;
 }
 
 /** `getWordBytes()` / `exportWord()`: the print options, plus paper and font. */
 export interface WordOptions extends Omit<PrintOptions, 'fontSize' | 'orientation'> {
-  /** Download name; `.docx` is added when missing. Default `export.docx`. */
+  /**
+   * Download name (`exportWord` only); `.docx` is added when missing.
+   * @defaultValue 'export'
+   */
   fileName?: string;
-  /** Paper size. Default `'a4'`. */
+  /**
+   * Paper size.
+   * @defaultValue 'a4'
+   */
   pageSize?: 'a4' | 'letter';
   /**
-   * Page orientation. Default: portrait, or landscape when the columns at their grid widths
+   * Page orientation. Unset: portrait, or landscape when the columns at their grid widths
    * would not fit a portrait page.
    */
   orientation?: 'portrait' | 'landscape';
-  /** Text size in points. Default 9. */
+  /**
+   * Text size in points.
+   * @defaultValue 9
+   */
   fontSize?: number;
-  /** Page margin in points. Default 34 (12 mm). */
+  /**
+   * Page margin in points (34 is 12 mm).
+   * @defaultValue 34
+   */
   margin?: number;
-  /** Font family; Word substitutes a similar font when the reader does not have it. Default `'Calibri'`. */
+  /**
+   * Font family; Word substitutes a similar font when the reader does not have it.
+   * @defaultValue 'Calibri'
+   */
   fontFamily?: string;
-  /** "Page x of y" in the footer (`localeText.pdfPageNumber`). Default true. */
+  /**
+   * "Page x of y" in the footer (`localeText.pdfPageNumber`).
+   * @defaultValue true
+   */
   pageNumbers?: boolean;
 }
 
+/** What to export: CSV (`exportCsv`, `getCsv`) and Excel (`exportExcel`, `getExcelBytes`). */
 export interface ExportOptions {
+  /**
+   * Download name; the extension (`.csv`, `.xlsx`) is added when missing.
+   * @defaultValue 'export'
+   */
   fileName?: string;
   /**
    * Excel: charts (from `openChart` / `openPivotChart`) as pictures under the rows, one under
@@ -871,33 +1179,50 @@ export interface ExportOptions {
    */
   charts?: ExportChart[];
   /**
-   * Excel: how `charts` go in. `'picture'`: pictures, as before. `'native'`: bar, line, pie
-   * and combo range charts of this grid become Excel charts over the exported cells, so they
-   * follow edits made in Excel; the sync `getExcelBytes` writes them too. Other kinds, pivot
-   * charts and charts whose rows or columns are not together in the file stay pictures (async
-   * exports only). Default `'picture'`.
+   * Excel: how `charts` go in. `'picture'`: pictures, as before. `'native'`: bar, line, area,
+   * scatter, pie, doughnut, combo, stacked bar, 100% bar and stacked area range charts of this
+   * grid become Excel charts over the exported cells, so they follow edits made in Excel; the
+   * sync `getExcelBytes` writes them too. Other kinds, pivot charts and charts whose rows or
+   * columns are not together in the file stay pictures (async exports only).
+   * @defaultValue 'picture'
    */
   chartFormat?: 'picture' | 'native';
-  /** Only the selected range. */
+  /**
+   * Only the selected range (of the page on screen, with pagination). The footer is then left
+   * out.
+   * @defaultValue false
+   */
   onlySelected?: boolean;
-  /** Use formatted text instead of raw values. Default false for Excel, true for CSV. */
+  /** Use formatted text instead of raw values. Unset: off for Excel, on for CSV. */
   formatted?: boolean;
   /**
-   * Include group rows and total rows. Default true, but false for CSV (data to read back),
-   * except in a pivot and with server groups. Without them, the rows of closed groups are
-   * written in their place.
+   * Include group rows and total rows. Unset: on, but off for CSV (data to read back), except
+   * in a pivot and with server groups. Without them, the rows of closed groups are written in
+   * their place.
    */
   includeGroupRows?: boolean;
-  /** Column ids to export. Defaults to all visible data columns. */
+  /** Column ids to export. Unset: all visible data columns. */
   columns?: string[];
+  /**
+   * Excel: the sheet's name. Characters Excel does not allow (`[]*?/\:`) become spaces, it is
+   * cut to 31 characters and made unique with a number (`Orders (2)`).
+   * @defaultValue 'Sheet1'
+   */
   sheetName?: string;
+  /**
+   * CSV: the separator between values.
+   * @defaultValue ','
+   */
   separator?: string;
-  /** Excel: cell notes as Excel notes (comments). Default true. */
+  /**
+   * Excel: cell notes as Excel notes (comments).
+   * @defaultValue true
+   */
   includeNotes?: boolean;
   /**
    * Cell formats (`setCellFormat`, `userFormatting`, an Excel import): as cell styles in Excel
-   * and as cell formatting in Word (default true); drawn in print and PDF only when true
-   * (default false there).
+   * and as cell formatting in Word (on unless set to false); drawn in print and PDF only when
+   * true (off there unless set).
    */
   includeCellFormats?: boolean;
   /**
@@ -905,18 +1230,21 @@ export interface ExportOptions {
    * scales and the built-in `gn-cf-*` classes), `cellStyle` and the built-in classes in
    * `cellClass`. Only what Excel can hold goes in: text and fill colors (`#rgb`, `#rrggbb`,
    * `rgb()`), bold, italic, underline and alignment; other classes are left out. The order is
-   * the grid's: rules, then the user's cell formats, then `cellStyle`. Default false.
+   * the grid's: rules, then the user's cell formats, then `cellStyle`.
+   * @defaultValue false
    */
   includeCellStyles?: boolean;
   /**
    * Excel: a dropdown (data validation list) of the option labels on columns with a fixed
    * `options` list (`type: 'select'`, `editor: 'select'` or `'combo'`), from the first data row
-   * down. A combo column also takes other text. Default false.
+   * down. A combo column also takes other text.
+   * @defaultValue false
    */
   includeDropdowns?: boolean;
   /**
    * Excel: freezes the columns pinned left, beside the frozen header rows, and the grid's
-   * frozen rows (`freeze.rows`, not with `onlySelected`) under the header. Default false.
+   * frozen rows (`freeze.rows`, not with `onlySelected`) under the header.
+   * @defaultValue false
    */
   freezePinnedColumns?: boolean;
   /**
@@ -924,17 +1252,20 @@ export interface ExportOptions {
    * Pictures must be loaded, so only `getExcelBytesAsync`, `exportExcel` and
    * `getWorkbookBytesAsync` / `exportWorkbook` place them; `getExcelBytes` writes the
    * addresses. PNG, JPEG and GIF only; a picture that does not load keeps its address. The
-   * size is the column's `image.width` / `image.height`, else the row height. Default false.
+   * size is the column's `image.width` / `image.height`, else the row height.
+   * @defaultValue false
    */
   includeImages?: boolean;
   /**
-   * Excel, with `includeImages`: gets a picture's bytes from its address. Default `fetch`, so
-   * other sites' pictures need CORS; give your own to add headers or read a cache.
+   * Excel, with `includeImages`: gets a picture's bytes from its address. The default uses
+   * `fetch`, so other sites' pictures need CORS; give your own to add headers or read a cache.
+   * @defaultValue fetch
    */
   loadImage?: ImageLoader;
   /**
    * Rows hidden by `hideRows` are exported too, in their place. The footer totals stay those
-   * of the rows shown. Default false.
+   * of the rows shown.
+   * @defaultValue false
    */
   includeHiddenRows?: boolean;
   /**
@@ -948,7 +1279,7 @@ export interface ExportOptions {
    * same way (a cell, column or sheet not in the file, a range whose rows are not side by side
    * there, a name whose definition the file cannot hold, a function Excel lacks, a spill whose
    * cells are not together in the file) keeps its value. Not with `formatted`.
-   * Default `'cells'`.
+   * @defaultValue 'cells'
    */
   formulas?: 'cells' | 'columns' | 'values';
   /**
@@ -956,7 +1287,8 @@ export interface ExportOptions {
    * total, under columns with a built-in `aggregate` (sum, avg, count, min, max), so they
    * follow edits made in Excel. A total Excel would work out differently from the cells in
    * the file (collapsed groups, deleted rows, text read as numbers) keeps its value. Not with
-   * `formulas: 'values'` or `formatted`. Default false.
+   * `formulas: 'values'` or `formatted`.
+   * @defaultValue false
    */
   subtotals?: boolean;
   /**
@@ -967,34 +1299,48 @@ export interface ExportOptions {
    * blank, text contains / starts / ends / equals), row formulas Excel can read, color
    * scales, and `renderer: 'bar'` data bars. A column with a rule that cannot be written
    * (a `when` function, `stop` before another rule, `in`, `and` / `or` conditions) keeps the
-   * static styles of `includeCellStyles`. Default `'styles'`.
+   * static styles of `includeCellStyles`.
+   * @defaultValue 'styles'
    */
   conditionalFormats?: 'styles' | 'rules';
 }
 
 /** The parts of spreadsheet mode (`spreadsheet` option); each defaults to true. */
 export interface SpreadsheetOptions {
-  /** A row of column letters over the headers; a click selects the column. */
+  /**
+   * A row of column letters over the headers; a click selects the column.
+   * @defaultValue true
+   */
   columnLetters?: boolean;
-  /** The row number column, numbering rows as formulas do (data order). */
+  /**
+   * The row number column, numbering rows as formulas do (data order).
+   * @defaultValue true
+   */
   rowNumbers?: boolean;
-  /** The name box: the active cell's address, and a field to type one to go to. */
+  /**
+   * The name box: the active cell's address, and a field to type one to go to.
+   * @defaultValue true
+   */
   nameBox?: boolean;
-  /** The formula bar: the raw value or formula of the active cell, editable. */
+  /**
+   * The formula bar: the raw value or formula of the active cell, editable.
+   * @defaultValue true
+   */
   formulaBar?: boolean;
   /**
    * Right-click items to insert columns to the left or right of a cell, delete its column,
    * merge and unmerge cells and freeze panes (insert, delete and merge need `editable`).
+   * @defaultValue true
    */
   cellMenu?: boolean;
   /**
    * The definition of a column the user inserts, from its generated field (`col1`, `col2`…).
-   * Default: an editable text column that takes formulas, headed by its field.
+   * Unset: an editable text column that takes formulas, headed by its field.
    */
   newColumn?: (field: string) => Partial<ColumnDef>;
   /**
    * The row object of a row the user inserts (Insert row above / below in the cell menu).
-   * Default: an empty object, so give one with an id when `getRowId` reads it.
+   * Unset: an empty object, so give one with an id when `getRowId` reads it.
    */
   newRow?: () => RowData;
 }
@@ -1020,8 +1366,14 @@ export interface MergeArea {
 
 /** Frozen rows and columns (`freeze`). */
 export interface FreezePanes {
-  /** Rows at the top that stay in view. Default 0. */
+  /**
+   * Rows at the top that stay in view.
+   * @defaultValue 0
+   */
   rows?: number;
-  /** Data columns at the left that stay in view (pinned left). Default 0. */
+  /**
+   * Data columns at the left that stay in view (pinned left).
+   * @defaultValue 0
+   */
   columns?: number;
 }

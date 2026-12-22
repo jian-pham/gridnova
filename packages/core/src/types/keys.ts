@@ -54,7 +54,8 @@ export interface ShortcutOptions {
   /**
    * Also fire while a cell editor (cell or full-row editing) or the find bar has the keyboard,
    * before the editor's own keys. The editor stays open: the handler can read
-   * `grid.isEditing` and commit with `grid.stopEditing()` itself. Default false.
+   * `grid.isEditing` and commit with `grid.stopEditing()` itself.
+   * @defaultValue false
    */
   inEditors?: boolean;
 }

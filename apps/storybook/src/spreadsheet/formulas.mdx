@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './formulas.stories';
 
 <Meta of={Stories} />
@@ -18,6 +19,13 @@ grid's own parser and never run as JavaScript, so it is safe to let users type t
 `formulaEngineModule` is the parser and evaluator: operators, references, names and functions
 added with `registerFunction`. `formulaModule` is the built-in functions (`SUM`, `IF`,
 `VLOOKUP`, …) and needs the engine. Without the functions, a built-in name gives `#NAME?`.
+
+## Try it
+
+A formula column and a column that takes typed formulas, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Formula columns
 
@@ -61,6 +69,8 @@ A formula that fails shows an error code, styled with `.gn-cell-formula-error`:
 | `#CALC!`  | An empty array, or a `LAMBDA` left uncalled.                                                                  |
 | `#SPILL!` | A spilled result is blocked (see [Named ranges & arrays](?path=/docs/spreadsheet-named-ranges-arrays--docs)). |
 
+Blank values count as 0 in sums.
+
 ## Cell addresses
 
 Formulas may read other rows the way a spreadsheet does: `=B3 * C3`, `=SUM(D1:D10)`,
@@ -72,19 +82,55 @@ Formulas may read other rows the way a spreadsheet does: `=B3 * C3`, `=SUM(D1:D1
   (row numbers, checkboxes) are not counted; hidden columns keep their letter; moving a column
   does not change it.
 - **Rows** are numbered from 1 in the order of the data (`getRowData()`), not the order on
-  screen, so sorting or filtering never changes what a formula reads.
+  screen, so sorting or filtering never changes what a formula reads. Deleted rows that are not
+  saved yet keep their number.
 - `$` marks an absolute part (`$B$3`, `B$3`). A range past the last row stops at the last row;
   an address past the last column gives `#REF!`. Whole columns (`C:C`) work too.
 - A column or field of the row wins over an address spelled the same.
 - `ROW()` and `COLUMN()` without an argument give the formula's own row and column.
 - **Copying a formula** moves its references, as in Excel: the fill handle, `fillDown()` /
   `fillRight()` (Ctrl+D / Ctrl+R in spreadsheet mode) and pasting the grid's own copy turn
-  `=B1*C1` one row down into `=B2*C2`; `$` parts stay. A cut moves the formula unchanged.
-- When a cell changes, every formula is worked out again. If you change rows in place outside the
-  grid, call `refreshCells()`.
+  `=B1*C1` one row down into `=B2*C2`; `$` parts stay (`=$B$1*C1` → `=$B$1*C2`). A cut moves the
+  formula unchanged and pastes once. See [Copying formulas](#copying-formulas) below.
+- When a cell changes, every formula is worked out again (results are cached until the data
+  changes again), and the rows in view, the footer and the open charts are redrawn. If you
+  change rows in place outside the grid, call `refreshCells()`.
+- A range in a cell shows its first value; functions that return ranges (`UNIQUE`, `SORT`,
+  `FILTER`, `SEQUENCE`, `TRANSPOSE`, `INDEX` with row or column 0, the Arrays group,
+  `TEXTSPLIT`, `MAP`, `INDIRECT` and `OFFSET` over a range) are meant to feed other functions:
+  `=COUNTA(UNIQUE(A1:A50))`. Arithmetic and comparisons work cell by cell on ranges, and results
+  of more than one cell spill: see
+  [Named ranges & arrays](?path=/docs/spreadsheet-named-ranges-arrays--docs).
 
 Pivot mode and the server row model do not use addresses. Excel export writes formulas with the
 addresses of the exported cells.
+
+### Copying formulas
+
+- The distance is counted in sheet rows and columns (data order, definition order), so it is the
+  same after sorting. A reference moved above row 1 or left of column A becomes `#REF!`, which
+  the formula then gives.
+- References to other sheets (`Rates!A1`) move too; names, field names (`=qty*price`) and text in
+  quotes are kept.
+- A formula going into a column without `formulas` writes its result instead; a fill with no
+  formula in its source still continues series.
+- Text pasted from outside the grid (or changed by a `beforePaste` handler) is taken as it is.
+  The last copy in the page counts: after a copy in another grid, the text is that grid's.
+- Between the sheets of a [workbook](?path=/docs/spreadsheet-workbooks--docs), a paste of a copy
+  made in another sheet writes its formulas too. Copied, the relative parts move by the distance
+  between the cells and references without a sheet name read the sheet pasted into (`=B1*2`
+  copied from Rates!B2 to Orders!C3 is `=C2*2` of Orders). Cut, references without a sheet name
+  get the source sheet's, so they still read the same cells (`=B1*2` → `=Rates!B1*2`), as in
+  Excel.
+- A cut pasted into another sheet also moves the cells for the formulas that read them, as Excel
+  does: every reference to a cut cell, in any linked sheet, in the `names` of both grids and in
+  the workbook's names, then points at the cell it went to (`=Rates!B1*2` in a third sheet
+  becomes `=Orders!C3*2`; in the sheet pasted into, `=C3*2`). A range follows when all its cells
+  were cut; one only partly cut stays. It is one undo step of the grid pasted into, with its
+  paste: its own rewritten cells count as edits, those of other sheets are written without
+  marking, and its undo puts them back (the source grid's `names` too). The cut itself (clearing
+  the cells) stays an undo step of the source grid.
+- `shiftReferences(formula, rows, cols)` is exported for apps that copy formulas themselves.
 
 ## Functions of your own
 
@@ -122,14 +168,29 @@ a day (`0.5` is noon). Names may be in any case.
 - `TEXT` format codes: `0`, `0.00`, `#,##0.00`, `0%`, `0.00E+00`, a trailing `,` per thousand,
   quoted text, up to three sections (`0;(0);"zero"`), and dates
   `yyyy yy mmmm mmm mm m dddd ddd dd d hh h mm ss AM/PM`.
-- **`LET` and `LAMBDA`:** `=LET(x, B2 * 2, x + x)` names values inside one formula;
-  `=LAMBDA(x, y, x * y)(3, 4)` makes a function and calls it. A `LAMBDA` in a named range is
-  called like a function. Optional parameters (`[x]`) and `ISOMITTED` are not supported.
+- **`LET` and `LAMBDA`:** `=LET(x, B2 * 2, x + x)` names values inside one formula; each name
+  sees the ones before it and wins over a column, field or named range spelled the same.
+  `=LAMBDA(x, y, x * y)(3, 4)` makes a function and calls it. A `LAMBDA` in a name is called like
+  a function (`names: { Tax: 'LAMBDA(amount, ROUND(amount * 0.07, 2))' }`, then `=Tax(B2)`), and a
+  name may call itself. A `LAMBDA` keeps the `LET` names around it. Names and parameters are
+  plain names (`x`, `rate`), not addresses (`A1`). A `LAMBDA` left in a cell uncalled gives
+  `#CALC!`; one called with the wrong number of values gives `#VALUE!`. Errors reach a `LAMBDA`
+  as values, so an `IFERROR` inside it can catch them. Optional parameters (`[x]`) and
+  `ISOMITTED` are not supported.
 - **`INDIRECT` and `OFFSET`** read cells known only when the formula runs:
-  `=INDIRECT("B" & A1)`, `=SUM(OFFSET(B1, 2, 0, 3))`. A grid using either works every formula
-  out again on any change.
-- **Array constants:** `{1,2;3,4}` is an array of two rows. An argument may be left empty, as in
-  Excel: `=TAKE(A1:C9,, 2)`.
+  `=INDIRECT("B" & A1)`, `=INDIRECT("R2C3", FALSE)` (R1C1 text, relative parts counted from the
+  formula's own cell), `=INDIRECT("Prices")` (a named range), `=SUM(OFFSET(B1, 2, 0, 3))`. A
+  grid using either works every formula out again on any change, so they always read the current
+  cells. `OFFSET` takes an address, a range, a name holding one, or another `INDIRECT` /
+  `OFFSET`; a negative height or width runs up or left; moving off the sheet gives `#REF!`.
+  `ROW` and `COLUMN` read the cells they stand for: `=ROW(INDIRECT("B7"))` is 7.
+- **Array constants:** `{1,2;3,4}` is an array of two rows (values split by `,`, rows by `;`;
+  numbers, text and `TRUE` / `FALSE` only). An argument may be left empty, as in Excel:
+  `=TAKE(A1:C9,, 2)`, `=TEXTSPLIT(A1,, ";")`. An empty array (`=TAKE(A1:A3, 0)`) is `#CALC!`,
+  and `ERROR.TYPE` gives it 14. `IFERROR` and `IFNA` over an array replace each error cell by
+  cell.
+- A function registered with `registerFunction` under a built-in name wins over the built-in
+  one.
 
 ### Differences from a spreadsheet
 
@@ -142,34 +203,50 @@ a day (`0.5` is noon). Names may be in any case.
   `FLOOR.PRECISE`. A formula using one keeps its value in the file; every other function is
   written as Excel stores it.
 
+## State
+
+Nothing on this page is part of `getState()`: typed formulas are values in your `rowData`, and
+formula columns are part of your `columns`.
+
 ## Reference
 
 ### Column options
 
-| Option     | Type      | Default | Description                                              |
-| ---------- | --------- | ------- | -------------------------------------------------------- |
-| `formula`  | `string`  |         | Works the column out from its row. Read-only.            |
-| `formulas` | `boolean` | `false` | Users may type a formula (`=…`) into the column's cells. |
+<ApiTable of="ColumnDef" pick={['formula', 'formulas']} />
 
 ### Methods
 
-| Method                          | Description                                                                      |
-| ------------------------------- | -------------------------------------------------------------------------------- |
-| `registerFunction(name, fn)`    | Adds a function formulas can call.                                               |
-| `evaluateFormula(formula, row)` | Works a formula out against a row.                                               |
-| `getCellAddress(rowId, colId)`  | `'D1'`.                                                                          |
-| `getCellAt(address)`            | `{ rowId, colId }`, shown or not.                                                |
-| `fillDown()`, `fillRight()`     | Copies the first row (column) of the selection over the rest, moving references. |
-| `refreshCells()`                | Redraws after rows were changed in place outside the grid.                       |
+<ApiMethods
+  pick={[
+    'registerFunction',
+    'evaluateFormula',
+    'getCellAddress',
+    'getCellAt',
+    'fillDown',
+    'fillRight',
+    'refreshCells',
+  ]}
+/>
 
 ### Functions
 
-| Function                               | Description                                         |
-| -------------------------------------- | --------------------------------------------------- |
-| `formulaFunctionNames()`               | The built-in function names.                        |
-| `shiftReferences(formula, rows, cols)` | Moves the relative references, as a copy does.      |
-| `rewriteReferences(formula, fn)`       | Rewrites references, for formulas stored elsewhere. |
+<ApiType name="formulaFunctionNames" />
 
-Spreadsheet look and feel (column letters, name box, formula bar) is
-[Spreadsheet mode](?path=/docs/spreadsheet-spreadsheet-mode--docs). Other sheets:
-[Workbooks](?path=/docs/spreadsheet-workbooks--docs).
+<ApiType name="shiftReferences" />
+
+<ApiType name="rewriteReferences" />
+
+### Types
+
+<ApiType name="FormulaFunction" />
+
+## Related
+
+- [Spreadsheet mode](?path=/docs/spreadsheet-spreadsheet-mode--docs): column letters, name box,
+  formula bar.
+- [Named ranges & arrays](?path=/docs/spreadsheet-named-ranges-arrays--docs): `names`, arrays and
+  spilling.
+- [Serial dates](?path=/docs/spreadsheet-serial-dates--docs): dates as Excel serial numbers.
+- [Workbooks](?path=/docs/spreadsheet-workbooks--docs): references to other sheets.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) and
+  [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

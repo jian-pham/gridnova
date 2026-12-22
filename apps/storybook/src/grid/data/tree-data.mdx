@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './tree-data.stories';
 
 <Meta of={Stories} />
@@ -16,6 +17,14 @@ parent). Filters keep the parents of the rows that pass, and sorting sorts each 
 Children loaded when a row opens are on
 [Lazy tree children](?path=/docs/data-grid-data-lazy-tree-children--docs). Parents that total
 their children are on [Totals](?path=/docs/data-grid-data-totals--docs).
+
+## Try it
+
+An org chart in nested rows. Change how the tree opens, whether parents total their children,
+and whether the Team column has a drag handle.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -54,6 +63,8 @@ treeData: { parentIdField: 'parentId', defaultExpanded: 1 },
 `expandAll()`, `collapseAll()` and `toggleNode(node or id, expanded?)` do it from code. The open
 rows are part of the saved state (`expanded`, see
 [Saving the state](?path=/docs/data-grid-data-saving-the-state--docs)).
+`stickyGroupRows: true` keeps the parent rows of the rows in view under the header while they
+scroll, as for [group rows](?path=/docs/data-grid-data-grouping-aggregation--docs).
 
 <Canvas of={Stories.FromCode} />
 
@@ -70,43 +81,42 @@ changed, so `save()` sends them.
 There is no handle while the grid is sorted or grouped, or when rows come from a `dataSource`. A
 row cannot go inside itself or one of its own children. `beforeRowMove` can cancel a move.
 
+## State
+
+`getState()` keeps the open rows in `expanded`; on restore the rows not listed are closed. Open
+rows are restored when the rows arrive later with `setRowData` too.
+
+<ApiState pick={['expanded']} />
+
 ## Reference
 
 ### Grid options
 
-| Option                      | Type                                         | Default      | Description                                            |
-| --------------------------- | -------------------------------------------- | ------------ | ------------------------------------------------------ |
-| `treeData`                  | `boolean \| object`                          |              | Tree rows; `true` takes the defaults below.            |
-| `treeData.childrenField`    | `string`                                     | `'children'` | Field with the child rows (nested data).               |
-| `treeData.parentIdField`    | `string`                                     |              | Field with the parent's id (flat data).                |
-| `treeData.idField`          | `string`                                     | `'id'`       | Field the parent id refers to.                         |
-| `treeData.defaultExpanded`  | `boolean \| number`                          |              | Opens every level, or that many levels.                |
-| `treeData.aggregateParents` | `boolean`                                    | `false`      | Parents total their leaves (see Totals).               |
-| `treeData.isParent`         | `(row) => boolean`                           |              | Rows that can open before their children are known.    |
-| `treeData.getChildren`      | `(parent, { node, signal }) => Promise<T[]>` |              | Loads children when a row opens.                       |
-| `stickyGroupRows`           | `boolean`                                    | `false`      | Parent rows of the rows in view stay under the header. |
+<ApiTable of="GridOptions" pick={['treeData', 'stickyGroupRows']} />
+
+### Tree data options
+
+`treeData` as an object. `isParent` and `getChildren` are on
+[Lazy tree children](?path=/docs/data-grid-data-lazy-tree-children--docs), `aggregateParents` on
+[Totals](?path=/docs/data-grid-data-totals--docs).
+
+<ApiTable of="TreeDataOptions" />
 
 ### Column options
 
-| Option    | Type      | Description                     |
-| --------- | --------- | ------------------------------- |
-| `tree`    | `boolean` | Puts the toggle in this column. |
-| `rowDrag` | `boolean` | A drag handle to move rows.     |
+<ApiTable of="ColumnDef" pick={['tree', 'rowDrag']} />
 
 ### Methods
 
-| Method                              | Description                                    |
-| ----------------------------------- | ---------------------------------------------- |
-| `toggleNode(node, expanded?)`       | Opens or closes one row (node or id).          |
-| `expandAll()` / `collapseAll()`     | Opens or closes every row.                     |
-| `moveRows(ids, targetId, position)` | `'before'`, `'after'` or `'inside'`; undoable. |
-| `addRows(rows, { parentId })`       | Adds rows as children of a row.                |
+<ApiMethods pick={['toggleNode', 'expandAll', 'collapseAll', 'moveRows', 'addRows']} />
 
 ### Events
 
-| Event            | Payload                       | Cancelable        |
-| ---------------- | ----------------------------- | ----------------- |
-| `rowToggled`     | `node`, `expanded`            | no                |
-| `allRowsToggled` | `expanded`                    | no                |
-| `beforeRowMove`  | `nodes`, `target`, `position` | yes: `e.cancel()` |
-| `rowsMoved`      | `nodes`, `target`, `position` | no                |
+<ApiEvents pick={['rowToggled', 'allRowsToggled', 'beforeRowMove', 'rowsMoved']} />
+
+## Related
+
+- [Lazy tree children](?path=/docs/data-grid-data-lazy-tree-children--docs): children loaded when a row opens.
+- [Totals](?path=/docs/data-grid-data-totals--docs): parents that total their children.
+- [Grouping & aggregation](?path=/docs/data-grid-data-grouping-aggregation--docs): sticky parent rows work as sticky group rows.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

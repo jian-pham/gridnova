@@ -1,10 +1,37 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { controlsFor, gridArgs } from '../../docs/controls';
 import { fakeServer } from '../../fake-server';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is pagination.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Data/Pagination' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor('GridOptions', ['pagination', 'pageSize'], {
+  args: { pagination: true, pageSize: 50 },
+});
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls. The log shows pageChanged when you move through the pages.',
+    [{ pagination: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: orderColumns,
+        rowData: makeOrders(1000),
+        getRowId: (r) => r.id,
+      });
+      grid.on('pageChanged', (e) =>
+        s.log(`pageChanged page ${e.page + 1} of ${e.pageCount}, ${e.pageSize} rows`),
+      );
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

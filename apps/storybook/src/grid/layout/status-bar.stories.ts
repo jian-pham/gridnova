@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, mergeControls } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is status-bar.mdx; these are the demos it shows.
@@ -6,6 +7,39 @@ const meta: Meta = { title: 'Data Grid/Layout/Status bar' };
 export default meta;
 
 const rows = makeOrders(1200);
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['statusBar', 'rowSelection'], {
+    args: { statusBar: true, rowSelection: 'multiple' },
+  }),
+  controlsFor('StatusBarOptions', ['rows'], {
+    prefix: 'statusBar.',
+    category: 'StatusBarOptions',
+    args: { 'statusBar.rows': true },
+  }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls. Qty and Price of the first rows are selected to start: the right side shows their numbers. Select rows with the checkboxes to see "· n selected".',
+    [{ statusBar: false }, { 'statusBar.rows': false, rowSelection: 'single' }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        columns: orderColumns,
+        rowData: rows,
+        getRowId: (r) => r.id,
+        checkboxColumn: true,
+        rowSelection: args.rowSelection as 'none' | 'single' | 'multiple',
+        statusBar: args.statusBar ? argsWith(args, 'statusBar.') : false,
+      });
+      grid.setSelectedRange({ startRow: 0, endRow: 5, startCol: 4, endCol: 5 });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

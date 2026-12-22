@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { makeOrders, money, mount, params, type Row } from '../../support';
 
 // The guide is tooltips.mdx; these are the demos it shows.
@@ -9,6 +10,52 @@ const rows = makeOrders(100).map((r) => ({
   ...r,
   remark: `Deliver to the ${r.region.toLowerCase()} warehouse, gate ${1 + (r.id % 6)}, between 8:00 and 17:00; call the customer first.`,
 }));
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['tooltipDelay'], { args: { tooltipDelay: 500 } }),
+  controlsFor('ColumnDef', ['tooltip', 'headerTooltip'], {
+    prefix: 'remark.',
+    category: 'Remark column',
+    args: { 'remark.tooltip': 'overflow', 'remark.headerTooltip': 'Delivery instructions' },
+  }),
+);
+// `tooltip` is `boolean | 'overflow' | function`: pick one of the first three here
+tryControls.argTypes['remark.tooltip'] = {
+  ...tryControls.argTypes['remark.tooltip'],
+  control: { type: 'select' },
+  options: ['overflow', 'true', 'false'],
+};
+const tooltipArg = (v: unknown) => (v === 'true' ? true : v === 'false' ? false : v);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    "Change the options in Controls. tooltip on Remark: 'overflow' shows the text only when it is cut off, true always, false never. Hover the Remark header for its headerTooltip.",
+    [{ 'remark.tooltip': 'true', tooltipDelay: 0 }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const remark = argsWith(args, 'remark.');
+      s.grid<Row>({
+        ...gridArgs(args),
+        columns: [
+          { field: 'code', header: 'Order', width: 120 },
+          { field: 'customer', header: 'Customer', width: 120 },
+          {
+            field: 'remark',
+            header: 'Remark',
+            width: 260,
+            ...remark,
+            tooltip: tooltipArg(remark.tooltip) as boolean | 'overflow',
+          },
+        ],
+        rowData: rows,
+        getRowId: (r) => r.id,
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

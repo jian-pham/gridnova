@@ -1,6 +1,8 @@
 /** One choice of a drop-down: `value` is a key the grid gives it, `label` what the user reads. */
 export interface SelectItem {
+  /** The key the grid gives the choice; `SelectParams.onChange` gets it back. */
   value: string;
+  /** The text the user reads. */
   label: string;
 }
 
@@ -41,6 +43,7 @@ export interface SelectControl {
   disabled?: boolean;
   /** Replaces the choices; set `value` after. */
   setOptions(options: SelectItem[]): void;
+  /** Moves the keyboard focus into the control. */
   focus(): void;
   /** Called when the grid drops the control. */
   destroy?(): void;
@@ -55,21 +58,28 @@ export type DateValue = Date | [Date, Date] | null;
 export interface DateParams {
   /** The day (or range) shown at first. */
   value: DateValue;
-  /** `range`: a span of days, picked as two ends. Default `single`. */
+  /**
+   * `range`: a span of days, picked as two ends.
+   * @defaultValue 'single'
+   */
   mode?: 'single' | 'range';
   /** Classes the grid styles the control by (e.g. `gn-input`, `gn-filter-input`). */
   className?: string;
   /** Its accessible name, when it has no visible label. */
   label?: string;
+  /** Text shown while the box is empty. */
   placeholder?: string;
   /** Days before `min` or after `max` cannot be picked. */
   min?: Date | null;
+  /** The last day that can be picked. */
   max?: Date | null;
   /** A value is required: no way to clear it from the picker. */
   required?: boolean;
   /** The grid's `locale`, `rtl` and `localeText`, for the names and texts the control shows. */
   locale?: string;
+  /** The grid's `rtl`: lay the control out right to left. */
   rtl?: boolean;
+  /** The grid's `localeText`, for the control's own texts (month names, buttons). */
   localeText?: Readonly<Record<string, string | undefined>>;
   /** Call when the user picks a day or types a valid one; null when the box is emptied. */
   onChange(value: DateValue): void;
@@ -98,6 +108,7 @@ export interface DateControl {
   value: DateValue;
   /** Read-only (the row form's fields the user may not change). Optional for your own. */
   disabled?: boolean;
+  /** Moves the keyboard focus into the control. */
   focus(): void;
   /** Called when the grid drops the control. */
   destroy?(): void;
@@ -113,11 +124,16 @@ export interface NumberParams {
   className?: string;
   /** Its accessible name, when it has no visible label. */
   label?: string;
+  /** Text shown while the box is empty. */
   placeholder?: string;
   /** The smallest and largest value; a minus sign can be typed only when `min` is below 0. */
   min?: number;
+  /** The largest value. */
   max?: number;
-  /** What one step up or down adds (Alt+Up / Alt+Down in the grid's box). Default 1. */
+  /**
+   * What one step up or down adds (Alt+Up / Alt+Down in the grid's box).
+   * @defaultValue 1
+   */
   step?: number;
   /** The most digits after the decimal separator; 0 for whole numbers. Default: any. */
   decimals?: number;
@@ -135,6 +151,7 @@ export interface NumberControl {
   value: number | null;
   /** Read-only. Optional for your own. */
   disabled?: boolean;
+  /** Moves the keyboard focus into the control. */
   focus(): void;
   /** Called when the grid drops the control. */
   destroy?(): void;
@@ -144,6 +161,7 @@ export type NumberFactory = (params: NumberParams) => NumberControl;
 
 /** What the grid asks of a check box it builds (lists of values and columns, options, the row form). */
 export interface CheckboxParams {
+  /** Ticked at first. */
   checked: boolean;
   /** Neither on nor off: some of what it stands for is ticked (Select all). */
   indeterminate?: boolean;
@@ -166,9 +184,11 @@ export interface CheckboxControl {
   el: HTMLElement;
   /** Setting it (or `indeterminate`) does not call `onChange`. */
   checked: boolean;
+  /** Neither on nor off (Select all with some items ticked); setting it skips `onChange`. */
   indeterminate: boolean;
   /** Read-only. Optional for your own. */
   disabled?: boolean;
+  /** Moves the keyboard focus into the control. */
   focus(): void;
   /** Called when the grid drops the control. */
   destroy?(): void;
@@ -180,12 +200,16 @@ export type CheckboxFactory = (params: CheckboxParams) => CheckboxControl;
 export interface InputParams {
   /** The text shown at first. */
   value: string;
-  /** `search`: a search box. `multiline`: a text area (Enter adds a line). Default `text`. */
+  /**
+   * `search`: a search box. `multiline`: a text area (Enter adds a line).
+   * @defaultValue 'text'
+   */
   kind?: 'text' | 'search' | 'multiline';
   /** Classes the grid styles and finds the control by (e.g. `gn-filter-input`, `gn-input`). */
   className?: string;
   /** Its accessible name, when no `<label>` names it. */
   label?: string;
+  /** Text shown while the box is empty. */
   placeholder?: string;
   /** Call after each change of the text, as it is typed. */
   onInput(value: string): void;
@@ -202,6 +226,7 @@ export interface InputControl {
   value: string;
   /** Read-only. Optional for your own. */
   disabled?: boolean;
+  /** Moves the keyboard focus into the control. */
   focus(): void;
   /** Selects all the text (the find bar does on open). Optional for your own. */
   select?(): void;

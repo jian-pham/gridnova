@@ -100,7 +100,7 @@ axe finds about a third of WCAG failures; the rest of this report is judgement.
 | 502 Interoperability with assistive technology | Partially supports  | 502.3 is met through the platform accessibility API via ARIA; not verified with assistive technology. |
 | 503.2 User preferences                         | Supports            | System font size, colours (through the page), reduced motion and forced colours are followed.         |
 | 504 Authoring tools                            | Not applicable      |                                                                                                       |
-| 602 Support documentation                      | Supports            | `docs/API.md`, sections Keyboard and Accessibility.                                                   |
+| 602 Support documentation                      | Supports            | Storybook guides Keyboard and Accessibility (`apps/storybook/src/grid/appearance`).                   |
 
 ## Known gaps, in the order we plan to close them
 

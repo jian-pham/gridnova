@@ -9,7 +9,10 @@ export interface TimePopupOptions {
   api?: TextSource;
   hour12: boolean;
   periods: [string, string];
-  /** Minutes the minutes arrows and Up / Down add. Default 1. */
+  /**
+   * Minutes the minutes arrows and Up / Down add.
+   * @defaultValue 1
+   */
   step?: number;
   /** No Clear button (a required column). */
   noClear?: boolean;

@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './loading-empty.stories';
 
 <Meta of={Stories} />
@@ -62,23 +63,30 @@ createGrid(el, {
 The empty state is text and an icon only: buttons or other content in it are not supported. For
 an action, put it in the [toolbar](?path=/docs/data-grid-layout-toolbar--docs).
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
 ### Grid options
 
-| Option       | Type                   | Default  | Description                                          |
-| ------------ | ---------------------- | -------- | ---------------------------------------------------- |
-| `loading`    | `boolean \| string`    | `false`  | The overlay; a string replaces `localeText.loading`. |
-| `localeText` | `Partial<LocaleText>`  | English  | `noRows` and `loading` are the texts of this page.   |
-| `icons`      | `{ empty?: IconSpec }` | built-in | The picture above the empty message.                 |
+The texts of this page are `localeText.loading` and `localeText.noRows`; the picture is
+`icons.empty`.
+
+<ApiTable of="GridOptions" pick={['loading', 'localeText', 'icons']} />
 
 ### Methods
 
-| Method           | Description                           |
-| ---------------- | ------------------------------------- |
-| `setLoading(on)` | `true`, `false` or a text.            |
-| `isLoading`      | Whether the overlay shows (a getter). |
+<ApiMethods pick={['setLoading', 'isLoading']} />
 
 ### Styling
 
-`.gn-loading`, `.gn-loading-spinner`, `.gn-loading-text`.
+The overlay is `.gn-loading`, with `.gn-loading-spinner` and `.gn-loading-text` inside.
+
+## Related
+
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): loading rows from a `dataSource`.
+- [Localization](?path=/docs/data-grid-appearance-localization--docs): every text of the grid.
+- [Icons & custom content](?path=/docs/data-grid-appearance-icons-custom-content--docs): `icons` and `IconSpec`.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

@@ -83,39 +83,55 @@ function isDateFormat(code: string): boolean {
 
 /** Which sheet to read. */
 export interface XlsxReadOptions {
-  /** The sheet's name (case ignored) or its place among the workbook's sheets, from 0. Default 0. */
+  /**
+   * The sheet's name (case ignored) or its place among the workbook's sheets, from 0.
+   * @defaultValue 0
+   */
   sheet?: string | number;
   /**
    * What `formats` holds. `'basic'` (default): bold, italic, underline, text and fill colors
    * given as RGB, alignment. `'full'`: also theme and indexed colors (with their tint), number
    * formats, borders (diagonal ones too), gradient fills (`gradient`, `background` its first
    * stop), and the styles of whole columns and rows on the cells that have none.
+   * @defaultValue 'basic'
    */
   formats?: 'basic' | 'full';
   /**
    * Also read the formulas of `<f>` cells into `formulas`, as Excel stores them (shared
-   * formulas given to each cell). The cells keep the results Excel saved. Default false.
+   * formulas given to each cell). The cells keep the results Excel saved.
+   * @defaultValue false
    */
   formulas?: boolean;
-  /** Also read merged ranges into `merges`. Default false. */
+  /**
+   * Also read merged ranges into `merges`.
+   * @defaultValue false
+   */
   merges?: boolean;
   /**
    * Also read text cells made of runs with fonts of their own (rich text) into `richText`.
-   * `cells` still holds their text. Default false.
+   * `cells` still holds their text.
+   * @defaultValue false
    */
   richText?: boolean;
-  /** Also read frozen panes into `freeze`. Default false. */
+  /**
+   * Also read frozen panes into `freeze`.
+   * @defaultValue false
+   */
   freeze?: boolean;
   /**
    * Also read the sheet's protection into `protection` (flags and password hash), and
-   * unlocked cells into `formats` as `locked: false`. Default false.
+   * unlocked cells into `formats` as `locked: false`.
+   * @defaultValue false
    */
   protection?: boolean;
-  /** Also read the cells' links to outside addresses (Excel hyperlinks) into `links`. Default false. */
+  /**
+   * Also read the cells' links to outside addresses (Excel hyperlinks) into `links`.
+   * @defaultValue false
+   */
   hyperlinks?: boolean;
   /**
    * Also read the defined names the sheet sees into `names`: the workbook's and its own.
-   * Default false.
+   * @defaultValue false
    */
   names?: boolean;
 }
@@ -125,8 +141,11 @@ export interface XlsxReadOptions {
  * `=`, `'Sheet1'!$B$2`), and `local` when it belongs to the sheet rather than the workbook.
  */
 export interface XlsxReadName {
+  /** The name as the file spells it. */
   name: string;
+  /** Its definition as Excel stores it, without `=` (`'Sheet1'!$B$2`). */
   formula: string;
+  /** True when the name belongs to the sheet rather than the workbook. */
   local: boolean;
 }
 
@@ -136,15 +155,21 @@ export interface XlsxReadName {
  * `rows` / `cols` give the size of an array formula over more than one cell.
  */
 export interface XlsxReadFormula {
+  /** The cell's row, 0-based in `cells`. */
   row: number;
+  /** The cell's column, 0-based. */
   col: number;
+  /** The formula without `=`, with the file's addresses and `_xlfn.` prefixes. */
   formula: string;
+  /** Rows of an array formula over more than one cell. */
   rows?: number;
+  /** Columns of an array formula over more than one cell. */
   cols?: number;
 }
 
 /** A sheet as `readXlsxSheet` reads it. `row` and `col` are 0-based places in `cells`. */
 export interface XlsxReadSheet {
+  /** The sheet's tab name. */
   name: string;
   /** The cells row by row, as `readXlsx` returns them. */
   cells: ImportCell[][];

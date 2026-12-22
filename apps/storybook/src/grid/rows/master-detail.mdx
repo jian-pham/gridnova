@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './master-detail.stories';
 
 <Meta of={Stories} />
@@ -7,7 +8,7 @@ import * as Stories from './master-detail.stories';
 
 `detailRenderer` turns rows into master rows: a toggle opens a panel under the row. The panel
 spans the visible width and holds whatever you return: an element, `{ html }`, `{ mount }`
-(another grid, a chart, a framework component) or text.
+(another grid, a chart) or text; in the React and Vue wrappers, a component.
 
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
@@ -64,7 +65,7 @@ createGrid(el, {
 
 `setDetailOpen(id, open)` opens or closes one row's panel (it toggles without `open`);
 `setAllDetailsOpen(open)` does every row. From the keyboard, → and ← on the toggle column open
-and close. Open panels are part of the saved state (`details`).
+and close.
 
 <Canvas of={Stories.FromCode} />
 
@@ -76,33 +77,42 @@ grid.on('rowDetailToggled', (e) => console.log(e.node.id, e.open));
 
 Style the panels with `.gn-detail` (the padding is on `.gn-detail-inner`).
 
+## State
+
+`getState()` keeps the ids of the rows whose panel is open, in `details`, so `setState` and
+`persistState` open the same panels again.
+
+<ApiState pick={['details']} />
+
 ## Reference
 
 ### Grid options
 
-| Option           | Type                                             | Default   | Description               |
-| ---------------- | ------------------------------------------------ | --------- | ------------------------- |
-| `detailRenderer` | `({ data, node }) => content`                    |           | Content of a row's panel. |
-| `detailHeight`   | `number \| 'auto' \| ({ data, node }) => number` | `240`     | Height of a panel.        |
-| `isRowMaster`    | `(row) => boolean`                               | every row | Which rows can open.      |
+<ApiTable of="GridOptions" pick={['detailRenderer', 'detailHeight', 'isRowMaster']} />
 
 ### Column options
 
-| Option         | Type      | Default | Description                     |
-| -------------- | --------- | ------- | ------------------------------- |
-| `detailToggle` | `boolean` | `false` | Puts the toggle in this column. |
+<ApiTable of="ColumnDef" pick={['detailToggle']} />
+
+### Detail params
+
+What `detailRenderer` and a `detailHeight` function are called with.
+
+<ApiType name="DetailParams" />
 
 ### Methods
 
-| Method                     | Description                                       |
-| -------------------------- | ------------------------------------------------- |
-| `setDetailOpen(id, open?)` | Opens or closes a panel; toggles without `open`.  |
-| `isDetailOpen(id)`         | Whether a row's panel is open.                    |
-| `setAllDetailsOpen(open)`  | Opens or closes every panel.                      |
-| `getDetailElement(id)`     | The panel's element while it is open and in view. |
+<ApiMethods pick={['setDetailOpen', 'isDetailOpen', 'setAllDetailsOpen', 'getDetailElement']} />
 
 ### Events
 
-| Event              | Payload        | Cancelable |
-| ------------------ | -------------- | ---------- |
-| `rowDetailToggled` | `node`, `open` | no         |
+<ApiEvents pick={['rowDetailToggled']} />
+
+## Related
+
+- [Custom renderers](?path=/docs/data-grid-rendering-custom-renderers--docs): the same
+  element, `{ html }` and `{ mount }` results.
+- [Tree data](?path=/docs/data-grid-data-tree-data--docs): rows under rows, in the same columns.
+- [Row heights](?path=/docs/data-grid-rows-row-heights--docs).
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and
+  [State](?path=/docs/api-reference-state--docs) in the API reference.

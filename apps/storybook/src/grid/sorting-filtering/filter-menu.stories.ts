@@ -1,9 +1,47 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is filter-menu.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Sorting & filtering/Filter menu' };
 export default meta;
+
+/** Orders over three years, so the date tree has more than one year. */
+const threeYears = (n: number): Row[] =>
+  makeOrders(n).map((r) => ({ ...r, date: `${2024 + (r.id % 3)}${String(r.date).slice(4)}` }));
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['filterMenu', 'filterTree']),
+  controlsFor('ColumnDef', ['filterMenu'], { prefix: 'customer.', category: 'Customer column' }),
+  controlsFor('ColumnDef', ['filterTree'], { prefix: 'date.', category: 'Date column' }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    "Change the options in Controls: the grid's filterMenu and filterTree, Customer's filterMenu and Date's filterTree. The button opens the Date filter.",
+    [{ filterMenu: false }, { filterTree: true, 'date.filterTree': false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: orderColumns.map((c) =>
+          'field' in c && (c.field === 'customer' || c.field === 'date')
+            ? { ...c, ...argsWith(args, `${c.field}.`) }
+            : c,
+        ),
+        rowData: threeYears(600),
+        getRowId: (r) => r.id,
+        statusBar: true,
+      });
+      s.button(bar, 'Open the Date filter', () => grid.openFilterMenu('date'));
+      grid.on('filterChanged', () => s.log(`filter ${JSON.stringify(grid.getFilterModel())}`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(
@@ -67,11 +105,7 @@ export const DateTree: StoryObj = {
       const bar = s.toolbar();
       const grid = s.grid<Row>({
         columns: orderColumns,
-        // orders over three years
-        rowData: makeOrders(600).map((r) => ({
-          ...r,
-          date: `${2024 + (r.id % 3)}${String(r.date).slice(4)}`,
-        })),
+        rowData: threeYears(600),
         getRowId: (r) => r.id,
         filterTree: true,
       });

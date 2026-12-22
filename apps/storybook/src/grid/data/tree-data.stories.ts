@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { makeTree, mount, params, type Row } from '../../support';
 
 // The guide is tree-data.mdx; these are the demos it shows.
@@ -12,6 +13,45 @@ const budget: ColumnDef<Row> = {
   width: 140,
   type: 'number',
   numberFormat: { style: 'currency', currency: 'USD', maximumFractionDigits: 0 },
+};
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('TreeDataOptions', ['defaultExpanded', 'aggregateParents'], {
+    prefix: 'treeData.',
+    category: 'treeData',
+    args: { 'treeData.defaultExpanded': true },
+  }),
+  controlsFor('GridOptions', ['stickyGroupRows']),
+  controlsFor('ColumnDef', ['rowDrag'], { prefix: 'name.', category: 'Team column' }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls. Budget sums its rows, so aggregateParents shows each team total on its parent; rowDrag puts a handle in the Team column.',
+    [
+      {
+        'treeData.defaultExpanded': false,
+        'treeData.aggregateParents': true,
+        'name.rowDrag': true,
+      },
+    ],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        ...gridArgs(args),
+        columns: [
+          { field: 'name', header: 'Team', width: 240, tree: true, ...argsWith(args, 'name.') },
+          { ...budget, aggregate: 'sum' },
+        ],
+        rowData: makeTree(),
+        getRowId: (r) => r.id,
+        treeData: argsWith(args, 'treeData.'),
+      });
+    }),
 };
 
 export const Basic: StoryObj = {

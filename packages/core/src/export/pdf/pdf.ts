@@ -8,6 +8,7 @@ import { toArgb } from '../xlsx';
 import { zlib } from '../deflate';
 import { helveticaWidth, toWinAnsi } from './helvetica';
 import { cssBorder, type PrintTable } from './table';
+import { TIMELINE_COLOR, type TimelineBar } from '../timelineCells';
 import { subsetTrueType } from './subset';
 import { parseTrueType, type TrueTypeFont } from './ttf';
 
@@ -556,6 +557,29 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
     return out;
   };
 
+  /**
+   * A timeline cell's bar over its box: a bar half the row high (a summary's thinner and
+   * dark), or a diamond for a milestone.
+   */
+  const barLook = (b: TimelineBar, x: number, y: number, w: number, h: number) => {
+    const inner = w - 2 * padX;
+    const mid = y + h / 2;
+    const fill = b.summary
+      ? '0.25 0.25 0.25'
+      : (pdfColor(b.color ?? undefined) ?? pdfColor(TIMELINE_COLOR)!);
+    const left = x + padX + b.from * inner;
+    if (b.milestone) {
+      const r = Math.min(h * 0.3, fs * 0.6);
+      return (
+        `q ${fill} rg ${num(left)} ${num(mid + r)} m ${num(left + r)} ${num(mid)} l ` +
+        `${num(left)} ${num(mid - r)} l ${num(left - r)} ${num(mid)} l f Q\n`
+      );
+    }
+    const bh = h * (b.summary ? 0.25 : 0.5);
+    const bw = Math.max(0.75, (b.to - b.from) * inner);
+    return `q ${fill} rg ${num(left)} ${num(mid - bh / 2)} ${num(bw)} ${num(bh)} re f Q\n`;
+  };
+
   // ---- pictures: on pages of their own after the table, as wide as their size allows
   const gap = fs * 2;
   const placed: Array<Array<{ i: number; x: number; y: number; w: number; h: number }>> = [];
@@ -639,6 +663,11 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
           s += cellLook({ background: f.background }, colX[k], bottom, colW[k], n * rowH);
         s += `${num(colX[k])} ${num(bottom)} ${num(colW[k])} ${num(n * rowH)} re S\n`;
         if (f) s += cellLook({ ...f, background: undefined }, colX[k], bottom, colW[k], n * rowH);
+        // a timeline cell draws its bar, not its dates
+        if (c.bar) {
+          s += barLook(c.bar, colX[k], bottom, colW[k], n * rowH);
+          return;
+        }
         const indent = c.indent ? c.indent * PX_TO_PT : 0;
         const mid = y - ((n - 1) * rowH) / 2;
         const align = f?.align ?? table.columns[k].align;

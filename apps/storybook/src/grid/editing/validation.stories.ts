@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef, ValidationMode } from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { delay, makeOrders, money, mount, params, type Row } from '../../support';
 
 // The guide is validation.mdx; these are the demos it shows.
@@ -26,6 +27,57 @@ const columns: ColumnDef<Row>[] = [
   },
   { field: 'price', header: 'Price', width: 110, type: 'number', numberFormat: money },
 ];
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['validationMode', 'validateRowOnEdit']),
+  controlsFor('ColumnDef', ['required'], {
+    prefix: 'customer.',
+    category: 'Customer column',
+    args: { 'customer.required': true },
+  }),
+);
+// `ValidationMode` is an alias, which controlsFor cannot list: name its values here (unset
+// is the default, which no value of the type stands for)
+tryControls.argTypes.validationMode = {
+  ...tryControls.argTypes.validationMode,
+  control: { type: 'select' },
+  options: ['unset', 'blocking', 'highlight'],
+};
+tryControls.args.validationMode = 'unset';
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls, then type a wrong value or paste one: Qty must be an even number from 1 to 100, and rowValidator refuses a customer named TEST (checked on each edit only with validateRowOnEdit). The log shows validationError and whether the value was rejected.',
+    [
+      { validationMode: 'blocking', validateRowOnEdit: true, 'customer.required': false },
+      { validationMode: 'highlight' },
+    ],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        validationMode:
+          args.validationMode === 'unset' ? undefined : (args.validationMode as ValidationMode),
+        columns: columns.map((c) =>
+          'field' in c && c.field === 'customer'
+            ? { ...c, required: false, ...argsWith(args, 'customer.') }
+            : c,
+        ),
+        rowData: rows(),
+        getRowId: (r) => r.id,
+        editable: true,
+        rowValidator: (r) =>
+          /^test$/i.test(String(r.customer)) ? { customer: 'TEST is not a customer' } : undefined,
+      });
+      grid.on('validationError', (e) =>
+        s.log(`validationError ${e.colId}: ${e.message}${e.rejected ? ' (rejected)' : ''}`),
+      );
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

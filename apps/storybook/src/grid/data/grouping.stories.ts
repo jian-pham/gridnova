@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
+import { controlsFor, gridArgs } from '../../docs/controls';
 import {
   makeOrders,
   money,
@@ -33,6 +34,33 @@ const columns: ColumnDef<Row>[] = [
   },
   { field: 'status', header: 'Status', width: 110, type: 'select', options: STATUSES },
 ];
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor(
+  'GridOptions',
+  ['groupDefaultExpanded', 'groupAggFiltering', 'stickyGroupRows', 'footer'],
+  { args: { groupDefaultExpanded: true } },
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls. With groupAggFiltering on, ">1500" in the filter row under Qty keeps the groups whose sum is above 1500.',
+    [{ groupDefaultExpanded: false, groupAggFiltering: true, footer: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        ...gridArgs(args),
+        columns,
+        rowData: makeOrders(1000),
+        getRowId: (r) => r.id,
+        groupBy: ['region', 'product'],
+        filterRow: true,
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

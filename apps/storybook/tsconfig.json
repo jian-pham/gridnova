@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": ["node", "vite/client"],
     "paths": {
       "gridnova": ["../../packages/core/src/index.ts"],
@@ -9,5 +10,5 @@
       "gridnova/adapters": ["../../packages/core/src/adapters/index.ts"]
     }
   },
-  "include": ["src", "test", ".storybook", "vitest.config.ts"]
+  "include": ["src", "test", ".storybook", "api", "vitest.config.ts"]
 }

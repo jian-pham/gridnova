@@ -1,0 +1,18 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import { ApiPage } from '../docs/blocks';
+
+<Meta title="API Reference/Column definition" />
+
+# Column definition
+
+An entry of `columns`. A column with `children` is a header group; `defaultColumn` gives every
+column defaults, and `registerPreset` names a set of them (`{ preset: 'money' }`).
+
+```ts
+columns: [
+  { field: 'code', header: 'Order', pinned: 'left', width: 120 },
+  { header: 'Amount', children: [{ field: 'qty', type: 'number' }, { field: 'price' }] },
+];
+```
+
+<ApiPage of="ColumnDef" />

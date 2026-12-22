@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { Grid } from 'gridnova';
+import { argsWith, controlsFor, mergeControls } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is toolbar.mdx; these are the demos it shows.
@@ -7,6 +8,44 @@ const meta: Meta = { title: 'Data Grid/Layout/Toolbar' };
 export default meta;
 
 const rows = makeOrders(300);
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['toolbar', 'density'], {
+    args: { toolbar: true, density: 'standard' },
+  }),
+  controlsFor('ToolbarOptions', ['searchDelay'], {
+    prefix: 'toolbar.',
+    category: 'ToolbarOptions',
+    args: { 'toolbar.searchDelay': 250 },
+  }),
+);
+// `density` is a `Density`: the three names as a select
+tryControls.argTypes.density = {
+  ...tryControls.argTypes.density,
+  control: { type: 'select' },
+  options: ['compact', 'standard', 'comfortable'],
+};
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls: toolbar turns the default bar on, density scales the rows, searchDelay is how long the search box waits after the last key.',
+    [{ toolbar: false, density: 'compact' }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        columns: orderColumns,
+        rowData: rows,
+        getRowId: (r) => r.id,
+        density: args.density as 'compact' | 'standard' | 'comfortable',
+        toolbar: args.toolbar ? argsWith(args, 'toolbar.') : false,
+      });
+      grid.on('densityChanged', (e) => s.log(`densityChanged ${e.density}`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

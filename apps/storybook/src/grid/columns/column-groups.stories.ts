@@ -1,10 +1,53 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { makeOrders, money, mount, params, STATUSES, type Row } from '../../support';
 
 // The guide is column-groups.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Data Grid/Columns/Column groups' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['headerHeight'], { args: { headerHeight: 38 } }),
+  controlsFor('ColumnDef', ['header', 'openByDefault', 'wrapHeaderText', 'autoHeaderHeight'], {
+    prefix: 'delivery.',
+    category: 'Delivery group',
+    args: { 'delivery.header': 'Delivery details for the customer' },
+  }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls. Delivery is a collapsible group: closed it shows Status, open also Date and Region (columnGroupShow). openByDefault applies when the grid is created. wrapHeaderText and autoHeaderHeight decide how the long group header fits.',
+    [{ headerHeight: 60, 'delivery.openByDefault': true, 'delivery.autoHeaderHeight': true }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: [
+          { field: 'code', header: 'Order', width: 120 },
+          { field: 'customer', header: 'Customer', width: 160 },
+          {
+            groupId: 'delivery',
+            ...argsWith(args, 'delivery.'),
+            children: [
+              { field: 'status', header: 'Status', width: 110 },
+              { field: 'date', header: 'Date', width: 120, type: 'date', columnGroupShow: 'open' },
+              { field: 'region', header: 'Region', width: 100, columnGroupShow: 'open' },
+            ],
+          },
+        ],
+        rowData: makeOrders(100),
+        getRowId: (r) => r.id,
+        fitColumns: false,
+      });
+      grid.on('columnGroupOpened', (e) => s.log(`columnGroupOpened ${e.groupId} → ${e.opened}`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

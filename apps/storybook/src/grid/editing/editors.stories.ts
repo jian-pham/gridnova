@@ -1,5 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import type { SelectFactory, TreeOption } from 'gridnova';
+import type {
+  NumberInputOptions,
+  RatingOptions,
+  SelectFactory,
+  SliderOptions,
+  TreeOption,
+} from 'gridnova';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import {
   delay,
   makeOrders,
@@ -18,6 +25,80 @@ export default meta;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['nativeControls']),
+  controlsFor('NumberInputOptions', ['step', 'decimals'], {
+    prefix: 'qty.',
+    category: 'Qty: numberInput',
+    args: { 'qty.step': 1, 'qty.decimals': 0 },
+  }),
+  controlsFor('RatingOptions', ['max', 'allowHalf'], {
+    prefix: 'rating.',
+    category: 'Rating: rating',
+    args: { 'rating.max': 5, 'rating.allowHalf': false },
+  }),
+  controlsFor('SliderOptions', ['step'], {
+    prefix: 'done.',
+    category: 'Done: slider',
+    args: { 'done.step': 5 },
+  }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    "Change the options in Controls, then edit: Qty takes numbers with that many decimals (Alt+Up / Alt+Down step), Rating has that many stars, Done moves in those steps. nativeControls switches the drop-down and date box to the browser's.",
+    [{ nativeControls: true, 'qty.decimals': 2, 'rating.allowHalf': true, 'rating.max': 10 }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        ...gridArgs(args),
+        columns: [
+          { field: 'code', header: 'Order', width: 120, editable: false },
+          {
+            field: 'status',
+            header: 'Status',
+            width: 130,
+            type: 'select',
+            options: STATUSES,
+          },
+          { field: 'date', header: 'Date', width: 140, type: 'date' },
+          {
+            field: 'qty',
+            header: 'Qty',
+            width: 100,
+            type: 'number',
+            numberInput: argsWith(args, 'qty.') as NumberInputOptions,
+          },
+          {
+            field: 'rating',
+            header: 'Rating',
+            width: 160,
+            type: 'number',
+            editor: 'rating',
+            renderer: 'rating',
+            rating: argsWith(args, 'rating.') as RatingOptions,
+          },
+          {
+            field: 'done',
+            header: 'Done',
+            width: 180,
+            type: 'number',
+            editor: 'slider',
+            renderer: 'progress',
+            slider: argsWith(args, 'done.') as SliderOptions,
+          },
+        ],
+        rowData: makeOrders(40).map((r, i) => ({ ...r, rating: i % 6, done: (i * 15) % 105 })),
+        getRowId: (r) => r.id,
+        editable: true,
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

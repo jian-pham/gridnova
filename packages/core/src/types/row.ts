@@ -3,10 +3,20 @@ import type { RowData } from './common';
 /** Row edit status, compatible with the classic I/U/D model used by enterprise sheets. */
 export type RowState = 'normal' | 'added' | 'changed' | 'deleted';
 
+/**
+ * The grid's record of one row: the data object and what the grid knows about it (edit state,
+ * place in a tree or group, selection). Group rows, total rows and rows still loading are
+ * nodes too.
+ */
 export interface RowNode<T = RowData> {
   /** Stable id. From `getRowId`, or generated. */
   id: string;
+  /** The row's data object, as given in `rowData` (edits write into it). */
   data: T;
+  /**
+   * Edit status since the last commit: `'added'`, `'changed'`, `'deleted'` (still shown,
+   * marked) or `'normal'`.
+   */
   state: RowState;
   /** Snapshot of `data` taken before the first edit. Set while the row is `changed`. */
   original?: T;
@@ -14,10 +24,13 @@ export interface RowNode<T = RowData> {
   stateBeforeDelete?: RowState;
   /** Depth in a tree or group hierarchy. 0 for top level. */
   level: number;
+  /** The group row or tree parent above this row; undefined at the top level. */
   parent?: RowNode<T>;
   /** Child nodes, for tree data. */
   children?: RowNode<T>[];
+  /** A group row or tree parent is open, showing the rows below it. */
   expanded: boolean;
+  /** The row is selected. */
   selected: boolean;
   /** Present on group rows created by `groupBy`, and on total rows (with `total`). */
   group?: GroupInfo<T>;
@@ -85,6 +98,7 @@ export interface ServerTransaction<T = RowData> extends RowTransaction<T> {
   addIndex?: number;
 }
 
+/** What `applyServerTransaction` did. */
 export interface ServerTransactionResult<T = RowData> extends TransactionResult<T> {
   /**
    * `'applied'`, or `'notLoaded'` when the level has not loaded (a closed group): nothing was
@@ -93,6 +107,7 @@ export interface ServerTransactionResult<T = RowData> extends TransactionResult<
   status: 'applied' | 'notLoaded';
 }
 
+/** Options of `applyTransaction` and `applyServerTransaction`. */
 export interface TransactionOptions {
   /**
    * Flash the cells whose value changed and the added rows. Default: as `flashChanges` and
@@ -101,35 +116,66 @@ export interface TransactionOptions {
   flash?: boolean;
 }
 
+/** What `applyTransaction` did, as row nodes. */
 export interface TransactionResult<T = RowData> {
+  /** Nodes of the rows added. */
   added: RowNode<T>[];
+  /** Nodes of the rows updated (including `add` rows whose id was already there). */
   updated: RowNode<T>[];
+  /** Nodes of the rows taken out. */
   removed: RowNode<T>[];
   /** Ids in `update` and `remove` that matched no row; they were ignored. */
   notFound: string[];
 }
 
+/** What a group row (`node.group`) knows about its group. Total rows carry one too. */
 export interface GroupInfo<T = RowData> {
+  /**
+   * The field grouped by (the column id when the column has no `field`); empty on the grand
+   * total.
+   */
   field: string;
+  /** Id of the grouping column; empty on the grand total. */
   colId: string;
+  /** The value the rows of the group share; `null` on the grand total. */
   key: unknown;
+  /** The text the group row shows: the key as the column formats it, or `(blank)`. */
   label: string;
+  /**
+   * Rows in the group that are not deleted, shown as the count next to the label. -1 when it is
+   * not known (a server group whose count did not come).
+   */
   leafCount: number;
+  /** The data rows of the group, at every level below it. */
   leaves: RowNode<T>[];
+  /** The group's totals, keyed by column id, for the columns with `aggregate`. */
   aggregates: Record<string, unknown>;
 }
 
+/** The changes since the last commit, as row data objects (`getChanges()`). */
 export interface ChangeSet<T = RowData> {
+  /** Rows added. */
   added: T[];
+  /** Rows edited that existed before. */
   changed: T[];
+  /** Rows marked deleted, as they were before any edit. */
   deleted: T[];
 }
 
+/**
+ * A changed row as `getSaveData()` gives it: the row's fields and `_status`, `I` (added),
+ * `U` (changed) or `D` (deleted).
+ */
 export type SaveRow<T = RowData> = T & { _status: 'I' | 'U' | 'D' };
 
+/** One invalid cell, as `validate()` returns it. */
 export interface ValidationError {
+  /** Id of the row. */
   rowId: string;
+  /** The row's index among the displayed rows; -1 when it is not shown (filtered, collapsed). */
   rowIndex: number;
+  /** Id of the column. */
   colId: string;
+  /** The message of the first check that failed. */
   message: string;
 }

@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable } from '../../docs/blocks';
 import * as Stories from './renderers.stories';
 
 <Meta of={Stories} />
@@ -17,6 +18,13 @@ plain data, so sorting, filtering, copy and the exports see the value, not the d
 
 The `renderers` module brings `tags`, `rating`, `progress`, `image`, `avatar`, `file` and
 `treeselect`. `sparkline`, `bar` and `link` are in the core and need no module.
+
+## Try it
+
+A few options of each renderer, live. Each group in Controls is the options object of one column.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -52,7 +60,7 @@ Editing these values (the `rating`, `slider` and `multiselect` editors) is under
 
 `image` takes a URL (`width`, `height`, `fit`, `radius`, `alt`, `fallback`). `avatar` takes a
 name and draws its initials, or a picture from `avatar.src(params)`; `showName` sets whether the
-name shows beside it.
+name shows beside it. Both also take a value of `{ src, name }`.
 
 ## Sparklines
 
@@ -65,13 +73,14 @@ name shows beside it.
 { field: 'trend', renderer: 'sparkline', sparkline: { type: 'area', labels: MONTHS } }
 ```
 
-Each row is scaled on its own values unless `min` and `max` are set.
+Each row is scaled on its own values unless `min` and `max` are set. `labels` name the points in
+their tooltips (`Feb: 18`).
 
 ## Data bars
 
 `renderer: 'bar'` draws a bar behind a number, like Excel's data bars. The scale runs from 0 (or
 the lowest negative value) to the highest value of the column, over the rows that pass the
-filters.
+filters. `showValue: false` shows only the bar.
 
 <Canvas of={Stories.DataBars} />
 
@@ -79,28 +88,67 @@ filters.
 { field: 'margin', type: 'number', renderer: 'bar', dataBar: { negativeColor: '#dc2626' } }
 ```
 
-Registering a renderer under one of these names (see
-[Custom renderers](?path=/docs/data-grid-rendering-custom-renderers--docs)) replaces the built-in
-one.
+Copy and export see the plain values (`12, 18, 9`), not the chart. Registering a renderer under
+one of these names (see [Custom renderers](?path=/docs/data-grid-rendering-custom-renderers--docs))
+replaces the built-in one.
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
 ### Column options
 
-| Option      | Applies to  | Fields                                                                                                                |
-| ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------- |
-| `renderer`  | all         | `'tags' \| 'rating' \| 'progress' \| 'image' \| 'avatar' \| 'sparkline' \| 'bar' \| 'link'`, or your own name         |
-| `tags`      | `tags`      | `max`, `colors`                                                                                                       |
-| `rating`    | `rating`    | `max`, `allowHalf`, `color`, `readOnly`                                                                               |
-| `progress`  | `progress`  | `min`, `max`, `showValue`, `color`                                                                                    |
-| `image`     | `image`     | `width`, `height`, `fit: 'cover' \| 'contain'`, `radius`, `alt`, `fallback`                                           |
-| `avatar`    | `avatar`    | `src`, `name`, `size`, `shape: 'circle' \| 'square'`, `showName`                                                      |
-| `sparkline` | `sparkline` | `type: 'line' \| 'area' \| 'bar' \| 'winloss'`, `color`, `negativeColor`, `min`, `max`, `height`, `markers`, `labels` |
-| `dataBar`   | `bar`       | `min`, `max`, `color`, `negativeColor`, `showValue`                                                                   |
+`renderer` picks the renderer; each other option is the options object of the renderer of the
+same name (`dataBar` is for `renderer: 'bar'`).
 
-### Theming
+<ApiTable
+  of="ColumnDef"
+  pick={['renderer', 'tags', 'rating', 'progress', 'image', 'avatar', 'sparkline', 'dataBar']}
+/>
 
-| CSS variable          | Used by            |
-| --------------------- | ------------------ |
-| `--gn-spark-color`    | sparkline          |
-| `--gn-spark-negative` | sparkline negative |
+### `tags`
+
+<ApiTable of="TagsRendererOptions" />
+
+### `rating`
+
+<ApiTable of="RatingOptions" />
+
+### `progress`
+
+<ApiTable of="ProgressOptions" />
+
+### `image`
+
+<ApiTable of="ImageOptions" />
+
+### `avatar`
+
+<ApiTable of="AvatarOptions" />
+
+### `sparkline`
+
+<ApiTable of="SparklineOptions" />
+
+### `dataBar`
+
+<ApiTable of="DataBarOptions" />
+
+### Styling
+
+| CSS variable          | Used by                            |
+| --------------------- | ---------------------------------- |
+| `--gn-spark-color`    | sparkline, data bar                |
+| `--gn-spark-negative` | sparkline and data bar, below zero |
+| `--gn-rating-color`   | filled stars                       |
+| `--gn-progress-color` | progress bar                       |
+
+## Related
+
+- [Custom renderers](?path=/docs/data-grid-rendering-custom-renderers--docs): renderers of your own.
+- [Links & rich text](?path=/docs/data-grid-rendering-links-rich-text--docs): the `link` renderer.
+- [Editors](?path=/docs/data-grid-editing-editors--docs): the `rating`, `slider` and `multiselect` editors.
+- [Conditional formats](?path=/docs/data-grid-rendering-conditional-formats--docs): a color scale instead of a bar.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) in the API reference.

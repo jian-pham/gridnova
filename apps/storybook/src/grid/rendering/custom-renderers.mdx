@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './custom-renderers.stories';
 
 <Meta of={Stories} />
@@ -27,7 +28,8 @@ columns: [
 ];
 ```
 
-- A string is set as text: it is never parsed as HTML.
+- A string is set as text: it is never parsed as HTML. `null` and `undefined` leave the cell
+  empty.
 - `{ html }` is inserted as markup and **is not sanitized**. Escape any value that comes from users.
 - Without a renderer, a column shows its formatted value (see
   [Value formatting](?path=/docs/data-grid-rendering-value-formatting--docs)).
@@ -55,16 +57,17 @@ renderer: (p) => ({
 });
 ```
 
-When a pushed value (`applyTransaction`, `applyRemoteChanges`) redraws a cell in place, the new
-content's optional `update(el)` is called first with the element the earlier content was mounted
-into. Show the new value there and return true to keep the earlier content (and its state);
-return false, or leave `update` out, to clean it up and mount again.
+When a pushed value (`applyTransaction`, `applyRemoteChanges`, `viewportSource`) redraws a cell
+in place, the new content's optional `update(el)` is called first with the element the earlier
+content was mounted into. Show the new value there and return true to keep the earlier content
+(and its state); its first cleanup still runs when the cell goes. Return false, or leave `update`
+out, to clean it up and mount the new content in the same cell element.
 
 ### Components in cells (React, Vue)
 
 With the framework wrappers, `renderer` and `headerRenderer` return components; they are mounted
 this way for you. React renders them through portals inside `<GridNova>`, so context providers
-reach them; Vue renders vnodes with your app's plugins and provides.
+reach them; Vue renders vnodes with your app's plugins, global components and provides.
 
 ```tsx
 // React
@@ -81,10 +84,22 @@ const columns: VueColumnDef<Order>[] = [
 ];
 ```
 
-Components mount when a cell is drawn and unmount when it leaves, so keep long-lived state
-outside the cell. The Svelte (`cell(Component, props)`) and Angular (`ngCell(Component, inputs)`)
-wrappers do the same. These wrappers have no stories here: this Storybook runs the plain
-TypeScript grid.
+Components mount when a cell is drawn and unmount when it leaves (scrolling, sorting, new data),
+so keep long-lived state outside the cell. The Svelte (`cell(Component, props)`) and Angular
+(`ngCell(Component, inputs)`) wrappers do the same.
+
+All four wrappers provide `update`, so a pushed value keeps the component, its state and focus:
+the same portal re-renders (React), the vnode is patched (Vue), the props of the same component
+are set (Svelte), the inputs are set (Angular). A prop or input the new content leaves out goes
+back to the component's own default: React and Vue render without it, Svelte's props object is
+replaced, and Angular sets such an input to the value the component held when it was created
+(read before any input was set; a required signal input has none and keeps its value). Signal
+inputs (`input()`) reset like decorator inputs, aliases and transforms included; the initial
+value goes through `setInput`, so an input with a `transform` gets the transform of its initial
+value. Content that a framework shows updates asynchronously, so an `autoHeight` cell is measured
+again only when its plain content changed.
+
+These wrappers have no stories here: this Storybook runs the plain TypeScript grid.
 
 ## Classes and styles
 
@@ -101,9 +116,9 @@ createGrid(el, {
 });
 ```
 
-`cellStyle` takes CSS properties in camelCase, or custom properties (`--my-color`). For rules
-that style cells by their value, see
-[Conditional formats](?path=/docs/data-grid-rendering-conditional-formats--docs).
+`cellStyle` takes CSS properties in camelCase, or custom properties (`--my-color`). Leave
+position and size (`left`, `width`, `height`) to the grid. For rules that style cells by their
+value, see [Conditional formats](?path=/docs/data-grid-rendering-conditional-formats--docs).
 
 ## Header renderer
 
@@ -131,32 +146,45 @@ createGrid(el, { plugins: [badgePlugin], columns: [{ field: 'status', renderer: 
 ```
 
 `grid.addHook('cell', (cell, params) => …)` runs after every body cell is drawn, for classes or
-attributes on cells of any column; it returns a function that removes it.
+attributes on cells of any column (`'header'` does the same for header cells); it returns a
+function that removes it. More on plugins in
+[Extending](?path=/docs/data-grid-advanced-extending--docs).
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
 ### Column options
 
-| Option           | Type                                                                     | Description                         |
-| ---------------- | ------------------------------------------------------------------------ | ----------------------------------- |
-| `renderer`       | `string \| (params) => string \| Node \| { html } \| { mount, update? }` | Cell content, or a registered name. |
-| `headerRenderer` | `(column) => string \| Node \| { html } \| { mount }`                    | Header content.                     |
-| `cellClass`      | `string \| (params) => string`                                           | Extra class on the cell.            |
-| `cellStyle`      | `style \| (params) => style`                                             | Inline styles on the cell.          |
-| `headerClass`    | `string`                                                                 | Extra class on the header cell.     |
+<ApiTable
+  of="ColumnDef"
+  pick={['renderer', 'headerRenderer', 'cellClass', 'cellStyle', 'headerClass']}
+/>
 
 ### Grid options
 
-| Option     | Type               | Description             |
-| ---------- | ------------------ | ----------------------- |
-| `rowClass` | `(node) => string` | Extra class on a row.   |
-| `rowStyle` | `(node) => style`  | Inline styles on a row. |
-| `plugins`  | `GridPlugin[]`     | Code run at creation.   |
+<ApiTable of="GridOptions" pick={['rowClass', 'rowStyle', 'plugins']} />
 
 ### Methods
 
-| Method                       | Description                                            |
-| ---------------------------- | ------------------------------------------------------ |
-| `registerRenderer(name, fn)` | A renderer columns pick with `renderer: name`.         |
-| `addHook('cell', fn)`        | Runs after each body cell is drawn; returns a remover. |
-| `refreshCells()`             | Draws the cells again.                                 |
+<ApiMethods pick={['registerRenderer', 'addHook', 'refreshCells']} />
+
+### What a renderer gets (`CellParams`)
+
+<ApiTable of="CellParams" />
+
+### What a renderer returns
+
+<ApiType name="CellRendererResult" />
+
+<ApiTable of="MountedContent" />
+
+## Related
+
+- [Renderers](?path=/docs/data-grid-rendering-renderers--docs): the built-in renderers picked by name.
+- [Value formatting](?path=/docs/data-grid-rendering-value-formatting--docs): text without a renderer.
+- [Icons & custom content](?path=/docs/data-grid-appearance-icons-custom-content--docs): content in other parts of the grid.
+- [Extending](?path=/docs/data-grid-advanced-extending--docs): plugins, hooks and registries.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) and [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

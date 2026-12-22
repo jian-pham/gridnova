@@ -19,21 +19,29 @@ editing, undo, change tracking and saving work as they do in the grid.
 ## Pages
 
 - [Timeline column](?path=/docs/gantt-timeline-column--docs): bars, milestones, summary bars,
-  dragging, zoom, colours.
+  dragging, zoom, links and their types, auto-scheduling, the critical path, working days.
 
 ## Status
 
-| Feature                                           | Status    |
-| ------------------------------------------------- | --------- |
-| Task bars, progress, milestones                   | built     |
-| Summary bars of tree parents                      | built     |
-| Dragging a bar or its ends, as one undoable edit  | built     |
-| Date scale in the header, zoom by range and scale | built     |
-| Dependency arrows between tasks                   | not built |
-| Critical path                                     | not built |
-| Working days and holidays                         | not built |
-| Moving bars from the keyboard                     | not built |
-| Bars in Excel or PDF export                       | not built |
+| Feature                                            | Status    |
+| -------------------------------------------------- | --------- |
+| Task bars, progress, milestones                    | built     |
+| Summary bars of tree parents                       | built     |
+| Dragging a bar or its ends, as one undoable edit   | built     |
+| Date scale in the header, zoom by range and scale  | built     |
+| Dependency arrows, drawn and removed by pointer    | built     |
+| Link types (FS, SS, FF, SF) and lag                | built     |
+| Auto-scheduling, later only or as soon as possible | built     |
+| Critical path                                      | built     |
+| Working days and holidays                          | built     |
+| Moving bars from the keyboard                      | built     |
+| Bars in Excel or PDF export                        | not built |
 
 The Gantt view becomes a package of its own (`@gridnova/gantt`) once it outgrows a module. See
 the [Roadmap](?path=/docs/introduction-roadmap--docs).
+
+## Related
+
+- [Column definition](?path=/docs/api-reference-column-definition--docs) and
+  [Types](?path=/docs/api-reference-types--docs) in the API reference: `timeline` and
+  `TimelineOptions`.

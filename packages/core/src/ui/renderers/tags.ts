@@ -12,6 +12,7 @@ export interface TagsRendererOptions {
 
 /** An option that may carry its own chip colour: `{ value, label, color }`. */
 export interface TagOption extends SelectOption {
+  /** The chip's color, any CSS color. `colors` of `tagsRenderer` wins over it. */
   color?: string;
 }
 

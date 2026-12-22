@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './density-sizing.stories';
 
 <Meta of={Stories} />
@@ -15,6 +16,13 @@ set them in pixels; `density` scales both.
 | `toolbar` | `gridnova/modules/toolbar` | yes           | yes                |
 
 The toolbar module only adds the Density menu; `density` and `setDensity` are core.
+
+## Try it
+
+The heights, live. The grid options apply to the grid, the column options to Customer.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -36,8 +44,24 @@ grid.setDensity('comfortable'); // fires densityChanged
 createGrid(el, { columns, rowData, rowHeight: 40, headerHeight: 48 });
 ```
 
-The header's text stays on one line; a column's `wrapHeaderText` and `autoHeaderHeight` let it
-wrap or grow.
+Each header row (every level of header groups, then the column headers) is `headerHeight` tall
+and its text stays on one line, cut off with an ellipsis:
+
+- `wrapHeaderText: true` on a column or a group lets its text wrap onto more lines inside that
+  height.
+- `autoHeaderHeight: true` (implies `wrapHeaderText`) grows the row to fit: a group row fits its
+  tallest such group, the column header row its tallest such column, and every header in the
+  row takes the row's height. A row never gets shorter than `headerHeight`. Heights are measured
+  again when columns are resized, shown or hidden.
+- Set either in `defaultColumn` to apply it to every column and every group.
+- The filter row, pinned rows and the body move down with the header.
+
+```ts
+columns: [
+  { header: 'Shipment', autoHeaderHeight: true, children: [{ field: 'code' }, { field: 'eta' }] },
+  { field: 'weight', header: 'Gross weight in kilograms', width: 110, autoHeaderHeight: true },
+];
+```
 
 ## Height per row
 
@@ -46,45 +70,49 @@ data changes. `grid.setRowHeight(id, 80)` sets one row's height; `null` takes it
 
 <Canvas of={Stories.PerRow} />
 
+```ts
+getRowHeight: ({ data }) => (data.important ? 56 : undefined),
+```
+
 ## Wrapping text
 
-A column with `autoHeight: true` grows each row to fit its content; `wrapText` wraps long text.
-Rows are measured as they come into view, so the scrollbar settles as you scroll. Call
-`resetRowHeights()` when content changed size without the grid knowing (a font loaded late).
+A column with `autoHeight: true` grows each row to fit its content: long text wraps
+(`wrapText`) and rich content keeps its own height. Rows are measured as they come into view, so
+the scrollbar settles as you scroll. Call `resetRowHeights()` when content changed size without
+the grid knowing (fonts or images loaded late).
 
 <Canvas of={Stories.AutoHeight} />
 
+```ts
+columns: [{ field: 'code' }, { field: 'note', width: 320, autoHeight: true }];
+```
+
+## State
+
+Nothing on this page is part of `getState()`: density and row heights are not saved.
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option         | Type                                       | Default      | Description                |
-| -------------- | ------------------------------------------ | ------------ | -------------------------- |
-| `rowHeight`    | `number`                                   | `34`         | Row height in pixels.      |
-| `headerHeight` | `number`                                   | `38`         | Height of each header row. |
-| `density`      | `'compact' \| 'standard' \| 'comfortable'` | `'standard'` | Scales both heights.       |
-| `getRowHeight` | `({ data, node }) => number \| undefined`  |              | Height of one row.         |
+<ApiTable of="GridOptions" pick={['rowHeight', 'headerHeight', 'density', 'getRowHeight']} />
 
 ### Column options
 
-| Option             | Type      | Description                                 |
-| ------------------ | --------- | ------------------------------------------- |
-| `wrapText`         | `boolean` | Long text wraps inside the cell.            |
-| `autoHeight`       | `boolean` | The row grows to fit this column's content. |
-| `wrapHeaderText`   | `boolean` | The header text wraps.                      |
-| `autoHeaderHeight` | `boolean` | The header row grows to fit the text.       |
+<ApiTable of="ColumnDef" pick={['wrapText', 'autoHeight', 'wrapHeaderText', 'autoHeaderHeight']} />
 
 ### Methods
 
-| Method                 | Description                             |
-| ---------------------- | --------------------------------------- |
-| `setDensity(density)`  | Changes the density.                    |
-| `getDensity()`         | The current density.                    |
-| `setRowHeight(id, px)` | One row's height; `null` takes it back. |
-| `resetRowHeights()`    | Measures the auto-height rows again.    |
+<ApiMethods pick={['setDensity', 'getDensity', 'setRowHeight', 'resetRowHeights']} />
 
 ### Events
 
-| Event            | Payload   | Cancelable |
-| ---------------- | --------- | ---------- |
-| `densityChanged` | `density` | no         |
+<ApiEvents pick={['densityChanged']} />
+
+## Related
+
+- [Row heights](?path=/docs/data-grid-rows-row-heights--docs): heights per row in more detail.
+- [Sizing](?path=/docs/data-grid-columns-sizing--docs): column widths.
+- [Toolbar](?path=/docs/data-grid-layout-toolbar--docs): the Density menu.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and
+  [Column definition](?path=/docs/api-reference-column-definition--docs) in the API reference.

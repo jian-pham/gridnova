@@ -6,9 +6,7 @@
 
 // @public
 export interface AdvancedFilter {
-    // (undocumented)
     conditions: Array<AdvancedFilter | AdvancedFilterCondition>;
-    // (undocumented)
     op: 'and' | 'or';
 }
 
@@ -19,11 +17,8 @@ export type AdvancedFilterCondition = FilterCondition & {
 
 // @public
 export interface AgentTool {
-    // (undocumented)
     description: string;
-    // (undocumented)
     inputSchema: JsonSchema;
-    // (undocumented)
     name: string;
 }
 
@@ -36,12 +31,10 @@ export interface AgentToolOptions {
 
 // @public
 export interface AgentToolResult {
-    // (undocumented)
     content: Array<{
         type: 'text';
         text: string;
     }>;
-    // (undocumented)
     isError?: boolean;
     structuredContent?: unknown;
 }
@@ -51,9 +44,7 @@ export function agentToolsAs(tools: AgentTool[], shape: 'mcp' | 'anthropic' | 'o
 
 // @public
 export interface AggregateContext {
-    // (undocumented)
     groupColIds: string[];
-    // (undocumented)
     groupKeys: unknown[];
 }
 
@@ -86,12 +77,10 @@ export interface AiFillProgress {
 
 // @public
 export interface AiFillRequest<T = RowData> {
-    // (undocumented)
     colId: string;
     columns: QueryColumn[];
     header: string;
     prompt?: string;
-    // (undocumented)
     rows: AiFillRow<T>[];
     signal: AbortSignal;
 }
@@ -101,7 +90,6 @@ export type AiFillResult = unknown[] | Record<string, unknown>;
 
 // @public
 export interface AiFillRow<T = RowData> {
-    // (undocumented)
     data: T;
     id: string;
 }
@@ -111,7 +99,6 @@ export const aiModule: GridModule<'ai'>;
 
 // @public
 export interface AiServerFillRequest {
-    // (undocumented)
     colId: string;
     columns: QueryColumn[];
     field: string;
@@ -138,7 +125,6 @@ export interface AskResult {
     applied: boolean;
     errors: string[];
     query?: GridQuery;
-    // (undocumented)
     question: string;
 }
 
@@ -178,32 +164,23 @@ export class Calendar {
     get active(): Date;
     get activeId(): string;
     get choosingMonth(): boolean;
-    // (undocumented)
     destroy(): void;
-    // (undocumented)
     readonly el: HTMLDivElement;
     focus(): void;
     handleKey(e: KeyboardEvent): boolean;
-    // (undocumented)
     hide(): void;
-    // (undocumented)
     readonly hour12: boolean;
-    // (undocumented)
     readonly id: string;
-    // (undocumented)
     isDisabled(d: Date): boolean;
-    // (undocumented)
     readonly locale: string | undefined;
     get open(): boolean;
     pick(d: Date): void;
-    // (undocumented)
     readonly rtl: boolean;
     setActive(d: Date, tell?: boolean): void;
     setRange(from: Date | null, to: Date | null): void;
     setTime(hours: number, minutes: number): void;
     setValue(d: Date | null): void;
     show(anchor: HTMLElement, owner?: HTMLElement): void;
-    // (undocumented)
     get time(): {
         hours: number;
         minutes: number;
@@ -217,9 +194,7 @@ export interface CalendarOptions {
     api?: TextSource;
     container: HTMLElement;
     hour12?: boolean;
-    // (undocumented)
     locale?: string;
-    // (undocumented)
     max?: Date | null;
     min?: Date | null;
     mode?: 'single' | 'range';
@@ -232,7 +207,6 @@ export interface CalendarOptions {
     onRangeSelect?: (from: Date | null, to: Date | null, done: boolean) => void;
     onSelect?: (date: Date | null) => void;
     onTimeChange?: (hours: number, minutes: number) => void;
-    // (undocumented)
     rtl?: boolean;
     time?: boolean;
 }
@@ -254,52 +228,37 @@ export interface CellConflict {
 
 // @public
 export interface CellEditor {
-    // (undocumented)
     destroy?(): void;
-    // (undocumented)
     el: HTMLElement;
-    // (undocumented)
     focus(): void;
-    // (undocumented)
     getValue(): unknown;
 }
 
 // @public
 export interface CellFormat {
-    // (undocumented)
     align?: 'left' | 'center' | 'right';
     background?: string;
-    // (undocumented)
     bold?: boolean;
-    // (undocumented)
     borderBottom?: string;
-    // (undocumented)
     borderDiagonalDown?: string;
     borderDiagonalUp?: string;
-    // (undocumented)
     borderLeft?: string;
-    // (undocumented)
     borderRight?: string;
     borderTop?: string;
     color?: string;
     fontFamily?: string;
     fontSize?: number;
     gradient?: string;
-    // (undocumented)
     italic?: boolean;
     locked?: boolean;
     numberFormat?: string;
-    // (undocumented)
     underline?: boolean;
 }
 
 // @public
 export interface CellFormatEntry {
-    // (undocumented)
     colId: string;
-    // (undocumented)
     format: CellFormat;
-    // (undocumented)
     rowId: string | number;
 }
 
@@ -322,62 +281,45 @@ export type CellMetaSource = 'edit' | 'api' | 'paste' | 'undo' | 'redo';
 
 // @public
 export interface CellNote {
-    // (undocumented)
     colId: string;
-    // (undocumented)
     rowId: string | number;
-    // (undocumented)
     text: string;
 }
 
 // @public
 export interface CellParams<T = RowData> {
-    // (undocumented)
     api: GridApi<T>;
-    // (undocumented)
     column: Column<T>;
-    // (undocumented)
     node: RowNode<T>;
-    // (undocumented)
     row: T;
-    // (undocumented)
     rowIndex: number;
-    // (undocumented)
     value: unknown;
 }
 
 // @public
 export interface CellPosition {
-    // (undocumented)
     colIndex: number;
-    // (undocumented)
     rowIndex: number;
 }
 
-// @public (undocumented)
+// @public
 export interface CellRange {
-    // (undocumented)
     endCol: number;
-    // (undocumented)
     endRow: number;
-    // (undocumented)
     startCol: number;
-    // (undocumented)
     startRow: number;
 }
 
 // @public
 export interface CellRef {
-    // (undocumented)
     colId: string;
-    // (undocumented)
     rowId: string | number;
 }
 
 // @public (undocumented)
 export type CellRendererFn<T = RowData> = (params: CellParams<T>) => CellRendererResult;
 
-// @public (undocumented)
+// @public
 export type CellRendererResult = string | number | Node | {
     html: string;
 } | MountedContent | null | undefined;
@@ -387,22 +329,16 @@ export type CellStyle = Partial<Record<keyof CSSStyleDeclaration | `--${string}`
 
 // @public
 export interface CellValueChange<T = RowData> {
-    // (undocumented)
     colId: string;
     newValue: unknown;
-    // (undocumented)
     node: RowNode<T>;
-    // (undocumented)
     oldValue: unknown;
 }
 
-// @public (undocumented)
+// @public
 export interface ChangeSet<T = RowData> {
-    // (undocumented)
     added: T[];
-    // (undocumented)
     changed: T[];
-    // (undocumented)
     deleted: T[];
 }
 
@@ -413,10 +349,8 @@ export interface ChartFormat {
     hidden?: string[];
     legend?: 'top' | 'right' | 'bottom' | 'none';
     xTitle?: string;
-    // (undocumented)
     yMax?: number;
     yMin?: number;
-    // (undocumented)
     yTitle?: string;
 }
 
@@ -494,9 +428,7 @@ export interface CheckboxControl {
     destroy?(): void;
     disabled?: boolean;
     el: HTMLElement;
-    // (undocumented)
     focus(): void;
-    // (undocumented)
     indeterminate: boolean;
 }
 
@@ -505,7 +437,6 @@ export type CheckboxFactory = (params: CheckboxParams) => CheckboxControl;
 
 // @public
 export interface CheckboxParams {
-    // (undocumented)
     checked: boolean;
     className?: string;
     decorative?: boolean;
@@ -530,13 +461,10 @@ export interface ClipboardHtml {
 
 // @public
 export interface ClipboardHtmlCell {
-    // (undocumented)
     colSpan?: number;
     covered?: boolean;
-    // (undocumented)
     format?: CellFormat | null;
     num?: number;
-    // (undocumented)
     rowSpan?: number;
     runs?: RichTextRun[];
     text: string;
@@ -550,18 +478,14 @@ export class Column<T = RowData> {
     constructor(def: ColumnDef<T>, colId: string, groups: ColumnDef<T>[], special?: SpecialColumn);
     autoHidden: boolean;
     baseWidth: number;
-    // (undocumented)
     readonly colId: string;
     get computed(): boolean;
-    // (undocumented)
     readonly def: ColumnDef<T>;
     get dynamicOptions(): boolean;
     evaluate(formula: string, row: T): unknown;
-    // (undocumented)
     get field(): string | undefined;
     flexLocked: boolean;
     format(value: unknown, params?: Partial<CellParams<T>>, locale?: string): string;
-    // (undocumented)
     formatters(locale?: string): {
         number: Intl.NumberFormat;
         date: Intl.DateTimeFormat;
@@ -570,54 +494,41 @@ export class Column<T = RowData> {
     };
     getRaw(row: T): unknown;
     getStored(row: T): unknown;
-    // (undocumented)
     getValue(row: T): unknown;
     groupCollapsed: boolean;
     readonly groups: ColumnDef<T>[];
-    // (undocumented)
     get header(): string;
-    // (undocumented)
     hidden: boolean;
     inferredType?: ColumnType;
-    // (undocumented)
     get isData(): boolean;
     isFormulaText(value: unknown): value is string;
     get labelled(): boolean;
     labelOf(value: unknown, row?: T): string;
     left: number;
-    // (undocumented)
     get maxWidth(): number;
-    // (undocumented)
     get minWidth(): number;
     optionFromText(text: string, row?: T): SelectOption | undefined;
     get options(): SelectOption[];
     optionsFor(row?: T): SelectOption[];
     parse(text: string, row?: T): unknown;
-    // (undocumented)
     pinned: PinSide | undefined;
     get read(): (row: T) => unknown;
     remember(list: SelectOption[]): void;
-    // (undocumented)
     setValue(row: T, value: unknown): void;
     // Warning: (ae-forgotten-export) The symbol "SpecialColumn" needs to be exported by the entry point index.d.ts
-    //
-    // (undocumented)
     readonly special?: SpecialColumn;
-    // (undocumented)
     get type(): ColumnType;
     valueOf(node: {
         data: T;
         aggregates?: Record<string, unknown>;
     }): unknown;
-    // (undocumented)
     width: number;
 }
 
-// @public (undocumented)
+// @public
 export interface ColumnDef<T = RowData> {
     aggregate?: AggregateName | (string & {}) | AggregateFn<T>;
     ai?: AiColumnOptions<T>;
-    // (undocumented)
     align?: 'left' | 'center' | 'right';
     asyncValidator?(value: unknown, row: T, context: {
         signal: AbortSignal;
@@ -625,14 +536,12 @@ export interface ColumnDef<T = RowData> {
     autoHeaderHeight?: boolean;
     autoHeight?: boolean;
     avatar?: AvatarOptions<T>;
-    // (undocumented)
     cellClass?: string | ((params: CellParams<T>) => string | undefined);
     cellStyle?: CellStyle | ((params: CellParams<T>) => CellStyle | undefined);
     children?: ColumnDef<T>[];
     colId?: string;
     colSpan?: (params: CellParams<T>) => number;
     columnGroupShow?: 'open' | 'closed';
-    // (undocumented)
     comparator?(a: unknown, b: unknown, rowA: T, rowB: T): number;
     conditionalFormats?: ConditionalFormat<T>[];
     dataBar?: DataBarOptions;
@@ -640,7 +549,6 @@ export interface ColumnDef<T = RowData> {
     dateInput?: DateEditorOptions;
     dependsOn?: string[];
     detailToggle?: boolean;
-    // (undocumented)
     editable?: boolean | ((params: CellParams<T>) => boolean);
     editor?: BuiltinEditor | (string & {}) | EditorFactory<T>;
     field?: string;
@@ -659,24 +567,18 @@ export interface ColumnDef<T = RowData> {
     formula?: string;
     formulas?: boolean;
     groupId?: string;
-    // (undocumented)
     header?: string;
-    // (undocumented)
     headerClass?: string;
     headerRenderer?: (column: Column<T>) => CellRendererResult;
     headerTooltip?: string;
-    // (undocumented)
     hidden?: boolean;
     hidingPriority?: number;
     image?: ImageOptions<T>;
     link?: LinkOptions<T>;
     lookup?: ColumnLookup<T>;
-    // (undocumented)
     maxWidth?: number;
     merge?: boolean | ((a: T, b: T) => boolean);
-    // (undocumented)
     minWidth?: number;
-    // (undocumented)
     movable?: boolean;
     multiSelect?: MultiSelectEditorOptions;
     numberFormat?: Intl.NumberFormatOptions;
@@ -684,22 +586,18 @@ export interface ColumnDef<T = RowData> {
     openByDefault?: boolean;
     options?: Array<SelectOption | string | number> | ((row: T) => OptionList | null | undefined);
     parser?: (text: string) => unknown;
-    // (undocumented)
     pinned?: PinSide;
     preset?: string;
     progress?: ProgressOptions;
     rating?: RatingOptions;
     renderer?: string | ((params: CellParams<T>) => CellRendererResult);
-    // (undocumented)
     required?: boolean;
-    // (undocumented)
     resizable?: boolean;
     richText?: boolean;
     rowDrag?: boolean;
     rowSpan?: (params: CellParams<T>) => number;
     rules?: ValidationRule<T>[];
     slider?: SliderOptions;
-    // (undocumented)
     sortable?: boolean;
     sparkline?: SparklineOptions;
     tags?: TagsRendererOptions;
@@ -708,16 +606,12 @@ export interface ColumnDef<T = RowData> {
     tooltip?: boolean | 'overflow' | ((params: CellParams<T>) => string | null | undefined);
     tree?: boolean;
     treeSelect?: Partial<TreeSelectOptions<T>>;
-    // (undocumented)
     type?: ColumnType;
     upload?: FileEditorOptions<T> | FileEditorOptions<T>['upload'];
     validationMode?: ValidationMode;
     validator?(value: unknown, row: T): true | string | undefined | void;
-    // (undocumented)
     valueGetter?: (row: T) => unknown;
-    // (undocumented)
     valueSetter?(row: T, value: unknown): void;
-    // (undocumented)
     width?: number;
     wrapHeaderText?: boolean;
     wrapText?: boolean;
@@ -734,7 +628,6 @@ export interface ColumnLookup<T = RowData> {
     delay?: number;
     label?(value: unknown, row: T | undefined): string | null | undefined;
     minLength?: number;
-    // (undocumented)
     search(text: string, row: T, context: {
         signal: AbortSignal;
     }): Promise<OptionList> | OptionList;
@@ -742,28 +635,19 @@ export interface ColumnLookup<T = RowData> {
 
 // @public
 export interface ColumnState<T = RowData> {
-    // (undocumented)
     colId: string;
-    // (undocumented)
     def: ColumnDef<T>;
-    // (undocumented)
     header: string;
-    // (undocumented)
     hidden: boolean;
-    // (undocumented)
     pinned?: PinSide;
-    // (undocumented)
     width: number;
 }
 
 // @public
 export interface ColumnStateItem {
-    // (undocumented)
     colId: string;
-    // (undocumented)
     hidden?: boolean;
     pinned?: PinSide | null;
-    // (undocumented)
     width?: number;
 }
 
@@ -787,7 +671,6 @@ export interface ConditionalFormat<T = RowData> {
     condition?: FilterCondition;
     formula?: string;
     stop?: boolean;
-    // (undocumented)
     style?: CellStyle;
     when?: (params: CellParams<T>) => boolean;
 }
@@ -803,19 +686,15 @@ export function createWorkbook(container: HTMLElement, options: WorkbookOptions)
 
 // @public
 export interface DataBarOptions {
-    // (undocumented)
     color?: string;
-    // (undocumented)
     max?: number;
     min?: number;
-    // (undocumented)
     negativeColor?: string;
     showValue?: boolean;
 }
 
 // @public
 export interface DataSource<T> {
-    // (undocumented)
     getRows(params: DataSourceParams): Promise<DataSourceResult<T>> | DataSourceResult<T>;
     pivotSupport?: PivotSupport;
 }
@@ -824,17 +703,14 @@ export interface DataSource<T> {
 export interface DataSourceParams {
     advancedFilter?: AdvancedFilter;
     endRow: number;
-    // (undocumented)
     filter: FilterModel;
     groupBy: string[];
     groupKeys: unknown[];
     parentId?: string;
     pivot?: ServerPivot;
     pivotDrillDown?: ServerPivotDrillDown;
-    // (undocumented)
     quickFilter: string;
     signal: AbortSignal;
-    // (undocumented)
     sort: SortItem[];
     startRow: number;
 }
@@ -843,7 +719,6 @@ export interface DataSourceParams {
 export interface DataSourceResult<T> {
     pivotKeys?: unknown[][];
     rowCount?: number;
-    // (undocumented)
     rows: T[];
     totals?: Record<string, unknown>;
 }
@@ -853,7 +728,6 @@ export interface DateControl {
     destroy?(): void;
     disabled?: boolean;
     el: HTMLElement;
-    // (undocumented)
     focus(): void;
     value: DateValue;
 }
@@ -882,17 +756,13 @@ export interface DateParams {
     container: HTMLElement;
     label?: string;
     locale?: string;
-    // (undocumented)
     localeText?: Readonly<Record<string, string | undefined>>;
-    // (undocumented)
     max?: Date | null;
     min?: Date | null;
     mode?: 'single' | 'range';
     onChange(value: DateValue): void;
-    // (undocumented)
     placeholder?: string;
     required?: boolean;
-    // (undocumented)
     rtl?: boolean;
     text?: {
         value: string;
@@ -1347,16 +1217,14 @@ export type Density = 'compact' | 'standard' | 'comfortable';
 
 // @public
 export interface DetailParams<T = RowData> {
-    // (undocumented)
     data: T;
-    // (undocumented)
     node: RowNode<T>;
 }
 
-// @public (undocumented)
+// @public
 export type EditorFactory<T = RowData> = (params: EditorParams<T>) => CellEditor;
 
-// @public (undocumented)
+// @public
 export interface EditorParams<T = RowData> extends CellParams<T> {
     cancel: () => void;
     commit: () => void;
@@ -1371,7 +1239,6 @@ export function editRichText(old: RichText, text: string): RichText | string;
 
 // @public
 export interface EventBase<T = RowData> {
-    // (undocumented)
     api: GridApi<T>;
     origin: 'user' | 'api';
     type: GridEventName;
@@ -1382,20 +1249,18 @@ export const excelModule: GridModule<'excel'>;
 
 // @public
 export interface ExportChart {
-    // (undocumented)
     toCanvas(scale?: number): Promise<HTMLCanvasElement>;
 }
 
 // @public
 export const exportModule: GridModule<'export'>;
 
-// @public (undocumented)
+// @public
 export interface ExportOptions {
     chartFormat?: 'picture' | 'native';
     charts?: ExportChart[];
     columns?: string[];
     conditionalFormats?: 'styles' | 'rules';
-    // (undocumented)
     fileName?: string;
     formatted?: boolean;
     formulas?: 'cells' | 'columns' | 'values';
@@ -1409,9 +1274,7 @@ export interface ExportOptions {
     includeNotes?: boolean;
     loadImage?: ImageLoader;
     onlySelected?: boolean;
-    // (undocumented)
     separator?: string;
-    // (undocumented)
     sheetName?: string;
     subtotals?: boolean;
 }
@@ -1456,14 +1319,12 @@ export function fileText(value: unknown): string;
 // @public
 export interface FileUploadContext<T = RowData> {
     onProgress(pct: number): void;
-    // (undocumented)
     row: T;
     signal: AbortSignal;
 }
 
 // @public
 export interface FileValue {
-    // (undocumented)
     name: string;
     size?: number;
     type?: string;
@@ -1477,13 +1338,9 @@ export const filterBuilderModule: GridModule<'filterBuilder'>;
 export interface FilterCondition {
     conditions?: FilterCondition[];
     filters?: Array<FilterCondition | null>;
-    // (undocumented)
     op: FilterOperator;
-    // (undocumented)
     value?: unknown;
-    // (undocumented)
     value2?: unknown;
-    // (undocumented)
     values?: unknown[];
 }
 
@@ -1510,9 +1367,7 @@ export type FilterPart = 'text' | 'number' | 'date' | 'values';
 
 // @public
 export interface FindMatch {
-    // (undocumented)
     colId: string;
-    // (undocumented)
     rowId: string;
 }
 
@@ -1562,8 +1417,6 @@ export const formulaModule: GridModule<'formulas'>;
 // @public
 export interface FormulaReference {
     // Warning: (ae-forgotten-export) The symbol "CellAddress" needs to be exported by the entry point index.d.ts
-    //
-    // (undocumented)
     from: CellAddress;
     sheet?: string;
     to?: CellAddress;
@@ -1602,23 +1455,15 @@ export class Grid<T = RowData> {
         fill?: boolean;
     }): void;
     cancelAiFill(colId: string): boolean;
-    // (undocumented)
     get canRedo(): boolean;
-    // (undocumented)
     get canUndo(): boolean;
     clearRange(): void;
-    // (undocumented)
     closeFilterBuilder(): void;
-    // (undocumented)
     closeFilterMenu(): void;
-    // (undocumented)
     closeFind(): void;
-    // (undocumented)
     closeMenu(): void;
     closePivotDrillDown(): void;
-    // (undocumented)
     closeSidePanel(): void;
-    // (undocumented)
     collapseAll(): void;
     commitChanges(): void;
     computePivot(config: PivotConfig<T>): PivotResult;
@@ -1627,17 +1472,12 @@ export class Grid<T = RowData> {
     defineName(name: string, formula: string | null): void;
     // Warning: (ae-forgotten-export) The symbol "RowRef" needs to be exported by the entry point index.d.ts
     deleteRows(target?: RowRef<T>[]): RowNode<T>[];
-    // (undocumented)
     deselectAll(): void;
-    // (undocumented)
     destroy(): void;
-    // (undocumented)
     get elements(): GridElements;
     ensureVisible(rowIndex: number, colIndex?: number): void;
     evaluateFormula(formula: string, row: T): unknown;
-    // (undocumented)
     expandAll(): void;
-    // (undocumented)
     exportCsv(options?: ExportOptions): void;
     exportExcel(options?: ExportOptions): Promise<void>;
     exportPdf(options?: PdfOptions): Promise<void>;
@@ -1652,7 +1492,6 @@ export class Grid<T = RowData> {
         rows?: Array<string | number>;
         columns?: string[];
     }): void;
-    // (undocumented)
     focus(): void;
     freezePanes(freeze: FreezePanes | {
         rowIndex: number;
@@ -1673,52 +1512,41 @@ export class Grid<T = RowData> {
     getColumns(): ColumnState<T>[];
     getColumnType(colId: string): ColumnType | undefined;
     getCsv(options?: ExportOptions): string;
-    // (undocumented)
     getDensity(): Density;
     getDetailElement(rowId: string | number): HTMLElement | undefined;
-    // (undocumented)
     getDisplayedRowCount(): number;
     getDisplayedRows(): T[];
     getExcelBytes(options?: ExportOptions): Uint8Array;
     getExcelBytesAsync(options?: ExportOptions): Promise<Uint8Array>;
     getExcelSheet(options?: ExportOptions): XlsxSheet;
     getExcelSheetAsync(options?: ExportOptions): Promise<XlsxSheet>;
-    // (undocumented)
     getFilterModel(): FilterModel;
-    // (undocumented)
     getFocusedCell(): (CellPosition & {
         colId: string;
         rowId: string;
     }) | null;
     getFreeze(): Required<FreezePanes>;
-    // (undocumented)
     getGroupBy(): string[];
     getHiddenRows(): string[];
     getMergedCells(): MergeArea[];
     getNames(): Record<string, string>;
-    // (undocumented)
     getNode(id: string | number): RowNode<T> | undefined;
-    // (undocumented)
     getNodeAt(rowIndex: number): RowNode<T> | undefined;
     getNote(rowId: string | number, colId: string): string | null;
     getNotes(): CellNote[];
     getOpenSidePanel(): SidePanelName | null;
-    // (undocumented)
     getOptions(): Readonly<GridOptions<T>>;
     getPage(): number;
     getPageCount(): number;
-    // (undocumented)
     getPageSize(): number;
     getPdfBytes(options?: PdfOptions): Uint8Array;
     getPdfBytesAsync(options?: PdfOptions): Promise<Uint8Array>;
-    // (undocumented)
     getPinnedRows(): {
         top: T[];
         bottom: T[];
     };
     getPivot(): PivotConfig<T> | null;
     getPivotCellRows(rowId: string | null, colId: string): T[] | null;
-    // (undocumented)
     getPresence(): PresenceUser[];
     getPrintHtml(options?: PrintOptions): string;
     getQuery(): Required<Omit<GridQuery, 'message'>>;
@@ -1728,23 +1556,17 @@ export class Grid<T = RowData> {
         includeDeleted?: boolean;
     }): T[];
     getSaveData(): SaveRow<T>[];
-    // (undocumented)
     getSelectedNodes(): RowNode<T>[];
-    // (undocumented)
     getSelectedRange(): CellRange | null;
-    // (undocumented)
     getSelectedRows(): T[];
     getSelectionHtml(): string;
     getSelectionText(): string;
     getSheetProtection(): SheetProtection | null;
-    // (undocumented)
     getSortModel(): SortItem[];
     getState(parts?: GridStatePart[]): GridState;
-    // (undocumented)
     getValue(rowId: string | number, colId: string): unknown;
     getWordBytes(options?: WordOptions): Uint8Array;
     goToCell(address: string): boolean;
-    // (undocumented)
     hasChanges(): boolean;
     hideRows(ids: Array<string | number>): void;
     importFile(file: Blob & {
@@ -1755,16 +1577,12 @@ export class Grid<T = RowData> {
     insertRow(rowId: string | number, side?: 'above' | 'below', data?: T): RowNode<T> | null;
     insertRows(rowId: string | number, side?: 'above' | 'below', rows?: number | T[]): RowNode<T>[];
     isColumnGroupOpened(groupId: string): boolean | undefined;
-    // (undocumented)
     isDetailOpen(rowId: string | number): boolean;
-    // (undocumented)
     get isEditing(): boolean;
     isListView(): boolean;
     get isLoading(): boolean;
     get isRowEditing(): boolean;
-    // (undocumented)
     isRowHidden(id: string | number): boolean;
-    // (undocumented)
     get isSaving(): boolean;
     isSheetProtected(): boolean;
     get isValidating(): boolean;
@@ -1772,7 +1590,6 @@ export class Grid<T = RowData> {
     moveColumn(colId: string, toIndex: number): void;
     moveFocusedRows(direction: 'up' | 'down' | 'top' | 'bottom'): boolean;
     moveRows(rows: RowRef<T>[], target: RowRef<T>, position?: RowDropPosition): boolean;
-    // (undocumented)
     off<K extends keyof GridEvents<T>>(name: K, handler: (payload: GridEvents<T>[K]) => void): void;
     on<K extends keyof GridEvents<T>>(name: K, handler: (payload: GridEvents<T>[K]) => void): () => void;
     openChart(options?: RangeChartOptions): RangeChartHandle | null;
@@ -1802,7 +1619,6 @@ export class Grid<T = RowData> {
     pasteText(text: string, html?: string | null): void;
     print(options?: PrintOptions): Promise<void>;
     protectSheet(protection?: SheetProtection): void;
-    // (undocumented)
     redo(): void;
     refillAiColumn(colId: string, rowIds?: Array<string | number>): void;
     refresh(): void;
@@ -1831,7 +1647,6 @@ export class Grid<T = RowData> {
     save(handler?: SaveHandler<T>, options?: {
         validate?: boolean;
     }): Promise<SaveResult>;
-    // (undocumented)
     scrollToRow(rowIndex: number): void;
     selectAll(): void;
     selectRows(target: Array<string | number | T>, selected?: boolean): void;
@@ -1842,16 +1657,12 @@ export class Grid<T = RowData> {
     setCellFormat(cells: CellRef[] | CellRange, format: CellFormatPatch | null): void;
     setColumnFilter(colId: string, cond: FilterCondition | null): void;
     setColumnGroupOpened(groupId: string, open: boolean): void;
-    // (undocumented)
     setColumnPinned(colId: string, pinned: PinSide | undefined | null): void;
     setColumns(columns: ColumnDef<T>[]): void;
-    // (undocumented)
     setColumnVisible(colId: string, visible: boolean): void;
-    // (undocumented)
     setColumnWidth(colId: string, width: number): void;
     setDensity(density: Density): void;
     setDetailOpen(rowId: string | number, open?: boolean): boolean;
-    // (undocumented)
     setFilterModel(filter: FilterModel): void;
     setFocusedCell(rowIndex: number, col: string | number): void;
     setGroupBy(groupBy: string[]): void;
@@ -1860,7 +1671,6 @@ export class Grid<T = RowData> {
     setNote(rowId: string | number, colId: string, text: string | null): void;
     setOptions(options: Partial<Omit<GridOptions<T>, 'columns' | 'rowData' | 'plugins' | 'modules'>>): void;
     setPage(page: number): void;
-    // (undocumented)
     setPageSize(size: number): void;
     setPinnedRows(rows: {
         top?: T[];
@@ -1871,9 +1681,7 @@ export class Grid<T = RowData> {
     setQuickFilter(text: string): void;
     setRowData(rows: T[]): void;
     setRowHeight(rowId: string | number, height: number | null): void;
-    // (undocumented)
     setSelectedRange(range: CellRange | null): void;
-    // (undocumented)
     setSortModel(sort: SortItem[]): void;
     setState(state: GridState): void;
     setValue(rowId: string | number, colId: string, value: unknown): void;
@@ -1883,9 +1691,7 @@ export class Grid<T = RowData> {
     startRowEdit(rowId: string | number, colId?: string): boolean;
     stopEditing(cancel?: boolean): boolean;
     stopRowEdit(cancel?: boolean): boolean;
-    // (undocumented)
     toggleNode(node: RowNode<T> | string, expanded?: boolean): void;
-    // (undocumented)
     undo(): void;
     unmergeCells(range?: CellRange | null): boolean;
     unprotectSheet(password?: string): boolean;
@@ -1905,7 +1711,7 @@ export class Grid<T = RowData> {
 // @public
 export const GRID_EVENTS: readonly ["ready", "destroy", "cellClick", "cellDoubleClick", "cellContextMenu", "cellKeyDown", "headerClick", "headerDoubleClick", "headerContextMenu", "headerGroupClick", "headerGroupContextMenu", "menuItemClick", "beforeCellValueChange", "cellValueChanged", "cellValuesChanged", "beforeEdit", "editStart", "editStop", "rowEditStart", "rowEditStop", "validationError", "copy", "beforePaste", "paste", "beforeFill", "fill", "beforeRowsAdd", "beforeImport", "imported", "rowsAdded", "beforeRowsDelete", "rowsDeleted", "rowsRestored", "rowsRemoved", "cellConflict", "transactionApplied", "beforeRowMove", "rowsMoved", "rowDetailToggled", "rowDataChanged", "hiddenRowsChanged", "pivotChanged", "changesCommitted", "changesReverted", "historyChanged", "beforeSave", "saveStart", "saveEnd", "beforeRowForm", "rowFormOpen", "rowFormSaved", "rowFormClose", "selectionChanged", "rangeChanged", "focusChanged", "beforeSort", "sortChanged", "beforeFilter", "filterChanged", "groupByChanged", "rowToggled", "allRowsToggled", "scroll", "viewportChanged", "columnsChanged", "beforeColumnMove", "columnResized", "columnMoved", "columnPinned", "columnInserted", "columnRemoved", "mergedCellsChanged", "freezeChanged", "columnVisible", "columnGroupOpened", "rowsLoaded", "rowsLoadError", "childrenLoaded", "childrenLoadError", "pageChanged", "stateChanged", "noteChanged", "cellFormatChanged", "protectionChanged", "protectionBlocked", "beforeLinkOpen", "queryAnswered", "aiColumnFilled", "smartPasted"];
 
-// @public (undocumented)
+// @public
 export type GridApi<T = RowData> = Grid<T>;
 
 // @public
@@ -1919,19 +1725,14 @@ export interface GridComponents {
 
 // @public
 export interface GridElements {
-    // (undocumented)
     body: HTMLElement;
-    // (undocumented)
     footer: HTMLElement;
-    // (undocumented)
     header: HTMLElement;
-    // (undocumented)
     root: HTMLElement;
-    // (undocumented)
     scroller: HTMLElement;
 }
 
-// @public (undocumented)
+// @public
 export type GridEventName = keyof GridEventPayloads;
 
 // @public
@@ -2008,7 +1809,6 @@ export interface GridEventPayloads<T = RowData> {
     beforeSort: {
         sort: SortItem[];
     };
-    // (undocumented)
     cellClick: CellParams<T> & {
         event: MouseEvent;
     };
@@ -2021,7 +1821,6 @@ export interface GridEventPayloads<T = RowData> {
     cellContextMenu: CellParams<T> & {
         event: MouseEvent;
     };
-    // (undocumented)
     cellDoubleClick: CellParams<T> & {
         event: MouseEvent;
     };
@@ -2044,9 +1843,7 @@ export interface GridEventPayloads<T = RowData> {
         changes: CellValueChange<T>[];
         source: ValueSource;
     };
-    // (undocumented)
     changesCommitted: Record<string, never>;
-    // (undocumented)
     changesReverted: Record<string, never>;
     childrenLoaded: {
         node: RowNode<T>;
@@ -2065,12 +1862,10 @@ export interface GridEventPayloads<T = RowData> {
         field: string;
         index: number;
     };
-    // (undocumented)
     columnMoved: {
         colId: string;
         toIndex: number;
     };
-    // (undocumented)
     columnPinned: {
         colId: string;
         pinned: PinSide | undefined;
@@ -2079,16 +1874,13 @@ export interface GridEventPayloads<T = RowData> {
         colId: string;
         field: string | undefined;
     };
-    // (undocumented)
     columnResized: {
         colId: string;
         width: number;
     };
-    // (undocumented)
     columnsChanged: {
         columns: Column<T>[];
     };
-    // (undocumented)
     columnVisible: {
         colId: string;
         visible: boolean;
@@ -2101,39 +1893,32 @@ export interface GridEventPayloads<T = RowData> {
     densityChanged: {
         density: Density;
     };
-    // (undocumented)
     destroy: Record<string, never>;
-    // (undocumented)
     editStart: {
         node: RowNode<T>;
         colId: string;
     };
-    // (undocumented)
     editStop: {
         node: RowNode<T>;
         colId: string;
         cancelled: boolean;
     };
-    // (undocumented)
     fill: {
         source: CellRange;
         target: CellRange;
         changes: CellValueChange<T>[];
     };
-    // (undocumented)
     filterChanged: {
         filter: FilterModel;
         quickFilter: string;
         advancedFilter: AdvancedFilter | null;
     };
-    // (undocumented)
     focusChanged: {
         position: CellPosition | null;
     };
     freezeChanged: {
         freeze: Required<FreezePanes>;
     };
-    // (undocumented)
     groupByChanged: {
         groupBy: string[];
     };
@@ -2145,7 +1930,6 @@ export interface GridEventPayloads<T = RowData> {
         column: Column<T>;
         event: MouseEvent;
     };
-    // (undocumented)
     headerDoubleClick: {
         column: Column<T>;
         event: MouseEvent;
@@ -2155,7 +1939,6 @@ export interface GridEventPayloads<T = RowData> {
         columns: Column<T>[];
         event: MouseEvent;
     };
-    // (undocumented)
     headerGroupContextMenu: {
         group: ColumnDef<T>;
         columns: Column<T>[];
@@ -2164,7 +1947,6 @@ export interface GridEventPayloads<T = RowData> {
     hiddenRowsChanged: {
         rowIds: string[];
     };
-    // (undocumented)
     historyChanged: {
         canUndo: boolean;
         canRedo: boolean;
@@ -2192,7 +1974,6 @@ export interface GridEventPayloads<T = RowData> {
         pageCount: number;
         rowCount: number;
     };
-    // (undocumented)
     paste: {
         range: CellRange;
         changes: CellValueChange<T>[];
@@ -2209,16 +1990,13 @@ export interface GridEventPayloads<T = RowData> {
         protected: boolean;
     };
     queryAnswered: AskResult;
-    // (undocumented)
     rangeChanged: {
         range: CellRange | null;
     };
-    // (undocumented)
     ready: Record<string, never>;
     responsiveColumnsChanged: {
         hidden: string[];
     };
-    // (undocumented)
     rowDataChanged: {
         rowCount: number;
     };
@@ -2237,7 +2015,6 @@ export interface GridEventPayloads<T = RowData> {
         node: RowNode<T> | null;
         row: T | null;
     };
-    // (undocumented)
     rowFormOpen: {
         node: RowNode<T> | null;
     };
@@ -2246,11 +2023,9 @@ export interface GridEventPayloads<T = RowData> {
         row: T;
         isNew: boolean;
     };
-    // (undocumented)
     rowsAdded: {
         nodes: RowNode<T>[];
     };
-    // (undocumented)
     rowsDeleted: {
         nodes: RowNode<T>[];
     };
@@ -2268,7 +2043,6 @@ export interface GridEventPayloads<T = RowData> {
         parentId?: string;
         error: unknown;
     };
-    // (undocumented)
     rowsMoved: {
         nodes: RowNode<T>[];
         target: RowNode<T>;
@@ -2277,20 +2051,16 @@ export interface GridEventPayloads<T = RowData> {
     rowsRemoved: {
         nodes: RowNode<T>[];
     };
-    // (undocumented)
     rowsRestored: {
         nodes: RowNode<T>[];
     };
-    // (undocumented)
     rowToggled: {
         node: RowNode<T>;
         expanded: boolean;
     };
-    // (undocumented)
     saveEnd: {
         result: SaveResult;
     };
-    // (undocumented)
     saveStart: {
         payload: SavePayload<T>;
     };
@@ -2298,12 +2068,10 @@ export interface GridEventPayloads<T = RowData> {
         top: number;
         left: number;
     };
-    // (undocumented)
     selectionChanged: {
         selected: T[];
     };
     smartPasted: SmartPasteResult;
-    // (undocumented)
     sortChanged: {
         sort: SortItem[];
     };
@@ -2339,14 +2107,13 @@ export type GridIconName = 'sort' | 'sortDesc' | 'toggle' | 'check' | 'indetermi
 
 // @public
 export interface GridModule<N extends GridModuleName = GridModuleName> {
-    // (undocumented)
     readonly name: N;
 }
 
 // @public
 export type GridModuleName = 'excel' | 'pdf' | 'word' | 'charts' | 'pivot' | 'formulas' | 'formulaEngine' | 'clipboardHtml' | 'ai' | 'rowForm' | 'import' | 'find' | 'export' | 'sheet' | 'serverRows' | 'lazyTree' | 'responsive' | 'alignedGrids' | 'flash' | 'filterBuilder' | 'columnWidth' | 'noteEditor' | 'sidePanel' | 'toolbar' | 'groupPanel' | 'statusBar' | 'liveViewport' | 'filterMenu' | 'editors' | 'renderers' | 'timeline';
 
-// @public (undocumented)
+// @public
 export interface GridOptions<T = RowData> {
     adaptContent?: (out: unknown) => CellRendererResult;
     alignedGrids?: AnyGrid[];
@@ -2359,14 +2126,12 @@ export interface GridOptions<T = RowData> {
     cellMenu?: boolean | ((params: CellMenuParams<T>) => MenuItem[]);
     cellNotes?: CellNote[];
     checkboxColumn?: boolean;
-    // (undocumented)
     columns: ColumnDef<T>[];
     components?: GridComponents;
     confirmDelete?: (rows: T[]) => boolean | Promise<boolean>;
     cspNonce?: string;
     dataSource?: DataSource<T>;
     dateSerials?: boolean;
-    // (undocumented)
     defaultColumn?: Partial<ColumnDef<T>>;
     density?: Density;
     detailHeight?: number | 'auto' | ((params: DetailParams<T>) => number);
@@ -2392,19 +2157,15 @@ export interface GridOptions<T = RowData> {
         data: T;
         node: RowNode<T>;
     }) => number | null | undefined;
-    // (undocumented)
     getRowId?: (row: T) => string | number;
     grandTotalRow?: 'top' | 'bottom' | 'pinnedBottom';
     groupAggFiltering?: boolean;
-    // (undocumented)
     groupBy?: string[];
-    // (undocumented)
     groupDefaultExpanded?: boolean | number;
     groupFilter?: (group: GroupInfo<T>, level: number) => boolean;
     groupPanel?: boolean;
     groupTotalRow?: 'top' | 'bottom';
     headerGroupMenu?: boolean | ((params: HeaderGroupMenuParams<T>) => MenuItem[]);
-    // (undocumented)
     headerHeight?: number;
     headerMenu?: boolean | ((params: HeaderMenuParams<T>) => MenuItem[]);
     hideDeletedRows?: boolean;
@@ -2441,15 +2202,11 @@ export interface GridOptions<T = RowData> {
     queryBar?: boolean;
     responsive?: boolean;
     rowBuffer?: number;
-    // (undocumented)
     rowClass?: (node: RowNode<T>) => string | undefined;
-    // (undocumented)
     rowData?: T[];
     rowEditActions?: boolean;
-    // (undocumented)
     rowHeight?: number;
     rowNumbers?: boolean;
-    // (undocumented)
     rowSelection?: 'none' | 'single' | 'multiple';
     rowStyle?: (node: RowNode<T>) => CellStyle | undefined;
     rowValidator?: (row: T) => Record<string, string> | void;
@@ -2467,9 +2224,7 @@ export interface GridOptions<T = RowData> {
     toolbar?: boolean | ToolbarItem<T>[] | ToolbarOptions<T>;
     tooltipDelay?: number;
     totalsCacheSize?: number;
-    // (undocumented)
     treeData?: TreeDataOptions<T> | boolean;
-    // (undocumented)
     undoLimit?: number;
     userFormatting?: boolean | UserFormattingOptions;
     validateRowOnEdit?: boolean;
@@ -2480,9 +2235,7 @@ export interface GridOptions<T = RowData> {
 
 // @public
 export interface GridPlugin<T = RowData> {
-    // (undocumented)
     init(grid: Grid<T>): void | (() => void);
-    // (undocumented)
     name: string;
 }
 
@@ -2504,50 +2257,36 @@ export interface GridState {
     columns?: ColumnStateItem[];
     details?: string[];
     expanded?: string[];
-    // (undocumented)
     filter?: FilterModel;
-    // (undocumented)
     focusedCell?: {
         rowId: string;
         colId: string;
     } | null;
-    // (undocumented)
     groupBy?: string[];
     merges?: MergeArea[];
     page?: number;
-    // (undocumented)
     pageSize?: number;
     pivot?: PivotConfig | null;
-    // (undocumented)
     quickFilter?: string;
-    // (undocumented)
     scroll?: {
         top: number;
         left: number;
     };
     selectedRows?: string[];
-    // (undocumented)
     sort?: SortItem[];
 }
 
 // @public (undocumented)
 export type GridStatePart = keyof GridState;
 
-// @public (undocumented)
+// @public
 export interface GroupInfo<T = RowData> {
-    // (undocumented)
     aggregates: Record<string, unknown>;
-    // (undocumented)
     colId: string;
-    // (undocumented)
     field: string;
-    // (undocumented)
     key: unknown;
-    // (undocumented)
     label: string;
-    // (undocumented)
     leafCount: number;
-    // (undocumented)
     leaves: RowNode<T>[];
 }
 
@@ -2566,7 +2305,6 @@ export type HeaderHook<T = RowData> = (cell: HTMLElement, column: Column<T>) => 
 
 // @public (undocumented)
 export interface HeaderMenuParams<T = RowData> {
-    // (undocumented)
     column: Column<T>;
     items: MenuItem[];
 }
@@ -2619,14 +2357,11 @@ export interface ImportOptions {
 
 // @public
 export interface ImportResult {
-    // (undocumented)
     added: number;
-    // (undocumented)
     deleted: number;
     errors: number;
     skipped: number;
     unmatched: string[];
-    // (undocumented)
     updated: number;
 }
 
@@ -2638,7 +2373,6 @@ export interface InputControl {
     destroy?(): void;
     disabled?: boolean;
     el: HTMLElement;
-    // (undocumented)
     focus(): void;
     select?(): void;
     value: string;
@@ -2653,7 +2387,6 @@ export interface InputParams {
     kind?: 'text' | 'search' | 'multiline';
     label?: string;
     onInput(value: string): void;
-    // (undocumented)
     placeholder?: string;
     value: string;
 }
@@ -2694,11 +2427,8 @@ export function linkSheets(sheets: Record<string, AnyGrid>): SheetLinker;
 
 // @public
 export interface ListItemParams<T = RowData> {
-    // (undocumented)
     api: GridApi<T>;
-    // (undocumented)
     data: T;
-    // (undocumented)
     node: RowNode<T>;
     rowIndex: number;
 }
@@ -2724,7 +2454,6 @@ export interface MenuEntry {
     action?: () => void;
     checked?: boolean | 'mixed';
     className?: string;
-    // (undocumented)
     disabled?: boolean;
     expanded?: boolean;
     hint?: string;
@@ -2732,7 +2461,6 @@ export interface MenuEntry {
     id?: string;
     items?: MenuItem[];
     keepOpen?: boolean;
-    // (undocumented)
     label: string;
     level?: number;
 }
@@ -2752,7 +2480,6 @@ export interface MergeArea {
 
 // @public
 export interface MountedContent {
-    // (undocumented)
     mount: (el: HTMLElement) => void | (() => void);
     update?: (el: HTMLElement) => boolean;
 }
@@ -2776,7 +2503,6 @@ export interface NumberControl {
     destroy?(): void;
     disabled?: boolean;
     el: HTMLElement;
-    // (undocumented)
     focus(): void;
     value: number | null;
 }
@@ -2808,11 +2534,9 @@ export interface NumberParams {
     decimals?: number;
     label?: string;
     locale?: string;
-    // (undocumented)
     max?: number;
     min?: number;
     onChange(value: number | null): void;
-    // (undocumented)
     placeholder?: string;
     step?: number;
     value: number | null;
@@ -2939,7 +2663,6 @@ export interface PivotRank {
 export interface PivotResult {
     columns: ColumnDef<PivotRow>[];
     groupBy: string[];
-    // (undocumented)
     rows: PivotRow[];
     totals: Record<string, unknown>;
 }
@@ -2999,13 +2722,9 @@ export function progressRenderer<T extends RowData = RowData>(options?: Progress
 
 // @public
 export interface ProtectionHash {
-    // (undocumented)
     algorithm: string;
-    // (undocumented)
     salt?: string;
-    // (undocumented)
     spinCount?: number;
-    // (undocumented)
     value: string;
 }
 
@@ -3014,24 +2733,18 @@ export type QueryAssistant = (question: string, context: QueryContext) => GridQu
 
 // @public
 export interface QueryColumn {
-    // (undocumented)
     colId: string;
-    // (undocumented)
     field?: string;
-    // (undocumented)
     filterable: boolean;
     header: string;
-    // (undocumented)
     hidden: boolean;
     options?: SelectOption[];
     sortable: boolean;
-    // (undocumented)
     type: ColumnType;
 }
 
 // @public
 export interface QueryContext {
-    // (undocumented)
     columns: QueryColumn[];
     current: Required<Omit<GridQuery, 'message'>>;
     locale?: string;
@@ -3041,9 +2754,7 @@ export interface QueryContext {
 
 // @public
 export interface RangeChartData {
-    // (undocumented)
     categories: string[];
-    // (undocumented)
     series: Array<{
         colId: string;
         name: string;
@@ -3053,23 +2764,17 @@ export interface RangeChartData {
 
 // @public
 export interface RangeChartHandle {
-    // (undocumented)
     close(): void;
-    // (undocumented)
     readonly element: HTMLElement;
-    // (undocumented)
     getData(): RangeChartData;
-    // (undocumented)
     getFormat(): ChartFormat;
     setFormat(format: ChartFormat): void;
     setRange(range?: CellRange): void;
     setSeries(series: Record<string, RangeChartSeriesOptions>): void;
-    // (undocumented)
     setType(type: RangeChartType): void;
     toCanvas(scale?: number): Promise<HTMLCanvasElement>;
     toPng(scale?: number): Promise<Blob>;
     toSvg(): string;
-    // (undocumented)
     readonly type: RangeChartType;
 }
 
@@ -3080,10 +2785,8 @@ export interface RangeChartOptions {
     format?: ChartFormat;
     range?: CellRange;
     series?: Record<string, RangeChartSeriesOptions>;
-    // (undocumented)
     title?: string;
     tools?: boolean;
-    // (undocumented)
     type?: RangeChartType;
     types?: RangeChartType[];
 }
@@ -3099,16 +2802,12 @@ export type RangeChartType = 'bar' | 'line' | 'pie' | 'area' | 'scatter' | 'stac
 
 // @public
 export interface RangeSummary {
-    // (undocumented)
     avg: number | null;
     cells: number;
     count: number;
-    // (undocumented)
     max: number | null;
-    // (undocumented)
     min: number | null;
     numbers: number;
-    // (undocumented)
     sum: number;
 }
 
@@ -3140,11 +2839,8 @@ export function registerModules(...modules: GridModule[]): void;
 
 // @public
 export interface RemoteCellChange {
-    // (undocumented)
     colId: string;
-    // (undocumented)
     rowId: string | number;
-    // (undocumented)
     value: unknown;
 }
 
@@ -3166,26 +2862,18 @@ export function rewriteReferences(src: string, fn: (ref: FormulaReference) => Fo
 
 // @public
 export interface RichText {
-    // (undocumented)
     richText: RichTextRun[];
 }
 
 // @public
 export interface RichTextRun {
-    // (undocumented)
     bold?: boolean;
-    // (undocumented)
     color?: string;
-    // (undocumented)
     fontFamily?: string;
-    // (undocumented)
     fontSize?: number;
-    // (undocumented)
     italic?: boolean;
     strike?: boolean;
-    // (undocumented)
     text: string;
-    // (undocumented)
     underline?: boolean;
 }
 
@@ -3201,7 +2889,7 @@ export type RowData = Record<string, any>;
 // @public
 export type RowDropPosition = 'before' | 'after' | 'inside';
 
-// @public (undocumented)
+// @public
 export interface RowDropTargetOptions<T = RowData> {
     copy?: boolean;
     onDrop?: (params: RowDropTargetParams<T>) => void;
@@ -3210,9 +2898,7 @@ export interface RowDropTargetOptions<T = RowData> {
 // @public
 export interface RowDropTargetParams<T = RowData> {
     event: MouseEvent;
-    // (undocumented)
     nodes: RowNode<T>[];
-    // (undocumented)
     rows: T[];
 }
 
@@ -3238,32 +2924,26 @@ export interface RowFormOptions<T> {
     focus?: string;
     initial?: Partial<T>;
     layout?: RowFormLayout;
-    // (undocumented)
     title?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface RowNode<T = RowData> {
     aggregates?: Record<string, unknown>;
     children?: RowNode<T>[];
     childrenState?: 'loading' | 'error' | 'loaded';
     conflicts?: Record<string, CellConflict>;
-    // (undocumented)
     data: T;
     errors?: Record<string, string>;
-    // (undocumented)
     expanded: boolean;
     group?: GroupInfo<T>;
     id: string;
     level: number;
     loading?: boolean;
     original?: T;
-    // (undocumented)
     parent?: RowNode<T>;
     pinned?: 'top' | 'bottom';
-    // (undocumented)
     selected: boolean;
-    // (undocumented)
     state: RowState;
     stateBeforeDelete?: RowState;
     total?: 'group' | 'grand';
@@ -3304,23 +2984,20 @@ export interface SaveResponse<T = RowData> {
     }>;
 }
 
-// @public (undocumented)
+// @public
 export interface SaveResult {
-    // (undocumented)
     error?: unknown;
-    // (undocumented)
     errors: Array<{
         rowId: string;
         colId?: string;
         message: string;
     }>;
-    // (undocumented)
     ok: boolean;
     reason?: 'invalid' | 'server' | 'exception' | 'cancelled';
     saved: number;
 }
 
-// @public (undocumented)
+// @public
 export type SaveRow<T = RowData> = T & {
     _status: 'I' | 'U' | 'D';
 };
@@ -3330,7 +3007,6 @@ export interface SelectControl {
     destroy?(): void;
     disabled?: boolean;
     el: HTMLElement;
-    // (undocumented)
     focus(): void;
     setOptions(options: SelectItem[]): void;
     value: string;
@@ -3341,17 +3017,13 @@ export type SelectFactory = (params: SelectParams) => SelectControl;
 
 // @public
 export interface SelectItem {
-    // (undocumented)
     label: string;
-    // (undocumented)
     value: string;
 }
 
 // @public (undocumented)
 export interface SelectOption {
-    // (undocumented)
     label: string;
-    // (undocumented)
     value: unknown;
 }
 
@@ -3369,13 +3041,9 @@ export interface SelectParams {
 
 // @public
 export interface ServerPivot {
-    // (undocumented)
     columns: string[];
-    // (undocumented)
     rows: string[];
-    // (undocumented)
     rowTotals: boolean;
-    // (undocumented)
     values: ServerPivotValue[];
 }
 
@@ -3419,7 +3087,7 @@ export interface ServerTransaction<T = RowData> extends RowTransaction<T> {
     route?: unknown[];
 }
 
-// @public (undocumented)
+// @public
 export interface ServerTransactionResult<T = RowData> extends TransactionResult<T> {
     status: 'applied' | 'notLoaded';
 }
@@ -3503,7 +3171,6 @@ export interface SmartPasteContext {
     columns: QueryColumn[];
     into: 'new' | 'rows';
     locale?: string;
-    // (undocumented)
     signal: AbortSignal;
     today: string;
 }
@@ -3519,7 +3186,6 @@ export interface SmartPasteOptions {
 
 // @public
 export interface SmartPasteResult {
-    // (undocumented)
     errors: string[];
     rowIds: string[];
     rows: Array<Record<string, unknown>>;
@@ -3528,9 +3194,7 @@ export interface SmartPasteResult {
 
 // @public (undocumented)
 export interface SortItem {
-    // (undocumented)
     colId: string;
-    // (undocumented)
     dir: 'asc' | 'desc';
 }
 
@@ -3540,7 +3204,6 @@ export interface SparklineOptions {
     height?: number;
     labels?: string[];
     markers?: boolean | 'all';
-    // (undocumented)
     max?: number;
     min?: number;
     negativeColor?: string;
@@ -3588,7 +3251,6 @@ export type StatusBarPanelName = 'rows' | 'selected' | 'aggregates';
 
 // @public
 export interface TagOption extends SelectOption {
-    // (undocumented)
     color?: string;
 }
 
@@ -3643,7 +3305,6 @@ export function toDelimited(rows: string[][], sep?: string, eol?: string): strin
 
 // @public
 export interface ToolbarButton<T = RowData> {
-    // (undocumented)
     disabled?: boolean;
     icon?: IconSpec;
     id: string;
@@ -3680,23 +3341,20 @@ export interface ToolbarOptions<T = RowData> {
     searchDelay?: number;
 }
 
-// @public (undocumented)
+// @public
 export interface TransactionOptions {
     flash?: boolean;
 }
 
-// @public (undocumented)
+// @public
 export interface TransactionResult<T = RowData> {
-    // (undocumented)
     added: RowNode<T>[];
     notFound: string[];
-    // (undocumented)
     removed: RowNode<T>[];
-    // (undocumented)
     updated: RowNode<T>[];
 }
 
-// @public (undocumented)
+// @public
 export interface TreeDataOptions<T = RowData> {
     aggregateParents?: boolean;
     childrenField?: string;
@@ -3718,21 +3376,16 @@ export function treeLabel(tree: TreeOption[], value: unknown, opts?: TreeLabelOp
 
 // @public
 export interface TreeLabelOptions {
-    // (undocumented)
     separator?: string;
-    // (undocumented)
     showPath?: boolean;
 }
 
 // @public
 export interface TreeOption {
-    // (undocumented)
     children?: TreeOption[];
     disabled?: boolean;
-    // (undocumented)
     label: string;
     selectable?: boolean;
-    // (undocumented)
     value: unknown;
 }
 
@@ -3761,15 +3414,11 @@ export interface UserFormattingOptions {
     textColors?: string[];
 }
 
-// @public (undocumented)
+// @public
 export interface ValidationError {
-    // (undocumented)
     colId: string;
-    // (undocumented)
     message: string;
-    // (undocumented)
     rowId: string;
-    // (undocumented)
     rowIndex: number;
 }
 
@@ -3867,9 +3516,7 @@ export class Workbook extends SheetLinker {
     get activeSheet(): string;
     addSheet(name: string | undefined, options: GridOptions, activate?: boolean): Grid;
     destroy(): void;
-    // (undocumented)
     readonly el: HTMLElement;
-    // (undocumented)
     on<K extends keyof WorkbookEvents>(name: K, fn: (p: WorkbookEvents[K]) => void): () => void;
     removeSheet(name: string): boolean;
     renameSheet(from: string, to: string): boolean;
@@ -3878,19 +3525,15 @@ export class Workbook extends SheetLinker {
 
 // @public
 export interface WorkbookEvents {
-    // (undocumented)
     sheetActivated: {
         name: string;
     };
-    // (undocumented)
     sheetAdded: {
         name: string;
     };
-    // (undocumented)
     sheetRemoved: {
         name: string;
     };
-    // (undocumented)
     sheetRenamed: {
         from: string;
         to: string;
@@ -3924,20 +3567,18 @@ export interface WorkbookImportSheet {
 // @public
 export type WorkbookImportTarget = SheetLinker | Record<string, AnyGrid> | Array<AnyGrid | null | undefined> | ((sheet: WorkbookImportSheet) => AnyGrid | null | undefined);
 
-// @public (undocumented)
+// @public
 export interface WorkbookOptions {
     activeSheet?: string | number;
     localeText?: Partial<LocaleText>;
     names?: Record<string, string>;
     newSheet?: (name: string) => GridOptions | null;
-    // (undocumented)
     sheets: WorkbookSheetSpec[];
     tabs?: boolean;
 }
 
 // @public
 export interface WorkbookSheet {
-    // (undocumented)
     grid: AnyGrid;
     options?: ExportOptions;
     sheetName?: string;
@@ -3945,16 +3586,13 @@ export interface WorkbookSheet {
 
 // @public
 export interface WorkbookSheetInfo {
-    // (undocumented)
     grid: AnyGrid;
-    // (undocumented)
     name: string;
 }
 
 // @public
 export interface WorkbookSheetSpec {
     name?: string;
-    // (undocumented)
     options: GridOptions;
 }
 
@@ -3970,74 +3608,53 @@ export type XlsxCellIsOperator = 'greaterThan' | 'greaterThanOrEqual' | 'lessTha
 export interface XlsxChart {
     categories?: XlsxChartRange;
     categoryLabels?: string[];
-    // (undocumented)
     col: number;
-    // (undocumented)
     dataLabels?: boolean;
     grouping?: 'stacked' | 'percentStacked';
-    // (undocumented)
     height: number;
     legend?: 'top' | 'right' | 'bottom' | 'none';
     other?: string;
     otherColor?: string;
     pointColors?: Array<string | undefined>;
     row: number;
-    // (undocumented)
     series: XlsxChartSeries[];
-    // (undocumented)
     title?: string;
-    // (undocumented)
     type: 'bar' | 'line' | 'pie' | 'area' | 'scatter' | 'doughnut';
-    // (undocumented)
     width: number;
-    // (undocumented)
     xTitle?: string;
     xValues?: XlsxChartRange;
-    // (undocumented)
     yMax?: number;
-    // (undocumented)
     yMin?: number;
-    // (undocumented)
     yTitle?: string;
 }
 
 // @public
 export interface XlsxChartRange {
-    // (undocumented)
     col: number;
-    // (undocumented)
     from: number;
-    // (undocumented)
     to: number;
 }
 
 // @public
 export interface XlsxChartSeries {
     color?: string;
-    // (undocumented)
     name: string;
     secondary?: boolean;
     type?: 'bar' | 'line' | 'area';
-    // (undocumented)
     values: XlsxChartRange;
 }
 
 // @public (undocumented)
 export interface XlsxColumn {
-    // (undocumented)
     header: string;
     numFmt?: string;
-    // (undocumented)
     width?: number;
 }
 
 // @public
 export interface XlsxConditionalFormat {
-    // (undocumented)
     col: number;
-    // (undocumented)
     rows?: Array<[number, number]>;
-    // (undocumented)
     rules: XlsxConditionalRule[];
 }
 
@@ -4073,40 +3690,28 @@ export type XlsxConditionalRule = ({
 
 // @public
 export interface XlsxDefinedName {
-    // (undocumented)
     formula: string;
-    // (undocumented)
     name: string;
-    // (undocumented)
     workbook?: boolean;
 }
 
 // @public
 export interface XlsxFormulaCell {
-    // (undocumented)
     array?: boolean;
-    // (undocumented)
     dynamic?: boolean;
-    // (undocumented)
     formula: string;
-    // (undocumented)
     spill?: {
         rows: number;
         cols: number;
     };
-    // (undocumented)
     value?: string | number | boolean | Date | null;
 }
 
 // @public
 export interface XlsxImage {
-    // (undocumented)
     col: number;
-    // (undocumented)
     data?: Uint8Array;
-    // (undocumented)
     height?: number;
-    // (undocumented)
     row: number;
     src?: string;
     width?: number;
@@ -4114,25 +3719,17 @@ export interface XlsxImage {
 
 // @public
 export interface XlsxReadFormula {
-    // (undocumented)
     col: number;
-    // (undocumented)
     cols?: number;
-    // (undocumented)
     formula: string;
-    // (undocumented)
     row: number;
-    // (undocumented)
     rows?: number;
 }
 
 // @public
 export interface XlsxReadName {
-    // (undocumented)
     formula: string;
-    // (undocumented)
     local: boolean;
-    // (undocumented)
     name: string;
 }
 
@@ -4178,7 +3775,6 @@ export interface XlsxReadSheet {
         rows: number;
         cols: number;
     }>;
-    // (undocumented)
     name: string;
     names?: XlsxReadName[];
     notes: Array<{
@@ -4204,7 +3800,6 @@ export interface XlsxSheet {
         format: CellFormat;
     }>;
     charts?: XlsxChart[];
-    // (undocumented)
     columns: XlsxColumn[];
     conditionalFormats?: XlsxConditionalFormat[];
     definedNames?: XlsxDefinedName[];
@@ -4228,7 +3823,6 @@ export interface XlsxSheet {
         rows: number;
         cols?: number;
     }>;
-    // (undocumented)
     name: string;
     notes?: Array<{
         row: number;
@@ -4237,7 +3831,6 @@ export interface XlsxSheet {
     }>;
     outline?: number[];
     protection?: SheetProtection;
-    // (undocumented)
     rows: XlsxCell[][];
     summaryRows?: number[];
     validations?: Array<{

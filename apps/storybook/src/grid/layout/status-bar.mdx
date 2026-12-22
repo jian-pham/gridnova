@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './status-bar.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,13 @@ show anything else.
 | Module      | Entry                         | In `gridnova` | In `gridnova/lite` |
 | ----------- | ----------------------------- | ------------- | ------------------ |
 | `statusBar` | `gridnova/modules/status-bar` | yes           | yes                |
+
+## Try it
+
+Turn the bar and its row count on and off, and change the row selection.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -53,58 +61,67 @@ statusBar: {
 },
 ```
 
-- Built-in ids: `rows`, `selected` ("3 selected", empty while no row is selected) and `aggregates`.
+- Built-in ids: `rows` ("1,200 rows", "35 of 1,200 rows"), `selected` ("3 selected", empty while
+  no row is selected) and `aggregates` (the numbers of a selected range of two or more cells, as
+  `aggregates` lists them).
 - A panel of your own is `{ id, align, render(api), update?(api) }`. `render` gives its content:
   text, an element, `{ html }` or `{ mount }` (React and Vue elements are mounted like a cell's).
-  It runs when the bar is built, and again when `statusBar` or `localeText` changes.
+  It runs when the bar is built, and again when `statusBar` or `localeText` changes; mounted
+  content is cleaned up then and when the grid is destroyed.
 - `update` runs after `render` and then on the same changes as the built-in panels: rows added,
   changed or removed, filters, the quick filter, row selection and the selected range. Return new
-  content, or nothing to keep the panel as it is.
+  content, or nothing to keep the panel as it is (after changing the element `render` gave, say).
 - Without `panels` the row count and "· 3 selected" are one text, and `rows: false` hides it.
-  With `panels`, leave `'rows'` out instead.
+  With `panels`, `rows` is not used: leave `'rows'` out of the list instead.
 
 ## Moving built-in panels
 
-`align` is `'left'` (the start: the right side in a right-to-left grid) or `'right'`. A built-in
-id with an `align` and no `render` moves that panel; with a `render` it replaces it.
+`align` is `'left'` (the start: the right side in a right-to-left grid) or `'right'`. Panels
+keep the list's order on each side. A built-in id with an `align` and no `render` moves that
+panel; with a `render` it replaces it.
 
 <Canvas of={Stories.MovePanels} />
 
 The bar has `role="status"`, so screen readers read its changes: keep panels short.
 
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
 ### Grid options
 
-| Option      | Type                                         | Default | Description               |
-| ----------- | -------------------------------------------- | ------- | ------------------------- |
-| `statusBar` | `boolean \| { rows?, aggregates?, panels? }` | `false` | The bar and its contents. |
+<ApiTable of="GridOptions" pick={['statusBar']} />
 
 ### `StatusBarOptions`
 
-| Field        | Type                                                            | Default                   | Description                             |
-| ------------ | --------------------------------------------------------------- | ------------------------- | --------------------------------------- |
-| `rows`       | `boolean`                                                       | `true`                    | The row count (not used with `panels`). |
-| `aggregates` | `Array<'count' \| 'sum' \| 'avg' \| 'min' \| 'max'>`            | `['avg', 'count', 'sum']` | Numbers of a selected range.            |
-| `panels`     | `Array<'rows' \| 'selected' \| 'aggregates' \| StatusBarPanel>` |                           | Panels in order on each side.           |
+<ApiTable of="StatusBarOptions" />
 
 ### `StatusBarPanel`
 
-| Field    | Type                       | Description                                                   |
-| -------- | -------------------------- | ------------------------------------------------------------- |
-| `id`     | `string`                   | Set as `data-id`; a built-in id moves or replaces that panel. |
-| `align`  | `'left' \| 'right'`        | Default `'right'` for `aggregates`, else `'left'`.            |
-| `render` | `(api) => content`         | The content.                                                  |
-| `update` | `(api) => content \| void` | New content on each change, or nothing to keep it.            |
+<ApiTable of="StatusBarPanel" />
 
 ### Methods
 
-| Method                    | Description                                                            |
-| ------------------------- | ---------------------------------------------------------------------- |
-| `getRangeSummary(range?)` | `{ cells, count, numbers, sum, avg, min, max }` of the selected range. |
+<ApiMethods pick={['getRangeSummary']} />
+
+### `RangeSummary`
+
+What `getRangeSummary` returns.
+
+<ApiTable of="RangeSummary" />
 
 ### Styling
 
 Each panel is a `span.gn-statusbar-panel` with `data-id`; built-in ones also have
 `gn-statusbar-panel-<id>`, yours `gn-statusbar-custom`. The sides are `.gn-statusbar-left` and
-`.gn-statusbar-right`. Texts are in `localeText` (`statusRows`, `statusSum`, …).
+`.gn-statusbar-right`; empty panels take no room. Texts are in `localeText` (`statusRows`,
+`statusSum`, …).
+
+## Related
+
+- [Cell & range selection](?path=/docs/data-grid-selection-clipboard-cell-range-selection--docs): the range the numbers come from.
+- [Row selection](?path=/docs/data-grid-selection-clipboard-row-selection--docs): the selected rows count.
+- [Toolbar](?path=/docs/data-grid-layout-toolbar--docs): a bar above the grid.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

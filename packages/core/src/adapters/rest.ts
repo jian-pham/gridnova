@@ -83,9 +83,15 @@ export interface RestSourceOptions<T> extends AdapterOptions<T> {
     update?: RestCall<T> | false;
     delete?: RestCall<T> | false;
   };
-  /** How an update is sent by default. Default `'PATCH'`. */
+  /**
+   * How an update is sent by default.
+   * @defaultValue 'PATCH'
+   */
   updateMethod?: 'PATCH' | 'PUT';
-  /** Requests sent at once when saving. Default 4. */
+  /**
+   * Requests sent at once when saving.
+   * @defaultValue 4
+   */
   concurrency?: number;
   /** The URL that lists a column's distinct values. Default: the URL with `?distinct=<field>`. */
   valuesUrl?: (field: string, colId: string) => string;

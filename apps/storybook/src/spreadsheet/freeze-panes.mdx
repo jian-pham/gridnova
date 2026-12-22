@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './freeze-panes.stories';
 
 <Meta of={Stories} />
@@ -15,6 +16,13 @@ data columns stay at the left.
 
 The `freeze` option and methods are in the core. The Freeze panes and Unfreeze panes items of the
 cell menu come with spreadsheet mode (the sheet module).
+
+## Try it
+
+The frozen rows and columns, live, and the cell menu items of spreadsheet mode.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -50,25 +58,31 @@ Freezing panes stays allowed while the sheet is protected.
 Excel export with `freezePinnedColumns` writes the frozen rows and columns as Excel's frozen
 panes, and an Excel import with `freeze: true` reads them back.
 
+## State
+
+Nothing on this page is part of `getState()`. The columns a freeze pins are pinned columns, which
+the `columns` part keeps.
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option   | Type                  | Default | Description                                                                        |
-| -------- | --------------------- | ------- | ---------------------------------------------------------------------------------- |
-| `freeze` | `{ rows?, columns? }` |         | Rows at the top and data columns at the left that stay in view. Both default to 0. |
+<ApiTable of="GridOptions" pick={['freeze']} />
+
+<ApiType name="FreezePanes" />
 
 ### Methods
 
-| Method                                | Description                              |
-| ------------------------------------- | ---------------------------------------- |
-| `freezePanes({ rows, columns })`      | Freezes the first rows and data columns. |
-| `freezePanes({ rowIndex, colIndex })` | Freezes above and left of a cell.        |
-| `freezePanes(null)`                   | Unfreezes.                               |
-| `getFreeze()`                         | `{ rows, columns }`.                     |
+<ApiMethods pick={['freezePanes', 'getFreeze']} />
 
 ### Events
 
-| Event           | Payload  | Cancelable |
-| --------------- | -------- | ---------- |
-| `freezeChanged` | `freeze` | no         |
+<ApiEvents pick={['freezeChanged']} />
+
+## Related
+
+- [Pinning](?path=/docs/data-grid-columns-pinning--docs): frozen columns are pinned left.
+- [Pinned rows](?path=/docs/data-grid-rows-pinned-rows--docs): rows that stay in view whatever
+  the sort.
+- [Spreadsheet mode](?path=/docs/spreadsheet-spreadsheet-mode--docs): the cell menu items.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

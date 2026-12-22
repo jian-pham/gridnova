@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './performance.stories';
 
 <Meta of={Stories} />
@@ -36,53 +37,146 @@ grid.applyTransaction({ update: [{ id: 42, price: 101.5 }] });
 
 ## What makes it fast
 
+None of this is visible in the API:
+
 - Sorting without a custom `comparator` reads every value once, turns it into a number (text
-  through one shared collator) and orders the rows with counting sorts: no comparison callback.
-  A `comparator` brings back a comparison sort, which is slower on large data.
-- Built-in totals (`sum`, `avg`, `min`, `max`) are worked out in one pass and kept while only the
-  order changes.
+  through one shared collator), ranks the numbers and orders the rows with counting sorts, one
+  per sorted column: no comparison callback. A `comparator` brings back a comparison sort, which
+  is slower on large data.
+- Built-in totals (`sum`, `avg`, `min`, `max`) are worked out in one pass over the rows; footer
+  totals are kept while only the order changes.
 - Number and date formatting reuses one `Intl` formatter per column and remembers recent
-  results.
+  results; the Excel export looks styles up once per column; the zip CRC reads four bytes at a
+  time.
 - Under `treeData: { aggregateParents: true }`, an edit moves the totals of the row's parents
-  instead of working the whole tree out again (unless a sort or filter is active).
+  instead of working the whole tree out again (unless a sort or filter is active, as rows may
+  then move).
 
 ## Benchmarks
 
-`pnpm --filter gridnova bench` runs the benchmark (Node 20 with jsdom, one laptop). Median
-milliseconds at 1,000,000 rows and six columns:
+`pnpm --filter gridnova bench` runs the benchmark in `packages/core/bench` (100,000 rows; set
+`ROWS=1000000` for a million). Median milliseconds at 1,000,000 rows and six columns, Node 20
+with jsdom on one laptop, before and after the performance pass:
 
-| Case                           |    ms |
-| ------------------------------ | ----: |
-| create grid                    | 1,026 |
-| sort text                      |   253 |
-| sort select                    |   184 |
-| sort whole numbers             |   152 |
-| sort date                      |   207 |
-| quick filter, first key        | 3,249 |
-| quick filter, next keys        |   107 |
-| column filter on + off         |   459 |
-| group by + ungroup             |   551 |
-| setValue one cell while sorted |   633 |
-| getCsv                         | 7,750 |
-| getExcelBytes                  | 7,714 |
+| Case                                   | Before | After |
+| -------------------------------------- | -----: | ----: |
+| create grid                            |  1,507 | 1,026 |
+| sort text (customer)                   |  1,633 |   253 |
+| sort select (region)                   |  1,036 |   184 |
+| sort whole numbers (qty)               |  1,102 |   152 |
+| sort computed decimals (amount)        |  1,500 |   678 |
+| sort date                              |  1,285 |   207 |
+| quick filter, first key                |  6,095 | 3,249 |
+| quick filter, next keys                |    319 |   107 |
+| column filter on + off                 |  1,001 |   459 |
+| setValue one cell while sorted         |  1,937 |   633 |
+| group by region + ungroup              |  2,726 |   551 |
+| sort formula column                    |  5,597 | 1,798 |
+| filter formula column on + off         |  9,765 | 3,657 |
+| computePivot region × qty              |  5,503 | 4,412 |
+| getCsv                                 | 18,773 | 7,750 |
+| getExcelBytes                          | 17,330 | 7,714 |
+| create tree grid, parent totals        |  4,196 | 2,859 |
+| setValue under a parent, parent totals |  3,076 |     3 |
 
-`pnpm --filter gridnova-e2e bench` scrolls a page of 1,000,000 rows in headless Chromium for 300
-frames: the median frame is 16.7 ms (60 fps) for smooth scrolling, flings, jumps and sideways
-scrolling over 40 columns, with at most one dropped frame. Headless Chromium paints without a
-GPU, so paint time is not in that number. Firefox and WebKit runs are in `docs/API.md`
-(Performance).
+## Scroll frame times in a browser
+
+`pnpm --filter gridnova-e2e bench` (after `pnpm --filter gridnova build`) opens a page with
+1,000,000 rows in headless Chromium and scrolls one step per frame for 300 frames, recording the
+time between frames and Chromium's own script, style and layout time. `ROWS`, `FRAMES` and
+`BENCH_OUT=file.json` change it. On one laptop (Ryzen 9 8940HX, Playwright 1.66 Chromium,
+1280 × 800 grid, display at 60 Hz):
+
+| Case                                 | Median frame | p95 frame | Dropped frames | Script / frame | Style + layout / frame |
+| ------------------------------------ | -----------: | --------: | -------------: | -------------: | ---------------------: |
+| Smooth, 100 px a frame               |      16.7 ms |   16.7 ms |        1 / 300 |         1.0 ms |                 0.6 ms |
+| Fling, 3,000 px a frame              |      16.7 ms |   16.7 ms |        0 / 300 |         4.9 ms |                 2.8 ms |
+| Jump to a random place each frame    |      16.7 ms |   16.7 ms |        1 / 300 |         4.9 ms |                 2.8 ms |
+| Sideways, 40 columns, 120 px a frame |      16.7 ms |   16.8 ms |        0 / 300 |         1.7 ms |                 1.4 ms |
+
+Building the million rows took 0.7 s and `createGrid` 0.9 s. A frame that redraws every row in
+view (fling, jump) costs about 8 ms of the 16.7 ms budget; the row at the top of the view was
+missing in 1 frame of 300 in those two cases. Headless Chromium paints without a GPU, so paint
+and compositing are not in these numbers, and a slower machine or a 120 Hz display has less
+room.
+
+## Firefox and WebKit
+
+The bench runs in the three browsers of Playwright (`BENCH_BROWSERS=firefox` or a comma list
+runs fewer; `BENCH_OUT=out.json` writes `out.chromium.json`, `out.firefox.json`,
+`out.webkit.json`). Firefox and WebKit have no DevTools protocol, so script and layout time per
+frame are only measured in Chromium, and both round `performance.now()` to whole milliseconds.
+Same laptop, Playwright 1.66 (Firefox 162, WebKit 27.2 for Windows), 1,000,000 rows, one run
+while other work shared the machine:
+
+| Case                                 | Chromium median / p95 | Firefox median / p95 | WebKit median / p95 |
+| ------------------------------------ | --------------------: | -------------------: | ------------------: |
+| Smooth, 100 px a frame               |        16.7 / 16.8 ms |        8.3 / 10.5 ms |          58 / 64 ms |
+| Fling, 3,000 px a frame              |        16.7 / 33.4 ms |        8.4 / 15.6 ms |          79 / 86 ms |
+| Jump to a random place each frame    |        16.7 / 33.4 ms |        8.3 / 12.0 ms |          78 / 85 ms |
+| Sideways, 40 columns, 120 px a frame |        16.7 / 16.8 ms |       17.3 / 46.3 ms |          66 / 78 ms |
+| Push 20 prices, unsorted (call)      |          5.2 / 7.1 ms |             6 / 8 ms |            7 / 9 ms |
+| Push, sorted by another column       |          5.4 / 7.3 ms |             6 / 8 ms |            6 / 8 ms |
+| Push, sorted by the pushed column    |          138 / 158 ms |         254 / 836 ms |        208 / 284 ms |
+
+Headless Firefox runs its frames at 120 Hz, not 60, so 8.3 ms is its full rate: smooth, fling
+and jump keep it; sideways scrolling over 40 columns drops to about 60 fps with some long frames
+(36 of 300 over 25 ms). WebKit for Windows (Playwright's build, software painting) takes 58–79 ms
+a frame whatever the grid does: a push that costs 7 ms of script still gives 33 ms frames, so its
+frame times measure that build, not the grid; Safari on a Mac needs its own run. The grid's own
+work per push (the call times) is close in the three browsers, except the push into the sorted
+column, where Firefox and WebKit are slower at the million-row totals and list copies.
+
+## Server pushes in a browser
+
+The same bench also pushes 20 new prices of rows in view with `applyTransaction` once a frame,
+for 120 frames, at 1,000,000 rows, and counts the row elements each push builds. Same laptop,
+before and after updates were drawn in place (the machine was busy with other work, so take the
+numbers as a ratio, not absolutes):
+
+| Case                               | Median call before | Median call after | Median frame before | Median frame after | Rows built / push before | after |
+| ---------------------------------- | -----------------: | ----------------: | ------------------: | -----------------: | -----------------------: | ----: |
+| Unsorted                           |              54 ms |            3.6 ms |               50 ms |            16.7 ms |                       56 |     0 |
+| Sorted by a column the push leaves |             156 ms |            3.0 ms |              167 ms |            16.7 ms |                       56 |     0 |
+| Sorted by the pushed column        |             360 ms |            456 ms |              367 ms |             467 ms |                       56 |    56 |
+
+Sorted by the pushed column, rows move, so the million rows were sorted again on each push; the
+difference between the two runs there is noise of the busy machine (a second pair of runs gave
+444 and 462 ms). That case has been made faster since, in three steps, each measured in one
+session on the same laptop:
+
+- Moving only the changed rows (round 5): a median call of 303 ms before, 97 ms after (p95 372 →
+  130 ms). Of what was left, about 7 ms moved the rows, 43 ms worked the footer totals (`sum` of
+  Qty, `avg` of Price) out over the million rows and 9 ms laid the rows in view out again.
+- Totals from the kept numbers (round 6): 133 ms before, 42 and 45 ms after in two runs (p95
+  160 → 57 and 65 ms). `qty` holds whole numbers, so its sum moves by the difference; `price`
+  has cents, so its average is added up again from its kept numbers (about a millisecond for a
+  million).
+- Keeping the elements of the rows that stay in view when a push moves rows (round 6): 42 and
+  45 ms → 34 and 28 ms a call in two runs (p95 57 / 65 → 68 / 44 ms, noisy), rows built per
+  push 56 → 0.3. The bench pushes the twenty rows that were at the top when it started; once
+  they have moved away, the rows in view do not change. The rest of the call includes copies of
+  million-row lists (the displayed rows, the leaves, the row numbers) and the comparison of the
+  old and new row order.
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
-### Options
+### Grid options
 
-| Option        | Type      | Default | Description                                |
-| ------------- | --------- | ------- | ------------------------------------------ |
-| `rowBuffer`   | `number`  | `6`     | Extra rows drawn above and below the view. |
-| `animateRows` | `boolean` | `false` | Rows slide to their new place.             |
+<ApiTable of="GridOptions" pick={['rowBuffer', 'animateRows']} />
 
 ### Methods
 
-| Method                 | Description                           |
-| ---------------------- | ------------------------------------- |
-| `applyTransaction(tx)` | Adds, updates and removes rows by id. |
+<ApiMethods pick={['applyTransaction']} />
+
+## Related
+
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): data too large for the browser.
+- [Transactions](?path=/docs/data-grid-data-transactions--docs): `applyTransaction` in detail.
+- [Bundle size & the lite entry](?path=/docs/data-grid-advanced-bundle-size-the-lite-entry--docs):
+  what the grid costs to download.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

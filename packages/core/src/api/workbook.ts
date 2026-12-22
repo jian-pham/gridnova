@@ -9,6 +9,7 @@ import { downloadBlob } from '../ui/elements';
 
 /** One sheet of `exportWorkbook`: a grid, the sheet's name and the grid's export options. */
 export interface WorkbookSheet {
+  /** The grid whose data goes in this sheet. */
   grid: AnyGrid;
   /** Default `Sheet1`, `Sheet2`, ... Names are made unique and cut to Excel's 31 characters. */
   sheetName?: string;
@@ -50,7 +51,7 @@ function linksOf(sheets: WorkbookSheet[]): WorkbookFormulaLinks {
 /**
  * .xlsx bytes with each grid as a sheet, in order. Image cells keep their address: see
  * `getWorkbookBytesAsync` for `includeImages`. A formula that reads another sheet of the file
- * points to that sheet's cells there.
+ * points to that sheet's cells there. Needs the `export` and `excel` modules on the grids.
  */
 export function getWorkbookBytes(sheets: WorkbookSheet[]): Uint8Array {
   const links = linksOf(sheets);
@@ -59,7 +60,10 @@ export function getWorkbookBytes(sheets: WorkbookSheet[]): Uint8Array {
   );
 }
 
-/** `getWorkbookBytes`, with the pictures of each sheet's `includeImages` loaded and placed. */
+/**
+ * `getWorkbookBytes`, with the pictures of each sheet's `includeImages` loaded and placed.
+ * Needs the `export` and `excel` modules on the grids.
+ */
 export async function getWorkbookBytesAsync(sheets: WorkbookSheet[]): Promise<Uint8Array> {
   const links = linksOf(sheets);
   return writerOf(sheets)(
@@ -71,7 +75,9 @@ export async function getWorkbookBytesAsync(sheets: WorkbookSheet[]): Promise<Ui
 
 /**
  * Downloads one .xlsx file with each grid as a sheet, in order: at once, unless a sheet's
- * `includeImages` has pictures to load first. The promise settles when the download started.
+ * `includeImages` (or `charts`) has pictures to load first. The promise settles when the
+ * download started. `options.fileName` (`.xlsx` added) defaults to `'export'`. Needs the
+ * `export` and `excel` modules on the grids.
  */
 export async function exportWorkbook(
   sheets: WorkbookSheet[],

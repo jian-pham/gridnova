@@ -1,0 +1,175 @@
+/* The reference blocks (blocks.tsx), in the look of Storybook's own docs tables. */
+.api-table-wrap {
+  overflow-x: auto;
+  margin: 16px 0 24px;
+}
+.api-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.api-table th,
+.api-table td {
+  text-align: start;
+  vertical-align: top;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(38, 85, 115, 0.12);
+}
+.api-table thead th {
+  font-weight: 700;
+  color: #5c6870;
+  border-bottom-width: 2px;
+}
+.api-table td.api-name {
+  white-space: nowrap;
+}
+.api-table td.api-name code,
+.api-table td.api-default code {
+  font-weight: 600;
+}
+.api-table td.api-doc {
+  min-width: 260px;
+}
+.api-table td.api-doc p {
+  margin: 0 0 6px;
+}
+.api-table td.api-doc p:last-child {
+  margin-bottom: 0;
+}
+.api-table code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+.api-type {
+  color: #6f2da8;
+  white-space: pre-wrap;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+.api-table td.api-type-cell {
+  min-width: 140px;
+  max-width: 360px;
+}
+.api-type-link {
+  all: unset;
+  cursor: pointer;
+  color: #0b6bcb;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+.api-type-link:hover,
+.api-type-link:focus-visible {
+  text-decoration-style: solid;
+  outline: none;
+}
+.api-table .api-badge,
+.api-badge {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 10px !important;
+  line-height: 16px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  vertical-align: 1px;
+}
+.api-required {
+  background: #fde8e8;
+  color: #b42318;
+}
+.api-cancelable {
+  background: #e7f0fe;
+  color: #1d4ed8;
+}
+.api-deprecated {
+  background: #fef3c7;
+  color: #92400e;
+}
+.api-deprecated-note {
+  color: #92400e;
+}
+.api-section th {
+  background: rgba(38, 85, 115, 0.05);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #5c6870;
+}
+.api-missing td {
+  background: #fde8e8;
+  color: #b42318;
+}
+.api-empty {
+  color: #5c6870;
+  font-style: italic;
+}
+.api-nested > td {
+  background: rgba(38, 85, 115, 0.04);
+  padding: 4px 12px 12px;
+}
+.api-nested .api-table-wrap {
+  margin: 8px 0 0;
+}
+.api-type-view {
+  font-size: 13px;
+}
+.api-type-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.api-type-name {
+  font-weight: 700;
+}
+.api-page-hint {
+  color: #5c6870;
+  font-size: 12px;
+}
+.api-close {
+  margin-inline-start: auto;
+  border: none;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: #5c6870;
+}
+.api-alias {
+  margin: 8px 0;
+  padding: 10px 12px;
+  background: rgba(38, 85, 115, 0.05);
+  border-radius: 4px;
+  white-space: pre-wrap;
+}
+.api-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 8px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #fff;
+  padding: 8px 0;
+}
+.api-search input {
+  flex: 1;
+  max-width: 420px;
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+}
+.api-search span {
+  color: #5c6870;
+  font-size: 12px;
+}
+.api-index-entry {
+  border-top: 1px solid rgba(38, 85, 115, 0.12);
+  padding-top: 8px;
+  margin-top: 16px;
+}

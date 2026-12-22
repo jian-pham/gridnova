@@ -1,0 +1,20 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import { ApiPage } from '../docs/blocks';
+
+<Meta title="API Reference/State" />
+
+# State
+
+What the user changed in a grid, as plain JSON. `getState()` reads it, `setState(state)` applies
+any part of it, `initialState` starts a grid with it and `persistState` keeps it in
+`localStorage`. See [Saving the state](?path=/docs/data-grid-data-saving-the-state--docs) for
+demos.
+
+```ts
+const saved = grid.getState();
+grid.setState({ sort: saved.sort, columns: saved.columns });
+```
+
+Each feature's guide has a **State** section that names the parts below it saves.
+
+<ApiPage of="GridState" />

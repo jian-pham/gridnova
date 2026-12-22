@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { controlsFor } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is menus.mdx; these are the demos it shows.
@@ -24,6 +25,21 @@ const groupedColumns = [
     ],
   },
 ];
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...controlsFor('GridOptions', ['headerMenu', 'headerGroupMenu', 'cellMenu', 'notes'], {
+    args: { headerMenu: true, headerGroupMenu: true, cellMenu: true, notes: true },
+  }),
+  parameters: params(
+    'Turn the menus on and off in Controls, then right-click a header, a group header (Customer, Line) or a cell. notes gives cells their note items, so the cell menu has something to show.',
+    [{ headerMenu: false, cellMenu: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({ ...args, columns: groupedColumns, rowData: rows, getRowId: (r) => r.id });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

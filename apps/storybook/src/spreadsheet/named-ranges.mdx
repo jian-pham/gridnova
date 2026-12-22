@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable } from '../docs/blocks';
 import * as Stories from './named-ranges.stories';
 
 <Meta of={Stories} />
@@ -75,17 +76,25 @@ shows its first value and **spills** the rest into the cells below and to the ri
 
 Array constants are written `{1,2;3,4}` (values split by `,`, rows by `;`).
 
+## State
+
+Nothing on this page is part of `getState()`: names live in the options; `getNames()` gives them,
+with those `defineName` added, to store yourself.
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option  | Type                     | Default | Description                  |
-| ------- | ------------------------ | ------- | ---------------------------- |
-| `names` | `Record<string, string>` |         | Name → reference or formula. |
+<ApiTable of="GridOptions" pick={['names']} />
 
 ### Methods
 
-| Method                      | Description                                |
-| --------------------------- | ------------------------------------------ |
-| `defineName(name, formula)` | Adds or changes a name; `null` removes it. |
-| `getNames()`                | The grid's names.                          |
+<ApiMethods pick={['defineName', 'getNames']} />
+
+## Related
+
+- [Formulas](?path=/docs/spreadsheet-formulas--docs): `LET`, `LAMBDA` and the array functions.
+- [Workbooks](?path=/docs/spreadsheet-workbooks--docs): names shared by every sheet.
+- [Spreadsheet mode](?path=/docs/spreadsheet-spreadsheet-mode--docs): the name box.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and
+  [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './calculated-drill-down.stories';
 
 <Meta of={Stories} />
@@ -82,41 +83,38 @@ A function receives the rows instead, to show them its own way.
 pivotDrillDown: ({ rows, rowKeys, columnKeys, value, cellValue }) => openMyDialog(rows),
 ```
 
+## With a data source
+
+Calculated values, `hidden` values and drill-down need `pivotSupport` on the data source;
+without it they are left out with a console warning. See
+[Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs).
+
+## State
+
+Calculated values are part of the `pivot` part of `getState()`; those given as expressions are
+kept, those given as functions are left out. Drill-down saves nothing.
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option           | Type                          | Default | Description                                |
-| ---------------- | ----------------------------- | ------- | ------------------------------------------ |
-| `pivotDrillDown` | `boolean \| (params) => void` | `false` | The dialog, or your function, on a number. |
+<ApiTable of="GridOptions" pick={['pivotDrillDown']} />
 
-### `PivotValue` settings
+### Value settings
 
-| Setting     | Type                            | Description                                                 |
-| ----------- | ------------------------------- | ----------------------------------------------------------- |
-| `id`        | `string`                        | The name `calculate` uses; required for a calculated value. |
-| `calculate` | `string \| (values) => unknown` | An expression or a function over the other values.          |
-| `hidden`    | `boolean`                       | Worked out, not shown.                                      |
+<ApiTable of="PivotValue" pick={['id', 'calculate', 'hidden']} />
 
 ### Drill-down parameters
 
-| Field        | Description                                                           |
-| ------------ | --------------------------------------------------------------------- |
-| `rows`       | The source rows behind the cell.                                      |
-| `colId`      | The generated column id.                                              |
-| `value`      | The value's settings; undefined for a row field column.               |
-| `rowKeys`    | Values of the row fields (fewer for a subtotal, none for the footer). |
-| `columnKeys` | Values of the column fields; null for a Total column.                 |
-| `cellValue`  | The number as shown.                                                  |
-| `dataSource` | With a data source, a source that asks the server for the rows.       |
+<ApiType name="PivotDrillDownParams" />
 
 ### Methods
 
-| Method                             | Description                                          |
-| ---------------------------------- | ---------------------------------------------------- |
-| `getPivotCellRows(rowId, colId)`   | The rows behind a cell; `rowId` null for the footer. |
-| `openPivotDrillDown(rowId, colId)` | Opens the drill-down, as a double-click does.        |
-| `closePivotDrillDown()`            | Closes the built-in dialog.                          |
+<ApiMethods pick={['getPivotCellRows', 'openPivotDrillDown', 'closePivotDrillDown']} />
 
-With a `dataSource`, calculated values, `hidden` values and drill-down need `pivotSupport`: see
-[Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs).
+## Related
+
+- [Pivot table](?path=/docs/pivot-pivot-table--docs): values and totals.
+- [Show values as](?path=/docs/pivot-show-values-as--docs): works on calculated values too.
+- [Formulas](?path=/docs/spreadsheet-formulas--docs): the syntax of expressions.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable } from '../../docs/blocks';
 import * as Stories from './content-security-policy.stories';
 
 <Meta of={Stories} />
@@ -8,9 +9,10 @@ import * as Stories from './content-security-policy.stories';
 The grid runs under a strict Content Security Policy, without `'unsafe-inline'`. It sets styles
 through the CSSOM (`element.style`), which `style-src` allows, and never writes a `style`
 attribute in markup or adds a `<style>` element. A browser test serves a page with the policy
-below and drives the grid through grouping, menus, the filter popup, editors, charts, the find
-bar, the side panel, notes, the pivot, the row form, spreadsheet mode and `print()`, and fails
-on any refusal:
+below and drives the grid through grouping, sticky rows, menus, the filter popup, editors,
+charts, the find bar, the side panel, notes, formats, the pivot, the filter builder, the row
+form, tooltips, spreadsheet mode, merged cells, frozen panes, details, sparklines, the list view
+and `print()`, and fails on any refusal:
 
 ```text
 default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:;
@@ -29,16 +31,17 @@ font-src 'self' data:; object-src 'none'; base-uri 'none'
   `data:`.
 - Cell renderers and `{ html }` you return are yours: a `style="…"` in their markup is refused
   like any other. Set styles on elements you create (`el.style.color = …`) instead.
-- The framework adapters size the element they mount in with a class from the stylesheet, not a
-  style attribute, so server-rendered markup passes too.
+- The framework adapters size the element they mount in with the class `gn-host` (and the
+  Angular element `gn-grid`) from the stylesheet, not a style attribute, so server-rendered
+  markup passes too. A `style` you pass to an adapter is yours.
 - The CDN build of the custom element (`gridnova-element.global.js`) adds the CSS as a `<style>`
-  with the nonce of the script that loaded it; or link the CSS with `data-gridnova` and it adds
+  with the nonce of the `<script>` that loaded it (`<script src="…" nonce="…">`); or link the CSS with `data-gridnova` and it adds
   nothing.
 
 ## Printing
 
 `print()` writes its page into a frame, which takes the page's policy. The page has no `style`
-attributes, and its stylesheet is a constructed one (`CSSStyleSheet` adopted by the frame). A
+attributes (tree and group indents are classes), and its stylesheet is a constructed one (`CSSStyleSheet` adopted by the frame), which the policy does not refuse. A
 browser without constructable stylesheets (older than Chrome 73, Firefox 101, Safari 16.4) gets a
 `<style>` instead: pass the page's nonce as `cspNonce` and allow it in `style-src 'nonce-…'`.
 
@@ -48,10 +51,23 @@ browser without constructable stylesheets (older than Chrome 73, Firefox 101, Sa
 createGrid(el, { columns, rowData, cspNonce: pageNonce }); // the nonce the server put in the policy
 ```
 
+`getPrintHtml()` returns the page with its `<style>`, for printing your own way.
+
+## State
+
+Nothing on this page is part of `getState()`.
+
 ## Reference
 
-### Options
+### Grid options
 
-| Option     | Type     | Description                                                             |
-| ---------- | -------- | ----------------------------------------------------------------------- |
-| `cspNonce` | `string` | The page's nonce, for the print frame's `<style>` in old browsers only. |
+<ApiTable of="GridOptions" pick={['cspNonce']} />
+
+## Related
+
+- [CSV & printing](?path=/docs/data-grid-import-export-csv-printing--docs): `print()` and
+  `getPrintHtml()`.
+- [Styling](?path=/docs/data-grid-appearance-styling--docs): the stylesheet and its classes.
+- [Custom renderers](?path=/docs/data-grid-rendering-custom-renderers--docs): markup you return
+  is yours.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

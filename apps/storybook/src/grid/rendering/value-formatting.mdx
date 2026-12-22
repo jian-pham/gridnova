@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable } from '../../docs/blocks';
 import * as Stories from './value-formatting.stories';
 
 <Meta of={Stories} />
@@ -62,22 +63,29 @@ fields. It is then formatted like a stored value.
 ```
 
 A single cell can also carry an Excel number format code of its own (`#,##0.00`), set by the user
-or by code: see `cellFormats` in the API reference (Cell formats).
+or by code: see [Cell formats](?path=/docs/spreadsheet-cell-formats--docs).
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
 ### Column options
 
-| Option         | Type                                                    | Description                                       |
-| -------------- | ------------------------------------------------------- | ------------------------------------------------- |
-| `type`         | `'text' \| 'number' \| 'date' \| 'boolean' \| 'select'` | Picks the default formatting, sorting and editor. |
-| `numberFormat` | `Intl.NumberFormatOptions`                              | Options of the default number format.             |
-| `dateFormat`   | `Intl.DateTimeFormatOptions`                            | Options of the default date format.               |
-| `formatter`    | `(value, params) => string`                             | The cell's text.                                  |
-| `valueGetter`  | `(row) => unknown`                                      | A computed value.                                 |
+<ApiTable
+  of="ColumnDef"
+  pick={['type', 'numberFormat', 'dateFormat', 'formatter', 'valueGetter']}
+/>
 
 ### Grid options
 
-| Option   | Type     | Default | Description                                     |
-| -------- | -------- | ------- | ----------------------------------------------- |
-| `locale` | `string` | browser | Used by the default number and date formatting. |
+<ApiTable of="GridOptions" pick={['locale']} />
+
+## Related
+
+- [Column types](?path=/docs/data-grid-columns-column-types--docs): what each `type` brings.
+- [Custom renderers](?path=/docs/data-grid-rendering-custom-renderers--docs): markup and elements in cells.
+- [Localization](?path=/docs/data-grid-appearance-localization--docs): the grid's texts and locale.
+- [Cell formats](?path=/docs/spreadsheet-cell-formats--docs): number format codes on single cells.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) in the API reference.

@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiMethods, ApiTable, ApiType } from '../docs/blocks';
 import * as Stories from './pivot-charts.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,13 @@ over the grid's rows. Both follow edits of the rows.
 | ------ | ------------------------- | ------------- | ----------------------------------- |
 | pivot  | `gridnova/modules/pivot`  | yes           | no: add `pivotModule` to `modules`  |
 | charts | `gridnova/modules/charts` | yes           | no: add `chartsModule` to `modules` |
+
+## Try it
+
+The chart's main options, live, on a chart of the grid's pivot.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -58,29 +66,42 @@ the same category again clears them, another one moves them, and filters on othe
   date interval field (`date:month`) is not one, and is left out.
 - The chart works its pivot out from every row, so it keeps showing every category.
 
+## State
+
+A chart is not part of `getState()`. To keep how it looks, store `chart.getFormat()` and pass
+it back as `format`.
+
 ## Reference
 
-### Options
+### Options of `openPivotChart`
 
-| Option        | Type                               | Default                       | Description                                                |
-| ------------- | ---------------------------------- | ----------------------------- | ---------------------------------------------------------- |
-| `pivot`       | `PivotConfig`                      | the grid's pivot mode         | The pivot to chart.                                        |
-| `type`        | `RangeChartType`                   | `'bar'`                       | See [Range charts](?path=/docs/charts-range-charts--docs). |
-| `types`       | `RangeChartType[]`                 | bar, stacked, line, area, pie | The type buttons in the chart's head.                      |
-| `container`   | `HTMLElement`                      |                               | Draw into this element instead of a panel.                 |
-| `title`       | `string`                           | the series names              |                                                            |
-| `series`      | `Record<string, { type?, axis? }>` |                               | Per series: bars, line or area, and the axis.              |
-| `format`      | `ChartFormat`                      |                               | Legend, colors, labels, axes.                              |
-| `crossFilter` | `boolean`                          | `false`                       | A click filters on the category's row fields.              |
-| `tools`       | `boolean`                          | `true`                        | The Format and download buttons.                           |
+The options of a range chart, except `range`, with `pivot` added and `crossFilter` working on
+the row fields. Unlike a range chart, the type buttons default to bar, stacked, line, area and
+pie.
+
+<ApiTable of="PivotChartOptions" />
+
+<ApiTable of="RangeChartOptions" omit={['range', 'crossFilter']} />
 
 ### Methods
 
-| Method                      | Description                                                   |
-| --------------------------- | ------------------------------------------------------------- |
-| `grid.openPivotChart(opts)` | Returns a `PivotChartHandle`, or null when there is no pivot. |
-| `chart.setPivot(config)`    | Charts another pivot; `null` goes back to the grid's own.     |
-| `pivotChartData(result)`    | `{ categories, series }` of a `computePivot` result.          |
+<ApiMethods pick={['openPivotChart', 'computePivot']} />
 
-The handle has the methods of a range chart handle except `setRange`: `setType`, `setSeries`,
-`setFormat`, `getFormat`, `getData`, `toSvg`, `toPng`, `toCanvas`, `close`.
+### The chart handle
+
+The handle has the methods of a range chart handle except `setRange`, and `setPivot`.
+
+<ApiType name="PivotChartHandle" />
+
+<ApiTable of="RangeChartHandle" omit={['setRange']} />
+
+### Functions
+
+<ApiType name="pivotChartData" />
+
+## Related
+
+- [Range charts](?path=/docs/charts-range-charts--docs): chart types, formats, the second axis.
+- [Charts in export](?path=/docs/charts-charts-in-export--docs): pivot charts stay pictures.
+- [Pivot table](?path=/docs/pivot-pivot-table--docs): the pivot the chart follows.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

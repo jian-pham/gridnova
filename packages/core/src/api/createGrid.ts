@@ -2,7 +2,9 @@ import type { GridOptions, RowData } from '../types';
 import { Grid } from './Grid';
 
 /**
- * Creates a grid inside `container`. The container needs a height.
+ * Creates a grid inside `container` and returns its API ({@link Grid}). The container needs a
+ * height: the grid fills it and scrolls inside it. Throws when an option needs a module the
+ * grid does not have (the `gridnova` entry registers every module).
  *
  * ```ts
  * import { createGrid } from 'gridnova';

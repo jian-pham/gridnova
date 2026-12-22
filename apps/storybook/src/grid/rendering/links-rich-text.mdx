@@ -1,4 +1,5 @@
 import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiTable } from '../../docs/blocks';
 import * as Stories from './links-rich-text.stories';
 
 <Meta of={Stories} />
@@ -21,6 +22,8 @@ another red), as in Excel.
 columns: [
   { field: 'site', renderer: 'link' }, // the value is the address
   { field: 'site', renderer: 'link', link: { label: (url) => new URL(url).hostname } },
+  // in a `formulas` column: '=HYPERLINK("https://example.com/manual", "Manual")'
+  { field: 'docs', formulas: true },
 ];
 ```
 
@@ -28,13 +31,26 @@ columns: [
   `file:`, a relative path) shows as plain text and is never opened.
 - **A click selects the cell**, as on any cell, so a link can be edited, copied and dragged over.
   Ctrl+click (Cmd+click on a Mac), a middle click, or Ctrl+Enter on the focused cell opens it in a
-  new tab (`noopener`, `noreferrer`).
-- The link is an `<a class="gn-link">` without a tab stop: the grid moves the keyboard by cell.
-  Its tooltip is the address and how to open it (`linkOpenHint` in `localeText`). Its color is
-  `--gn-link-color`.
-- In a `formulas` column, a cell whose formula is one `HYPERLINK(url, label)` call is drawn as a
-  link too.
-- Excel export writes link cells as hyperlinks; PDF, Word and print keep them as links.
+  new tab (`noopener`, `noreferrer`). Ctrl+Enter on other cells keeps its meaning; it is the
+  keyboard action `openLink` (see [Keyboard](?path=/docs/data-grid-appearance-keyboard--docs)).
+- The link is an `<a class="gn-link">` without a tab stop: the grid moves the keyboard by cell,
+  and screen readers read the cell as a link. Its tooltip is the address and how to open it
+  (`linkOpenHint` in `localeText`). Its color is `--gn-link-color` (the accent by default).
+- `HYPERLINK(url, [label])` gives its label (else the address), as in Excel. In a `formulas`
+  column (or a column `formula`), a cell whose formula is one `HYPERLINK` call is drawn as a link
+  to `url`; `=1 & HYPERLINK(…)` is only a value.
+- A registered renderer named `link`, or a column `renderer` of its own, wins: the cell is then
+  drawn by it.
+
+### Links in files
+
+- **Excel export**: a link column's cells are Excel hyperlinks, with the label as the cell's
+  text; a `HYPERLINK` formula is written as the formula (with `formulas: 'values'`, as a
+  hyperlink on its value). Link cells without a format of their own are blue and underlined.
+- **Import** (`hyperlinks: true`, or `xlsx: 'full'`): an Excel hyperlink to an outside address
+  becomes the value of a `renderer: 'link'` column, or `=HYPERLINK("url","text")` in a
+  `formulas` column; other columns keep the text. `HYPERLINK` formulas come with `formulas`.
+- **PDF**: link annotations over the cells. **Word**: hyperlinks. **Print**: `<a href>`.
 
 ## Opening links your way
 
@@ -52,50 +68,82 @@ grid.on('beforeLinkOpen', (e) => {
 
 ## Rich text
 
-A value of `{ richText: RichTextRun[] }` is drawn run by run, in any column without a `renderer`,
-a `formatter` or labels. A run has `text` and, each optional, `bold`, `italic`, `underline`,
-`strike`, `color`, `fontFamily` and `fontSize` (in points).
+A value of `{ richText: RichTextRun[] }` is drawn run by run. A run has `text` and, each optional,
+`bold`, `italic`, `underline`, `strike`, `color`, `fontFamily` and `fontSize` (in points). What a
+run leaves out is the cell's look (its [cell format](?path=/docs/spreadsheet-cell-formats--docs),
+else the grid's).
 
 <Canvas of={Stories.RichText} />
 
 ```ts
-{
-  note: {
-    richText: [
-      { text: 'Due ' },
-      { text: 'today', bold: true, color: '#dc2626' },
-      { text: ', call first', italic: true },
-    ],
-  },
-}
+const grid = createGrid(el, {
+  columns: [{ field: 'note', richText: true }],
+  rowData: [
+    {
+      note: {
+        richText: [
+          { text: 'Due ' },
+          { text: 'today', bold: true, color: '#dc2626' },
+          { text: ', call first', italic: true },
+        ],
+      },
+    },
+  ],
+  pasteFormats: true, // pastes from Excel keep runs in the note column
+});
 ```
 
-- The text is never read as HTML; runs are spans styled through the CSSOM, so a strict Content
-  Security Policy holds. A color must be hex, `rgb()`, `hsl()` or a name, or it is left out.
-- Sorting, filters, the quick filter, find, formulas, CSV and the clipboard's text read the runs'
-  texts joined.
-- **Editing** a rich cell edits its text. Text kept at the start and end keeps its runs; typed text
-  takes the look of the character before it. Undo puts the old runs back.
-- `richText: true` on a column keeps rich text that comes from a paste (`pasteFormats`) or an Excel
-  import; without it those give plain text. Values your own rows hold are drawn in any column.
+- **Drawn** in any column without a `renderer`, a `formatter` or labels (`select` options,
+  `lookup`): plain runs as text, the others as spans whose look is set through the CSSOM, so a
+  strict [Content Security Policy](?path=/docs/data-grid-advanced-content-security-policy--docs)
+  holds. The text is never read as HTML. A color must be hex, `rgb()`, `hsl()` or a name; a font
+  name letters, digits, spaces, dots and dashes; a size between 0 and 410 points. Anything else
+  is left out of the run.
+- **Its text** is the runs' texts joined: sorting, filters, the quick filter, find, rules,
+  formulas (`=LEN(A1)`), CSV and the clipboard's text read that. A column's own `formatter` gets
+  the value as it is.
+- **Editing** a rich cell edits its text. On saving, the text the old and new texts share at the
+  start and at the end keeps its runs; what was typed between takes the look of the character
+  before it (of the first character when typed at the start), as Excel's cell editor would. Text
+  deleted takes its runs with it. A text where no run has a look left becomes a plain string; an
+  unchanged text changes nothing; a typed formula replaces the runs. Undo puts the old runs back.
+- **Where it comes from**: the app's rows, in any column. A paste with `pasteFormats` of a cell
+  formatted in part, and an Excel import with `richText` (on with `xlsx: 'full'`), keep runs only
+  in columns with `richText: true`; other columns get the text.
+- **Where it goes**: Excel export (inline runs), print (spans with classes), PDF (each run in its
+  own font and color), Word (a run per run), copy (a styled span per run).
 - Helpers are exported: `isRichText(value)`, `richTextString(value)`, `editRichText(value, text)`
-  and `richValue(runs)`.
+  (the edit above) and `richValue(runs)` (runs as a value: a plain string when no run has a look).
 
 Not done yet: the cell menu and Ctrl+B / I / U format whole cells, not runs; a formula's result
-has no runs; in the PDF a rich cell stays on one line.
+has no runs; in the PDF a rich cell stays on one line, cut with an ellipsis like other text.
+
+## State
+
+Nothing on this page is part of `getState()`.
 
 ## Reference
 
 ### Column options
 
-| Option     | Type                                         | Description                                          |
-| ---------- | -------------------------------------------- | ---------------------------------------------------- |
-| `renderer` | `'link'`                                     | Shows the value as a link.                           |
-| `link`     | `{ label?: string \| (url, row) => string }` | The text shown instead of the address.               |
-| `richText` | `boolean`                                    | Keep rich text from paste and import in this column. |
+<ApiTable of="ColumnDef" pick={['renderer', 'link', 'richText']} />
+
+### `LinkOptions`
+
+<ApiTable of="LinkOptions" />
+
+### `RichTextRun`
+
+<ApiTable of="RichTextRun" />
 
 ### Events
 
-| Event            | Payload                 | Cancelable        |
-| ---------------- | ----------------------- | ----------------- |
-| `beforeLinkOpen` | `url`, `rowId`, `colId` | yes: `e.cancel()` |
+<ApiEvents pick={['beforeLinkOpen']} />
+
+## Related
+
+- [Renderers](?path=/docs/data-grid-rendering-renderers--docs): the other built-in renderers.
+- [Formulas](?path=/docs/spreadsheet-formulas--docs): `HYPERLINK` and the other functions.
+- [Clipboard](?path=/docs/data-grid-selection-clipboard-clipboard--docs): `pasteFormats` and rich text from Excel.
+- [Excel export](?path=/docs/data-grid-import-export-excel-export--docs): links and runs in the file.
+- [Column definition](?path=/docs/api-reference-column-definition--docs) and [Events](?path=/docs/api-reference-events--docs) in the API reference.

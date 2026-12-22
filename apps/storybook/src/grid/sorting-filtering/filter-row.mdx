@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './filter-row.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,13 @@ edit the same column filter, so either shows what the other set.
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+Turn the filter row and the filter menu on and off, and type into the inputs.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -59,28 +67,50 @@ columns: [
 ];
 ```
 
-With `groupBy`, the filter row tests rows; to filter groups by their totals see
+With `groupBy`, the filter row tests rows: the groups show the rows that pass, and their totals
+are computed from those rows. To filter groups by their totals see
 [Filtering groups](?path=/docs/data-grid-sorting-filtering-filtering-groups--docs).
-
-## Reference
-
-### Grid options
-
-| Option      | Type      | Default | Description                     |
-| ----------- | --------- | ------- | ------------------------------- |
-| `filterRow` | `boolean` | `false` | Filter inputs under the header. |
-
-### Column options
-
-| Option   | Type                                                           | Default     | Description                                                       |
-| -------- | -------------------------------------------------------------- | ----------- | ----------------------------------------------------------------- |
-| `filter` | `'text' \| 'number' \| 'date' \| 'select' \| 'multi' \| false` | from `type` | The input kind; `false` hides it. `'multi'`: see the filter menu. |
-| `type`   | `'text' \| 'number' \| 'date' \| 'boolean' \| 'select'`        | `'text'`    | Picks the default input and how values compare.                   |
-
-### Methods and events
 
 What the filter row sets is a column filter: read it with `getFilterModel()`, set it with
 `setFilterModel` or `setColumnFilter`, and listen to `beforeFilter` / `filterChanged`. See
 [Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs).
 
 Texts are in `localeText`: `filterPlaceholder`, `filterRangePlaceholder`, `filterAll`.
+
+## State
+
+`getState()` keeps the column filters as `filter`, the same object `getFilterModel()` returns,
+and `persistState` saves them by default. The text typed into an input is not saved: after
+`setState`, `setFilterModel` or `setColumnFilter` a text input is empty while its filter still
+applies.
+
+<ApiState pick={['filter']} />
+
+## Reference
+
+### Grid options
+
+<ApiTable of="GridOptions" pick={['filterRow']} />
+
+### Column options
+
+<ApiTable of="ColumnDef" pick={['filter', 'type']} />
+
+### Methods
+
+<ApiMethods pick={['setFilterModel', 'getFilterModel', 'setColumnFilter']} />
+
+### Events
+
+<ApiEvents pick={['beforeFilter', 'filterChanged']} />
+
+## Related
+
+- [Filter menu](?path=/docs/data-grid-sorting-filtering-filter-menu--docs): the popup that edits
+  the same filter.
+- [Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs): the conditions the
+  inputs turn into.
+- [Quick filter](?path=/docs/data-grid-sorting-filtering-quick-filter--docs): one search text for
+  every column.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and
+  [Column definition](?path=/docs/api-reference-column-definition--docs) in the API reference.

@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable } from '../../docs/blocks';
 import * as Stories from './pagination.stories';
 
 <Meta of={Stories} />
@@ -13,6 +14,13 @@ it the grid scrolls through every row, drawing only the rows in view.
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
 
+## Try it
+
+Turn pages on and off and change the page size.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
 <Canvas of={Stories.Basic} />
@@ -20,6 +28,9 @@ it the grid scrolls through every row, drawing only the rows in view.
 ```ts
 const grid = createGrid(el, { columns, rowData, pagination: true, pageSize: 50 });
 ```
+
+The page bar is themed with `--gn-pager-height`, and its texts are in `localeText`
+(`pagerPageSize`, `pagerRange`, …).
 
 ## Pages from code
 
@@ -53,32 +64,30 @@ With a `dataSource` each page loads the blocks it needs (see
 
 <Canvas of={Stories.WithDataSource} />
 
+## State
+
+`getState()` keeps the page and the page size. `persistState` keeps only `pageSize` unless its
+`parts` name `page` too.
+
+<ApiState pick={['page', 'pageSize']} />
+
 ## Reference
 
 ### Grid options
 
-| Option       | Type       | Default              | Description                               |
-| ------------ | ---------- | -------------------- | ----------------------------------------- |
-| `pagination` | `boolean`  | `false`              | Rows a page at a time, with a page bar.   |
-| `pageSize`   | `number`   | `100`                | Rows per page.                            |
-| `pageSizes`  | `number[]` | `[20, 50, 100, 500]` | Choices in the page bar; `[]` hides them. |
+<ApiTable of="GridOptions" pick={['pagination', 'pageSize', 'pageSizes']} />
 
 ### Methods
 
-| Method           | Description               |
-| ---------------- | ------------------------- |
-| `setPage(page)`  | Goes to a page, from 0.   |
-| `getPage()`      | The current page, from 0. |
-| `getPageCount()` | The number of pages.      |
-| `setPageSize(n)` | Rows per page.            |
-| `getPageSize()`  | Rows per page.            |
+<ApiMethods pick={['setPage', 'getPage', 'getPageCount', 'setPageSize', 'getPageSize']} />
 
 ### Events
 
-| Event         | Payload                                     | Cancelable |
-| ------------- | ------------------------------------------- | ---------- |
-| `pageChanged` | `page`, `pageSize`, `pageCount`, `rowCount` | no         |
+<ApiEvents pick={['pageChanged']} />
 
-The page and page size are part of the saved state (`page`, `pageSize`; see
-[Saving the state](?path=/docs/data-grid-data-saving-the-state--docs)). The page bar is themed
-with `--gn-pager-height`, and its texts are in `localeText` (`pagerPageSize`, `pagerRange`, …).
+## Related
+
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): pages loaded from a server.
+- [Grouping & aggregation](?path=/docs/data-grid-data-grouping-aggregation--docs): group rows count as rows on a page.
+- [Saving the state](?path=/docs/data-grid-data-saving-the-state--docs): keeping the page size.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) and [Grid methods](?path=/docs/api-reference-grid-methods--docs) in the API reference.

@@ -3905,6 +3905,11 @@ gn-chart {
   pointer-events: none;
 }
 
+/* the arrows in the frozen rows' band stop at its edge; the body's layer goes on below */
+.gn-timeline-links-frozen {
+  overflow: hidden;
+}
+
 .gn-timeline-link {
   fill: none;
   stroke: var(--gn-fg-muted);

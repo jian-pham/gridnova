@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
+import { controlsFor, gridArgs } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is fill-handle.mdx; these are the demos it shows.
@@ -28,6 +29,32 @@ const seriesColumns: ColumnDef<Row>[] = [
   { field: 'date', header: 'Week', width: 130, type: 'date' },
   { field: 'region', header: 'Region', width: 120 },
 ];
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor('GridOptions', ['fillHandle', 'enableRangeSelection', 'editable'], {
+  args: { editable: true },
+});
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls. The first two rows are selected: drag the square at the corner of the range down to continue the series. The log shows fill.',
+    [{ fillHandle: false }, { enableRangeSelection: false, editable: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: seriesColumns,
+        rowData: seriesRows(),
+        getRowId: (r) => r.id,
+        rowSelection: 'none',
+      });
+      grid.setSelectedRange({ startRow: 0, endRow: 1, startCol: 0, endCol: 3 });
+      grid.on('fill', (e) => s.log(`fill: ${e.changes.length} cells changed`));
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

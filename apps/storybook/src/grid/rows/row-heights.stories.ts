@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is row-heights.mdx; these are the demos it shows.
@@ -14,6 +15,39 @@ const NOTES = [
 
 const withNotes = (n: number): Row[] =>
   makeOrders(n).map((r, i) => ({ ...r, note: NOTES[i % NOTES.length] }));
+
+// the options on this page, as controls described from the core's comments
+const tryControls = mergeControls(
+  controlsFor('GridOptions', ['rowHeight'], { args: { rowHeight: 34 } }),
+  controlsFor('ColumnDef', ['width', 'wrapText', 'autoHeight'], {
+    prefix: 'note.',
+    category: 'Note column',
+    args: { 'note.width': 320 },
+  }),
+);
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'Change the options in Controls. wrapText wraps the notes inside rowHeight; autoHeight grows each row to fit them. Make Note narrower to see more lines.',
+    [{ rowHeight: 48, 'note.wrapText': true, 'note.autoHeight': true, 'note.width': 200 }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Row>({
+        ...gridArgs(args),
+        columns: [
+          { field: 'code', header: 'Order', width: 120 },
+          { field: 'customer', header: 'Customer', width: 150 },
+          { field: 'note', header: 'Note', ...argsWith(args, 'note.') },
+        ],
+        rowData: withNotes(200),
+        getRowId: (r) => r.id,
+        fitColumns: false,
+      });
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params('rowHeight sets every row to 48 px (default 34).'),

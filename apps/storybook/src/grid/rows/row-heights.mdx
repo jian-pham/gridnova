@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiTable } from '../../docs/blocks';
 import * as Stories from './row-heights.stories';
 
 <Meta of={Stories} />
@@ -11,6 +12,13 @@ Every row is `rowHeight` pixels tall (default `34`) unless you say otherwise: pe
 | Module | Entry | In `gridnova` | In `gridnova/lite` |
 | ------ | ----- | ------------- | ------------------ |
 | core   | —     | yes           | yes                |
+
+## Try it
+
+`rowHeight` for the grid, and the Note column's width and wrapping, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
 
 ## Basic
 
@@ -71,34 +79,34 @@ For the header's height, see
 height of their own (`detailHeight`, see
 [Master–detail](?path=/docs/data-grid-rows-master-detail--docs)).
 
+## State
+
+Nothing on this page is part of `getState()`: heights set with `setRowHeight` and the density
+are not saved.
+
 ## Reference
 
 ### Grid options
 
-| Option         | Type                                       | Default      | Description                                 |
-| -------------- | ------------------------------------------ | ------------ | ------------------------------------------- |
-| `rowHeight`    | `number`                                   | `34`         | Height of a row, px.                        |
-| `getRowHeight` | `({ data, node }) => number \| null`       |              | Height of one row; nothing for `rowHeight`. |
-| `density`      | `'compact' \| 'standard' \| 'comfortable'` | `'standard'` | Scales row and header heights.              |
+<ApiTable of="GridOptions" pick={['rowHeight', 'getRowHeight', 'density']} />
 
 ### Column options
 
-| Option       | Type      | Default | Description                                         |
-| ------------ | --------- | ------- | --------------------------------------------------- |
-| `autoHeight` | `boolean` | `false` | The row grows to fit this cell. Implies `wrapText`. |
-| `wrapText`   | `boolean` | `false` | Long text wraps instead of being cut off.           |
+<ApiTable of="ColumnDef" pick={['autoHeight', 'wrapText']} />
 
 ### Methods
 
-| Method                 | Description                                  |
-| ---------------------- | -------------------------------------------- |
-| `setRowHeight(id, px)` | Sets one row's height; `null` takes it back. |
-| `resetRowHeights()`    | Measures `autoHeight` rows again.            |
-| `setDensity(density)`  | Changes the density.                         |
-| `getDensity()`         | The current density.                         |
+<ApiMethods pick={['setRowHeight', 'resetRowHeights', 'setDensity', 'getDensity']} />
 
 ### Events
 
-| Event            | Payload   | Cancelable |
-| ---------------- | --------- | ---------- |
-| `densityChanged` | `density` | no         |
+<ApiEvents pick={['densityChanged']} />
+
+## Related
+
+- [Density & sizing](?path=/docs/data-grid-appearance-density-sizing--docs): density and header
+  height.
+- [Column groups](?path=/docs/data-grid-columns-column-groups--docs): `headerHeight` and
+  wrapped headers.
+- [Master–detail](?path=/docs/data-grid-rows-master-detail--docs): `detailHeight`.
+- [Grid options](?path=/docs/api-reference-grid-options--docs) in the API reference.

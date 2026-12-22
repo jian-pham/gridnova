@@ -1,4 +1,5 @@
-import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiEvents, ApiMethods, ApiState, ApiTable, ApiType } from '../../docs/blocks';
 import * as Stories from './filter-builder.stories';
 
 <Meta of={Stories} />
@@ -18,12 +19,24 @@ it. A row must pass the advanced filter **and** the column filters **and** the
 The dialog is the module; `setAdvancedFilter` and `getAdvancedFilter` are core and work
 without it.
 
+## Try it
+
+The menu item and the toolbar's **Filters** button. The grid starts with an advanced filter.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
 ## Basic
 
-`filterBuilder: true` adds **Filter builder…** to the header menu and to the side panel's
+`filterBuilder: true` adds **Filter builder…** to the header menu (item id `filterBuilder`,
+checked while an advanced filter is set) and an entry with the same name to the side panel's
 filters panel. `openFilterBuilder()` opens the dialog from your own button.
 
 <Canvas of={Stories.Basic} />
+
+The side panel's filters panel also lists the advanced filter whenever one is set, with a button
+to clear it, and its **Clear all** clears it too. The status bar's row count (`3 of 5 rows`)
+counts it.
 
 Each condition has a column, an operator (the same list as the
 [filter menu](?path=/docs/data-grid-sorting-filtering-filter-menu--docs) for the column's type)
@@ -33,8 +46,6 @@ the select at the top of each group switches between **Match all (and)** and **M
 or Esc closes without changes. Conditions without a value are left out. A condition the dialog
 cannot show (an `in` list, nested `and` / `or` in one column) shows as **(custom condition)**
 and is kept unless you change it.
-
-The dialog is modal: focus moves into it, Tab stays inside, and focus goes back when it closes.
 
 ## From code
 
@@ -68,49 +79,70 @@ grid.setAdvancedFilter(null); // clears it
   row stay visible. It always tests rows, also with `groupAggFiltering`.
 - Pivot mode clears it, because its conditions name source columns; turning pivot off brings it
   back.
+- Setting it fires `beforeFilter` (cancel it, or change `e.advancedFilter`) and then
+  `filterChanged`.
+- With a `dataSource` the server gets it as `advancedFilter` in the request (see
+  [Server rows](?path=/docs/data-grid-data-server-rows--docs)).
 
 ## In the toolbar
 
 The toolbar item `'filterBuilder'` (**Filters**) opens the dialog and is marked while an advanced
-filter is set. `initialState.advancedFilter` starts the grid with one, and `getState()` saves it.
+filter is set. It is one of the toolbar's default items.
 
 <Canvas of={Stories.InToolbar} />
+
+## Keyboard and accessibility
+
+The dialog is modal: focus moves into it, Tab stays inside, and focus goes back to where it was
+when it closes. Every control has a label. Enter in a value applies, as **OK** does; Esc closes
+without changes.
+
+Texts are in `localeText`: `filterBuilderTitle`, `menuFilterBuilder`, `filterBuilderAll`,
+`filterBuilderAny`, `filterBuilderJoin`, `filterBuilderGroup`, `filterBuilderColumn`,
+`filterBuilderOperator`, `filterBuilderValueTo`, `filterBuilderCustom`,
+`filterBuilderAddCondition`, `filterBuilderAddGroup`, `filterBuilderRemoveCondition`,
+`filterBuilderRemoveGroup`, `filterBuilderEmpty`, `sideFilterBuilderOn`.
+
+## State
+
+`getState()` keeps the advanced filter as `advancedFilter` (`null` when there is none), and
+`persistState` saves it by default. `initialState.advancedFilter` starts the grid with one.
+Empty groups are dropped on restore.
+
+<ApiState pick={['advancedFilter']} />
 
 ## Reference
 
 ### Grid options
 
-| Option                        | Type                     | Default | Description                                                     |
-| ----------------------------- | ------------------------ | ------- | --------------------------------------------------------------- |
-| `filterBuilder`               | `boolean`                | `false` | The **Filter builder…** item in the header menu and side panel. |
-| `initialState.advancedFilter` | `AdvancedFilter \| null` |         | The advanced filter to start with.                              |
+<ApiTable of="GridOptions" pick={['filterBuilder']} />
 
 ### Methods
 
-| Method                     | Description                                 |
-| -------------------------- | ------------------------------------------- |
-| `setAdvancedFilter(model)` | Sets the advanced filter; `null` clears it. |
-| `getAdvancedFilter()`      | A copy of it, or `null`.                    |
-| `openFilterBuilder()`      | Opens the dialog (needs the module).        |
-| `closeFilterBuilder()`     | Closes it.                                  |
+<ApiMethods
+  pick={['setAdvancedFilter', 'getAdvancedFilter', 'openFilterBuilder', 'closeFilterBuilder']}
+/>
 
 ### Events
 
-| Event           | Payload                                   | Cancelable                                      |
-| --------------- | ----------------------------------------- | ----------------------------------------------- |
-| `beforeFilter`  | `filter`, `quickFilter`, `advancedFilter` | yes: `e.cancel()`, or change `e.advancedFilter` |
-| `filterChanged` | `filter`, `quickFilter`, `advancedFilter` | no                                              |
+<ApiEvents pick={['beforeFilter', 'filterChanged']} />
 
-Both carry `advancedFilter` on every filter change, also when only a column filter changed.
-With a `dataSource` the server gets it as `advancedFilter` in the request (see
-[Server rows](?path=/docs/data-grid-data-server-rows--docs)).
+Both carry `advancedFilter` on every filter change, also when only a column filter or the quick
+filter changed.
 
 ### Types
 
-```ts
-type AdvancedFilter = {
-  op: 'and' | 'or';
-  conditions: Array<AdvancedFilter | AdvancedFilterCondition>;
-};
-type AdvancedFilterCondition = FilterCondition & { colId: string };
-```
+<ApiType name="AdvancedFilter" />
+<ApiType name="AdvancedFilterCondition" />
+
+## Related
+
+- [Filter model](?path=/docs/data-grid-sorting-filtering-filter-model--docs): the conditions and
+  operators a condition uses.
+- [Side panel](?path=/docs/data-grid-layout-side-panel--docs): its filters panel lists the
+  advanced filter.
+- [Toolbar](?path=/docs/data-grid-layout-toolbar--docs): the **Filters** button.
+- [Server rows](?path=/docs/data-grid-data-server-rows--docs): the advanced filter in a server
+  request.
+- [Grid methods](?path=/docs/api-reference-grid-methods--docs) and
+  [Types](?path=/docs/api-reference-types--docs) in the API reference.

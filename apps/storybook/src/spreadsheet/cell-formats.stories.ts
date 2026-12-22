@@ -1,11 +1,41 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { CellFormatPatch } from 'gridnova';
+import { controlsFor, gridArgs } from '../docs/controls';
 import { mount, params, type Row } from '../support';
 import { budget, budgetColumns } from './sheet-data';
 
 // The guide is cell-formats.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Spreadsheet/Cell formats' };
 export default meta;
+
+// the options on this page, as controls described from the core's comments
+const tryControls = controlsFor('GridOptions', ['userFormatting', 'pasteFormats'], {
+  args: { userFormatting: true },
+});
+
+export const TryIt: StoryObj = {
+  name: 'Try it',
+  ...tryControls,
+  parameters: params(
+    'With userFormatting on, select cells and press Ctrl+B, Ctrl+I or Ctrl+U, or right-click for the format items. With pasteFormats on, a paste from Excel or another grid takes its formats. The log shows cellFormatChanged.',
+    [{ userFormatting: false, pasteFormats: true }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: budgetColumns,
+        rowData: budget(),
+        getRowId: (r) => r.id,
+        editable: true,
+        enableRangeSelection: true,
+        cellFormats: [{ rowId: 3, colId: 'q3', format: { color: '#dc2626', bold: true } }],
+      });
+      grid.on('cellFormatChanged', (e) =>
+        s.log(`cellFormatChanged ${e.source}: ${e.changes.length} cell(s)`),
+      );
+    }),
+};
 
 export const Basic: StoryObj = {
   parameters: params(

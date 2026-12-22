@@ -815,7 +815,10 @@ const MAX_VIEWS = 64;
 
 /** `new PivotCache(options)`. */
 export interface PivotCacheOptions {
-  /** Queries kept (pivot settings and filters), the least recently used dropped first. Default 20. */
+  /**
+   * Queries kept (pivot settings and filters), the least recently used dropped first.
+   * @defaultValue 20
+   */
   size?: number;
 }
 
