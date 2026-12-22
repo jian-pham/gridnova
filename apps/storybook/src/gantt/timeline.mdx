@@ -1,0 +1,143 @@
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './timeline.stories';
+
+<Meta of={Stories} />
+
+# Timeline column
+
+`renderer: 'timeline'` turns a column into a Gantt chart: each row is a bar from its start to its
+end, on a time axis that fills the column, and the column's header shows the dates.
+
+| Module           | Entry                       | In `gridnova` | In `gridnova/lite` |
+| ---------------- | --------------------------- | ------------- | ------------------ |
+| `timelineModule` | `gridnova/modules/timeline` | yes           | no                 |
+
+```ts
+import { createGrid } from 'gridnova/lite';
+import { timelineModule } from 'gridnova/modules/timeline';
+
+createGrid(el, {
+  modules: [timelineModule],
+  treeData: { defaultExpanded: true },
+  columns: [
+    { field: 'name', tree: true },
+    { field: 'start', type: 'date', editable: true },
+    { field: 'end', type: 'date', editable: true },
+    {
+      colId: 'plan',
+      header: 'Plan',
+      renderer: 'timeline',
+      flex: 1,
+      sortable: false,
+      filter: false,
+      timeline: { start: 'start', end: 'end', progress: 'done', label: 'name' },
+    },
+  ],
+  rowData: tasks,
+});
+```
+
+## Basic
+
+Dates are `Date` objects, timestamps or text (`'2026-03-01'`). An end without a time covers its
+whole day, so a task from the 1st to the 3rd is three days long.
+
+- **Tasks** are bars. `progress` (0 to 100) draws the share done darker.
+- **Milestones** are rows without an end: a diamond on their start.
+- **Summary bars.** With tree data, a parent without dates of its own is a thin bar from its
+  children's earliest start to their latest end, and follows them when they change.
+
+<Canvas of={Stories.Basic} />
+
+## Dragging
+
+Press the middle of a bar and drag to move it; drag either end to change the start or the end.
+Steps are whole days, the time of day stays, and an end never passes the other.
+
+Letting go writes both dates, in the form they were read (a `Date`, a timestamp or text), as one
+edit: it is tracked (the status column shows U), undone with Ctrl+Z, and fires
+`cellValueChanged` for each column. Escape during the drag leaves the dates as they were.
+
+The drag writes through the columns of `start` and `end`, so those columns must exist (hidden is
+fine) and their cells must be editable. Summary bars are not dragged.
+
+<Canvas of={Stories.Dragging} />
+
+## Range and scale
+
+The axis runs from `from` at the left edge to `to` at the right edge, so a wider column (`flex`,
+a resize) gives each day more room. To zoom, change `from` and `to` with `setColumns`. Without
+them the range follows the rows, a day either side, and moves when an edit moves the earliest
+start or the latest end.
+
+The header has two rows in the grid's `locale`: months over days or weeks, or years over months.
+`scale` picks the lower row; by default it follows the room a day gets (days from 18 pixels a
+day, weeks from 4, months below).
+
+<Canvas of={Stories.Zoom} />
+<Controls of={Stories.Zoom} />
+
+## Colors and labels
+
+`color` and `label` take a value or a function of the row. The CSS custom property
+`--gn-timeline-color` sets the colour for a theme.
+
+<Canvas of={Stories.ColorsAndLabels} />
+
+## Read-only
+
+`draggable: false`, or `editable: false` on the timeline column, keeps the bars in place.
+`today: false` hides the dashed line at the start of today.
+
+<Canvas of={Stories.ReadOnly} />
+
+## Without tree data
+
+Any rows with a start get bars; tree data only adds the summary bars.
+
+<Canvas of={Stories.FlatList} />
+
+## Accessibility, copy and export
+
+- Each bar is an image named by its label and dates (`Schema: Mar 5, 2026 – Mar 12, 2026`). The
+  header keeps the column's name for screen readers.
+- Dragging needs a pointer. From the keyboard, edit the start and end columns.
+- Copy and export see the column's own value (its `field`, blank without one), not the bar.
+- A `headerRenderer` on the column replaces the date scale.
+
+## Not built yet
+
+Dependency arrows between tasks, a critical path, working days and holidays, moving bars with
+the keyboard, and drawing the bars in Excel or PDF export.
+
+## Reference
+
+### `timeline` options
+
+| Option       | Type                                     | Default                       | Description                                             |
+| ------------ | ---------------------------------------- | ----------------------------- | ------------------------------------------------------- |
+| `start`      | `string`                                 | required                      | The row's property holding the start                    |
+| `end`        | `string`                                 |                               | The row's property holding the end. No end: a milestone |
+| `progress`   | `string`                                 |                               | The row's property with the share done, 0 to 100        |
+| `label`      | `string \| (row) => string`              |                               | Text in the bar                                         |
+| `color`      | `string \| (row) => string \| undefined` | `--gn-accent`                 | The bar's colour                                        |
+| `from`, `to` | `Date \| string \| number`               | the rows' dates, a day around | The first and last day shown                            |
+| `scale`      | `'day' \| 'week' \| 'month'`             | by the room a day gets        | The header's lower row                                  |
+| `draggable`  | `boolean`                                | `true`                        | Bars can be dragged                                     |
+| `today`      | `boolean`                                | `true`                        | A dashed line at the start of today                     |
+
+### Column options used with it
+
+| Option                             | Why                                                  |
+| ---------------------------------- | ---------------------------------------------------- |
+| `renderer: 'timeline'`             | Makes the column a timeline                          |
+| `flex` / `width`                   | The room the axis gets                               |
+| `sortable: false`, `filter: false` | The column has no value of its own to sort or filter |
+| `editable: false`                  | Turns dragging off                                   |
+| `headerRenderer`                   | Replaces the date scale                              |
+
+### Events
+
+| Event              | When                                                         |
+| ------------------ | ------------------------------------------------------------ |
+| `cellValueChanged` | After a drag, once for the start and once for the end column |

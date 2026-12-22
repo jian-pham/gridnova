@@ -1,24 +1,39 @@
-import { Meta } from '@storybook/addon-docs/blocks';
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Timeline from './timeline.stories';
 
 <Meta title="Gantt/Overview" />
 
 # Gantt
 
-**Status: first step built, not merged.** The Gantt view starts as `timelineModule`
-(`gridnova/modules/timeline`), a column that draws each row as a bar on a date axis. It is on the
-`feat/timeline-module` branch and is not in a release yet, so this build of the docs has no demo
-of it. Its pages appear here once that branch is merged.
+The Gantt view is built on the grid, as a module. Its first step is the **timeline column**: a
+column that draws each row as a bar on a date axis, beside the grid's own columns. Tasks are
+rows, phases are tree parents, and the task's dates are ordinary columns, so sorting, filtering,
+editing, undo, change tracking and saving work as they do in the grid.
 
-What the timeline column does on that branch:
+<Canvas of={Timeline.Basic} />
 
-- `renderer: 'timeline'` with `timeline: { start, end }` draws a bar from each row's start to
-  its end, on an axis that fills the column; the header shows the dates.
-- A row without an end is a milestone. A tree parent without dates of its own is a summary bar
-  over its children.
-- Bars are dragged to move them, their ends to change a date, as one undoable edit written
-  through the start and end columns.
+| Module           | Entry                       | In `gridnova` | In `gridnova/lite` |
+| ---------------- | --------------------------- | ------------- | ------------------ |
+| `timelineModule` | `gridnova/modules/timeline` | yes           | no                 |
 
-Not built: dependency arrows, a critical path, working days and holidays, moving bars with the
-keyboard, bars in Excel or PDF export.
+## Pages
 
-See the [Roadmap](?path=/docs/introduction-roadmap--docs).
+- [Timeline column](?path=/docs/gantt-timeline-column--docs): bars, milestones, summary bars,
+  dragging, zoom, colours.
+
+## Status
+
+| Feature                                           | Status    |
+| ------------------------------------------------- | --------- |
+| Task bars, progress, milestones                   | built     |
+| Summary bars of tree parents                      | built     |
+| Dragging a bar or its ends, as one undoable edit  | built     |
+| Date scale in the header, zoom by range and scale | built     |
+| Dependency arrows between tasks                   | not built |
+| Critical path                                     | not built |
+| Working days and holidays                         | not built |
+| Moving bars from the keyboard                     | not built |
+| Bars in Excel or PDF export                       | not built |
+
+The Gantt view becomes a package of its own (`@gridnova/gantt`) once it outgrows a module. See
+the [Roadmap](?path=/docs/introduction-roadmap--docs).
