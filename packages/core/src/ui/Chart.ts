@@ -63,7 +63,10 @@ export interface ChartOptions<R = Record<string, unknown>> {
   category?: string | ((row: R, index: number) => string);
   /** The series. Default every field of the first row holding a number (but the category). */
   series?: ChartSeries<R>[];
-  /** Default `bar`. */
+  /**
+   * The kind of chart: any of the 16 kinds of the grid's charts.
+   * @defaultValue 'bar'
+   */
   type?: RangeChartType;
   /** A title in the chart's head. */
   title?: string;
@@ -86,7 +89,11 @@ export interface ChartOptions<R = Record<string, unknown>> {
    * element's; the chart draws again when either changes.
    */
   height?: number | string;
-  /** Hover tips: true (default), false (the browser's), or a function writing them. */
+  /**
+   * Hover tips: `true` draws the chart's own tip by the pointer, `false` leaves the browser's,
+   * a function writes the tip (null: none).
+   * @defaultValue true
+   */
   tooltip?: boolean | ((point: ChartPoint) => string | null);
   /** A press on a series in the legend hides or shows it. Default true. */
   legendToggle?: boolean;
@@ -100,8 +107,11 @@ export interface ChartOptions<R = Record<string, unknown>> {
 
 /** A standalone chart. */
 export interface ChartHandle<R = Record<string, unknown>> {
+  /** The element the chart was created in. */
   readonly element: HTMLElement;
+  /** The kind drawn now (`setType` or the head's type buttons change it). */
   readonly type: RangeChartType;
+  /** Draws the same data as another kind. */
   setType(type: RangeChartType): void;
   /** New rows; the series and category stay (unless `options` change them). */
   setData(data: R[]): void;
@@ -109,6 +119,7 @@ export interface ChartHandle<R = Record<string, unknown>> {
   setOptions(options: Partial<Omit<ChartOptions<R>, 'data'>>): void;
   /** Changes how the chart looks; merged into the current format. */
   setFormat(format: ChartFormat): void;
+  /** The format now, with what the user changed in the format panel; pass it back as `format`. */
   getFormat(): ChartFormat;
   /** The numbers as charted: categories and series (hidden ones included). */
   getData(): RangeChartData;
