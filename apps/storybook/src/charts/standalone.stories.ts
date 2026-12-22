@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import { createChart, type ChartHandle, type RangeChartType } from 'gridnova';
+import type { ChartOptions, RangeChartType } from 'gridnova';
 import { controlsFor } from '../docs/controls';
 import { mount, params, type Row, type Scope } from '../support';
-import { chartBox, SALES } from './chart-data';
+import { SALES } from './chart-data';
 
 // The guide is standalone.mdx; these are the demos it shows.
 const meta: Meta = { title: 'Charts/Charts without a grid' };
@@ -33,12 +33,9 @@ const REGIONS = [
   { field: 'east', name: 'East' },
 ];
 
-/** A chart in a box under the story's controls, destroyed with the story. */
-function chartIn(s: Scope, options: Parameters<typeof createChart<Row>>[1], height = 320) {
-  const chart: ChartHandle<Row> = createChart<Row>(chartBox(s, height), options);
-  s.onCleanup(() => chart.destroy());
-  return chart;
-}
+/** A chart in a box under the story's controls, with the toolbar's theme and language. */
+const chartIn = (s: Scope, options: ChartOptions<Row>, height = 320) =>
+  s.chart<Row>(options, { height });
 
 export const TryIt: StoryObj = {
   name: 'Try it',
@@ -139,12 +136,6 @@ export const LiveData: StoryObj = {
   render: (_args, ctx) =>
     mount(ctx, (s) => {
       const cols = s.columns();
-      const box = (h: number) => {
-        const el = document.createElement('div');
-        el.style.height = `${h}px`;
-        cols.appendChild(el);
-        return el;
-      };
       let tick = 0;
       const rows = () =>
         SALES.slice(0, 6).map((r, i) => ({
@@ -152,22 +143,14 @@ export const LiveData: StoryObj = {
           north: r.north + ((tick * 17 + i * 31) % 60),
           south: r.south + ((tick * 23 + i * 13) % 50),
         }));
-      const line = createChart<Row>(box(280), {
-        data: rows(),
-        category: 'month',
-        series: REGIONS.slice(0, 2),
-        type: 'line',
-      });
-      const pie = createChart<Row>(box(280), {
-        data: rows(),
-        category: 'month',
-        series: [REGIONS[0]],
-        type: 'doughnut',
-      });
-      s.onCleanup(() => {
-        line.destroy();
-        pie.destroy();
-      });
+      const line = s.chart<Row>(
+        { data: rows(), category: 'month', series: REGIONS.slice(0, 2), type: 'line' },
+        { height: 280, parent: cols },
+      );
+      const pie = s.chart<Row>(
+        { data: rows(), category: 'month', series: [REGIONS[0]], type: 'doughnut' },
+        { height: 280, parent: cols },
+      );
       s.every(2000, () => {
         tick++;
         line.setData(rows());
@@ -179,7 +162,7 @@ export const LiveData: StoryObj = {
 export const ThemeAndTools: StoryObj = {
   name: 'Dark theme, format and download',
   parameters: params(
-    "theme: 'gn-theme-dark', and tools: the Format button opens the format panel, ⤓ downloads a PNG or SVG. The buttons call setFormat and download.",
+    "theme: 'gn-theme-dark' (whatever the toolbar's theme), and tools: the Format button opens the format panel, ⤓ downloads a PNG or SVG. The buttons call setFormat and download.",
   ),
   render: (_args, ctx) =>
     mount(ctx, (s) => {

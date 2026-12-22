@@ -4564,6 +4564,10 @@ gn-chart {
 .gn-chart-svg {
   display: block;
   overflow: visible;
+  /* the plot is laid out left to right in every page: in a right-to-left one, text-anchor
+     start / end would turn round and put legend and axis texts over their marks. The head
+     (title, buttons) still follows the page. */
+  direction: ltr;
 }
 
 .gn-chart-grid {

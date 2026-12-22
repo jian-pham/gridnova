@@ -8,25 +8,20 @@
 export interface ChartHandle<R = Record<string, unknown>> {
     destroy(): void;
     download(format?: 'png' | 'svg', fileName?: string): Promise<void>;
-    // (undocumented)
     readonly element: HTMLElement;
     // Warning: (ae-forgotten-export) The symbol "RangeChartData" needs to be exported by the entry point charts.d.ts
     getData(): RangeChartData;
-    // (undocumented)
     getFormat(): ChartFormat;
     resize(): void;
     setData(data: R[]): void;
     // Warning: (ae-forgotten-export) The symbol "ChartFormat" needs to be exported by the entry point charts.d.ts
     setFormat(format: ChartFormat): void;
     setOptions(options: Partial<Omit<ChartOptions<R>, 'data'>>): void;
-    // (undocumented)
     setType(type: RangeChartType): void;
     toCanvas(scale?: number): Promise<HTMLCanvasElement>;
     toPng(scale?: number): Promise<Blob>;
     toSvg(): string;
     // Warning: (ae-forgotten-export) The symbol "RangeChartType" needs to be exported by the entry point charts.d.ts
-    //
-    // (undocumented)
     readonly type: RangeChartType;
 }
 

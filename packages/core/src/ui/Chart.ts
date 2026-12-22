@@ -107,7 +107,7 @@ export interface ChartOptions<R = Record<string, unknown>> {
 
 /** A standalone chart. */
 export interface ChartHandle<R = Record<string, unknown>> {
-  /** The element the chart was created in. */
+  /** The chart's root element, inside the element it was created in. */
   readonly element: HTMLElement;
   /** The kind drawn now (`setType` or the head's type buttons change it). */
   readonly type: RangeChartType;
