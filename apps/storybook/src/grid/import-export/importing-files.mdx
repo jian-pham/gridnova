@@ -63,6 +63,10 @@ An `.xlsx` import reads values only by default. Options read more of the file: n
 formats, formulas, merges, frozen panes, protection, links, header groups and names.
 `xlsx: 'full'` turns all of them on; options given beside it win.
 
+A file `exportExcel` wrote marks its group rows, group total rows and footer totals, and the
+import leaves them out (they count as `skipped`): exporting and importing gives back the data
+rows only.
+
 <Canvas of={Stories.ExcelRoundTrip} />
 
 ```ts

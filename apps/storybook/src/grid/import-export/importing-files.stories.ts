@@ -103,19 +103,16 @@ export const BeforeImport: StoryObj = {
     }),
 };
 
-// without the Qty total: a footer row would go into the file and come back as a row
-const fileColumns: ColumnDef<Row>[] = orderColumns.map((c) => ({ ...c, aggregate: undefined }));
-
 export const ExcelRoundTrip: StoryObj = {
   name: 'Excel round trip',
   parameters: params(
-    'Writes the left grid to .xlsx in memory and imports it into the right grid with xlsx: "full": notes, cell formats, merges, frozen panes and formulas come back. Reading .xlsx needs the excel module.',
+    'Writes the left grid to .xlsx in memory and imports it into the right grid with xlsx: "full": notes, cell formats, merges, frozen panes and formulas come back. The Qty total the export writes under the rows is left out (skipped), as are group rows. Reading .xlsx needs the excel module.',
   ),
   render: (_args, ctx) =>
     mount(ctx, (s) => {
       const bar = s.toolbar();
       const cols = s.columns();
-      const columns = fileColumns.slice(0, 6);
+      const columns = orderColumns.slice(0, 6);
       const source = s.grid<Row>(
         {
           columns,
@@ -137,7 +134,9 @@ export const ExcelRoundTrip: StoryObj = {
         void target
           .importFile(file, { mode: 'replace', xlsx: 'full' })
           .then((r) =>
-            s.log(`importFile: added ${r.added}, unmatched ${r.unmatched.join(', ') || 'none'}`),
+            s.log(
+              `importFile: added ${r.added}, skipped ${r.skipped}, unmatched ${r.unmatched.join(', ') || 'none'}`,
+            ),
           );
       });
     }),
@@ -161,7 +160,7 @@ export const Workbook: StoryObj = {
       const book = s.workbook(
         {
           sheets: [
-            { name: 'Orders', options: { columns: fileColumns.slice(0, 5), rowData: [] } },
+            { name: 'Orders', options: { columns: orderColumns.slice(0, 5), rowData: [] } },
             { name: 'Lines', options: { columns: lineColumns, rowData: [] } },
           ],
         },
@@ -172,7 +171,7 @@ export const Workbook: StoryObj = {
       hidden.hidden = true;
       s.root.appendChild(hidden);
       const orders = s.grid<Row>(
-        { columns: fileColumns.slice(0, 5), rowData: makeOrders(25), getRowId: (r) => r.id },
+        { columns: orderColumns.slice(0, 5), rowData: makeOrders(25), getRowId: (r) => r.id },
         { parent: hidden, height: 10 },
       );
       const lines = s.grid<Row>(
