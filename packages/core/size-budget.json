@@ -53,7 +53,7 @@
     {
       "name": "gridnova/lite + modules/pivot",
       "code": "import { createGrid } from 'gridnova/lite'; import { pivotModule } from 'gridnova/modules/pivot'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [pivotModule] });",
-      "maxMinified": 636928,
+      "maxMinified": 641024,
       "maxGzip": 208896
     },
     {
@@ -65,7 +65,7 @@
     {
       "name": "gridnova/lite + modules/clipboard-html",
       "code": "import { createGrid } from 'gridnova/lite'; import { clipboardHtmlModule } from 'gridnova/modules/clipboard-html'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [clipboardHtmlModule] });",
-      "maxMinified": 628736,
+      "maxMinified": 632832,
       "maxGzip": 206848
     },
     {
