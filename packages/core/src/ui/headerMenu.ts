@@ -38,21 +38,78 @@ function pinItems<T>(g: GridCore<T>, cols: Column<T>[], t: (k: TextKey) => strin
 /**
  * "Columns" submenu: show or hide any data column. It stays open, so several columns can be
  * shown or hidden one after another; each choice updates the check marks.
+ *
+ * Header groups (columns with `children`) make it a tree: each group is an item above its
+ * columns, which sit one step further in. A group's mark is on when all its columns are
+ * shown, off when none are, and mixed between; choosing it shows them all, or hides them all
+ * when they are all shown. The button before a group hides its columns from the list and
+ * shows them again. A group split by a column moved out of it is listed once for each
+ * part, and each part shows and hides its own columns.
  */
 function columnsItem<T>(g: GridCore<T>, t: (k: TextKey) => string): MenuItem {
+  const current = (ids: string[]) =>
+    ids.map((id) => g.columns.get(id)).filter((c): c is Column<T> => !!c);
   const ids = g.columns.all.filter((c) => c.isData).map((c) => c.colId);
-  const cols = () => ids.map((id) => g.columns.get(id)).filter((c): c is Column<T> => !!c);
-  const toggles = cols().map((c): MenuEntry => ({
-    id: `column:${c.colId}`,
-    label: c.header,
-    className: 'gn-menu-column',
-    keepOpen: true,
-    action: () => {
-      const now = g.columns.get(c.colId);
-      if (now) g.cols.setVisible(now.colId, now.hidden);
-      sync();
-    },
-  }));
+  const cols = () => current(ids);
+
+  /** A group item and the ids of the columns under it, nested groups included. */
+  interface GroupRow {
+    def: ColumnDef<T>;
+    entry: MenuEntry;
+    colIds: string[];
+  }
+  const groupRows: GroupRow[] = [];
+  const entries: MenuEntry[] = [];
+  const seen = new Map<string, number>();
+  let open: GroupRow[] = [];
+  for (const c of cols()) {
+    // close the groups this column is not under, open the ones it is newly under
+    let k = 0;
+    while (k < open.length && open[k].def === c.groups[k]) k++;
+    open = open.slice(0, k);
+    for (; k < c.groups.length; k++) {
+      const def = c.groups[k];
+      const base = `columnGroup:${g.columns.groupIdOf(def) ?? def.header ?? k}`;
+      const n = (seen.get(base) ?? 0) + 1;
+      seen.set(base, n);
+      const row: GroupRow = {
+        def,
+        colIds: [],
+        entry: {
+          id: n > 1 ? `${base}:${n}` : base,
+          label: def.header ?? '',
+          className: 'gn-menu-column gn-menu-column-group',
+          keepOpen: true,
+          expanded: true,
+          ...(k ? { level: k } : {}),
+          action: () => {
+            const under = current(row.colIds);
+            const show = under.some((x) => x.hidden);
+            for (const x of under) if (x.hidden === show) g.cols.setVisible(x.colId, show);
+            sync();
+          },
+        },
+      };
+      groupRows.push(row);
+      entries.push(row.entry);
+      open.push(row);
+    }
+    for (const row of open) row.colIds.push(c.colId);
+    const level = c.groups.length;
+    entries.push({
+      id: `column:${c.colId}`,
+      label: c.header,
+      className: 'gn-menu-column',
+      keepOpen: true,
+      ...(level ? { level } : {}),
+      action: () => {
+        const now = g.columns.get(c.colId);
+        if (now) g.cols.setVisible(now.colId, now.hidden);
+        sync();
+      },
+    });
+  }
+  const toggles = entries.filter((e) => e.id?.startsWith('column:'));
   const showAll: MenuEntry = {
     id: 'showAll',
     label: t('menuShowAll'),
@@ -72,10 +129,17 @@ function columnsItem<T>(g: GridCore<T>, t: (k: TextKey) => string): MenuItem {
       // never hide the last visible column
       item.disabled = !c || (!c.hidden && visible <= 1);
     }
+    for (const { entry, colIds } of groupRows) {
+      const under = current(colIds);
+      const shown = under.filter((c) => !c.hidden).length;
+      entry.checked = shown === under.length ? true : shown ? 'mixed' : false;
+      // hiding a group whose columns are all shown must leave some column shown
+      entry.disabled = !under.length || (shown === under.length && shown >= visible);
+    }
     showAll.disabled = visible === all.length;
   };
   sync();
-  return { id: 'columns', label: t('menuColumns'), items: [...toggles, 'separator', showAll] };
+  return { id: 'columns', label: t('menuColumns'), items: [...entries, 'separator', showAll] };
 }
 
 /** The items of the "Columns" submenu, for a menu of their own (the toolbar's Columns). */
