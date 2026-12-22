@@ -438,6 +438,20 @@ export const zh: LocaleText = {
   schedulerRemoved: '已删除',
   schedulerEventOf: '第 {index} 个，共 {count} 个',
   schedulerNoEvents: '没有事件',
+  kanbanBoard: '看板',
+  kanbanCount: '{count} 张卡片',
+  kanbanCountLimit: '{count}/{limit} 张卡片',
+  kanbanCountOver: '{count}/{limit} 张卡片，已超出限制',
+  kanbanCollapse: '折叠 {lane}',
+  kanbanExpand: '展开 {lane}',
+  kanbanCell: '{lane}，{swimlane}',
+  kanbanHelp: '按空格键拿起卡片，用方向键移动，按空格键放下，按 Esc 键取消。',
+  kanbanPickedUp: '已拿起 {card}：{lane}，第 {position} 个，共 {count} 个。',
+  kanbanMovedTo: '{card}：{lane}，第 {position} 个，共 {count} 个。',
+  kanbanDropped: '已放下 {card}：{lane}，第 {position} 个，共 {count} 个。',
+  kanbanCancelled: '已取消移动：{card} 回到 {lane}。',
+  kanbanRefused: '{card} 不能移到 {lane}。',
+  kanbanLaneFull: '{lane} 已满：最多 {limit} 张卡片。',
 };
 
 /** For the `locale` option: numbers and dates as written in mainland China. */

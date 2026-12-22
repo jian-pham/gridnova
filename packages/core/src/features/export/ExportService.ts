@@ -106,6 +106,12 @@ const LINK_FORMAT: CellFormat = { color: '#0563c1', underline: true };
 const SUBTOTAL_CODES: Record<string, number> = { sum: 9, avg: 1, count: 3, min: 5, max: 4 };
 
 /** CSV and Excel export of what is displayed. */
+/** A CSS colour as `#rrggbb` when it is hex or `rgb()`, else null. */
+function hexOf(css: string | null): string | null {
+  const argb = css ? toArgb(css) : null;
+  return argb ? `#${argb.slice(2)}` : null;
+}
+
 export class ExportService<T> {
   constructor(private readonly g: GridCore<T>) {}
 
@@ -733,6 +739,8 @@ export class ExportService<T> {
     const hyperlinks: NonNullable<XlsxSheet['hyperlinks']> = [];
     // timeline columns: each row's dates, as text
     const timelines = timelineCells(cols, list, g.opts.locale);
+    const drawBars = o.timelineBars !== false && timelines.size > 0;
+    const shapes: NonNullable<XlsxSheet['shapes']> = [];
     const cell = (c: Column<T>, node: RowNode<T>): XlsxCell => {
       const timeline = timelines.get(c);
       if (timeline) return timeline(node).text || null;
@@ -794,6 +802,29 @@ export class ExportService<T> {
               });
           }
         });
+      // timeline columns: the bar, a shape in the cell
+      if (drawBars && !node.group)
+        cols.forEach((c, col) => {
+          const cell = timelines.get(c)?.(node);
+          if (!cell?.bar) return;
+          const { bar, text } = cell;
+          const label = c.def.timeline?.label;
+          const name =
+            typeof label === 'function'
+              ? label(node.data)
+              : label
+                ? String(getPath(node.data, label) ?? '')
+                : '';
+          shapes.push({
+            row: rows.length,
+            col,
+            from: bar.from,
+            to: bar.to,
+            kind: bar.milestone ? 'milestone' : bar.summary ? 'summary' : 'bar',
+            color: bar.summary ? '#404040' : (hexOf(bar.color) ?? TIMELINE_COLOR),
+            description: name ? `${name}: ${text}` : text,
+          });
+        });
       outline.push(g.hierarchical ? node.level : 0);
       if (node.group) {
         const grp = node.group;
@@ -852,7 +883,8 @@ export class ExportService<T> {
       columns: cols.map((c) => ({
         header: c.header,
         width: c.width,
-        numFmt: columnNumFmt(c),
+        // a timeline drawn as bars: its dates stay in the cells, not shown
+        numFmt: drawBars && timelines.has(c) ? ';;;' : columnNumFmt(c),
       })),
       headerRows: header,
       rows,
@@ -866,6 +898,7 @@ export class ExportService<T> {
       ...(frozenRows ? { frozenRows } : {}),
       ...(validations.length ? { validations } : {}),
       ...(images.length ? { images } : {}),
+      ...(shapes.length ? { shapes } : {}),
       ...(conditional.formats.length ? { conditionalFormats: conditional.formats } : {}),
       ...(definedNames.length ? { definedNames } : {}),
       ...(g.protection.active ? { protection: g.protection.get()! } : {}),

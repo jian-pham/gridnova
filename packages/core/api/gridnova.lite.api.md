@@ -1163,6 +1163,20 @@ export const DEFAULT_LOCALE_TEXT: {
     schedulerRemoved: string;
     schedulerEventOf: string;
     schedulerNoEvents: string;
+    kanbanBoard: string;
+    kanbanCount: string;
+    kanbanCountLimit: string;
+    kanbanCountOver: string;
+    kanbanCollapse: string;
+    kanbanExpand: string;
+    kanbanCell: string;
+    kanbanHelp: string;
+    kanbanPickedUp: string;
+    kanbanMovedTo: string;
+    kanbanDropped: string;
+    kanbanCancelled: string;
+    kanbanRefused: string;
+    kanbanLaneFull: string;
 };
 
 // @public
@@ -1222,6 +1236,7 @@ export interface ExportOptions {
     separator?: string;
     sheetName?: string;
     subtotals?: boolean;
+    timelineBars?: boolean;
 }
 
 // @public
@@ -3621,6 +3636,8 @@ export interface XlsxSheet {
     outline?: number[];
     protection?: SheetProtection;
     rows: XlsxCell[][];
+    // Warning: (ae-forgotten-export) The symbol "XlsxShape" needs to be exported by the entry point lite.d.ts
+    shapes?: XlsxShape[];
     summaryRows?: number[];
     validations?: Array<{
         col: number;

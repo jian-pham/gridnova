@@ -485,6 +485,18 @@ two-tier scale in the header (hours under days when zoomed in). `gridnova` regis
 Not built: recurring events, links between events, the boxes in PDF and Excel, a right-to-left
 axis, and virtual rendering along the time axis.
 
+### Kanban
+
+`createKanban(element, options)` (`src/features/kanban/`, entry `gridnova/modules/kanban`, also
+exported from `gridnova`, not from `gridnova/lite`) is a product without a grid, as `createChart`
+is: it registers no `GridModule`, since there is no grid for a module to extend, and it uses only
+the core's locale texts, DOM helpers and theme tokens. Its model (`board.ts`: lanes and
+swimlanes from the options or the rows, where a moved row goes) has no DOM; `Kanban.ts` draws
+the board, moves cards by pointer (a long press on touch) and from the keyboard (Space picks a
+card up, the arrows move it, Space drops it), reads every move out, and writes the lane,
+swimlane and order back into the rows, so a grid can show the same rows. Not built: moving
+several cards at once, reordering lanes by dragging, virtual scrolling of long lanes.
+
 ## Open decisions
 
 1. **What `gridnova/lite` means.** It holds most features today; under this plan the display

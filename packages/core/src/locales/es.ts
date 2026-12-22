@@ -441,6 +441,21 @@ export const es: LocaleText = {
   schedulerRemoved: 'eliminado',
   schedulerEventOf: '{index} de {count}',
   schedulerNoEvents: 'No hay eventos',
+  kanbanBoard: 'Tablero',
+  kanbanCount: '{count} tarjetas',
+  kanbanCountLimit: '{count} de {limit} tarjetas',
+  kanbanCountOver: '{count} de {limit} tarjetas, por encima del límite',
+  kanbanCollapse: 'Contraer {lane}',
+  kanbanExpand: 'Expandir {lane}',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanHelp:
+    'Pulse Espacio para tomar la tarjeta, las flechas para moverla, Espacio para soltarla y Escape para cancelar.',
+  kanbanPickedUp: 'Tarjeta {card} tomada: {lane}, posición {position} de {count}.',
+  kanbanMovedTo: '{card}: {lane}, posición {position} de {count}.',
+  kanbanDropped: 'Tarjeta {card} soltada: {lane}, posición {position} de {count}.',
+  kanbanCancelled: 'Movimiento cancelado: {card} vuelve a {lane}.',
+  kanbanRefused: '{card} no puede ir a {lane}.',
+  kanbanLaneFull: '{lane} está llena: {limit} tarjetas como máximo.',
 };
 
 /** For the `locale` option: numbers and dates as written in Spain. */

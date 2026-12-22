@@ -63,6 +63,7 @@ const lightEntry = {
   'modules/renderers': 'src/modules/renderers.ts',
   'modules/timeline': 'src/modules/timeline.ts',
   'modules/scheduler': 'src/modules/scheduler.ts',
+  'modules/kanban': 'src/modules/kanban.ts',
 };
 
 export default defineConfig([

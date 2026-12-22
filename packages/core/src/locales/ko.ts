@@ -439,6 +439,20 @@ export const ko: LocaleText = {
   schedulerRemoved: '삭제됨',
   schedulerEventOf: '{count}개 중 {index}번째',
   schedulerNoEvents: '일정 없음',
+  kanbanBoard: '보드',
+  kanbanCount: '카드 {count}장',
+  kanbanCountLimit: '카드 {count}/{limit}장',
+  kanbanCountOver: '카드 {count}/{limit}장, 한도 초과',
+  kanbanCollapse: '{lane} 접기',
+  kanbanExpand: '{lane} 펼치기',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanHelp: 'Space 키로 카드를 집고, 화살표 키로 옮기고, Space 키로 놓고, Esc 키로 취소합니다.',
+  kanbanPickedUp: '{card} 집음: {lane}, {count}개 중 {position}번째.',
+  kanbanMovedTo: '{card}: {lane}, {count}개 중 {position}번째.',
+  kanbanDropped: '{card} 놓음: {lane}, {count}개 중 {position}번째.',
+  kanbanCancelled: '이동 취소: {card}이(가) {lane}(으)로 돌아갔습니다.',
+  kanbanRefused: '{card}을(를) {lane}(으)로 옮길 수 없습니다.',
+  kanbanLaneFull: '{lane}이(가) 가득 찼습니다: 최대 {limit}장.',
 };
 
 /** For the `locale` option: numbers and dates as written in Korea. */

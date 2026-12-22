@@ -440,6 +440,21 @@ export const ru: LocaleText = {
   schedulerRemoved: 'удалено',
   schedulerEventOf: '{index} из {count}',
   schedulerNoEvents: 'Нет событий',
+  kanbanBoard: 'Доска',
+  kanbanCount: 'карточек: {count}',
+  kanbanCountLimit: 'карточек: {count} из {limit}',
+  kanbanCountOver: 'карточек: {count} из {limit}, превышен лимит',
+  kanbanCollapse: 'Свернуть {lane}',
+  kanbanExpand: 'Развернуть {lane}',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanHelp:
+    'Нажмите Пробел, чтобы взять карточку, стрелки, чтобы переместить её, Пробел, чтобы положить, и Escape для отмены.',
+  kanbanPickedUp: 'Взята карточка {card}: {lane}, позиция {position} из {count}.',
+  kanbanMovedTo: '{card}: {lane}, позиция {position} из {count}.',
+  kanbanDropped: 'Карточка {card} положена: {lane}, позиция {position} из {count}.',
+  kanbanCancelled: 'Перемещение отменено: {card} снова в {lane}.',
+  kanbanRefused: '{card} нельзя переместить в {lane}.',
+  kanbanLaneFull: '{lane} заполнена: не более {limit} карточек.',
 };
 
 /** For the `locale` option: numbers and dates as written in Russia. */

@@ -441,6 +441,21 @@ export const fr: LocaleText = {
   schedulerRemoved: 'supprimé',
   schedulerEventOf: '{index} sur {count}',
   schedulerNoEvents: 'Aucun événement',
+  kanbanBoard: 'Tableau',
+  kanbanCount: '{count} cartes',
+  kanbanCountLimit: '{count} cartes sur {limit}',
+  kanbanCountOver: '{count} cartes sur {limit}, limite dépassée',
+  kanbanCollapse: 'Réduire {lane}',
+  kanbanExpand: 'Développer {lane}',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanHelp:
+    'Appuyez sur Espace pour prendre la carte, sur les flèches pour la déplacer, sur Espace pour la déposer et sur Échap pour annuler.',
+  kanbanPickedUp: '{card} prise : {lane}, position {position} sur {count}.',
+  kanbanMovedTo: '{card} : {lane}, position {position} sur {count}.',
+  kanbanDropped: '{card} déposée : {lane}, position {position} sur {count}.',
+  kanbanCancelled: 'Déplacement annulé : {card} est revenue dans {lane}.',
+  kanbanRefused: '{card} ne peut pas aller dans {lane}.',
+  kanbanLaneFull: '{lane} est pleine : {limit} cartes au plus.',
 };
 
 /** For the `locale` option: numbers and dates as written in France. */

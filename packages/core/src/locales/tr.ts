@@ -439,6 +439,21 @@ export const tr: LocaleText = {
   schedulerRemoved: 'silindi',
   schedulerEventOf: '{index} / {count}',
   schedulerNoEvents: 'Etkinlik yok',
+  kanbanBoard: 'Pano',
+  kanbanCount: '{count} kart',
+  kanbanCountLimit: '{count}/{limit} kart',
+  kanbanCountOver: '{count}/{limit} kart, sınır aşıldı',
+  kanbanCollapse: '{lane} daralt',
+  kanbanExpand: '{lane} genişlet',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanHelp:
+    'Kartı almak için Boşluk, taşımak için ok tuşları, bırakmak için Boşluk, iptal için Escape tuşuna basın.',
+  kanbanPickedUp: '{card} alındı: {lane}, {count} içinde {position}. sıra.',
+  kanbanMovedTo: '{card}: {lane}, {count} içinde {position}. sıra.',
+  kanbanDropped: '{card} bırakıldı: {lane}, {count} içinde {position}. sıra.',
+  kanbanCancelled: 'Taşıma iptal edildi: {card} yeniden {lane} içinde.',
+  kanbanRefused: '{card}, {lane} sütununa taşınamaz.',
+  kanbanLaneFull: '{lane} dolu: en fazla {limit} kart.',
 };
 
 /** For the `locale` option: numbers and dates as written in Turkey. */

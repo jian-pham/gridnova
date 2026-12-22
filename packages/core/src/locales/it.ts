@@ -440,6 +440,21 @@ export const it: LocaleText = {
   schedulerRemoved: 'eliminato',
   schedulerEventOf: '{index} di {count}',
   schedulerNoEvents: 'Nessun evento',
+  kanbanBoard: 'Bacheca',
+  kanbanCount: '{count} schede',
+  kanbanCountLimit: '{count} di {limit} schede',
+  kanbanCountOver: '{count} di {limit} schede, oltre il limite',
+  kanbanCollapse: 'Comprimi {lane}',
+  kanbanExpand: 'Espandi {lane}',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanHelp:
+    'Premi Spazio per prendere la scheda, le frecce per spostarla, Spazio per rilasciarla ed Esc per annullare.',
+  kanbanPickedUp: 'Scheda {card} presa: {lane}, posizione {position} di {count}.',
+  kanbanMovedTo: '{card}: {lane}, posizione {position} di {count}.',
+  kanbanDropped: 'Scheda {card} rilasciata: {lane}, posizione {position} di {count}.',
+  kanbanCancelled: 'Spostamento annullato: {card} è tornata in {lane}.',
+  kanbanRefused: '{card} non può andare in {lane}.',
+  kanbanLaneFull: '{lane} è piena: al massimo {limit} schede.',
 };
 
 /** For the `locale` option: numbers and dates as written in Italy. */

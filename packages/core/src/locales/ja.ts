@@ -439,6 +439,21 @@ export const ja: LocaleText = {
   schedulerRemoved: '削除しました',
   schedulerEventOf: '{count} 件中 {index} 件目',
   schedulerNoEvents: '予定はありません',
+  kanbanBoard: 'ボード',
+  kanbanCount: '{count} 枚のカード',
+  kanbanCountLimit: '{count} / {limit} 枚のカード',
+  kanbanCountOver: '{count} / {limit} 枚のカード、上限超過',
+  kanbanCollapse: '{lane} を折りたたむ',
+  kanbanExpand: '{lane} を展開',
+  kanbanCell: '{lane}、{swimlane}',
+  kanbanHelp:
+    'Space キーでカードを持ち上げ、矢印キーで移動、Space キーで置き、Escape キーでキャンセルします。',
+  kanbanPickedUp: '{card} を持ち上げました: {lane}、{count} 中 {position} 番目。',
+  kanbanMovedTo: '{card}: {lane}、{count} 中 {position} 番目。',
+  kanbanDropped: '{card} を置きました: {lane}、{count} 中 {position} 番目。',
+  kanbanCancelled: '移動をキャンセルしました: {card} は {lane} に戻りました。',
+  kanbanRefused: '{card} は {lane} に移動できません。',
+  kanbanLaneFull: '{lane} は上限に達しています: 最大 {limit} 枚。',
 };
 
 /** For the `locale` option: numbers and dates as written in Japan. */

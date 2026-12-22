@@ -440,6 +440,21 @@ export const pl: LocaleText = {
   schedulerRemoved: 'usunięto',
   schedulerEventOf: '{index} z {count}',
   schedulerNoEvents: 'Brak wydarzeń',
+  kanbanBoard: 'Tablica',
+  kanbanCount: 'kart: {count}',
+  kanbanCountLimit: 'kart: {count} z {limit}',
+  kanbanCountOver: 'kart: {count} z {limit}, ponad limit',
+  kanbanCollapse: 'Zwiń {lane}',
+  kanbanExpand: 'Rozwiń {lane}',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanHelp:
+    'Naciśnij Spację, aby podnieść kartę, strzałki, aby ją przesunąć, Spację, aby ją upuścić, i Escape, aby anulować.',
+  kanbanPickedUp: 'Podniesiono {card}: {lane}, pozycja {position} z {count}.',
+  kanbanMovedTo: '{card}: {lane}, pozycja {position} z {count}.',
+  kanbanDropped: 'Upuszczono {card}: {lane}, pozycja {position} z {count}.',
+  kanbanCancelled: 'Anulowano przeniesienie: {card} wraca do {lane}.',
+  kanbanRefused: 'Nie można przenieść {card} do {lane}.',
+  kanbanLaneFull: '{lane} jest pełna: najwyżej {limit} kart.',
 };
 
 /** For the `locale` option: numbers and dates as written in Poland. */

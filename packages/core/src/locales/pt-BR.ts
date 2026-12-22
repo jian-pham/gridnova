@@ -441,6 +441,21 @@ export const ptBR: LocaleText = {
   schedulerRemoved: 'excluído',
   schedulerEventOf: '{index} de {count}',
   schedulerNoEvents: 'Nenhum evento',
+  kanbanBoard: 'Quadro',
+  kanbanCount: '{count} cartões',
+  kanbanCountLimit: '{count} de {limit} cartões',
+  kanbanCountOver: '{count} de {limit} cartões, acima do limite',
+  kanbanCollapse: 'Recolher {lane}',
+  kanbanExpand: 'Expandir {lane}',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanHelp:
+    'Pressione Espaço para pegar o cartão, as setas para movê-lo, Espaço para soltá-lo e Esc para cancelar.',
+  kanbanPickedUp: 'Cartão {card} pego: {lane}, posição {position} de {count}.',
+  kanbanMovedTo: '{card}: {lane}, posição {position} de {count}.',
+  kanbanDropped: 'Cartão {card} solto: {lane}, posição {position} de {count}.',
+  kanbanCancelled: 'Movimento cancelado: {card} voltou para {lane}.',
+  kanbanRefused: '{card} não pode ir para {lane}.',
+  kanbanLaneFull: '{lane} está cheia: no máximo {limit} cartões.',
 };
 
 /** For the `locale` option: numbers and dates as written in Brazil. */
