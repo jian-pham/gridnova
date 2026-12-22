@@ -26,6 +26,8 @@ export type {
   PivotChartHandle,
 } from './ui/RangeChart';
 export { pivotChartData } from './ui/RangeChart';
+export { createChart } from './ui/Chart';
+export type { ChartOptions, ChartHandle, ChartSeries, ChartPoint } from './ui/Chart';
 export { agentToolsAs } from './services/AgentTools';
 export { Column } from './model/ColumnModel';
 export { builtinEditors } from './editing/editors';

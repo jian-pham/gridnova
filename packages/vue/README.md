@@ -38,3 +38,41 @@ function save() {
 ```
 
 `columns` and `rowData` are props, other options go in `options`, and events are emitted with kebab-case names. The grid API is `api` on the component ref.
+
+## Charts without a grid
+
+`GridNovaChart` draws a chart from rows of data, with no grid around it: the same 16 kinds, themes and texts as the grid's charts.
+
+```vue
+<script setup lang="ts">
+import { ref } from 'vue';
+import { GridNovaChart } from 'gridnova-vue';
+
+const chart = ref();
+const rows = ref([
+  { month: 'Jan', sales: 120, cost: 80 },
+  { month: 'Feb', sales: 150, cost: 95 },
+]);
+const options = {
+  category: 'month',
+  series: [
+    { field: 'sales', name: 'Sales' },
+    { field: 'cost', name: 'Cost', type: 'line' },
+  ],
+  height: 300,
+};
+</script>
+
+<template>
+  <GridNovaChart
+    ref="chart"
+    :data="rows"
+    type="combo"
+    :options="options"
+    @mark-click="(p) => console.log(p.category, p.series, p.value)"
+  />
+  <button @click="chart.api.download('png')">Save</button>
+</template>
+```
+
+`data` and `type` are props, other chart options go in `options`, and a press on a mark emits `mark-click`. The chart handle is `api` on the component ref.

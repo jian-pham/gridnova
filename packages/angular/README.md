@@ -86,6 +86,58 @@ options: NgGridOptions<Order> = {
 
 Each component is created once (with the DI of `<gn-grid>`), rendered, and its markup kept; the grid copies that markup wherever it shows the icon, and an SVG becomes a mask that takes the text color like the built-in icons. The icon is static: bindings inside it are not updated later. Keep the `icons` object the same between changes so the components are not rendered again.
 
+## Charts without a grid
+
+`<gn-chart>` (`GnChartComponent`) draws one of the grid's charts from rows of your own (`createChart` of the core): any of its kinds, themes and texts, hover tips and a legend that hides series.
+
+```ts
+import { Component } from '@angular/core';
+import { GnChartComponent, type ChartSeries, type GnChartMarkClick } from 'gridnova-angular';
+
+interface Sale {
+  month: string;
+  sales: number;
+  cost: number;
+}
+
+@Component({
+  selector: 'app-sales-chart',
+  imports: [GnChartComponent],
+  template: `
+    <gn-chart
+      #chart
+      [data]="sales"
+      category="month"
+      [series]="series"
+      type="combo"
+      title="Sales by month"
+      [height]="300"
+      (markClick)="onMark($event)"
+    />
+    <button (click)="chart.chart?.download('png')">Download</button>
+  `,
+})
+export class SalesChartComponent {
+  sales: Sale[] = [
+    { month: 'Jan', sales: 120, cost: 80 },
+    { month: 'Feb', sales: 150, cost: 95 },
+  ];
+  series: ChartSeries<Sale>[] = [
+    { field: 'sales', name: 'Sales' },
+    { field: 'cost', name: 'Cost', type: 'line' },
+  ];
+  onMark({ point }: GnChartMarkClick) {
+    console.log(point.category, point.value);
+  }
+}
+```
+
+- Every option of `createChart` is an input: `data` (required), `category`, `series`, `type`, `title`, `types`, `tools`, `format`, `theme`, `locale`, `localeText`, `components`, `height`, `tooltip`, `legendToggle`, `animate`. A new `data` array draws again, a new `type` switches the kind, other changed inputs go to `setOptions`.
+- `(markClick)` emits `{ point, event }` for a press on a mark (or Enter / Space on the focused one).
+- `(typeChange)` emits the type the user picks with the head's buttons (`types`), so `[(type)]` stays in step; a type set from code is not emitted.
+- The `chart` getter is the chart's handle (`setFormat`, `toSvg`, `toPng`, `download`, …), or `null` before the first render.
+- As with `<gn-grid>`, the chart is created outside the zone in `afterNextRender` (nothing on the server) and destroyed with the component.
+
 ## Change detection and SSR
 
 - The grid is created outside Angular's zone, so scrolling and pointer moves do not run change detection. Outputs are emitted inside the zone, and only for outputs that have a listener. Zoneless apps work the same way.

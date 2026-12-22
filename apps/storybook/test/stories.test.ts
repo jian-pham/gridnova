@@ -77,18 +77,20 @@ describe('stories', () => {
     const result = render!(c.args, ctx);
     expect(result).toBeInstanceOf(HTMLElement);
     expect(canvasElement.contains(result as Node)).toBe(true);
-    expect(canvasElement.querySelector('.gn-root')).not.toBeNull();
+    // a grid, or a chart drawn without one (createChart)
+    expect(canvasElement.querySelector('.gn-root, .gn-chart-standalone')).not.toBeNull();
+    const hasGrid = !!canvasElement.querySelector('.gn-root');
     // let timers and promises started by the story run once
     await new Promise((r) => setTimeout(r, 0));
     // a re-render (new args) replaces the old grids instead of stacking them
     render!(c.args, ctx);
     expect(canvasElement.querySelectorAll(':scope > .sb-story').length).toBe(1);
     // the docs panel shows the createGrid call of what was rendered
-    expect(gridSource(ctx.id)).toMatch(/createGrid\(container, \{/);
-    if ((c.globals as Record<string, unknown>).gridDir === 'rtl')
+    if (hasGrid) expect(gridSource(ctx.id)).toMatch(/createGrid\(container, \{/);
+    if (hasGrid && (c.globals as Record<string, unknown>).gridDir === 'rtl')
       expect(canvasElement.querySelector('.gn-root')!.closest('[dir="rtl"]')).not.toBeNull();
     cleanupStory(canvasElement);
-    expect(canvasElement.querySelector('.gn-root')).toBeNull();
+    expect(canvasElement.querySelector('.gn-root, .gn-chart')).toBeNull();
     expect(mountedCount()).toBe(0);
   });
 });

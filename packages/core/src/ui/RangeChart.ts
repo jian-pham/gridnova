@@ -2,6 +2,14 @@ import type { CellRange, PivotConfig, PivotResult, RowData, RowNode } from '../t
 import type { ColumnDef } from '../types';
 import type { LocaleText } from '../core/locale';
 import type { GridCore } from '../core/GridCore';
+import type {
+  CheckboxControl,
+  CheckboxParams,
+  InputControl,
+  InputParams,
+  NumberControl,
+  NumberParams,
+} from '../types/controls';
 import { Column } from '../model/ColumnModel';
 import { downloadBlob, el } from './elements';
 import { toNumber } from '../utils/value';
@@ -242,6 +250,7 @@ export function drawChart(
   seriesOptions: Record<string, RangeChartSeriesOptions> = {},
   format: ChartFormat = {},
   texts: ChartTexts = DEFAULT_TEXTS,
+  legendToggle = false,
 ): SVGSVGElement {
   const root = svg('svg', {
     class: `gn-chart-svg gn-chart-${type}`,
@@ -283,7 +292,13 @@ export function drawChart(
     series: seriesOptions,
     texts,
   };
-  const items = kind.legend(base);
+  // a legend that toggles series lists the hidden ones too, faded, so they can come back
+  const items =
+    legendToggle && hidden.size
+      ? kind
+          .legend({ ...base, data })
+          .map((it) => (it.key !== undefined && hidden.has(it.key) ? { ...it, off: true } : it))
+      : kind.legend(base);
   const at = format.legend ?? (items.length ? (kind.legendAt ?? 'top') : 'none');
   let area: Area = { x: 0, y: 0, width, height };
   if (items.length && at !== 'none') {
@@ -410,8 +425,11 @@ function toHex(color: string): string | null {
 
 interface PanelSource {
   data(): RangeChartData;
-  /** Events that redraw the chart. */
-  events: Array<'cellValuesChanged' | 'rowDataChanged' | 'pivotChanged'>;
+  /**
+   * Starts following what the chart shows: `redraw` when the data changed, `repaint` when
+   * only the picked category may have. Returns what stops it.
+   */
+  listen?(redraw: () => void, repaint: () => void): Array<() => void>;
   /** Cross-filtering: filters the grid to category `i`, or clears it (null). */
   pick?(i: number | null): void;
   /** The category the grid is filtered to, if any. */
@@ -446,7 +464,47 @@ export function nextMark(list: Element[], at: number, key: string, rowsDown = fa
   return next ? list.indexOf(next) : at;
 }
 
-function chartTexts<T>(g: GridCore<T>): ChartTexts {
+/**
+ * What a chart panel needs from what holds it: the grid, or a standalone chart (`createChart`)
+ * giving the same from its own options.
+ */
+export interface ChartHost {
+  readonly root: HTMLElement;
+  readonly opts: { theme?: string; locale?: string };
+  text(key: keyof LocaleText, vars?: Record<string, string | number>): string;
+  checkboxControl(p: CheckboxParams): CheckboxControl;
+  inputControl(p: InputParams): InputControl;
+  numberControl(p: NumberParams): NumberControl;
+}
+
+/**
+ * What a standalone chart adds to the panel (the grid's charts leave them out). Read when used,
+ * not once: an extras object with getters changes them later. A key present (even false) sets up
+ * the feature's listeners, so it can be turned on later.
+ */
+export interface PanelExtras {
+  /** More classes on the panel. */
+  className?: string;
+  /** No head when there is no title, no type buttons and no tools. */
+  bareHead?: boolean;
+  /**
+   * Hover tips drawn by the chart instead of the browser's: the mark's text, or what this
+   * returns for it (null: none).
+   */
+  tooltip?: boolean | ((mark: Element, text: string) => string | null);
+  /** A press (or Enter / Space) on a series' legend entry hides or shows it. */
+  legendToggle?: boolean;
+  /** A press, or Enter / Space with the keyboard, on a mark. */
+  onMark?(mark: Element, e: Event): void;
+  /** Redraws when the plot's size changes. */
+  observeSize?: boolean;
+  /** Marks grow in on the first draw (and after `animateNext`). */
+  animate?: boolean;
+  /** The user picked another type with the head's buttons. */
+  onTypeChange?(type: RangeChartType): void;
+}
+
+function chartTexts(g: ChartHost): ChartTexts {
   return {
     other: g.text('chartOther'),
     total: g.text('chartTotal'),
@@ -458,11 +516,12 @@ function chartTexts<T>(g: GridCore<T>): ChartTexts {
 }
 
 /** The panel (or inline element) a chart lives in, with its type buttons and tools. */
-function openPanel<T>(
-  g: GridCore<T>,
-  options: Omit<RangeChartOptions, 'range'>,
+export function openPanel(
+  g: ChartHost,
+  options: Omit<RangeChartOptions, 'range' | 'crossFilter'>,
   source: PanelSource,
   defaultTypes: RangeChartType[],
+  extras: PanelExtras = {},
 ) {
   let type: RangeChartType = options.type ?? 'bar';
   let seriesOptions = options.series ?? {};
@@ -471,7 +530,10 @@ function openPanel<T>(
   // an inline chart sits outside the grid: it carries the grid's theme classes for its colors
   const panel = el(
     'div',
-    inline ? `gn-chart gn-chart-inline ${g.opts.theme ?? ''}`.trim() : 'gn-chart',
+    [inline ? `gn-chart gn-chart-inline ${g.opts.theme ?? ''}` : 'gn-chart', extras.className ?? '']
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
   );
   panel.setAttribute('role', inline ? 'figure' : 'dialog');
   const head = el('div', 'gn-chart-head', panel);
@@ -486,21 +548,28 @@ function openPanel<T>(
   plot.tabIndex = 0;
   plot.setAttribute('role', 'group');
   plot.setAttribute('aria-label', g.text(source.pick ? 'chartMarksFilter' : 'chartMarks'));
+  const tipBox = 'tooltip' in extras ? el('div', 'gn-chart-tooltip', panel) : null;
+  if (tipBox) {
+    tipBox.hidden = true;
+    tipBox.setAttribute('aria-hidden', 'true');
+  }
   const live = el('div', 'gn-chart-live', panel);
   live.setAttribute('aria-live', 'polite');
   live.setAttribute('aria-atomic', 'true');
-  const list = options.types ?? defaultTypes;
-  const buttons = list.map((t) => {
+  const typeButton = (t: RangeChartType) => {
     const b = el('button', 'gn-chart-type', types) as HTMLButtonElement;
     b.type = 'button';
     b.dataset.type = t;
     b.textContent = g.text(TYPE_TEXT[t]);
     b.addEventListener('click', () => {
+      if (type === t) return;
       type = t;
       draw();
+      extras.onTypeChange?.(t);
     });
     return b;
-  });
+  };
+  const buttons = (options.types ?? defaultTypes).map(typeButton);
 
   // ---- tools: the format panel and downloads
   let side: HTMLElement | null = null;
@@ -734,9 +803,13 @@ function openPanel<T>(
   let focused = -1;
   /** Where the focused mark was, to find it again after a redraw. */
   let focusedAt: { s: string | null; i: string | null; n: number } | null = null;
+  // a mark under the pointer lends its <title> to the chart's own tip (data-tip) meanwhile
   const marks = (): Element[] =>
-    [...plot.querySelectorAll('svg.gn-chart-svg title')].map((t) => t.parentElement!);
-  const markText = (m: Element) => m.querySelector(':scope > title')?.textContent ?? '';
+    [...plot.querySelectorAll('svg.gn-chart-svg title, svg.gn-chart-svg [data-tip]')].map((t) =>
+      t.tagName === 'title' ? t.parentElement! : t,
+    );
+  const markText = (m: Element) =>
+    m.querySelector(':scope > title')?.textContent ?? m.getAttribute('data-tip') ?? '';
   const focusMark = (at: number, announce = true) => {
     const list = marks();
     for (const m of plot.querySelectorAll('.gn-chart-focus')) m.classList.remove('gn-chart-focus');
@@ -776,6 +849,10 @@ function openPanel<T>(
       focusMark(nextMark(marks(), focused, e.key, type === 'heatmap'));
     } else if (e.key === 'Enter' || e.key === ' ') {
       const m = marks()[focused];
+      if (m && extras.onMark) {
+        e.preventDefault();
+        extras.onMark(m, e);
+      }
       if (!m || !source.pick) return;
       e.preventDefault();
       e.stopPropagation();
@@ -795,21 +872,142 @@ function openPanel<T>(
     plot.classList.toggle('gn-chart-picked', at !== null);
   };
 
+  let drawnSize = '';
+  let enter = !!extras.animate;
   const drawPlot = (data: RangeChartData) => {
     const w = plot.clientWidth || (inline ? 480 : 420);
     const h = plot.clientHeight || 240;
+    drawnSize = `${w}x${h}`;
+    hideTip();
     plot.replaceChildren(
-      drawChart(data, type, w, h, g.opts.locale, seriesOptions, format, chartTexts(g)),
+      drawChart(
+        data,
+        type,
+        w,
+        h,
+        g.opts.locale,
+        seriesOptions,
+        format,
+        chartTexts(g),
+        !!extras.legendToggle,
+      ),
     );
+    // marks grow in once: on the first draw, not on every redraw after a resize or an edit
+    panel.classList.toggle('gn-chart-enter', enter);
+    enter = false;
+    if (extras.legendToggle) {
+      for (const item of plot.querySelectorAll('.gn-chart-legend-item[data-key]')) {
+        const name = item.querySelector('.gn-chart-legend-text')?.textContent ?? '';
+        item.setAttribute('role', 'button');
+        item.setAttribute('tabindex', '0');
+        item.setAttribute('aria-label', name);
+        item.setAttribute('aria-pressed', String(!item.classList.contains('gn-chart-legend-off')));
+      }
+    }
     paintPicked();
     refocus();
   };
+
+  // ---- the chart's own tip, and the legend that toggles series
+  let held: { mark: Element; title: Element } | null = null;
+  const release = () => {
+    if (!held) return;
+    held.mark.appendChild(held.title);
+    held.mark.removeAttribute('data-tip');
+    held = null;
+  };
+  function hideTip() {
+    release();
+    if (tipBox) tipBox.hidden = true;
+  }
+  if (tipBox) {
+    plot.addEventListener('pointermove', (e) => {
+      if (!extras.tooltip) return hideTip();
+      const target = e.target as Element;
+      // the mark: the nearest element with a title (or lending it, data-tip)
+      const own = target.closest?.('svg.gn-chart-svg')
+        ? [target, ...ancestorsIn(target, plot)].find(
+            (m) => m.hasAttribute('data-tip') || m.querySelector(':scope > title'),
+          )
+        : undefined;
+      if (!own) return hideTip();
+      if (held?.mark !== own) {
+        release();
+        const title = own.querySelector(':scope > title');
+        if (title) {
+          // the browser's own tip would show too: the title steps out while the pointer is on
+          own.setAttribute('data-tip', title.textContent ?? '');
+          title.remove();
+          held = { mark: own, title };
+        }
+      }
+      const text = own.getAttribute('data-tip') ?? '';
+      const shown = typeof extras.tooltip === 'function' ? extras.tooltip(own, text) : text;
+      if (!shown) {
+        tipBox.hidden = true;
+        return;
+      }
+      tipBox.textContent = shown;
+      tipBox.hidden = false;
+      const box = panel.getBoundingClientRect();
+      const x = e.clientX - box.left;
+      const y = e.clientY - box.top;
+      // beside the pointer, on the side with room
+      const w = tipBox.offsetWidth;
+      const left = x + 14 + w > box.width ? Math.max(4, x - 14 - w) : x + 14;
+      tipBox.style.left = `${left}px`;
+      tipBox.style.top = `${Math.max(4, y - tipBox.offsetHeight - 10)}px`;
+    });
+    plot.addEventListener('pointerleave', hideTip);
+  }
+  const toggleSeries = (key: string): boolean => {
+    const data = source.data();
+    if (!data.series.some((s) => s.colId === key)) return false;
+    const hidden = new Set(format.hidden);
+    if (hidden.has(key)) hidden.delete(key);
+    else {
+      // the last series shown stays: with none the legend would go too
+      if (data.series.filter((s) => !hidden.has(s.colId)).length <= 1) return false;
+      hidden.add(key);
+    }
+    update({ hidden: hidden.size ? [...hidden] : undefined });
+    if (side) renderFormat(data);
+    // the entry pressed keeps the keyboard after the redraw
+    const again = [...plot.querySelectorAll<SVGElement>('.gn-chart-legend-item[data-key]')].find(
+      (item) => item.getAttribute('data-key') === key,
+    );
+    again?.focus();
+    return true;
+  };
+  if ('legendToggle' in extras) {
+    plot.addEventListener('click', (e) => {
+      if (!extras.legendToggle) return;
+      const item = (e.target as Element).closest?.('.gn-chart-legend-item[data-key]');
+      if (item) toggleSeries(item.getAttribute('data-key')!);
+    });
+    plot.addEventListener('keydown', (e) => {
+      if (!extras.legendToggle) return;
+      const item = (e.target as Element).closest?.('.gn-chart-legend-item[data-key]');
+      if (!item || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleSeries(item.getAttribute('data-key')!);
+    });
+  }
+  if (extras.onMark) {
+    plot.addEventListener('click', (e) => {
+      const mark = (e.target as Element).closest?.('svg.gn-chart-svg [data-i]');
+      if (mark) extras.onMark!(mark, e);
+    });
+  }
 
   const draw = () => {
     const data = source.data();
     title.textContent =
       options.title ?? (data.series.map((s) => s.name).join(', ') || g.text('chartTitle'));
     panel.setAttribute('aria-label', title.textContent || g.text('chartTitle'));
+    if (extras.bareHead)
+      head.hidden = !options.title && buttons.length < 2 && options.tools === false;
     for (const b of buttons) {
       const on = b.dataset.type === type;
       b.classList.toggle('gn-active', on);
@@ -829,8 +1027,17 @@ function openPanel<T>(
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => draw());
   };
-  const offs = source.events.map((name) => g.events.on(name, redrawSoon));
-  if (source.picked) offs.push(g.events.on('filterChanged', () => paintPicked()));
+  const offs = source.listen?.(redrawSoon, () => paintPicked()) ?? [];
+  // a plot that changes size draws again at the new size (not when only redrawn)
+  let observer: ResizeObserver | null = null;
+  if (extras.observeSize && typeof ResizeObserver === 'function') {
+    observer = new ResizeObserver(() => {
+      if (`${plot.clientWidth}x${plot.clientHeight}` === drawnSize) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => drawPlot(source.data()));
+    });
+    observer.observe(plot);
+  }
   const chartSvg = () => plot.querySelector<SVGSVGElement>('svg.gn-chart-svg');
   const base = {
     element: panel,
@@ -875,7 +1082,8 @@ function openPanel<T>(
       const s = chartSvg();
       if (!s) return '';
       const bg = getComputedStyle(panel).backgroundColor;
-      // the keyboard's outline is not part of the picture
+      // the keyboard's outline is not part of the picture, the hovered mark's title is
+      release();
       const ring = s.querySelector('.gn-chart-focus');
       ring?.classList.remove('gn-chart-focus');
       const doc = svgDocument(s, bg && bg !== 'rgba(0, 0, 0, 0)' ? bg : '#ffffff');
@@ -897,11 +1105,27 @@ function openPanel<T>(
     },
     close() {
       cancelAnimationFrame(frame);
+      observer?.disconnect();
       offs.forEach((off) => off());
       closeMenu();
       panel.remove();
     },
     draw,
+    /** Draws only the plot again (not the head or the format panel). */
+    redrawPlot: () => drawPlot(source.data()),
+    /** The next draw grows the marks in again (new data). */
+    animateNext() {
+      enter = !!extras.animate;
+    },
+    /** Changes the title in the head; undefined goes back to the series' names. */
+    setTitle(t: string | undefined) {
+      options = { ...options, title: t };
+    },
+    setTypes(list: RangeChartType[]) {
+      buttons.forEach((b) => b.remove());
+      buttons.length = 0;
+      for (const t of list) buttons.push(typeButton(t));
+    },
   };
   close = () => base.close();
   return base;
@@ -925,7 +1149,11 @@ export function openRangeChart<T>(
   const source: PanelSource = {
     data: () =>
       kept ? chartDataOf(g, kept.rows, kept.label, kept.values) : rangeChartData(g, range!),
-    events: ['cellValuesChanged', 'rowDataChanged'],
+    listen: (redraw, repaint) => [
+      g.events.on('cellValuesChanged', redraw),
+      g.events.on('rowDataChanged', redraw),
+      ...(options.crossFilter ? [g.events.on('filterChanged', repaint)] : []),
+    ],
   };
   if (options.crossFilter) {
     source.pick = (i) => {
@@ -1042,7 +1270,12 @@ export function openPivotChart<T>(
       last = c ? g.pivot.compute(c) : null;
       return last ? pivotChartData(last, g.opts.locale) : { categories: [], series: [] };
     },
-    events: ['cellValuesChanged', 'rowDataChanged', 'pivotChanged'],
+    listen: (redraw, repaint) => [
+      g.events.on('cellValuesChanged', redraw),
+      g.events.on('rowDataChanged', redraw),
+      g.events.on('pivotChanged', redraw),
+      ...(options.crossFilter ? [g.events.on('filterChanged', repaint)] : []),
+    ],
   };
   if (options.crossFilter) {
     /** The filters the chart set: column id → the category's value. */
@@ -1119,6 +1352,13 @@ export function openPivotChart<T>(
   };
   panel.draw();
   return handle;
+}
+
+/** `el`'s ancestors up to (not including) `stop`. */
+function ancestorsIn(el: Element, stop: Element): Element[] {
+  const out: Element[] = [];
+  for (let p = el.parentElement; p && p !== stop; p = p.parentElement) out.push(p);
+  return out;
 }
 
 /** Moves the floating panel by its header. */

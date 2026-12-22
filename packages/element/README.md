@@ -76,6 +76,35 @@ Every grid event is dispatched on the element as a `CustomEvent` named `gn-` plu
 
 The `gn-` prefix keeps grid events apart from native DOM events of the same name (`copy`, `paste`, `scroll`) that bubble up from the cells, and the lowercase names work in HTML-based templates (`@gn-save-end` in Vue, `(gn-save-end)` in Angular).
 
+## Charts without a grid
+
+`<gridnova-chart>` draws one of the grid's charts from rows of your own (`createChart` of the core): any of its kinds, themes and texts, hover tips and a legend that hides series. `gridnova-element/define` and the script build register it next to `<gridnova-grid>`; `defineChart('my-chart')` registers it under another tag.
+
+```html
+<gridnova-chart id="sales" type="combo" chart-title="Sales by month" height="300"></gridnova-chart>
+<script>
+  const chart = document.getElementById('sales');
+  chart.data = [
+    { month: 'Jan', sales: 120, cost: 80 },
+    { month: 'Feb', sales: 150, cost: 95 },
+  ];
+  chart.options = {
+    category: 'month',
+    series: [
+      { field: 'sales', name: 'Sales' },
+      { field: 'cost', name: 'Cost', type: 'line' },
+    ],
+  };
+  chart.addEventListener('gn-mark-click', (e) => console.log(e.detail.point));
+</script>
+```
+
+- Properties: `data` (the rows; a new array draws again), `options` (every other option of `createChart`; assign a new object), and `chart`, the handle (`setFormat`, `toSvg`, `toPng`, `download`, …), or `null` while not in the page.
+- Attributes, winning over the same key in `options`: `type`, `chart-title` (not `title`, which would give the whole element the browser's tooltip), `theme`, `locale`, `height` (a number is pixels), and the flags `tools`, `legend-toggle`, `animate`.
+- `type` is also a property, reflected to the attribute. When the user picks another type with the head's buttons (`options.types`) the attribute follows, `gn-type-change` is dispatched with `{ type }` as `detail` and `options.onTypeChange` is called.
+- `gn-mark-click` is dispatched for a press on a mark (or Enter / Space on the focused one), with `{ point, event }` as `detail`; `options.onMarkClick` is called as well.
+- The chart is drawn in the element itself, in the light DOM. With no height of its own the element gets the chart's default (320px). Moving it keeps the chart; removing it destroys the chart, and putting it back draws a new one.
+
 ## Tag name and styling
 
 `import 'gridnova-element/define'` registers `<gridnova-grid>`. To choose the tag, call `define('my-grid')` from `gridnova-element` instead; it returns the element class (`GridNovaElement`).

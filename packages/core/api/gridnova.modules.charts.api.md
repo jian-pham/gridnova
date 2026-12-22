@@ -4,13 +4,86 @@
 
 ```ts
 
+// @public
+export interface ChartHandle<R = Record<string, unknown>> {
+    destroy(): void;
+    download(format?: 'png' | 'svg', fileName?: string): Promise<void>;
+    // (undocumented)
+    readonly element: HTMLElement;
+    // Warning: (ae-forgotten-export) The symbol "RangeChartData" needs to be exported by the entry point charts.d.ts
+    getData(): RangeChartData;
+    // (undocumented)
+    getFormat(): ChartFormat;
+    resize(): void;
+    setData(data: R[]): void;
+    // Warning: (ae-forgotten-export) The symbol "ChartFormat" needs to be exported by the entry point charts.d.ts
+    setFormat(format: ChartFormat): void;
+    setOptions(options: Partial<Omit<ChartOptions<R>, 'data'>>): void;
+    // (undocumented)
+    setType(type: RangeChartType): void;
+    toCanvas(scale?: number): Promise<HTMLCanvasElement>;
+    toPng(scale?: number): Promise<Blob>;
+    toSvg(): string;
+    // Warning: (ae-forgotten-export) The symbol "RangeChartType" needs to be exported by the entry point charts.d.ts
+    //
+    // (undocumented)
+    readonly type: RangeChartType;
+}
+
+// @public
+export interface ChartOptions<R = Record<string, unknown>> {
+    animate?: boolean;
+    category?: string | ((row: R, index: number) => string);
+    // Warning: (ae-forgotten-export) The symbol "GridComponents" needs to be exported by the entry point charts.d.ts
+    components?: GridComponents;
+    data: R[];
+    format?: ChartFormat;
+    height?: number | string;
+    legendToggle?: boolean;
+    locale?: string;
+    // Warning: (ae-forgotten-export) The symbol "LocaleText" needs to be exported by the entry point charts.d.ts
+    localeText?: Partial<LocaleText>;
+    onMarkClick?: (point: ChartPoint, event: Event) => void;
+    onTypeChange?: (type: RangeChartType) => void;
+    series?: ChartSeries<R>[];
+    theme?: string;
+    title?: string;
+    tools?: boolean;
+    tooltip?: boolean | ((point: ChartPoint) => string | null);
+    type?: RangeChartType;
+    types?: RangeChartType[];
+}
+
+// @public
+export interface ChartPoint {
+    category: string;
+    field?: string;
+    index: number;
+    row: unknown;
+    series?: string;
+    text: string;
+    value?: number | null;
+}
+
+// @public
+export interface ChartSeries<R = Record<string, unknown>> {
+    axis?: 'primary' | 'secondary';
+    color?: string;
+    field: string;
+    name?: string;
+    type?: 'bar' | 'line' | 'area';
+    value?: (row: R, index: number) => number | null | undefined;
+}
+
 // Warning: (ae-forgotten-export) The symbol "GridModule" needs to be exported by the entry point charts.d.ts
 //
 // @public
 export const chartsModule: GridModule<'charts'>;
 
+// @public
+export function createChart<R = Record<string, unknown>>(container: HTMLElement, options: ChartOptions<R>): ChartHandle<R>;
+
 // Warning: (ae-forgotten-export) The symbol "PivotResult" needs to be exported by the entry point charts.d.ts
-// Warning: (ae-forgotten-export) The symbol "RangeChartData" needs to be exported by the entry point charts.d.ts
 //
 // @public
 export function pivotChartData(result: PivotResult, locale?: string): RangeChartData;

@@ -9,6 +9,13 @@ import {
 } from 'gridnova';
 
 export * from 'gridnova';
+export {
+  defineChart,
+  GridNovaChartElement,
+  type GridNovaChartElementOptions,
+  type GridNovaMarkClickDetail,
+  type GridNovaTypeChangeDetail,
+} from './chart';
 
 /** Grid options other than `columns` and `rowData`, which have their own properties. */
 export type GridNovaElementOptions<T = RowData> = Partial<
