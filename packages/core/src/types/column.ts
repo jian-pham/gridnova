@@ -139,6 +139,16 @@ export interface TimelineOptions<T = RowData> {
    * and the arrows between them. Default false.
    */
   criticalPath?: boolean;
+  /**
+   * The days of the week work is done on, 0 (Sunday) to 6 (Saturday), such as
+   * `[1, 2, 3, 4, 5]`. Default: every day. With it or `holidays`, the other days are shaded,
+   * and links count working days: auto-scheduling moves a task to start on a working day,
+   * keeping its number of working days (a weekend inside it makes it longer), a lag is in
+   * working days, and so is the critical path's slack. A drag moves a bar by calendar days.
+   */
+  workingDays?: number[];
+  /** Days off on top of `workingDays`: dates, timestamps or text (`'2026-12-25'`). */
+  holidays?: Array<Date | string | number>;
   /** Text in the bar: a property of the row, or a function of it. */
   label?: string | ((row: T) => string);
   /** The bar's colour: a CSS colour, or a function of the row. Default: the theme's accent. */

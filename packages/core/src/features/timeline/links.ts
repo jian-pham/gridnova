@@ -11,6 +11,7 @@ import { nameOf, parseLinks, predecessorIds, type LinkType } from './fields';
 import { isLate } from './linkMath';
 import { canLinkTo, removeLink } from './linkEdit';
 import { criticalLink, criticalOf } from './critical';
+import { calendarOf, toWorkSpan } from './calendar';
 
 export { predecessorIds };
 
@@ -100,6 +101,7 @@ export class TimelineLinks<T> {
     const middle = (i: number) => heights.top(i) + heights.heightOf(i) / 2 - top;
 
     const critical = criticalOf(g, col);
+    const cal = calendarOf(o);
     layer.replaceChildren();
     for (const link of links) {
       const lo = Math.min(link.fromIndex, link.toIndex);
@@ -138,11 +140,13 @@ export class TimelineLinks<T> {
             : heights.top(link.fromIndex) - top;
         d = `M${x1} ${y1}H${xa}V${turn}H${xb}V${y2}H${x2}`;
       }
-      const late = isLate(link.type, link.lag, a, b);
+      const wa = toWorkSpan(cal, a);
+      const wb = toWorkSpan(cal, b);
+      const late = isLate(link.type, link.lag, wa, wb);
       const arrow = document.createElementNS(SVG, 'g');
       arrow.setAttribute(
         'class',
-        critical && criticalLink(critical, link, a, b)
+        critical && criticalLink(critical, link, wa, wb)
           ? 'gn-timeline-arrow gn-timeline-arrow-critical'
           : 'gn-timeline-arrow',
       );

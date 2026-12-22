@@ -3984,6 +3984,19 @@ gn-grid {
   box-shadow: 0 0 0 2px var(--gn-accent);
 }
 
+/* days off (`workingDays`, `holidays`): one gradient per row, drawn by the renderer */
+.gn-root {
+  --gn-timeline-off: color-mix(in srgb, var(--gn-fg) 6%, transparent);
+}
+
+.gn-timeline {
+  background-image: var(--gn-timeline-off-days, none);
+}
+
+.gn-timeline-tick.gn-timeline-off {
+  background: var(--gn-timeline-off);
+}
+
 /* the critical path: a ring round the bar (the bar keeps its colour), bold arrows */
 .gn-root {
   --gn-timeline-critical: var(--gn-deleted);
