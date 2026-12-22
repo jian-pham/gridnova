@@ -41,7 +41,10 @@ grid.getCsv({ onlySelected: true }); // the selected range
 
 ## Group rows
 
-Group rows are written by default. `includeGroupRows: false` leaves them out.
+CSV is data to read back, so group rows and total rows are left out by default: the file holds
+the data rows, those of closed groups included, and imports back as they were.
+`includeGroupRows: true` writes the group rows too. A pivot keeps its rows, which are its
+data. Excel, print, PDF and Word write group rows by default.
 
 <Canvas of={Stories.Groups} />
 
@@ -68,15 +71,15 @@ the grid has.
 
 ### Export options
 
-| Option              | Type       | Default | Description                                 |
-| ------------------- | ---------- | ------- | ------------------------------------------- |
-| `fileName`          | `string`   |         | Download name (`exportCsv`).                |
-| `columns`           | `string[]` | visible | Column ids to export.                       |
-| `onlySelected`      | `boolean`  | `false` | Only the selected range.                    |
-| `formatted`         | `boolean`  | `true`  | Formatted text instead of raw values (CSV). |
-| `separator`         | `string`   | `,`     | The CSV separator.                          |
-| `includeGroupRows`  | `boolean`  | `true`  | Group rows.                                 |
-| `includeHiddenRows` | `boolean`  | `false` | Rows hidden by `hideRows`, in their place.  |
+| Option              | Type       | Default             | Description                                 |
+| ------------------- | ---------- | ------------------- | ------------------------------------------- |
+| `fileName`          | `string`   |                     | Download name (`exportCsv`).                |
+| `columns`           | `string[]` | visible             | Column ids to export.                       |
+| `onlySelected`      | `boolean`  | `false`             | Only the selected range.                    |
+| `formatted`         | `boolean`  | `true`              | Formatted text instead of raw values (CSV). |
+| `separator`         | `string`   | `,`                 | The CSV separator.                          |
+| `includeGroupRows`  | `boolean`  | `true`, CSV `false` | Group and total rows.                       |
+| `includeHiddenRows` | `boolean`  | `false`             | Rows hidden by `hideRows`, in their place.  |
 
 ### Print options
 

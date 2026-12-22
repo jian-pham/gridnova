@@ -153,7 +153,7 @@ describe('list view', () => {
   it('exports the columns, not the cards', () => {
     const g = make({ groupBy: ['city'] });
     expect(g.getCsv().split('\r\n')[0]).toBe('name,city,qty');
-    expect(g.getCsv().split('\r\n')[1]).toBe('Hanoi (2),,');
+    expect(g.getCsv({ includeGroupRows: true }).split('\r\n')[1]).toBe('Hanoi (2),,');
   });
 
   it('measures cards with rowHeight auto', () => {

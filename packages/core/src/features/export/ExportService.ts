@@ -140,9 +140,21 @@ export class ExportService<T> {
       // the pass above wrote group and parent totals with the hidden rows: put back the view's
       g.viewRows.compute(g.view.pipelineInput());
     }
-    if (o.includeGroupRows === false) rows = rows.filter((n) => !n.group);
+    if (o.includeGroupRows === false) rows = this.dataRowsOf(rows);
     if (this.g.server.active) rows = rows.filter((n) => !n.loading); // only loaded rows
     return rows;
+  }
+
+  /**
+   * `rows` without their group and total rows: an open group's rows follow it in the list, a
+   * closed group's are written in its place, so no data row is lost. A pivot's rows and a
+   * server's groups are not expanded: the pivot's rows are its data, and a server group's
+   * rows are not in the browser until it opens.
+   */
+  private dataRowsOf(rows: RowNode<T>[]): RowNode<T>[] {
+    if (this.g.pivot.active || this.g.server.active) return rows.filter((n) => !n.group);
+    // a closed group's own rows, inner groups' included, are not in the list
+    return rows.flatMap((n) => (!n.group ? [n] : n.total || n.expanded ? [] : n.group.leaves));
   }
 
   /**
@@ -166,7 +178,15 @@ export class ExportService<T> {
     return c.format(v, params, this.g.opts.locale);
   }
 
-  csv(o: ExportOptions = {}): string {
+  /**
+   * CSV is data to read back: group rows are left out unless `includeGroupRows` asks for them,
+   * except in a pivot (its rows are its data) and with server groups.
+   */
+  csv(options: ExportOptions = {}): string {
+    const o: ExportOptions = {
+      ...options,
+      includeGroupRows: options.includeGroupRows ?? (this.g.pivot.active || this.g.server.active),
+    };
     const cols = this.columns(o);
     const formatted = o.formatted ?? true;
     const tree = this.g.dataTreeColumn;
