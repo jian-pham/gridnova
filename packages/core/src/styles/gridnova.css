@@ -1555,6 +1555,15 @@
   outline: none;
   user-select: none;
   animation: gn-menu-in 0.12s ease-out;
+  /* a menu taller than the window scrolls instead of running off it */
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* the column list (header menu's Columns, the toolbar's Columns): a short, scrolling list */
+.gn-menu:has(> .gn-menu-column) {
+  max-height: min(var(--gn-column-menu-height, 320px), calc(100vh - 8px));
 }
 
 @keyframes gn-menu-in {

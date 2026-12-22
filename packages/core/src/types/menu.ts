@@ -19,8 +19,14 @@ export interface MenuEntry {
   disabled?: boolean;
   /** Extra class on the item. */
   className?: string;
-  /** Runs when the item is chosen. The menu closes first. */
+  /** Runs when the item is chosen. The menu closes first, unless `keepOpen`. */
   action?: () => void;
+  /**
+   * Choosing the item leaves the menu open, for items chosen one after another (the column
+   * list). The menu draws its items again after the action: change their `checked`,
+   * `disabled` or `label` in it to show the new state.
+   */
+  keepOpen?: boolean;
   /** A submenu. */
   items?: MenuItem[];
 }
