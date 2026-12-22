@@ -8,6 +8,8 @@ export interface TimeWheelOptions {
   hour12: boolean;
   /** The AM and PM words. */
   periods: [string, string];
+  /** A seconds column. Default true. */
+  seconds?: boolean;
   /** Minutes Up / Down and the minutes arrows move. Default 1. */
   step?: number;
   /** After each change made in the columns (a click, a key, an arrow). */
@@ -35,8 +37,8 @@ let itemSeq = 0;
 const TYPEAHEAD_MS = 800;
 
 /**
- * A time of day in scrolling columns, hours | minutes | seconds (| AM / PM): the time popup's
- * picker. A click on a value picks it; the picked value of each column sits in the middle,
+ * A time of day in scrolling columns, hours | minutes (| seconds) (| AM / PM): the time popup's
+ * and the date-time calendar's picker. A click on a value picks it; the picked value of each column sits in the middle,
  * marked. Each column is a listbox the keyboard can enter: Up / Down move (the minutes by
  * `step`), PageUp / PageDown by 5, Home / End to the ends, Left / Right to the next column,
  * digits pick by typing (`4`, `14`), `a` / `p` set AM / PM. An arrow over and under each
@@ -47,6 +49,9 @@ export class TimeWheel {
   /** The columns' listboxes, in order. */
   readonly focusables: HTMLElement[];
   private readonly cols: Column[];
+  private readonly hours: Column;
+  private readonly minutes: Column;
+  private readonly seconds?: Column;
   private readonly period?: Column;
   private typed = '';
   private typedAt = 0;
@@ -59,11 +64,25 @@ export class TimeWheel {
     this.el.dir = 'ltr';
     const step = Math.max(1, Math.min(59, Math.round(o.step ?? 1)));
     const hours = o.hour12 ? range(1, 12) : range(0, 23);
-    this.cols = [
-      this.column('gn-time-hours', t('calendarHours', 'Hours'), hours, (v) => pad(v), 1),
-      this.column('gn-time-minutes', t('calendarMinutes', 'Minutes'), range(0, 59), pad, step),
-      this.column('gn-time-seconds', t('calendarSeconds', 'Seconds'), range(0, 59), pad, 1),
-    ];
+    this.hours = this.column('gn-time-hours', t('calendarHours', 'Hours'), hours, pad, 1);
+    this.minutes = this.column(
+      'gn-time-minutes',
+      t('calendarMinutes', 'Minutes'),
+      range(0, 59),
+      pad,
+      step,
+    );
+    this.cols = [this.hours, this.minutes];
+    if (o.seconds !== false) {
+      this.seconds = this.column(
+        'gn-time-seconds',
+        t('calendarSeconds', 'Seconds'),
+        range(0, 59),
+        pad,
+        1,
+      );
+      this.cols.push(this.seconds);
+    }
     if (o.hour12) {
       this.period = this.column(
         'gn-time-period',
@@ -80,7 +99,9 @@ export class TimeWheel {
   /** The time picked as seconds since midnight: null when nothing is picked, undefined when
    * no hour is (minutes and seconds not picked count as 0). */
   get value(): number | null | undefined {
-    const [h, m, s] = this.cols.map((c) => (c.at < 0 ? null : c.values[c.at]));
+    const [h, m, s] = [this.hours, this.minutes, this.seconds].map((c) =>
+      !c || c.at < 0 ? null : c.values[c.at],
+    );
     if (h === null && m === null && s === null) return null;
     if (h === null) return undefined;
     const pm = this.period ? this.period.at === 1 : false;
@@ -96,10 +117,9 @@ export class TimeWheel {
     }
     const h = Math.floor(secs / 3600);
     const hour = this.o.hour12 ? h % 12 || 12 : h;
-    const [hc, mc, sc] = this.cols;
-    this.pick(hc, hc.values.indexOf(hour), false);
-    this.pick(mc, Math.floor(secs / 60) % 60, false);
-    this.pick(sc, secs % 60, false);
+    this.pick(this.hours, this.hours.values.indexOf(hour), false);
+    this.pick(this.minutes, Math.floor(secs / 60) % 60, false);
+    if (this.seconds) this.pick(this.seconds, secs % 60, false);
     if (this.period) this.pick(this.period, h >= 12 ? 1 : 0, false);
   }
 

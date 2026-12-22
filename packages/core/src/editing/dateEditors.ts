@@ -306,7 +306,7 @@ function buildEditor<T>(p: EditorParams<T>, mode: Mode, opts: DateEditorOptions)
   else cal.setValue(ends[0]);
   if (time && !ends[0]) cal.setTime(0, 0);
 
-  // the grid saves when the focus leaves the editor; the calendar's time boxes count as in it
+  // the grid saves when the focus leaves the editor; the calendar's time columns count as in it
   const ownContains = wrap.contains.bind(wrap);
   wrap.contains = (node: Node | null) => ownContains(node) || (!!node && cal.el.contains(node));
 

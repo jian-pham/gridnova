@@ -217,9 +217,7 @@ describe('dateTimeEditor', () => {
     expect(cal()).not.toBeNull();
     // the cell's text box is untouched until OK or Enter
     expect(box().value).toBe('01/15/2024 09:30');
-    const hours = cal()!.querySelector<HTMLInputElement>('.gn-cal-hours')!;
-    hours.value = '16';
-    hours.dispatchEvent(new Event('change'));
+    cal()!.querySelector<HTMLElement>('.gn-cal-hours [data-value="16"]')!.click();
     expect(box().value).toBe('01/15/2024 09:30');
     key('Enter');
     expect(grid.getValue(1, 'at')).toBe('2024-01-18T16:30');
@@ -262,13 +260,13 @@ describe('dateTimeEditor', () => {
     expect(grid.getValue(1, 'at')).toBe('2024-01-25T07:05');
   });
 
-  it('Now and Clear, then Cancel and OK; OK saves the day and a time still being typed', () => {
+  it('Now and Clear, then Cancel and OK; OK saves the day and the time picked', () => {
     make();
     grid.startEditing(0, 1);
     const foot = [...cal()!.querySelectorAll('.gn-cal-foot button')].map((b) => b.className);
     expect(foot).toEqual(['gn-cal-today gn-cal-now', 'gn-cal-clear', 'gn-cal-cancel', 'gn-cal-ok']);
     day('2024-01-20').click();
-    cal()!.querySelector<HTMLInputElement>('.gn-cal-minutes')!.value = '05';
+    cal()!.querySelector<HTMLElement>('.gn-cal-minutes [data-value="5"]')!.click();
     cal()!.querySelector<HTMLButtonElement>('.gn-cal-ok')!.click();
     expect(grid.isEditing).toBe(false);
     expect(grid.getValue(1, 'at')).toBe('2024-01-20T09:05');
@@ -300,15 +298,15 @@ describe('dateTimeEditor', () => {
     expect(cal()!.querySelector('.gn-cal-ok')).toBeNull();
   });
 
-  it('keeps a Date a Date; the time boxes keep the editor open; Enter there saves', async () => {
+  it('keeps a Date a Date; the time columns keep the editor open; Enter there saves', async () => {
     make();
     grid.startEditing(1, 1);
     expect(box().value).toBe('03/02/2024 18:00');
-    const minutes = cal()!.querySelector<HTMLInputElement>('.gn-cal-minutes')!;
+    const minutes = cal()!.querySelector<HTMLElement>('.gn-cal-minutes')!;
     minutes.focus();
     await new Promise((r) => setTimeout(r, 0));
     expect(grid.isEditing).toBe(true);
-    minutes.value = '45';
+    minutes.querySelector<HTMLElement>('[data-value="45"]')!.click();
     minutes.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(grid.isEditing).toBe(false);
     expect(grid.getValue(2, 'at')).toEqual(new Date(2024, 2, 2, 18, 45));
