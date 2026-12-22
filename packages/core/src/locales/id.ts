@@ -427,6 +427,7 @@ export const id: LocaleText = {
   timelineLate: 'mulai terlalu awal',
   timelineLinkFrom: 'Seret ke tugas yang menunggu tugas ini',
   timelineRemoveLink: 'Hapus tautan {from} → {to}',
+  timelineCritical: 'kritis',
 };
 
 /** For the `locale` option: numbers and dates as written in Indonesia. */

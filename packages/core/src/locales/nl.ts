@@ -428,6 +428,7 @@ export const nl: LocaleText = {
   timelineLate: 'begint te vroeg',
   timelineLinkFrom: 'Sleep naar de taak die op deze wacht',
   timelineRemoveLink: 'Koppeling {from} → {to} verwijderen',
+  timelineCritical: 'kritiek',
 };
 
 /** For the `locale` option: numbers and dates as written in the Netherlands. */

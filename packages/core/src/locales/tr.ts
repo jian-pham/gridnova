@@ -427,6 +427,7 @@ export const tr: LocaleText = {
   timelineLate: 'çok erken başlıyor',
   timelineLinkFrom: 'Bunu bekleyen göreve sürükleyin',
   timelineRemoveLink: '{from} → {to} bağlantısını kaldır',
+  timelineCritical: 'kritik',
 };
 
 /** For the `locale` option: numbers and dates as written in Turkey. */

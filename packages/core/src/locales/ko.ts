@@ -427,6 +427,7 @@ export const ko: LocaleText = {
   timelineLate: '너무 일찍 시작함',
   timelineLinkFrom: '이 작업을 기다리는 작업으로 끌기',
   timelineRemoveLink: '연결 {from} → {to} 삭제',
+  timelineCritical: '주요 경로',
 };
 
 /** For the `locale` option: numbers and dates as written in Korea. */

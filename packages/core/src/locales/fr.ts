@@ -429,6 +429,7 @@ export const fr: LocaleText = {
   timelineLate: 'commence trop tôt',
   timelineLinkFrom: 'Faites glisser vers la tâche qui attend celle-ci',
   timelineRemoveLink: 'Supprimer le lien {from} → {to}',
+  timelineCritical: 'critique',
 };
 
 /** For the `locale` option: numbers and dates as written in France. */

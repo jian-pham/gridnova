@@ -429,6 +429,7 @@ export const ptBR: LocaleText = {
   timelineLate: 'começa cedo demais',
   timelineLinkFrom: 'Arraste até a tarefa que espera por esta',
   timelineRemoveLink: 'Remover vínculo {from} → {to}',
+  timelineCritical: 'crítica',
 };
 
 /** For the `locale` option: numbers and dates as written in Brazil. */

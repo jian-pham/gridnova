@@ -430,6 +430,7 @@ export const vi: LocaleText = {
   timelineLate: 'bắt đầu quá sớm',
   timelineLinkFrom: 'Kéo tới công việc phải chờ công việc này',
   timelineRemoveLink: 'Xóa liên kết {from} → {to}',
+  timelineCritical: 'thuộc đường găng',
 };
 
 /** For the `locale` option: numbers and dates as written in Vietnam. */
