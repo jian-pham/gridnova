@@ -822,9 +822,11 @@ export interface ColumnDef<T = RowData> {
   timeline?: TimelineOptions<T>;
   /**
    * Options of `renderer: 'scheduler'` (the scheduler module): each row is a resource with
-   * many events on a time axis.
+   * many events on a time axis. Its callbacks take the app's own event type
+   * (`(m: Meeting) => …`); write `satisfies SchedulerOptions<Meeting>` to have them checked.
    */
-  scheduler?: SchedulerOptions;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  scheduler?: SchedulerOptions<any>;
 
   // ---- cell style and content
   /** Classes added to the column's cells: a string, or a function of the cell. */

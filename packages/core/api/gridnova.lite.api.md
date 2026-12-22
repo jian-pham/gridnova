@@ -544,7 +544,7 @@ export interface ColumnDef<T = RowData> {
     rowDrag?: boolean;
     rowSpan?: (params: CellParams<T>) => number;
     rules?: ValidationRule<T>[];
-    scheduler?: SchedulerOptions;
+    scheduler?: SchedulerOptions<any>;
     slider?: SliderOptions;
     sortable?: boolean;
     sparkline?: SparklineOptions;

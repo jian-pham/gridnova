@@ -27,13 +27,8 @@ export function schedulerKey<T>(
   const browsing = !!current?.browsing;
   const editable = svc.editable(col);
   const at = current ? placed.findIndex((x) => x.event === current.event) : -1;
-  // right to left: → goes back in time
-  const key =
-    g.rtl && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
-      ? e.key === 'ArrowLeft'
-        ? 'ArrowRight'
-        : 'ArrowLeft'
-      : e.key;
+  // the axis runs left to right in either direction of the page: → is always later
+  const key = e.key;
   const take = () => {
     e.preventDefault();
     return true;
