@@ -7664,10 +7664,21 @@ a.gn-file-name:hover {
   outline: none;
 }
 
-.gn-kanban-head:focus-visible,
+/* the part of a header that folds it, named by the title alone; the count is its description */
+.gn-kanban-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border-radius: var(--gn-radius-sm);
+  outline: none;
+}
+
+.gn-kanban-toggle:focus-visible,
 .gn-kanban-swim-fold:focus-visible {
   outline: 2px solid var(--gn-accent);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
 .gn-kanban-title {
@@ -7722,14 +7733,12 @@ a.gn-file-name:hover {
   transform: rotate(45deg);
 }
 
-.gn-kanban-collapsed > .gn-kanban-fold::before,
-.gn-kanban-swim.gn-kanban-collapsed .gn-kanban-fold::before {
+.gn-kanban-collapsed .gn-kanban-fold::before {
   margin-top: 0;
   transform: rotate(-45deg);
 }
 
-.gn-kanban.gn-rtl .gn-kanban-collapsed > .gn-kanban-fold::before,
-.gn-kanban.gn-rtl .gn-kanban-swim.gn-kanban-collapsed .gn-kanban-fold::before {
+.gn-kanban.gn-rtl .gn-kanban-collapsed .gn-kanban-fold::before {
   transform: rotate(135deg);
 }
 
@@ -7740,16 +7749,45 @@ a.gn-file-name:hover {
   width: var(--gn-kanban-collapsed-width);
 }
 
+/* its header keeps the chevron only (the title stays its name, out of sight); the strip under
+   it shows the title on its side and the count */
 .gn-kanban-head.gn-kanban-collapsed {
-  flex-direction: column;
-  justify-content: flex-start;
-  padding: 10px 0;
+  justify-content: center;
+  padding: 8px 0;
   cursor: pointer;
 }
 
-.gn-kanban-head.gn-kanban-collapsed .gn-kanban-title {
+.gn-kanban-head.gn-kanban-collapsed .gn-kanban-toggle {
+  flex: none;
+}
+
+.gn-kanban-head.gn-kanban-collapsed .gn-kanban-title,
+.gn-kanban-head.gn-kanban-collapsed .gn-kanban-count {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gn-kanban-cell.gn-kanban-collapsed {
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.gn-kanban-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto;
+  color: var(--gn-fg);
+  font-weight: 600;
   writing-mode: vertical-rl;
-  max-height: 180px;
+}
+
+.gn-kanban-strip .gn-kanban-title {
+  max-height: 200px;
 }
 
 .gn-kanban-swim + .gn-kanban-swim {
@@ -7757,6 +7795,9 @@ a.gn-file-name:hover {
 }
 
 .gn-kanban-swim-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
@@ -7920,7 +7961,7 @@ a.gn-file-name:hover {
   }
 
   .gn-kanban-card:focus-visible,
-  .gn-kanban-head:focus-visible,
+  .gn-kanban-toggle:focus-visible,
   .gn-kanban-swim-fold:focus-visible,
   .gn-kanban-card.gn-kanban-grabbed {
     outline-color: Highlight;

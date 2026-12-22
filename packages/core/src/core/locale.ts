@@ -434,20 +434,18 @@ export const DEFAULT_LOCALE_TEXT = {
   timelineCritical: 'critical',
   /** The Kanban board's name for screen readers (`createKanban`, unless `label` is given). */
   kanbanBoard: 'Board',
-  /** A Kanban lane header, for screen readers. */
-  kanbanLane: '{lane}, {count} cards',
-  /** A Kanban lane header with a work-in-progress limit, for screen readers. */
-  kanbanLaneLimit: '{lane}, {count} of {limit} cards',
-  /** A Kanban lane header holding more cards than its limit, for screen readers. */
-  kanbanLaneOver: '{lane}, {count} of {limit} cards, over the limit',
+  /** The card count of a Kanban lane or swimlane, read with its header. */
+  kanbanCount: '{count} cards',
+  /** The card count of a Kanban lane with a work-in-progress limit, read with its header. */
+  kanbanCountLimit: '{count} of {limit} cards',
+  /** The card count of a Kanban lane holding more cards than its limit, read with its header. */
+  kanbanCountOver: '{count} of {limit} cards, over the limit',
   /** The tip of a Kanban lane header that collapses it. */
   kanbanCollapse: 'Collapse {lane}',
   /** The tip of a collapsed Kanban lane header. */
   kanbanExpand: 'Expand {lane}',
   /** A lane within a swimlane: the name of its list of cards. */
   kanbanCell: '{lane}, {swimlane}',
-  /** A Kanban swimlane header, for screen readers. */
-  kanbanSwimlane: '{swimlane}, {count} cards',
   /** How to move a Kanban card from the keyboard, read with the focused card. */
   kanbanHelp:
     'Press Space to pick the card up, the arrow keys to move it, Space to drop it and Escape to cancel.',

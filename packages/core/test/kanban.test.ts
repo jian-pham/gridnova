@@ -50,6 +50,10 @@ afterEach(() => {
 });
 
 const heads = () => [...host.querySelectorAll<HTMLElement>('.gn-kanban-head')];
+/** The focusable part of each lane header: named by the title, described by the count. */
+const toggles = () => [...host.querySelectorAll<HTMLElement>('.gn-kanban-toggle')];
+const description = (el: Element) =>
+  document.getElementById(el.getAttribute('aria-describedby')!)!.textContent;
 const cells = () => [...host.querySelectorAll<HTMLElement>('.gn-kanban-cell')];
 const cardsIn = (cell: HTMLElement) =>
   [...cell.querySelectorAll<HTMLElement>('.gn-kanban-card')].map(
@@ -162,7 +166,11 @@ describe('createKanban', () => {
     expect(card(4).querySelectorAll('.gn-kanban-field')).toHaveLength(1);
     // counts in the headers
     expect(heads()[0].querySelector('.gn-kanban-count')!.textContent).toBe('3');
-    expect(heads()[0].getAttribute('aria-label')).toBe('todo, 3 cards');
+    // named by what is seen (WCAG 2.5.3), the count as its description
+    expect(toggles()[0].getAttribute('aria-label')).toBeNull();
+    expect(toggles()[0].textContent).toBe('todo');
+    expect(toggles()[0].getAttribute('role')).toBe('button');
+    expect(description(toggles()[0])).toBe('3 cards');
   });
 
   it('takes lanes in the order given, with titles; cards of no lane are kept but not shown', () => {
@@ -172,7 +180,13 @@ describe('createKanban', () => {
         { id: 'todo', title: 'To do' },
       ],
     });
-    expect(heads().map((h) => h.textContent)).toEqual(['Done1', 'To do3']);
+    expect(
+      heads().map(
+        (h) =>
+          h.querySelector('.gn-kanban-title')!.textContent! +
+          h.querySelector('.gn-kanban-count')!.textContent,
+      ),
+    ).toEqual(['Done1', 'To do3']);
     expect(host.querySelectorAll('.gn-kanban-card')).toHaveLength(4);
     expect(b.getData().map((r) => r.id)).toEqual([4, 1, 2, 5, 3]);
   });
@@ -253,8 +267,9 @@ describe('createKanban', () => {
     const [todo, doing] = heads();
     expect(todo.querySelector('.gn-kanban-count')!.textContent).toBe('3 / 2');
     expect(todo.classList.contains('gn-kanban-over')).toBe(true);
-    expect(todo.getAttribute('aria-label')).toBe('todo, 3 of 2 cards, over the limit');
-    expect(doing.getAttribute('aria-label')).toBe('doing, 1 of 3 cards');
+    expect(description(toggles()[0])).toBe('3 of 2 cards, over the limit');
+    expect(description(toggles()[1])).toBe('1 of 3 cards');
+    expect(doing.classList.contains('gn-kanban-over')).toBe(false);
     expect(b.getLanes()).toEqual([
       { id: 'todo', title: 'todo', limit: 2, count: 3, overLimit: true, collapsed: false },
       { id: 'doing', title: 'doing', limit: 3, count: 1, overLimit: false, collapsed: false },
@@ -264,12 +279,17 @@ describe('createKanban', () => {
 
   it('collapses lanes from options, the handle, a click and the keyboard', () => {
     const b = make({ lanes: [{ id: 'todo' }, { id: 'doing', collapsed: true }, { id: 'done' }] });
-    const doing = () => heads()[1];
-    expect(doing().classList.contains('gn-kanban-collapsed')).toBe(true);
+    const doing = () => toggles()[1];
+    expect(heads()[1].classList.contains('gn-kanban-collapsed')).toBe(true);
     expect(doing().getAttribute('aria-expanded')).toBe('false');
     expect(cellOf('doing').querySelector('.gn-kanban-card')).toBeNull();
     expect(cellOf('doing').getAttribute('role')).toBeNull();
-    doing().click();
+    // the strip shows the title and count, and a press on it opens the lane
+    expect(cellOf('doing').querySelector('.gn-kanban-strip')!.textContent).toBe('doing1');
+    cellOf('doing').click();
+    expect(doing().getAttribute('aria-expanded')).toBe('true');
+    b.toggleLane('doing');
+    heads()[1].click();
     expect(doing().getAttribute('aria-expanded')).toBe('true');
     expect(cardsIn(cellOf('doing'))).toEqual(['Build API']);
     // a click on an open header's title does nothing; its chevron folds it
@@ -352,7 +372,7 @@ describe('createKanban', () => {
   it('speaks the language of localeText', () => {
     make({ localeText: viText });
     expect(host.querySelector('.gn-kanban')!.getAttribute('aria-label')).toBe('Bảng');
-    expect(heads()[0].getAttribute('aria-label')).toBe('todo, 3 thẻ');
+    expect(description(toggles()[0])).toBe('3 thẻ');
     card(1).focus();
     key(card(1), ' ');
     expect(live()).toBe('Đã nhấc Write spec: todo, vị trí 1 trên 3.');
@@ -389,9 +409,9 @@ describe('keyboard', () => {
     key(focused(), 'ArrowRight');
     expect(focused()).toBe(card(4));
     key(focused(), 'ArrowUp');
-    expect(focused()).toBe(heads()[2]);
+    expect(focused()).toBe(toggles()[2]);
     key(focused(), 'ArrowLeft');
-    expect(focused()).toBe(heads()[1]);
+    expect(focused()).toBe(toggles()[1]);
     key(focused(), 'ArrowDown');
     expect(focused()).toBe(card(3));
     key(focused(), 'ArrowLeft');
@@ -519,7 +539,7 @@ describe('keyboard', () => {
     key(card(2), ' ');
     expect(card(2).classList.contains('gn-kanban-grabbed')).toBe(false);
     expect(card(2).getAttribute('aria-describedby')).toBeNull();
-    expect(card(1).getAttribute('aria-describedby')).toBe(host.querySelector('.gn-kanban-sr')!.id);
+    expect(card(1).getAttribute('aria-describedby')).toBe(host.querySelector('.gn-kanban > .gn-kanban-sr')!.id);
   });
 
   it('does nothing with draggable: false', () => {
@@ -542,7 +562,9 @@ describe('swimlanes', () => {
     expect(cardsIn(cellOf('todo', 'B'))).toEqual(['Draw screens']);
     expect(cellOf('todo', 'A').getAttribute('aria-label')).toBe('todo, Team A');
     const fold = swims()[0].querySelector<HTMLButtonElement>('.gn-kanban-swim-fold')!;
-    expect(fold.getAttribute('aria-label')).toBe('Team A, 3 cards');
+    expect(fold.getAttribute('aria-label')).toBeNull();
+    expect(fold.textContent).toBe('Team A');
+    expect(description(fold)).toBe('3 cards');
     fold.click();
     expect(swims()[0].classList.contains('gn-kanban-collapsed')).toBe(true);
     expect(cellOf('todo', 'A')).toBeUndefined();

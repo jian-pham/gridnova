@@ -1152,13 +1152,12 @@ export const DEFAULT_LOCALE_TEXT: {
     timelineRemoveLink: string;
     timelineCritical: string;
     kanbanBoard: string;
-    kanbanLane: string;
-    kanbanLaneLimit: string;
-    kanbanLaneOver: string;
+    kanbanCount: string;
+    kanbanCountLimit: string;
+    kanbanCountOver: string;
     kanbanCollapse: string;
     kanbanExpand: string;
     kanbanCell: string;
-    kanbanSwimlane: string;
     kanbanHelp: string;
     kanbanPickedUp: string;
     kanbanMovedTo: string;

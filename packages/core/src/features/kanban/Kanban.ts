@@ -359,11 +359,21 @@ export function createKanban<R = Record<string, unknown>>(
   const isRtl = (): boolean =>
     opts.rtl ?? container.closest('[dir]')?.getAttribute('dir') === 'rtl';
 
+  /** Gives `target` a description: a hidden text in `parent`. */
+  let described = 0;
+  const describe = (target: HTMLElement, parent: HTMLElement, description: string): void => {
+    const d = el('span', 'gn-kanban-sr', parent);
+    d.id = `gn-kanban-${n}-d${++described}`;
+    d.textContent = description;
+    target.setAttribute('aria-describedby', d.id);
+  };
+
   function render(): void {
     if (destroyed) return;
     const focused = root.contains(document.activeElement) && document.activeElement !== root;
     const { scrollLeft, scrollTop } = scroller;
     clear(scroller);
+    described = 0;
     root.className = ['gn-kanban', opts.theme ?? '', isRtl() ? 'gn-rtl' : '']
       .filter(Boolean)
       .join(' ');
@@ -383,22 +393,29 @@ export function createKanban<R = Record<string, unknown>>(
       const collapsed = laneCollapsed.has(lane.key);
       const head = el('div', 'gn-kanban-head', heads);
       head.dataset.lane = lane.key;
-      head.setAttribute('role', 'button');
-      head.tabIndex = -1;
-      head.setAttribute('aria-expanded', String(!collapsed));
       if (collapsed) head.classList.add('gn-kanban-collapsed');
       if (over) head.classList.add('gn-kanban-over');
-      el('span', 'gn-kanban-fold', head).setAttribute('aria-hidden', 'true');
-      el('span', 'gn-kanban-title', head).textContent = lane.title;
+      // the toggle is named by its title alone (what is seen); the count is its description
+      const toggle = el('span', 'gn-kanban-toggle', head);
+      toggle.dataset.lane = lane.key;
+      toggle.setAttribute('role', 'button');
+      toggle.tabIndex = -1;
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      toggle.title = text(collapsed ? 'kanbanExpand' : 'kanbanCollapse', { lane: lane.title });
+      el('span', 'gn-kanban-fold', toggle).setAttribute('aria-hidden', 'true');
+      el('span', 'gn-kanban-title', toggle).textContent = lane.title;
       const badge = el('span', 'gn-kanban-count', head);
       badge.textContent = lane.limit != null ? `${num(count)} / ${num(lane.limit)}` : num(count);
       badge.setAttribute('aria-hidden', 'true');
-      const vars = { lane: lane.title, count: num(count), limit: num(lane.limit ?? 0) };
-      head.setAttribute(
-        'aria-label',
-        text(lane.limit == null ? 'kanbanLane' : over ? 'kanbanLaneOver' : 'kanbanLaneLimit', vars),
+      const vars = { count: num(count), limit: num(lane.limit ?? 0) };
+      describe(
+        toggle,
+        head,
+        text(
+          lane.limit == null ? 'kanbanCount' : over ? 'kanbanCountOver' : 'kanbanCountLimit',
+          vars,
+        ),
       );
-      head.title = text(collapsed ? 'kanbanExpand' : 'kanbanCollapse', { lane: lane.title });
     }
 
     for (const swim of swims ?? [null]) {
@@ -413,13 +430,10 @@ export function createKanban<R = Record<string, unknown>>(
         el('span', 'gn-kanban-fold', btn).setAttribute('aria-hidden', 'true');
         el('span', 'gn-kanban-title', btn).textContent = swim.title;
         const count = rows.filter((r) => laneOf(r) && swimOf(r) === swim).length;
-        const badge = el('span', 'gn-kanban-count', btn);
+        const badge = el('span', 'gn-kanban-count', shead);
         badge.textContent = num(count);
         badge.setAttribute('aria-hidden', 'true');
-        btn.setAttribute(
-          'aria-label',
-          text('kanbanSwimlane', { swimlane: swim.title, count: num(count) }),
-        );
+        describe(btn, shead, text('kanbanCount', { count: num(count) }));
         if (collapsed) {
           section.classList.add('gn-kanban-collapsed');
           continue;
@@ -431,7 +445,13 @@ export function createKanban<R = Record<string, unknown>>(
         cell.dataset.lane = lane.key;
         cell.dataset.swim = swim?.key ?? '';
         if (laneCollapsed.has(lane.key)) {
+          // a strip with the title on its side; the header's toggle is what the keyboard uses
           cell.classList.add('gn-kanban-collapsed');
+          const strip = el('div', 'gn-kanban-strip', cell);
+          strip.setAttribute('aria-hidden', 'true');
+          strip.title = text('kanbanExpand', { lane: lane.title });
+          el('span', 'gn-kanban-title', strip).textContent = lane.title;
+          el('span', 'gn-kanban-count', strip).textContent = num(laneCount(lane));
           continue;
         }
         cell.setAttribute('role', 'list');
@@ -451,7 +471,7 @@ export function createKanban<R = Record<string, unknown>>(
 
   const cards = (): HTMLElement[] => [...scroller.querySelectorAll<HTMLElement>('.gn-kanban-card')];
   const headEl = (laneKey: string): HTMLElement | undefined =>
-    [...scroller.querySelectorAll<HTMLElement>('.gn-kanban-head')].find(
+    [...scroller.querySelectorAll<HTMLElement>('.gn-kanban-toggle')].find(
       (h) => h.dataset.lane === laneKey,
     );
   const cardEl = (key: string): HTMLElement | undefined =>
@@ -463,13 +483,13 @@ export function createKanban<R = Record<string, unknown>>(
 
   /** Gives the tab stop to the active card or header (or the first card, or first header). */
   function rove(): void {
-    const items = [...scroller.querySelectorAll<HTMLElement>('.gn-kanban-card, .gn-kanban-head')];
+    const items = [...scroller.querySelectorAll<HTMLElement>('.gn-kanban-card, .gn-kanban-toggle')];
     for (const i of items) i.tabIndex = -1;
     const target =
       (active.card !== undefined && cardEl(active.card)) ||
       (active.lane !== undefined && headEl(active.lane)) ||
       cards()[0] ||
-      scroller.querySelector<HTMLElement>('.gn-kanban-head');
+      scroller.querySelector<HTMLElement>('.gn-kanban-toggle');
     if (target) target.tabIndex = 0;
   }
 
@@ -674,9 +694,9 @@ export function createKanban<R = Record<string, unknown>>(
       carryKey(e);
       return;
     }
-    const item = closest(e.target, '.gn-kanban-card, .gn-kanban-head', scroller);
+    const item = closest(e.target, '.gn-kanban-card, .gn-kanban-toggle', scroller);
     if (!item || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (item.classList.contains('gn-kanban-head')) {
+    if (item.classList.contains('gn-kanban-toggle')) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         toggleLane(item.dataset.lane!);
@@ -695,7 +715,7 @@ export function createKanban<R = Record<string, unknown>>(
   });
 
   listeners.on<FocusEvent>(root, 'focusin', (e) => {
-    const item = closest(e.target, '.gn-kanban-card, .gn-kanban-head', scroller);
+    const item = closest(e.target, '.gn-kanban-card, .gn-kanban-toggle', scroller);
     if (!item || moving) return;
     active =
       item.dataset.id !== undefined ? { card: item.dataset.id } : { lane: item.dataset.lane };
@@ -715,6 +735,11 @@ export function createKanban<R = Record<string, unknown>>(
     const swimBtn = closest(e.target, '.gn-kanban-swim-fold', scroller);
     if (swimBtn) {
       toggleSwimlane(swimBtn.closest<HTMLElement>('.gn-kanban-swim')!.dataset.swim!);
+      return;
+    }
+    const strip = closest(e.target, '.gn-kanban-cell.gn-kanban-collapsed', scroller);
+    if (strip) {
+      toggleLane(strip.dataset.lane!);
       return;
     }
     const head = closest(e.target, '.gn-kanban-head', scroller);
