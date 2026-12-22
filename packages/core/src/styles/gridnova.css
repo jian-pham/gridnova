@@ -3831,18 +3831,23 @@ gn-chart {
   align-items: center;
   overflow: hidden;
   border-radius: var(--gn-radius-sm);
-  background: color-mix(in srgb, var(--gn-timeline-color) 55%, var(--gn-bg));
-  color: var(--gn-accent-fg);
+  /* the full colour under the text: a tint, or a darker part done, failed contrast in some themes */
+  background: var(--gn-timeline-color);
+  /* a row's own colour brings its own text colour (`--gn-timeline-text`, set by the renderer) */
+  color: var(--gn-timeline-text, var(--gn-accent-fg));
   font-size: var(--gn-header-font-size);
   line-height: 1;
 }
 
+/* the part done: a strip along the bottom in the text's colour, so it shows in every theme
+   without changing what the text sits on */
 .gn-timeline-done {
   position: absolute;
-  top: 0;
   bottom: 0;
   left: 0;
-  background: var(--gn-timeline-color);
+  height: 3px;
+  background: currentColor;
+  opacity: 0.85;
 }
 
 .gn-timeline-text {

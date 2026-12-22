@@ -11,11 +11,14 @@ import { nameOf, parseLinks, predecessorIds, type LinkType } from './fields';
 import { isLate } from './linkMath';
 import { canLinkTo, removeLink } from './linkEdit';
 import { criticalLink, criticalOf } from './critical';
+import { DOT, connectorLeft, linkable } from './bar';
 import { calendarOf, toWorkSpan } from './calendar';
 
 export { predecessorIds };
 
 const SVG = 'http://www.w3.org/2000/svg';
+/** Clip paths made, for unique ids in the page. */
+let clips = 0;
 /** How far an arrow runs out of a bar before it turns, in pixels. */
 const STUB = 8;
 /** Half the width of a milestone's diamond: arrows meet its points, not its middle. */
@@ -113,6 +116,7 @@ export class TimelineLinks<T> {
         layer,
         col,
         links,
+        [r0, r1],
         (lo, hi) => hi >= r0 && lo < r1,
         (i) => heights.top(i) - top,
       );
@@ -131,6 +135,7 @@ export class TimelineLinks<T> {
       layer,
       col,
       links,
+      [0, frozen],
       (lo) => lo < frozen,
       (i) => (i < frozen ? heights.top(i) : heights.top(i) - scrolled),
     );
@@ -144,6 +149,7 @@ export class TimelineLinks<T> {
     layer: SVGSVGElement,
     col: Column<T>,
     links: Link<T>[],
+    rows: [number, number],
     shown: (lo: number, hi: number) => boolean,
     rowTop: (i: number) => number,
   ): void {
@@ -158,6 +164,7 @@ export class TimelineLinks<T> {
     const critical = criticalOf(g, col);
     const cal = calendarOf(o);
     layer.replaceChildren();
+    const clip = this.dotHoles(layer, col, rows, x, rowTop);
     for (const link of links) {
       const lo = Math.min(link.fromIndex, link.toIndex);
       const hi = Math.max(link.fromIndex, link.toIndex);
@@ -225,11 +232,52 @@ export class TimelineLinks<T> {
         const hit = document.createElementNS(SVG, 'path');
         hit.setAttribute('class', 'gn-timeline-link-hit');
         hit.setAttribute('d', d);
+        if (clip) hit.setAttribute('clip-path', `url(#${clip})`);
         hit.dataset.from = link.from.id;
         hit.dataset.to = link.to.id;
         arrow.appendChild(hit);
       }
     }
+  }
+
+  /**
+   * The bars' connector dots, cut out of where the arrows can be pressed: an arrow leaves its
+   * task where the dot is, and its wide pressable stroke would take the dot's presses (the
+   * rows sit under this layer). A clip path with a hole over each dot drawn in `rows`; null
+   * when no dots are drawn. Returns the clip path's id.
+   */
+  private dotHoles(
+    layer: SVGSVGElement,
+    col: Column<T>,
+    [from, to]: [number, number],
+    x: (n: number) => number,
+    rowTop: (i: number) => number,
+  ): string | null {
+    const { g } = this;
+    const o = col.def.timeline!;
+    if (!linkable(g, col)) return null;
+    const pad = 2;
+    let d = `M-9999 -9999H9999V9999H-9999z`;
+    for (let i = from; i < to; i++) {
+      const node = g.display.rows[i];
+      const span = node && spanOf(o, node);
+      if (!span || span.summary) continue;
+      const left = connectorLeft(span, x, col.width) - pad;
+      const top = rowTop(i) + g.heights.heightOf(i) / 2 - DOT / 2 - pad;
+      d += `M${left} ${top}h${DOT + 2 * pad}v${DOT + 2 * pad}h${-(DOT + 2 * pad)}z`;
+    }
+    // one id per layer, kept across draws
+    const id = (layer.dataset.clip ??= `gn-timeline-dots-${++clips}`);
+    const defs = document.createElementNS(SVG, 'defs');
+    const clipPath = document.createElementNS(SVG, 'clipPath');
+    clipPath.id = id;
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('clip-rule', 'evenodd');
+    clipPath.appendChild(path);
+    defs.appendChild(clipPath);
+    layer.appendChild(defs);
+    return id;
   }
 
   /** A press on an arrow opens its menu: Remove link. */
