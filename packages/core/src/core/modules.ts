@@ -8,7 +8,7 @@
 // The `gridnova` entry registers every module; `gridnova/lite` registers those it has
 // always held (the row form); the display grid (src/display.ts) registers none.
 import type { GridCore } from './GridCore';
-import type { DateFactory, EditorFactory, RowData } from '../types';
+import type { DateFactory, EditorFactory, RowData, RowNode } from '../types';
 import type { NamedRenderer } from '../ui/sparkline';
 import type { Column } from '../model/ColumnModel';
 import type { CellRendererResult } from '../types/column';
@@ -47,7 +47,8 @@ export type GridModuleName =
   | 'filterMenu'
   | 'editors'
   | 'renderers'
-  | 'timeline';
+  | 'timeline'
+  | 'scheduler';
 
 /** The version of the module contract this core speaks. A module of another one is refused. */
 export const MODULE_CONTRACT = 1;
@@ -91,7 +92,23 @@ export interface ModuleContributions {
   headers?: Readonly<Record<string, NamedHeader>>;
   /** The grid's own controls, used where the app gives none (`components`). */
   controls?: Readonly<{ date?: DateFactory }>;
+  /**
+   * Row heights by renderer name: a row is at least as tall as each displayed column of one
+   * of these renderers asks (the scheduler's stacked events). Call `heights.invalidate()`
+   * when what they read changes.
+   */
+  rowHeights?: Readonly<Record<string, NamedRowHeight>>;
 }
+
+/**
+ * The height a module's column asks for a row, in pixels, or undefined for the grid's own.
+ * Called for every displayed row whenever the grid works out the row positions.
+ */
+export type NamedRowHeight = <T>(
+  g: GridCore<T>,
+  col: Column<T>,
+  node: RowNode<T>,
+) => number | undefined;
 
 /** A header that a module draws for the columns of one of its renderers. */
 export type NamedHeader = <T>(g: GridCore<T>, col: Column<T>) => CellRendererResult;
@@ -224,6 +241,7 @@ const IMPORT: Record<GridModuleName, [string, string]> = {
   editors: ['editorsModule', 'editors'],
   renderers: ['renderersModule', 'renderers'],
   timeline: ['timelineModule', 'timeline'],
+  scheduler: ['schedulerModule', 'scheduler'],
 };
 
 /** What each module does, for error messages. */
@@ -260,6 +278,7 @@ const FEATURE: Record<GridModuleName, string> = {
     'the calendar and the rich editors (datetime, daterange, time, multiselect, treeselect, file, rating, slider)',
   renderers: 'the renderers by name (rating, progress, image, avatar, tags, file, treeselect)',
   timeline: "the Gantt timeline column (renderer: 'timeline')",
+  scheduler: "the resource scheduler column (renderer: 'scheduler')",
 };
 
 /** The error thrown when a feature's module is not registered. It names the import to add. */

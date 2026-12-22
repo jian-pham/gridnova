@@ -432,6 +432,106 @@ export const DEFAULT_LOCALE_TEXT = {
   timelineRemoveLink: 'Remove link {from} → {to}',
   /** A timeline bar on the critical path (`criticalPath`), for screen readers. */
   timelineCritical: 'critical',
+  // ---- the event calendar (createCalendar)
+  /** The calendar's name for screen readers. */
+  eventCalCalendar: 'Calendar',
+  /** The header button that shows the previous month, week, day or agenda span. */
+  eventCalPrev: 'Previous',
+  /** The header button that shows the next month, week, day or agenda span. */
+  eventCalNext: 'Next',
+  /** The header button that goes to today. */
+  eventCalToday: 'Today',
+  /** The view buttons. */
+  eventCalMonth: 'Month',
+  eventCalWeek: 'Week',
+  eventCalDay: 'Day',
+  eventCalAgenda: 'Agenda',
+  /** The name of the group of view buttons. */
+  eventCalViews: 'Views',
+  /** The all-day row of the week and day views, and an all-day event's time. */
+  eventCalAllDay: 'All day',
+  /** The button of a month cell with more events than it shows. */
+  eventCalMore: '+{count} more',
+  /** That button's name for screen readers. */
+  eventCalShowDay: 'Show all events on {date}',
+  eventCalNoEvents: 'No events',
+  /** A month cell's event count, for screen readers. */
+  eventCalOneEvent: '1 event',
+  eventCalEvents: '{count} events',
+  /** The buttons of an event's popover that move it by a day (month) or a slot (week, day). */
+  eventCalEarlier: 'Move earlier',
+  eventCalLater: 'Move later',
+  eventCalPrevDay: 'Move to the previous day',
+  eventCalNextDay: 'Move to the next day',
+  eventCalEndEarlier: 'End earlier',
+  eventCalEndLater: 'End later',
+  eventCalClose: 'Close',
+  /** Read out after a move or a resize. */
+  eventCalMoved: '{title} moved to {when}',
+  eventCalResized: '{title} changed to {when}',
+  /** Read out when `onEventChange` refused a change. */
+  eventCalRefused: '{title} was not changed',
+  /** Read out when Escape stopped a drag. */
+  eventCalCancelled: 'Move cancelled',
+  /** Read out after days or time slots were selected. */
+  eventCalSelected: 'Selected {when}',
+  eventCalLoading: 'Loading events…',
+  eventCalLoadFailed: 'Events could not be loaded',
+  /** The line at the current time in the week and day views. */
+  eventCalNow: 'Current time',
+  /** The title of an event without one. */
+  eventCalUntitled: 'Untitled event',
+  /** The menu item of a scheduler row that adds an event there (empty space, or the menu key). */
+  schedulerNew: 'New event',
+  /** The menu item of a scheduler event that moves it one snap earlier. */
+  schedulerEarlier: 'Earlier',
+  /** The menu item of a scheduler event that moves it one snap later. */
+  schedulerLater: 'Later',
+  /** The menu item of a scheduler event that makes it one snap longer. */
+  schedulerLonger: 'Longer',
+  /** The menu item of a scheduler event that makes it one snap shorter. */
+  schedulerShorter: 'Shorter',
+  /** The menu item of a scheduler event that moves it to the row above or below. */
+  schedulerMoveTo: 'Move to {resource}',
+  /** The menu item of a scheduler event that removes it. */
+  schedulerDelete: 'Delete event',
+  /** Read out after a scheduler event was added. */
+  schedulerAdded: 'added',
+  /** Read out after a scheduler event was removed. */
+  schedulerRemoved: 'removed',
+  /** Read out with the scheduler event the keyboard goes to: its place among the row's events. */
+  schedulerEventOf: '{index} of {count}',
+  /** Read out when Enter is pressed on a scheduler row without events. */
+  schedulerNoEvents: 'No events',
+  /** The Kanban board's name for screen readers (`createKanban`, unless `label` is given). */
+  kanbanBoard: 'Board',
+  /** The card count of a Kanban lane or swimlane, read with its header. */
+  kanbanCount: '{count} cards',
+  /** The card count of a Kanban lane with a work-in-progress limit, read with its header. */
+  kanbanCountLimit: '{count} of {limit} cards',
+  /** The card count of a Kanban lane holding more cards than its limit, read with its header. */
+  kanbanCountOver: '{count} of {limit} cards, over the limit',
+  /** The tip of a Kanban lane header that collapses it. */
+  kanbanCollapse: 'Collapse {lane}',
+  /** The tip of a collapsed Kanban lane header. */
+  kanbanExpand: 'Expand {lane}',
+  /** A lane within a swimlane: the name of its list of cards. */
+  kanbanCell: '{lane}, {swimlane}',
+  /** How to move a Kanban card from the keyboard, read with the focused card. */
+  kanbanHelp:
+    'Press Space to pick the card up, the arrow keys to move it, Space to drop it and Escape to cancel.',
+  /** Read out when a Kanban card is picked up from the keyboard. */
+  kanbanPickedUp: 'Picked up {card}: {lane}, position {position} of {count}.',
+  /** Read out at each step of a Kanban card carried from the keyboard. */
+  kanbanMovedTo: '{card}: {lane}, position {position} of {count}.',
+  /** Read out when a Kanban card is dropped. */
+  kanbanDropped: 'Dropped {card}: {lane}, position {position} of {count}.',
+  /** Read out when a Kanban card move is cancelled. */
+  kanbanCancelled: 'Move cancelled: {card} is back in {lane}.',
+  /** Read out when the app refuses a Kanban card move (`onCardMove`). */
+  kanbanRefused: '{card} cannot move to {lane}.',
+  /** Read out when a Kanban lane is at its limit and refuses cards (`enforceLimits`). */
+  kanbanLaneFull: '{lane} is full: at most {limit} cards.',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

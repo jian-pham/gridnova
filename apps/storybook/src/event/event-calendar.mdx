@@ -1,0 +1,171 @@
+import { Canvas, Controls, Meta } from '@storybook/addon-docs/blocks';
+import { ApiTable, ApiType } from '../docs/blocks';
+import * as Stories from './event-calendar.stories';
+
+<Meta of={Stories} />
+
+# Event calendar
+
+`createCalendar(element, options)` draws a calendar of events into an element: month, week, day
+and agenda views, a header with previous / today / next, the title and the view buttons. It
+needs no grid. It is in `gridnova` and in `gridnova/modules/calendar`, which loads only the
+calendar.
+
+```ts
+import { createCalendar } from 'gridnova'; // or 'gridnova/modules/calendar'
+
+const calendar = createCalendar(document.querySelector('#team'), {
+  view: 'week',
+  events: [
+    { id: 1, title: 'Planning', start: '2026-03-02T09:00', end: '2026-03-02T10:30' },
+    { id: 2, title: 'Trade fair', start: '2026-03-04', end: '2026-03-06', color: '#0f766e' },
+  ],
+  onEventChange: ({ event }) => api.save(event),
+  onSelect: ({ start, end, allDay }) =>
+    calendar.addEvent({ id: crypto.randomUUID(), title: 'New event', start, end, allDay }),
+});
+```
+
+| Function         | Entry                       | In `gridnova` | In `gridnova/lite` |
+| ---------------- | --------------------------- | ------------- | ------------------ |
+| `createCalendar` | `gridnova/modules/calendar` | yes           | no                 |
+
+## Try it
+
+The main options, live.
+
+<Canvas of={Stories.TryIt} />
+<Controls of={Stories.TryIt} />
+
+## Events
+
+An event is `{ id, title, start, end?, allDay?, color?, editable? }`; fields of your own ride along
+and come back on the object the calendar hands you. Dates are `Date` objects, timestamps or text
+(`'2026-03-02'`, `'2026-03-02T09:30'`).
+
+- **All-day events.** An event whose start (and end) fall on midnight is all-day, unless
+  `allDay: false` says otherwise. Its `end` is the **last day it covers**: `start: '2026-03-04',
+end: '2026-03-06'` takes three days. Without an end it takes one.
+- **Timed events** end at `end`; without one they last `defaultDuration` minutes (60).
+- After a move or a resize the calendar writes `start` and `end` as `Date` objects and sets
+  `allDay`, so an event moved to midnight does not turn into an all-day one.
+
+## Month view
+
+Each week is a row of day cells. An event over several days is one bar across them, cut at the
+week's edges; timed events show a dot, their time and their title. A cell with more events than
+`dayMaxEvents` (3) shows the rest under **+N more**, which opens a popover listing the day's
+events. The week starts on the locale's first day (Sunday in the United States, Monday in most of
+Europe), or on `firstDay`. `fixedWeeks` always shows six weeks.
+
+<Canvas of={Stories.Month} />
+
+## Week and day views
+
+All-day events and timed events of a day or longer sit in the all-day row on top; timed events
+on the time grid below, side by side where they overlap. An event over midnight is drawn in both
+days. `slotMinutes` (30) and `slotHeight` (24 pixels) size the slots, `dayStartHour` and
+`dayEndHour` the hours shown; the grid scrolls to `scrollToHour` (8). `businessHours` leaves
+working hours unshaded (9 to 17, Monday to Friday, by default; `false` shades nothing), and
+`nowIndicator` draws the current time, moved every minute. A column's head goes to that day.
+
+<Canvas of={Stories.Week} />
+<Canvas of={Stories.Day} />
+
+## Agenda view
+
+The days from the view's date (`agendaDays`, 7) that have events, each a heading with a list of
+its events: their time (or "All day") and title.
+
+<Canvas of={Stories.Agenda} />
+
+## Moving, resizing and creating
+
+With `editable` (the default) events are dragged: by days in the month view and the all-day row,
+by slots in the time grid, to another day across. The handle at an all-day bar's end and at a
+timed event's lower edge changes the end. **Escape** cancels a drag. An event with
+`editable: false` stays put.
+
+Each change asks `onEventChange` first. It gets the event as it will be (`event`), as it was
+(`oldEvent`), the new dates and how the user did it (`source`: `'pointer'`, `'keyboard'` or
+`'popover'`). Return `false` to refuse: the event goes back where it was and a screen reader
+hears so. Otherwise the calendar keeps the change; save it on your side from the same callback.
+
+<Canvas of={Stories.Cancellable} />
+
+With `selectable` (the default) dragging over empty days or time slots selects them, and a press
+on one selects it alone; `onSelect` gets the range and whether it is whole days. Its `end` reads
+as `CalendarEvent.end` does (the last selected day for whole days), so the selection can go
+straight to `addEvent`.
+The calendar adds nothing itself: call `addEvent` from `onSelect`, as the demos do.
+
+## Loading events per range
+
+Instead of `events`, give `loadEvents(range)`: it is called with the first moment of the days on
+screen and the moment after the last, each time they change (`next`, `prev`, `setView`,
+`setDate`), and returns the events (or a promise of them). While it runs the calendar says
+"Loading events…" and its body is `aria-busy`. An answer that a newer fetch overtook is dropped.
+On an error `onLoadError` gets it, a short message shows, and the events stay. `refetch()` asks
+again for the same days.
+
+<Canvas of={Stories.Loading} />
+
+## A header of your own
+
+`header: false` hides the header; `prev`, `next`, `today`, `setView` and `setDate` drive the
+calendar from your own buttons, and `onRangeChange` tells you the view, the days and the title
+after each change. `views` picks the view buttons of the built-in header.
+
+<Canvas of={Stories.OwnHeader} />
+
+## Keyboard and screen readers
+
+| Where               | Keys                                   | Does                                                                         |
+| ------------------- | -------------------------------------- | ---------------------------------------------------------------------------- |
+| Month view (a grid) | Arrows, Home, End                      | Move the day focus; into another month shows that month                      |
+|                     | PageUp / PageDown (with Shift: a year) | The same day of the previous or next month                                   |
+|                     | Enter                                  | Opens the day's events in a popover                                          |
+|                     | Shift+arrows, then Space               | Selects days (`onSelect`); Space alone selects the focused day               |
+| An event            | Enter or Space                         | `onEventClick`, then the event's popover                                     |
+|                     | Alt+arrows                             | Moves it: left and right by a day, up and down by a slot (a week in a month) |
+|                     | Alt+Shift+arrows                       | Changes its end the same way                                                 |
+| A popover           | Escape                                 | Closes it; the focus goes back where it was                                  |
+| A drag              | Escape                                 | Cancels it                                                                   |
+
+The month view is an ARIA grid: each day is a grid cell named with its date and its number of
+events, today is `aria-current="date"`, selected days are `aria-selected`. In the month view the
+events are reached through the day's popover (Enter), so Tab does not stop on each of them; in
+the week, day and agenda views each event is a button in the tab order. Every event's name is its
+title, its date and its time ("Planning, Monday, March 2, 2026, 9:00 – 10:30 AM").
+
+Every drag has a single-pointer way (WCAG 2.5.7): the event's popover has buttons that move it
+earlier or later, to the previous or next day, and end it earlier or later. Moves, resizes,
+refusals, a cancelled drag, selections and the new title after a change of days are announced
+politely.
+
+## Texts, locale and themes
+
+Dates and times are written by `Intl` in `locale` (the browser's by default): the title, the
+weekdays, the hours and every name. The texts (`eventCalToday`, `eventCalMore`, …) are in the
+grid's `localeText` and in every translation (`gridnova/locales/<code>`). `rtl: true` lays the
+calendar out right to left; without it the calendar follows the page's direction. `theme` takes
+the grid's theme classes (`gn-theme-dark`, the presets), and the calendar keeps to the system
+colors in forced-colors mode. `eventClass(event)` adds classes of your own to an event's element.
+
+Pick a language, the direction and a theme in the toolbar above to see them on every demo.
+
+## Options
+
+<ApiTable of="EventCalendarOptions" />
+
+## The calendar's methods
+
+<ApiType name="EventCalendarHandle" />
+
+## Types
+
+<ApiType name="CalendarEvent" />
+<ApiType name="CalendarEventChange" />
+<ApiType name="CalendarSelection" />
+<ApiType name="CalendarRangeInfo" />
+<ApiType name="CalendarRange" />

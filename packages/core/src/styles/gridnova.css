@@ -8,7 +8,8 @@
 /* =============================================================== tokens */
 
 .gn-root,
-.gn-chart-inline {
+.gn-chart-inline,
+.gn-kanban {
   /* type */
   --gn-font:
     Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -4137,6 +4138,176 @@ gn-chart {
   }
 }
 
+/* ---------------------------------------------------------- scheduler column */
+
+/* the axis fills the whole cell, padding included, so the events line up with the header */
+.gn-sched,
+.gn-sched-scale {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* time off (`workingHours`): one gradient per row, drawn by the renderer */
+.gn-root {
+  --gn-sched-off: color-mix(in srgb, var(--gn-fg) 7%, transparent);
+}
+
+.gn-sched {
+  background-image: var(--gn-sched-off-time, none);
+}
+
+.gn-sched-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px solid var(--gn-deleted);
+  pointer-events: none;
+}
+
+.gn-sched-event {
+  --gn-sched-color: var(--gn-accent);
+  position: absolute;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 4px;
+  overflow: hidden;
+  border-radius: var(--gn-radius-sm);
+  /* the full colour under the text: a tint failed contrast in some themes */
+  background: var(--gn-sched-color);
+  /* an event's own colour brings its own text colour (`--gn-sched-text`, set by the renderer) */
+  color: var(--gn-sched-text, var(--gn-accent-fg));
+  /* a line between events that touch */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gn-bg) 35%, transparent);
+  font-size: var(--gn-header-font-size);
+  line-height: 1.2;
+}
+
+.gn-sched-text {
+  position: relative;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* a moment (no length): a thin mark */
+.gn-sched-moment {
+  width: 4px;
+  margin-left: -2px;
+}
+
+.gn-sched-draggable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.gn-sched-dragging {
+  opacity: 0.45;
+}
+
+/* where a dragged or drawn event would go */
+.gn-sched-ghost {
+  z-index: 1;
+  opacity: 0.85;
+  outline: 2px dashed var(--gn-fg);
+  outline-offset: 1px;
+  pointer-events: none;
+}
+
+.gn-sched-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.gn-sched-handle[data-edge='start'] {
+  left: 0;
+}
+
+.gn-sched-handle[data-edge='end'] {
+  right: 0;
+}
+
+/* the event the keyboard is on, while its cell has the focus */
+.gn-cell-focus .gn-sched-current {
+  outline: 2px solid var(--gn-fg);
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+.gn-sched-tier {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+}
+
+.gn-sched-upper {
+  top: 0;
+  border-bottom: 1px solid var(--gn-grid-line);
+}
+
+.gn-sched-lower {
+  bottom: 0;
+}
+
+.gn-sched-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 4px;
+  overflow: hidden;
+  border-left: 1px solid var(--gn-grid-line);
+  font-size: 11px;
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+/* the column's name, read by screen readers under the drawn times */
+.gn-sched-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  /* events as outlined boxes in the system's colours: their own colours are dropped */
+  .gn-sched-event {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+    outline: 1px solid CanvasText;
+    box-shadow: none;
+  }
+
+  .gn-sched-now {
+    border-left-color: CanvasText;
+  }
+
+  .gn-sched-ghost {
+    outline: 2px dashed Highlight;
+  }
+
+  .gn-cell-focus .gn-sched-current {
+    outline: 2px solid Highlight;
+  }
+
+  .gn-sched {
+    background-image: none;
+  }
+}
+
 .gn-databar {
   position: relative;
   display: block;
@@ -7590,5 +7761,1046 @@ a.gn-file-name:hover {
   .gn-filter-input:focus,
   .gn-input:focus {
     outline: 2px solid Highlight;
+  }
+}
+
+/* =============================================================== Kanban board */
+
+/*
+ * createKanban (gridnova/modules/kanban): lanes side by side, each a header over a column of
+ * cards, optionally in swimlanes (rows of lanes). The board takes the grid's tokens (see the
+ * tokens block), so the grid's theme classes and presets colour it too. One scroller holds the
+ * whole board: the lane headers stay at its top, the swimlane headers at its start edge.
+ */
+.gn-kanban {
+  --gn-kanban-lane-width: 272px;
+  --gn-kanban-collapsed-width: 44px;
+  --gn-kanban-gap: 8px;
+  display: flex;
+  flex-direction: column;
+  background: var(--gn-bg-alt);
+}
+
+.gn-kanban *,
+.gn-kanban *::before,
+.gn-kanban *::after {
+  box-sizing: border-box;
+}
+
+.gn-kanban-scroller {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--gn-kanban-gap) var(--gn-kanban-gap);
+  scrollbar-width: thin;
+  scrollbar-color: var(--gn-scrollbar) transparent;
+}
+
+.gn-kanban-heads,
+.gn-kanban-row {
+  display: flex;
+  gap: var(--gn-kanban-gap);
+  width: max-content;
+  min-width: 100%;
+}
+
+.gn-kanban-heads {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-top: var(--gn-kanban-gap);
+  background: var(--gn-bg-alt);
+}
+
+.gn-kanban-head,
+.gn-kanban-cell {
+  flex: 0 0 var(--gn-kanban-lane-width);
+  width: var(--gn-kanban-lane-width);
+  /* transparent in colour, drawn in forced colours, where backgrounds are gone */
+  border: 1px solid transparent;
+  background: var(--gn-group-bg);
+}
+
+.gn-kanban-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-top: 3px solid var(--gn-border-strong);
+  border-radius: var(--gn-radius-sm) var(--gn-radius-sm) 0 0;
+  color: var(--gn-fg);
+  font-weight: 600;
+  cursor: default;
+  outline: none;
+}
+
+/* the part of a header that folds it, named by the title alone; the count is its description */
+.gn-kanban-toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border-radius: var(--gn-radius-sm);
+  outline: none;
+}
+
+.gn-kanban-toggle:focus-visible,
+.gn-kanban-swim-fold:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: 2px;
+}
+
+.gn-kanban-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-kanban-count {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--gn-fg-muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* over its limit: a red rule and badge; the badge's text says so too ("6 / 5") */
+.gn-kanban-head.gn-kanban-over {
+  border-top-color: var(--gn-deleted);
+}
+
+.gn-kanban-over .gn-kanban-count {
+  border-color: var(--gn-deleted);
+  background: var(--gn-deleted-bg);
+  color: var(--gn-fg);
+  font-weight: 700;
+}
+
+/* the chevron that folds a lane or a swimlane: borders, so forced colours keep it */
+.gn-kanban-fold {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.gn-kanban-fold::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.gn-kanban-collapsed .gn-kanban-fold::before {
+  margin-top: 0;
+  transform: rotate(-45deg);
+}
+
+.gn-kanban.gn-rtl .gn-kanban-collapsed .gn-kanban-fold::before {
+  transform: rotate(135deg);
+}
+
+/* a collapsed lane: a narrow strip, its title on its side */
+.gn-kanban-head.gn-kanban-collapsed,
+.gn-kanban-cell.gn-kanban-collapsed {
+  flex-basis: var(--gn-kanban-collapsed-width);
+  width: var(--gn-kanban-collapsed-width);
+}
+
+/* its header keeps the chevron only (the title stays its name, out of sight); the strip under
+   it shows the title on its side and the count */
+.gn-kanban-head.gn-kanban-collapsed {
+  justify-content: center;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.gn-kanban-head.gn-kanban-collapsed .gn-kanban-toggle {
+  flex: none;
+}
+
+.gn-kanban-head.gn-kanban-collapsed .gn-kanban-title,
+.gn-kanban-head.gn-kanban-collapsed .gn-kanban-count {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gn-kanban-cell.gn-kanban-collapsed {
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.gn-kanban-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto;
+  color: var(--gn-fg);
+  font-weight: 600;
+  writing-mode: vertical-rl;
+}
+
+.gn-kanban-strip .gn-kanban-title {
+  max-height: 200px;
+}
+
+.gn-kanban-swim + .gn-kanban-swim {
+  margin-top: var(--gn-kanban-gap);
+}
+
+.gn-kanban-swim-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  width: max-content;
+  max-width: 100%;
+  padding: 6px 0 4px;
+}
+
+.gn-kanban-swim-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 2px;
+  border: 0;
+  border-radius: var(--gn-radius-sm);
+  background: none;
+  color: var(--gn-fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gn-kanban-swim-fold:hover {
+  background: var(--gn-hover);
+}
+
+.gn-kanban-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 56px;
+  padding: 6px;
+}
+
+.gn-kanban-row .gn-kanban-cell {
+  border-radius: 0 0 var(--gn-radius-sm) var(--gn-radius-sm);
+}
+
+.gn-kanban-swim[data-swim] .gn-kanban-cell {
+  border-radius: var(--gn-radius-sm);
+}
+
+.gn-kanban-card {
+  position: relative;
+  flex: none;
+  padding: 8px 10px;
+  border: 1px solid var(--gn-border);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  box-shadow: 0 1px 2px var(--gn-pinned-shadow);
+  color: var(--gn-fg);
+  cursor: grab;
+  outline: none;
+  overflow-wrap: anywhere;
+  /* a finger scrolls the board; a long press picks the card up */
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+
+.gn-kanban-card.gn-kanban-fixed {
+  cursor: default;
+}
+
+.gn-kanban-card:hover {
+  border-color: var(--gn-border-strong);
+}
+
+.gn-kanban-card:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: 1px;
+}
+
+.gn-kanban-card-title {
+  font-weight: 600;
+}
+
+.gn-kanban-field {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--gn-fg-muted);
+  font-size: 12px;
+}
+
+.gn-kanban-field-label {
+  font-weight: 600;
+}
+
+.gn-kanban-field-label::after {
+  content: ':';
+}
+
+/* the card carried from the keyboard */
+.gn-kanban-card.gn-kanban-grabbed {
+  outline: 2px dashed var(--gn-accent);
+  outline-offset: 2px;
+  box-shadow: var(--gn-shadow-lg);
+}
+
+/* a drag: the card follows the pointer, a dashed slot shows where it lands */
+.gn-kanban-dragging,
+.gn-kanban-dragging * {
+  cursor: grabbing;
+}
+
+.gn-kanban-card.gn-kanban-source {
+  display: none;
+}
+
+.gn-kanban-ghost {
+  position: fixed;
+  z-index: 1000;
+  margin: 0;
+  pointer-events: none;
+  box-shadow: var(--gn-shadow-lg);
+  transform: rotate(2deg);
+}
+
+.gn-kanban-placeholder {
+  flex: none;
+  border: 2px dashed var(--gn-accent);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-accent-soft);
+}
+
+.gn-kanban-cell.gn-kanban-refuse {
+  outline: 2px dashed var(--gn-deleted);
+  outline-offset: -2px;
+  background: var(--gn-deleted-bg);
+}
+
+.gn-kanban-dragging .gn-kanban-refuse,
+.gn-kanban-dragging .gn-kanban-refuse * {
+  cursor: no-drop;
+}
+
+/* the keyboard instructions, read with each card */
+.gn-kanban-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gn-kanban-ghost {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .gn-kanban-head,
+  .gn-kanban-cell,
+  .gn-kanban-card {
+    border-color: CanvasText;
+  }
+
+  .gn-kanban-card:focus-visible,
+  .gn-kanban-toggle:focus-visible,
+  .gn-kanban-swim-fold:focus-visible,
+  .gn-kanban-card.gn-kanban-grabbed {
+    outline-color: Highlight;
+  }
+
+  .gn-kanban-placeholder {
+    border-color: Highlight;
+  }
+
+  .gn-kanban-over .gn-kanban-count,
+  .gn-kanban-cell.gn-kanban-refuse {
+    outline: 2px solid CanvasText;
+  }
+}
+
+/* =============================================================== event calendar */
+/* createCalendar (gridnova/modules/calendar): month, week, day and agenda views of events.
+   Its root is a `.gn-root`, so it takes the grid's tokens, the dark theme and the presets. */
+
+.gn-event-calendar {
+  --gn-ec-head: 24px;
+  --gn-ec-lane: 22px;
+  --gn-ec-gutter: 56px;
+  --gn-ec-event: var(--gn-accent);
+  --gn-ec-off: color-mix(in srgb, var(--gn-fg) 5%, transparent);
+  --gn-ec-now: var(--gn-deleted);
+  display: flex;
+  flex-direction: column;
+}
+
+.gn-ec-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--gn-border);
+}
+
+.gn-ec-header[hidden],
+.gn-ec-status[hidden] {
+  display: none;
+}
+
+.gn-ec-nav,
+.gn-ec-views {
+  display: flex;
+  gap: 4px;
+}
+
+.gn-ec-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--gn-fg);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.gn-ec-btn {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.gn-ec-btn:hover {
+  background: var(--gn-hover);
+}
+
+.gn-ec-btn[aria-pressed='true'] {
+  border-color: var(--gn-accent);
+  background: var(--gn-accent);
+  color: var(--gn-accent-fg);
+}
+
+.gn-ec-btn:focus-visible,
+.gn-ec-event:focus-visible,
+.gn-ec-more:focus-visible,
+.gn-ec-colhead:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: 1px;
+}
+
+.gn-ec-day:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: -2px;
+}
+
+/* previous and next: a chevron, pointing the other way on a right-to-left page */
+.gn-ec-prev::before,
+.gn-ec-next::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  background: currentColor;
+  mask: var(--gn-icon-chevron) center / contain no-repeat;
+}
+
+.gn-ec-prev::before {
+  transform: scaleX(-1);
+}
+
+.gn-ec-rtl .gn-ec-prev::before {
+  transform: none;
+}
+
+.gn-ec-rtl .gn-ec-next::before {
+  transform: scaleX(-1);
+}
+
+.gn-ec-status {
+  padding: 4px 10px;
+  color: var(--gn-fg-muted);
+  font-size: 12px;
+}
+
+.gn-ec-status-error {
+  color: var(--gn-invalid);
+}
+
+.gn-ec-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ---- events: a tint of their color with an edge of it, the theme's text on top */
+.gn-ec-event {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: calc(var(--gn-ec-lane) - 2px);
+  margin: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 0;
+  border-inline-start: 3px solid var(--gn-ec-event);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--gn-ec-event) 16%, var(--gn-bg));
+  color: var(--gn-fg);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gn-ec-event:hover {
+  background: color-mix(in srgb, var(--gn-ec-event) 26%, var(--gn-bg));
+}
+
+.gn-ec-event-title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.gn-ec-event-time {
+  flex: none;
+  color: var(--gn-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-ec-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gn-ec-event);
+}
+
+/* a timed event in a month cell: a dot, its time and title, no bar */
+.gn-ec-event-timed {
+  border-inline-start: 0;
+  background: transparent;
+}
+
+.gn-ec-event-timed:hover {
+  background: var(--gn-hover);
+}
+
+/* a bar that goes on from the row before or into the row after */
+.gn-ec-cont-before {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.gn-ec-cont-after {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.gn-ec-dragging {
+  z-index: 3;
+  box-shadow: var(--gn-shadow-lg);
+  opacity: 0.9;
+}
+
+.gn-ec-resize {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+/* ---- month view: an ARIA grid of day cells; bars lie over the cells they cover */
+.gn-ec-month {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.gn-ec-dow,
+.gn-ec-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.gn-ec-dow {
+  border-bottom: 1px solid var(--gn-border);
+  background: var(--gn-header-bg);
+}
+
+.gn-ec-dow-cell {
+  padding: 6px 8px;
+  overflow: hidden;
+  color: var(--gn-header-fg);
+  font-size: var(--gn-header-font-size);
+  font-weight: var(--gn-header-font-weight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-ec-weeks {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.gn-ec-week {
+  border-bottom: 1px solid var(--gn-grid-line);
+}
+
+.gn-ec-day {
+  position: relative;
+  min-width: 0;
+  border-inline-end: 1px solid var(--gn-grid-line);
+  outline: none;
+}
+
+.gn-ec-daynum {
+  display: block;
+  height: var(--gn-ec-head);
+  padding: 0 8px;
+  color: var(--gn-fg);
+  font-size: 12px;
+  line-height: var(--gn-ec-head);
+  text-align: end;
+}
+
+.gn-ec-other {
+  background: var(--gn-bg-alt);
+}
+
+.gn-ec-other .gn-ec-daynum {
+  color: var(--gn-fg-muted);
+}
+
+.gn-ec-day.gn-ec-today {
+  background: var(--gn-accent-soft);
+}
+
+.gn-ec-day.gn-ec-today .gn-ec-daynum {
+  color: var(--gn-accent);
+  font-weight: 700;
+}
+
+.gn-ec-day.gn-ec-selected,
+.gn-ec-allday-cell.gn-ec-selected {
+  background: var(--gn-selected);
+}
+
+.gn-ec-in-month {
+  inset-inline-start: 2px;
+}
+
+.gn-ec-more {
+  position: absolute;
+  inset-inline: 2px;
+  height: calc(var(--gn-ec-lane) - 2px);
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--gn-fg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.gn-ec-more:hover {
+  background: var(--gn-hover);
+}
+
+/* ---- week and day views: column heads, the all-day row, the time grid */
+.gn-ec-timegrid {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.gn-ec-tg-head,
+.gn-ec-tg-body {
+  display: grid;
+  grid-template-columns: var(--gn-ec-gutter) repeat(var(--gn-ec-days), minmax(0, 1fr));
+}
+
+.gn-ec-tg-head,
+.gn-ec-allday {
+  /* the room of the scroll bar under them, so their columns line up with the grid's */
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+  border-bottom: 1px solid var(--gn-border);
+  background: var(--gn-header-bg);
+}
+
+.gn-ec-allday {
+  display: grid;
+  grid-template-columns: var(--gn-ec-gutter) minmax(0, 1fr);
+  background: var(--gn-bg);
+}
+
+.gn-ec-gutter {
+  background: var(--gn-header-bg);
+}
+
+.gn-ec-colhead {
+  padding: 6px 4px;
+  overflow: hidden;
+  border: 0;
+  border-inline-start: 1px solid var(--gn-grid-line);
+  background: var(--gn-header-bg);
+  color: var(--gn-header-fg);
+  font: inherit;
+  font-size: var(--gn-header-font-size);
+  font-weight: var(--gn-header-font-weight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gn-ec-colhead:disabled {
+  cursor: default;
+}
+
+.gn-ec-colhead.gn-ec-today {
+  background: var(--gn-accent-soft);
+  color: var(--gn-accent);
+}
+
+.gn-ec-allday-label {
+  padding: 4px 6px;
+  color: var(--gn-header-fg);
+  font-size: 11px;
+  text-align: end;
+}
+
+.gn-ec-allday-days {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--gn-ec-days), minmax(0, 1fr));
+}
+
+.gn-ec-allday-cell {
+  border-inline-start: 1px solid var(--gn-grid-line);
+}
+
+.gn-ec-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.gn-ec-times {
+  position: relative;
+}
+
+.gn-ec-time {
+  position: absolute;
+  inset-inline-end: 6px;
+  color: var(--gn-fg-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.gn-ec-col {
+  position: relative;
+  border-inline-start: 1px solid var(--gn-grid-line);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--gn-ec-slot) - 1px),
+    var(--gn-grid-line) calc(var(--gn-ec-slot) - 1px),
+    var(--gn-grid-line) var(--gn-ec-slot)
+  );
+}
+
+.gn-ec-col.gn-ec-today {
+  background-color: color-mix(in srgb, var(--gn-accent) 4%, transparent);
+}
+
+.gn-ec-off,
+.gn-ec-selection {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+}
+
+.gn-ec-off {
+  background: var(--gn-ec-off);
+}
+
+.gn-ec-selection {
+  outline: 1px solid var(--gn-accent);
+  outline-offset: -1px;
+  background: var(--gn-selected);
+}
+
+.gn-ec-in-time {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 2px 6px;
+  white-space: normal;
+}
+
+.gn-ec-in-time .gn-ec-event-title,
+.gn-ec-in-time .gn-ec-event-time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-ec-in-time.gn-ec-event-short {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding-block: 0;
+}
+
+.gn-ec-in-time .gn-ec-resize {
+  inset: auto 0 0;
+  width: auto;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.gn-ec-now {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  height: 0;
+  border-top: 2px solid var(--gn-ec-now);
+  pointer-events: none;
+}
+
+.gn-ec-now::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  inset-inline-start: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--gn-ec-now);
+}
+
+/* ---- agenda view and the lists of the popover */
+.gn-ec-agenda {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.gn-ec-agenda-day {
+  padding: 6px 10px 8px;
+  border-bottom: 1px solid var(--gn-grid-line);
+}
+
+.gn-ec-agenda-date {
+  margin: 4px 0 6px;
+  color: var(--gn-fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gn-ec-agenda-day.gn-ec-today .gn-ec-agenda-date {
+  color: var(--gn-accent);
+}
+
+.gn-ec-agenda-list,
+.gn-ec-pop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gn-ec-in-agenda,
+.gn-ec-in-list {
+  position: static;
+  width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding: 4px 8px;
+}
+
+.gn-ec-in-agenda .gn-ec-event-time {
+  min-width: 10em;
+}
+
+.gn-ec-empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--gn-fg-muted);
+  text-align: center;
+}
+
+/* ---- the popover: a day's events, or an event's time and the buttons that move it */
+.gn-ec-popover {
+  position: absolute;
+  z-index: 10;
+  width: 260px;
+  max-width: calc(100% - 8px);
+  max-height: calc(100% - 8px);
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--gn-border);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  box-shadow: var(--gn-shadow-lg);
+  color: var(--gn-fg);
+}
+
+.gn-ec-pop-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.gn-ec-pop-title {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.gn-ec-pop-event .gn-ec-pop-title {
+  padding-inline-start: 8px;
+  border-inline-start: 4px solid var(--gn-ec-event);
+}
+
+.gn-ec-pop-close {
+  width: 26px;
+  min-height: 26px;
+  padding: 0;
+  line-height: 1;
+}
+
+.gn-ec-pop-when {
+  margin: 0 0 8px;
+  color: var(--gn-fg-muted);
+  font-size: 12px;
+}
+
+.gn-ec-pop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gn-ec-pop-actions .gn-ec-btn {
+  font-size: 12px;
+}
+
+@media (forced-colors: active) {
+  /* events: an outline in the text color (their tint and edge would be lost) */
+  .gn-ec-event {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .gn-ec-event-time {
+    color: CanvasText;
+  }
+
+  .gn-ec-dot,
+  .gn-ec-now::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .gn-ec-now {
+    border-top-color: CanvasText;
+  }
+
+  .gn-ec-btn:focus-visible,
+  .gn-ec-event:focus-visible,
+  .gn-ec-more:focus-visible,
+  .gn-ec-colhead:focus-visible,
+  .gn-ec-day:focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  .gn-ec-btn[aria-pressed='true'],
+  .gn-ec-day.gn-ec-selected,
+  .gn-ec-allday-cell.gn-ec-selected,
+  .gn-ec-selection {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .gn-ec-day.gn-ec-selected .gn-ec-daynum {
+    color: HighlightText;
+  }
+
+  .gn-ec-today .gn-ec-daynum,
+  .gn-ec-colhead.gn-ec-today {
+    text-decoration: underline;
+  }
+
+  .gn-ec-prev::before,
+  .gn-ec-next::before {
+    forced-color-adjust: none;
+    background: ButtonText;
   }
 }
