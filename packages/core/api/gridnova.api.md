@@ -189,6 +189,30 @@ export class Calendar {
 }
 
 // @public
+export type CalendarDateInput = Date | string | number;
+
+// @public
+export interface CalendarEvent {
+    allDay?: boolean;
+    color?: string;
+    editable?: boolean;
+    end?: CalendarDateInput;
+    id: string | number;
+    start: CalendarDateInput;
+    title: string;
+}
+
+// @public
+export interface CalendarEventChange<E extends CalendarEvent = CalendarEvent> {
+    end: Date;
+    event: E;
+    kind: 'move' | 'resize';
+    oldEvent: E;
+    source: 'pointer' | 'keyboard' | 'popover';
+    start: Date;
+}
+
+// @public
 export interface CalendarOptions {
     // Warning: (ae-forgotten-export) The symbol "TextSource" needs to be exported by the entry point index.d.ts
     api?: TextSource;
@@ -210,6 +234,27 @@ export interface CalendarOptions {
     rtl?: boolean;
     time?: boolean;
 }
+
+// @public
+export interface CalendarRange {
+    end: Date;
+    start: Date;
+}
+
+// @public
+export interface CalendarRangeInfo extends CalendarRange {
+    title: string;
+    view: CalendarView;
+}
+
+// @public
+export interface CalendarSelection extends CalendarRange {
+    allDay: boolean;
+    view: CalendarView;
+}
+
+// @public
+export type CalendarView = 'month' | 'week' | 'day' | 'agenda';
 
 // @public
 export interface Cancelable {
@@ -670,6 +715,9 @@ export interface ConditionalFormat<T = RowData> {
     style?: CellStyle;
     when?: (params: CellParams<T>) => boolean;
 }
+
+// @public
+export function createCalendar<E extends CalendarEvent = CalendarEvent>(container: HTMLElement, options?: EventCalendarOptions<E>): EventCalendarHandle<E>;
 
 // @public
 export function createChart<R = Record<string, unknown>>(container: HTMLElement, options: ChartOptions<R>): ChartHandle<R>;
@@ -1206,6 +1254,37 @@ export const DEFAULT_LOCALE_TEXT: {
     timelineLinkFrom: string;
     timelineRemoveLink: string;
     timelineCritical: string;
+    eventCalCalendar: string;
+    eventCalPrev: string;
+    eventCalNext: string;
+    eventCalToday: string;
+    eventCalMonth: string;
+    eventCalWeek: string;
+    eventCalDay: string;
+    eventCalAgenda: string;
+    eventCalViews: string;
+    eventCalAllDay: string;
+    eventCalMore: string;
+    eventCalShowDay: string;
+    eventCalNoEvents: string;
+    eventCalOneEvent: string;
+    eventCalEvents: string;
+    eventCalEarlier: string;
+    eventCalLater: string;
+    eventCalPrevDay: string;
+    eventCalNextDay: string;
+    eventCalEndEarlier: string;
+    eventCalEndLater: string;
+    eventCalClose: string;
+    eventCalMoved: string;
+    eventCalResized: string;
+    eventCalRefused: string;
+    eventCalCancelled: string;
+    eventCalSelected: string;
+    eventCalLoading: string;
+    eventCalLoadFailed: string;
+    eventCalNow: string;
+    eventCalUntitled: string;
 };
 
 // @public
@@ -1238,6 +1317,68 @@ export interface EventBase<T = RowData> {
     api: GridApi<T>;
     origin: 'user' | 'api';
     type: GridEventName;
+}
+
+// @public
+export interface EventCalendarHandle<E extends CalendarEvent = CalendarEvent> {
+    addEvent(event: E): void;
+    readonly date: Date;
+    destroy(): void;
+    readonly element: HTMLElement;
+    getEvent(id: string | number): E | undefined;
+    getEvents(): E[];
+    next(): void;
+    prev(): void;
+    readonly range: CalendarRangeInfo;
+    refetch(): Promise<void>;
+    removeEvent(id: string | number): boolean;
+    setDate(date: CalendarDateInput): void;
+    setEvents(events: E[]): void;
+    setOptions(options: Partial<EventCalendarOptions<E>>): void;
+    setView(view: CalendarView): void;
+    today(): void;
+    updateEvent(id: string | number, patch: Partial<E>): E | undefined;
+    readonly view: CalendarView;
+}
+
+// @public
+export interface EventCalendarOptions<E extends CalendarEvent = CalendarEvent> {
+    agendaDays?: number;
+    businessHours?: {
+        start: number;
+        end: number;
+        days?: number[];
+    } | false;
+    date?: CalendarDateInput;
+    dayEndHour?: number;
+    dayMaxEvents?: number;
+    dayStartHour?: number;
+    defaultDuration?: number;
+    editable?: boolean;
+    eventClass?: (event: E) => string | undefined;
+    eventPopover?: boolean;
+    events?: E[];
+    firstDay?: number;
+    fixedWeeks?: boolean;
+    header?: boolean;
+    height?: number | string;
+    loadEvents?: (range: CalendarRange) => Promise<E[]> | E[];
+    locale?: string;
+    localeText?: Partial<LocaleText>;
+    nowIndicator?: boolean;
+    onEventChange?: (change: CalendarEventChange<E>) => boolean | void;
+    onEventClick?: (event: E, domEvent: Event) => void;
+    onLoadError?: (error: unknown) => void;
+    onRangeChange?: (info: CalendarRangeInfo) => void;
+    onSelect?: (selection: CalendarSelection) => void;
+    rtl?: boolean;
+    scrollToHour?: number;
+    selectable?: boolean;
+    slotHeight?: number;
+    slotMinutes?: number;
+    theme?: string;
+    view?: CalendarView;
+    views?: CalendarView[];
 }
 
 // @public

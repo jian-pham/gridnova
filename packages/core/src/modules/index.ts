@@ -64,6 +64,8 @@ export * from './filter-menu';
 export * from './editors';
 export * from './renderers';
 export * from './timeline';
+// not a grid module: an event calendar of its own (createCalendar)
+export * from './calendar';
 
 /** Every feature module: what the `gridnova` entry registers. */
 export const allModules: readonly GridModule[] = [

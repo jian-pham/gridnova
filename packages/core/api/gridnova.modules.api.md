@@ -27,6 +27,51 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array;
 export function buildXlsx(sheet: XlsxSheet): Uint8Array;
 
 // @public
+export type CalendarDateInput = Date | string | number;
+
+// @public
+export interface CalendarEvent {
+    allDay?: boolean;
+    color?: string;
+    editable?: boolean;
+    end?: CalendarDateInput;
+    id: string | number;
+    start: CalendarDateInput;
+    title: string;
+}
+
+// @public
+export interface CalendarEventChange<E extends CalendarEvent = CalendarEvent> {
+    end: Date;
+    event: E;
+    kind: 'move' | 'resize';
+    oldEvent: E;
+    source: 'pointer' | 'keyboard' | 'popover';
+    start: Date;
+}
+
+// @public
+export interface CalendarRange {
+    end: Date;
+    start: Date;
+}
+
+// @public
+export interface CalendarRangeInfo extends CalendarRange {
+    title: string;
+    view: CalendarView;
+}
+
+// @public
+export interface CalendarSelection extends CalendarRange {
+    allDay: boolean;
+    view: CalendarView;
+}
+
+// @public
+export type CalendarView = 'month' | 'week' | 'day' | 'agenda';
+
+// @public
 export interface ChartHandle<R = Record<string, unknown>> {
     destroy(): void;
     download(format?: 'png' | 'svg', fileName?: string): Promise<void>;
@@ -129,10 +174,75 @@ export const clipboardHtmlModule: GridModule<'clipboardHtml'>;
 export const columnWidthModule: GridModule<'columnWidth'>;
 
 // @public
+export function createCalendar<E extends CalendarEvent = CalendarEvent>(container: HTMLElement, options?: EventCalendarOptions<E>): EventCalendarHandle<E>;
+
+// @public
 export function createChart<R = Record<string, unknown>>(container: HTMLElement, options: ChartOptions<R>): ChartHandle<R>;
 
 // @public
 export const editorsModule: GridModule<'editors'>;
+
+// @public
+export interface EventCalendarHandle<E extends CalendarEvent = CalendarEvent> {
+    addEvent(event: E): void;
+    readonly date: Date;
+    destroy(): void;
+    readonly element: HTMLElement;
+    getEvent(id: string | number): E | undefined;
+    getEvents(): E[];
+    next(): void;
+    prev(): void;
+    readonly range: CalendarRangeInfo;
+    refetch(): Promise<void>;
+    removeEvent(id: string | number): boolean;
+    setDate(date: CalendarDateInput): void;
+    setEvents(events: E[]): void;
+    setOptions(options: Partial<EventCalendarOptions<E>>): void;
+    setView(view: CalendarView): void;
+    today(): void;
+    updateEvent(id: string | number, patch: Partial<E>): E | undefined;
+    readonly view: CalendarView;
+}
+
+// @public
+export interface EventCalendarOptions<E extends CalendarEvent = CalendarEvent> {
+    agendaDays?: number;
+    businessHours?: {
+        start: number;
+        end: number;
+        days?: number[];
+    } | false;
+    date?: CalendarDateInput;
+    dayEndHour?: number;
+    dayMaxEvents?: number;
+    dayStartHour?: number;
+    defaultDuration?: number;
+    editable?: boolean;
+    eventClass?: (event: E) => string | undefined;
+    eventPopover?: boolean;
+    events?: E[];
+    firstDay?: number;
+    fixedWeeks?: boolean;
+    header?: boolean;
+    height?: number | string;
+    loadEvents?: (range: CalendarRange) => Promise<E[]> | E[];
+    locale?: string;
+    localeText?: Partial<LocaleText>;
+    nowIndicator?: boolean;
+    onEventChange?: (change: CalendarEventChange<E>) => boolean | void;
+    onEventClick?: (event: E, domEvent: Event) => void;
+    onLoadError?: (error: unknown) => void;
+    onRangeChange?: (info: CalendarRangeInfo) => void;
+    onSelect?: (selection: CalendarSelection) => void;
+    rtl?: boolean;
+    scrollToHour?: number;
+    selectable?: boolean;
+    slotHeight?: number;
+    slotMinutes?: number;
+    theme?: string;
+    view?: CalendarView;
+    views?: CalendarView[];
+}
 
 // @public
 export const excelModule: GridModule<'excel'>;

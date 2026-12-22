@@ -7591,3 +7591,660 @@ a.gn-file-name:hover {
     outline: 2px solid Highlight;
   }
 }
+
+/* =============================================================== event calendar */
+/* createCalendar (gridnova/modules/calendar): month, week, day and agenda views of events.
+   Its root is a `.gn-root`, so it takes the grid's tokens, the dark theme and the presets. */
+
+.gn-event-calendar {
+  --gn-ec-head: 24px;
+  --gn-ec-lane: 22px;
+  --gn-ec-gutter: 56px;
+  --gn-ec-event: var(--gn-accent);
+  --gn-ec-off: color-mix(in srgb, var(--gn-fg) 5%, transparent);
+  --gn-ec-now: var(--gn-deleted);
+  display: flex;
+  flex-direction: column;
+}
+
+.gn-ec-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--gn-border);
+}
+
+.gn-ec-header[hidden],
+.gn-ec-status[hidden] {
+  display: none;
+}
+
+.gn-ec-nav,
+.gn-ec-views {
+  display: flex;
+  gap: 4px;
+}
+
+.gn-ec-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--gn-fg);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.gn-ec-btn {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--gn-border-strong);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  color: var(--gn-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.gn-ec-btn:hover {
+  background: var(--gn-hover);
+}
+
+.gn-ec-btn[aria-pressed='true'] {
+  border-color: var(--gn-accent);
+  background: var(--gn-accent);
+  color: var(--gn-accent-fg);
+}
+
+.gn-ec-btn:focus-visible,
+.gn-ec-event:focus-visible,
+.gn-ec-more:focus-visible,
+.gn-ec-colhead:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: 1px;
+}
+
+.gn-ec-day:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: -2px;
+}
+
+/* previous and next: a chevron, pointing the other way on a right-to-left page */
+.gn-ec-prev::before,
+.gn-ec-next::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  background: currentColor;
+  mask: var(--gn-icon-chevron) center / contain no-repeat;
+}
+
+.gn-ec-prev::before {
+  transform: scaleX(-1);
+}
+
+.gn-ec-rtl .gn-ec-prev::before {
+  transform: none;
+}
+
+.gn-ec-rtl .gn-ec-next::before {
+  transform: scaleX(-1);
+}
+
+.gn-ec-status {
+  padding: 4px 10px;
+  color: var(--gn-fg-muted);
+  font-size: 12px;
+}
+
+.gn-ec-status-error {
+  color: var(--gn-invalid);
+}
+
+.gn-ec-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ---- events: a tint of their color with an edge of it, the theme's text on top */
+.gn-ec-event {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: calc(var(--gn-ec-lane) - 2px);
+  margin: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 0;
+  border-inline-start: 3px solid var(--gn-ec-event);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--gn-ec-event) 16%, var(--gn-bg));
+  color: var(--gn-fg);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gn-ec-event:hover {
+  background: color-mix(in srgb, var(--gn-ec-event) 26%, var(--gn-bg));
+}
+
+.gn-ec-event-title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.gn-ec-event-time {
+  flex: none;
+  color: var(--gn-fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-ec-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gn-ec-event);
+}
+
+/* a timed event in a month cell: a dot, its time and title, no bar */
+.gn-ec-event-timed {
+  border-inline-start: 0;
+  background: transparent;
+}
+
+.gn-ec-event-timed:hover {
+  background: var(--gn-hover);
+}
+
+/* a bar that goes on from the row before or into the row after */
+.gn-ec-cont-before {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.gn-ec-cont-after {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.gn-ec-dragging {
+  z-index: 3;
+  box-shadow: var(--gn-shadow-lg);
+  opacity: 0.9;
+}
+
+.gn-ec-resize {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+/* ---- month view: an ARIA grid of day cells; bars lie over the cells they cover */
+.gn-ec-month {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.gn-ec-dow,
+.gn-ec-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.gn-ec-dow {
+  border-bottom: 1px solid var(--gn-border);
+  background: var(--gn-header-bg);
+}
+
+.gn-ec-dow-cell {
+  padding: 6px 8px;
+  overflow: hidden;
+  color: var(--gn-header-fg);
+  font-size: var(--gn-header-font-size);
+  font-weight: var(--gn-header-font-weight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-ec-weeks {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.gn-ec-week {
+  border-bottom: 1px solid var(--gn-grid-line);
+}
+
+.gn-ec-day {
+  position: relative;
+  min-width: 0;
+  border-inline-end: 1px solid var(--gn-grid-line);
+  outline: none;
+}
+
+.gn-ec-daynum {
+  display: block;
+  height: var(--gn-ec-head);
+  padding: 0 8px;
+  color: var(--gn-fg);
+  font-size: 12px;
+  line-height: var(--gn-ec-head);
+  text-align: end;
+}
+
+.gn-ec-other {
+  background: var(--gn-bg-alt);
+}
+
+.gn-ec-other .gn-ec-daynum {
+  color: var(--gn-fg-muted);
+}
+
+.gn-ec-day.gn-ec-today {
+  background: var(--gn-accent-soft);
+}
+
+.gn-ec-day.gn-ec-today .gn-ec-daynum {
+  color: var(--gn-accent);
+  font-weight: 700;
+}
+
+.gn-ec-day.gn-ec-selected,
+.gn-ec-allday-cell.gn-ec-selected {
+  background: var(--gn-selected);
+}
+
+.gn-ec-in-month {
+  inset-inline-start: 2px;
+}
+
+.gn-ec-more {
+  position: absolute;
+  inset-inline: 2px;
+  height: calc(var(--gn-ec-lane) - 2px);
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--gn-fg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.gn-ec-more:hover {
+  background: var(--gn-hover);
+}
+
+/* ---- week and day views: column heads, the all-day row, the time grid */
+.gn-ec-timegrid {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.gn-ec-tg-head,
+.gn-ec-tg-body {
+  display: grid;
+  grid-template-columns: var(--gn-ec-gutter) repeat(var(--gn-ec-days), minmax(0, 1fr));
+}
+
+.gn-ec-tg-head,
+.gn-ec-allday {
+  /* the room of the scroll bar under them, so their columns line up with the grid's */
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+  border-bottom: 1px solid var(--gn-border);
+  background: var(--gn-header-bg);
+}
+
+.gn-ec-allday {
+  display: grid;
+  grid-template-columns: var(--gn-ec-gutter) minmax(0, 1fr);
+  background: var(--gn-bg);
+}
+
+.gn-ec-gutter {
+  background: var(--gn-header-bg);
+}
+
+.gn-ec-colhead {
+  padding: 6px 4px;
+  overflow: hidden;
+  border: 0;
+  border-inline-start: 1px solid var(--gn-grid-line);
+  background: var(--gn-header-bg);
+  color: var(--gn-header-fg);
+  font: inherit;
+  font-size: var(--gn-header-font-size);
+  font-weight: var(--gn-header-font-weight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gn-ec-colhead:disabled {
+  cursor: default;
+}
+
+.gn-ec-colhead.gn-ec-today {
+  background: var(--gn-accent-soft);
+  color: var(--gn-accent);
+}
+
+.gn-ec-allday-label {
+  padding: 4px 6px;
+  color: var(--gn-header-fg);
+  font-size: 11px;
+  text-align: end;
+}
+
+.gn-ec-allday-days {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--gn-ec-days), minmax(0, 1fr));
+}
+
+.gn-ec-allday-cell {
+  border-inline-start: 1px solid var(--gn-grid-line);
+}
+
+.gn-ec-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.gn-ec-times {
+  position: relative;
+}
+
+.gn-ec-time {
+  position: absolute;
+  inset-inline-end: 6px;
+  color: var(--gn-fg-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.gn-ec-col {
+  position: relative;
+  border-inline-start: 1px solid var(--gn-grid-line);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--gn-ec-slot) - 1px),
+    var(--gn-grid-line) calc(var(--gn-ec-slot) - 1px),
+    var(--gn-grid-line) var(--gn-ec-slot)
+  );
+}
+
+.gn-ec-col.gn-ec-today {
+  background-color: color-mix(in srgb, var(--gn-accent) 4%, transparent);
+}
+
+.gn-ec-off,
+.gn-ec-selection {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+}
+
+.gn-ec-off {
+  background: var(--gn-ec-off);
+}
+
+.gn-ec-selection {
+  outline: 1px solid var(--gn-accent);
+  outline-offset: -1px;
+  background: var(--gn-selected);
+}
+
+.gn-ec-in-time {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 2px 6px;
+  white-space: normal;
+}
+
+.gn-ec-in-time .gn-ec-event-title,
+.gn-ec-in-time .gn-ec-event-time {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-ec-in-time.gn-ec-event-short {
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding-block: 0;
+}
+
+.gn-ec-in-time .gn-ec-resize {
+  inset: auto 0 0;
+  width: auto;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.gn-ec-now {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  height: 0;
+  border-top: 2px solid var(--gn-ec-now);
+  pointer-events: none;
+}
+
+.gn-ec-now::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  inset-inline-start: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--gn-ec-now);
+}
+
+/* ---- agenda view and the lists of the popover */
+.gn-ec-agenda {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.gn-ec-agenda-day {
+  padding: 6px 10px 8px;
+  border-bottom: 1px solid var(--gn-grid-line);
+}
+
+.gn-ec-agenda-date {
+  margin: 4px 0 6px;
+  color: var(--gn-fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.gn-ec-agenda-day.gn-ec-today .gn-ec-agenda-date {
+  color: var(--gn-accent);
+}
+
+.gn-ec-agenda-list,
+.gn-ec-pop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gn-ec-in-agenda,
+.gn-ec-in-list {
+  position: static;
+  width: 100%;
+  height: auto;
+  min-height: 28px;
+  padding: 4px 8px;
+}
+
+.gn-ec-in-agenda .gn-ec-event-time {
+  min-width: 10em;
+}
+
+.gn-ec-empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--gn-fg-muted);
+  text-align: center;
+}
+
+/* ---- the popover: a day's events, or an event's time and the buttons that move it */
+.gn-ec-popover {
+  position: absolute;
+  z-index: 10;
+  width: 260px;
+  max-width: calc(100% - 8px);
+  max-height: calc(100% - 8px);
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--gn-border);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  box-shadow: var(--gn-shadow-lg);
+  color: var(--gn-fg);
+}
+
+.gn-ec-pop-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.gn-ec-pop-title {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.gn-ec-pop-event .gn-ec-pop-title {
+  padding-inline-start: 8px;
+  border-inline-start: 4px solid var(--gn-ec-event);
+}
+
+.gn-ec-pop-close {
+  width: 26px;
+  min-height: 26px;
+  padding: 0;
+  line-height: 1;
+}
+
+.gn-ec-pop-when {
+  margin: 0 0 8px;
+  color: var(--gn-fg-muted);
+  font-size: 12px;
+}
+
+.gn-ec-pop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.gn-ec-pop-actions .gn-ec-btn {
+  font-size: 12px;
+}
+
+@media (forced-colors: active) {
+  /* events: an outline in the text color (their tint and edge would be lost) */
+  .gn-ec-event {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .gn-ec-event-time {
+    color: CanvasText;
+  }
+
+  .gn-ec-dot,
+  .gn-ec-now::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .gn-ec-now {
+    border-top-color: CanvasText;
+  }
+
+  .gn-ec-btn:focus-visible,
+  .gn-ec-event:focus-visible,
+  .gn-ec-more:focus-visible,
+  .gn-ec-colhead:focus-visible,
+  .gn-ec-day:focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  .gn-ec-btn[aria-pressed='true'],
+  .gn-ec-day.gn-ec-selected,
+  .gn-ec-allday-cell.gn-ec-selected,
+  .gn-ec-selection {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .gn-ec-day.gn-ec-selected .gn-ec-daynum {
+    color: HighlightText;
+  }
+
+  .gn-ec-today .gn-ec-daynum,
+  .gn-ec-colhead.gn-ec-today {
+    text-decoration: underline;
+  }
+
+  .gn-ec-prev::before,
+  .gn-ec-next::before {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+}
