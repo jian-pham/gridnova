@@ -128,10 +128,11 @@ export interface TimelineOptions<T = RowData> {
    * With `dependsOn`: when a task ends later (a drag, a typed date, a paste, a new link), the
    * tasks that wait for it move later too, keeping their length, so each starts when every
    * task it waits for has ended, along the whole chain. They are written with the change that
-   * caused it, as one undo step. Tasks are never moved earlier, and a task moved by hand is
-   * not held back. Default false.
+   * caused it, as one undo step. With `true` tasks are never moved earlier; with `'asap'` they
+   * are, so each starts as soon as its links let it and gaps close (a task that waits for
+   * nothing keeps its dates). A task moved by hand is not held back. Default false.
    */
-  autoSchedule?: boolean;
+  autoSchedule?: boolean | 'asap';
   /**
    * Marks the critical path: the tasks that cannot end later without the plan ending later
    * (no slack between their dates and the plan's end, through the tasks that wait for them),

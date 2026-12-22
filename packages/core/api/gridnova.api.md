@@ -3550,7 +3550,7 @@ export interface TimeEditorOptions {
 
 // @public
 export interface TimelineOptions<T = RowData> {
-    autoSchedule?: boolean;
+    autoSchedule?: boolean | 'asap';
     color?: string | ((row: T) => string | undefined);
     criticalPath?: boolean;
     dependsOn?: string;

@@ -1,5 +1,6 @@
 // `timeline.autoSchedule`: when a task ends later, the tasks that wait for it move later too,
-// so each starts no earlier than every task it waits for ends. It joins the write that caused
+// so each starts no earlier than every task it waits for ends. With `'asap'` they also move
+// earlier, so each starts as soon as its links let it (gaps close). It joins the write that caused
 // it (`beforeCellValueChange` adds the moves to the same changes), so a drag, a typed date, a
 // paste or a new link and the moves it caused are one undo step.
 import type { GridCore } from '../../core/GridCore';
@@ -7,7 +8,7 @@ import type { Column } from '../../model/ColumnModel';
 import type { CellValueChange, RowNode, TimelineOptions, ValueSource } from '../../types';
 import { getPath } from '../../utils/value';
 import { columnOf, parseLinks, type LinkType } from './fields';
-import { earliestStart } from './linkMath';
+import { NONE, earliestStart } from './linkMath';
 import { dayOf, spanOf, writeLike, type Span } from './time';
 
 /** Writes that are not the user's work on the plan: put back as they were, nothing follows. */
@@ -40,6 +41,7 @@ function scheduleColumn<T>(
   const endCol = o.end ? columnOf(g, o.end) : undefined;
   const depsCol = columnOf(g, o.dependsOn);
   if (!startCol) return;
+  const asap = o.autoSchedule === 'asap';
   const ids = (c: Column<T> | undefined) => c?.colId;
   const dated = new Set([ids(startCol), ids(endCol)]);
 
@@ -98,7 +100,10 @@ function scheduleColumn<T>(
     }
   };
 
-  /** Moves a task later so it starts when every task it waits for has ended. */
+  /**
+   * Moves a task later so it starts when every task it waits for lets it; with `'asap'`,
+   * earlier too, to that moment.
+   */
   const follow = (node: RowNode<T>): boolean => {
     const span = spanNow(node);
     if (!span || span.summary) return false;
@@ -107,11 +112,14 @@ function scheduleColumn<T>(
       const s = spanNow(p);
       if (s) due = Math.max(due, earliestStart(type, lag, s, span));
     }
-    if (due <= span.start) return false;
+    if (due === -Infinity || (asap ? Math.abs(due - span.start) < NONE : due <= span.start))
+      return false;
     const startValue = read(node, o.start, startCol);
     // a start without a time moves by whole days
     const whole = dayOf(startValue) === Math.floor(dayOf(startValue) ?? 0);
-    const delta = whole ? Math.ceil(due - span.start) : due - span.start;
+    // (rounding up, so a task moved earlier still starts after `due`)
+    const delta = whole ? Math.ceil(due - span.start - NONE) : due - span.start;
+    if (!delta) return false;
     set(node, startCol, writeLike(startValue, span.start + delta));
     if (endCol && o.end) {
       const endValue = read(node, o.end, endCol);
