@@ -30,6 +30,8 @@ export default tseslint.config(
       '**/.svelte-kit/**',
       '**/storybook-static/**',
       'site/**',
+      // git worktrees of other branches, each linted on its own
+      '.claude/**',
     ],
   },
   js.configs.recommended,
