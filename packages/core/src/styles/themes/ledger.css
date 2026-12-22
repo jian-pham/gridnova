@@ -11,7 +11,7 @@
  * own theme: rename the class, change the values.
  */
 
-:is(.gn-root, .gn-chart-inline).gn-theme-ledger {
+:is(.gn-root, .gn-chart-inline, .gn-kanban).gn-theme-ledger {
   /* type */
   --gn-font: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
   --gn-font-size: 13px;
@@ -76,7 +76,7 @@
   --gn-chart-8: #6b7a3a;
 }
 
-:is(.gn-root, .gn-chart-inline).gn-theme-ledger.gn-theme-dark {
+:is(.gn-root, .gn-chart-inline, .gn-kanban).gn-theme-ledger.gn-theme-dark {
   --gn-bg: #171716;
   --gn-bg-alt: #1c1c1a;
   --gn-header-bg: #21211f;

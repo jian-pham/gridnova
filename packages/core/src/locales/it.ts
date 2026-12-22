@@ -429,6 +429,22 @@ export const it: LocaleText = {
   timelineLinkFrom: 'Trascina sull’attività che attende questa',
   timelineRemoveLink: 'Rimuovi collegamento {from} → {to}',
   timelineCritical: 'critica',
+  kanbanBoard: 'Bacheca',
+  kanbanLane: '{lane}, {count} schede',
+  kanbanLaneLimit: '{lane}, {count} di {limit} schede',
+  kanbanLaneOver: '{lane}, {count} di {limit} schede, oltre il limite',
+  kanbanCollapse: 'Comprimi {lane}',
+  kanbanExpand: 'Espandi {lane}',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanSwimlane: '{swimlane}, {count} schede',
+  kanbanHelp:
+    'Premi Spazio per prendere la scheda, le frecce per spostarla, Spazio per rilasciarla ed Esc per annullare.',
+  kanbanPickedUp: 'Scheda {card} presa: {lane}, posizione {position} di {count}.',
+  kanbanMovedTo: '{card}: {lane}, posizione {position} di {count}.',
+  kanbanDropped: 'Scheda {card} rilasciata: {lane}, posizione {position} di {count}.',
+  kanbanCancelled: 'Spostamento annullato: {card} è tornata in {lane}.',
+  kanbanRefused: '{card} non può andare in {lane}.',
+  kanbanLaneFull: '{lane} è piena: al massimo {limit} schede.',
 };
 
 /** For the `locale` option: numbers and dates as written in Italy. */

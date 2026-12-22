@@ -432,6 +432,37 @@ export const DEFAULT_LOCALE_TEXT = {
   timelineRemoveLink: 'Remove link {from} → {to}',
   /** A timeline bar on the critical path (`criticalPath`), for screen readers. */
   timelineCritical: 'critical',
+  /** The Kanban board's name for screen readers (`createKanban`, unless `label` is given). */
+  kanbanBoard: 'Board',
+  /** A Kanban lane header, for screen readers. */
+  kanbanLane: '{lane}, {count} cards',
+  /** A Kanban lane header with a work-in-progress limit, for screen readers. */
+  kanbanLaneLimit: '{lane}, {count} of {limit} cards',
+  /** A Kanban lane header holding more cards than its limit, for screen readers. */
+  kanbanLaneOver: '{lane}, {count} of {limit} cards, over the limit',
+  /** The tip of a Kanban lane header that collapses it. */
+  kanbanCollapse: 'Collapse {lane}',
+  /** The tip of a collapsed Kanban lane header. */
+  kanbanExpand: 'Expand {lane}',
+  /** A lane within a swimlane: the name of its list of cards. */
+  kanbanCell: '{lane}, {swimlane}',
+  /** A Kanban swimlane header, for screen readers. */
+  kanbanSwimlane: '{swimlane}, {count} cards',
+  /** How to move a Kanban card from the keyboard, read with the focused card. */
+  kanbanHelp:
+    'Press Space to pick the card up, the arrow keys to move it, Space to drop it and Escape to cancel.',
+  /** Read out when a Kanban card is picked up from the keyboard. */
+  kanbanPickedUp: 'Picked up {card}: {lane}, position {position} of {count}.',
+  /** Read out at each step of a Kanban card carried from the keyboard. */
+  kanbanMovedTo: '{card}: {lane}, position {position} of {count}.',
+  /** Read out when a Kanban card is dropped. */
+  kanbanDropped: 'Dropped {card}: {lane}, position {position} of {count}.',
+  /** Read out when a Kanban card move is cancelled. */
+  kanbanCancelled: 'Move cancelled: {card} is back in {lane}.',
+  /** Read out when the app refuses a Kanban card move (`onCardMove`). */
+  kanbanRefused: '{card} cannot move to {lane}.',
+  /** Read out when a Kanban lane is at its limit and refuses cards (`enforceLimits`). */
+  kanbanLaneFull: '{lane} is full: at most {limit} cards.',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

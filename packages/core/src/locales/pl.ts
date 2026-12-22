@@ -429,6 +429,22 @@ export const pl: LocaleText = {
   timelineLinkFrom: 'Przeciągnij na zadanie, które czeka na to',
   timelineRemoveLink: 'Usuń powiązanie {from} → {to}',
   timelineCritical: 'krytyczne',
+  kanbanBoard: 'Tablica',
+  kanbanLane: '{lane}, kart: {count}',
+  kanbanLaneLimit: '{lane}, kart: {count} z {limit}',
+  kanbanLaneOver: '{lane}, kart: {count} z {limit}, ponad limit',
+  kanbanCollapse: 'Zwiń {lane}',
+  kanbanExpand: 'Rozwiń {lane}',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanSwimlane: '{swimlane}, kart: {count}',
+  kanbanHelp:
+    'Naciśnij Spację, aby podnieść kartę, strzałki, aby ją przesunąć, Spację, aby ją upuścić, i Escape, aby anulować.',
+  kanbanPickedUp: 'Podniesiono {card}: {lane}, pozycja {position} z {count}.',
+  kanbanMovedTo: '{card}: {lane}, pozycja {position} z {count}.',
+  kanbanDropped: 'Upuszczono {card}: {lane}, pozycja {position} z {count}.',
+  kanbanCancelled: 'Anulowano przeniesienie: {card} wraca do {lane}.',
+  kanbanRefused: 'Nie można przenieść {card} do {lane}.',
+  kanbanLaneFull: '{lane} jest pełna: najwyżej {limit} kart.',
 };
 
 /** For the `locale` option: numbers and dates as written in Poland. */

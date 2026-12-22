@@ -430,6 +430,22 @@ export const fr: LocaleText = {
   timelineLinkFrom: 'Faites glisser vers la tâche qui attend celle-ci',
   timelineRemoveLink: 'Supprimer le lien {from} → {to}',
   timelineCritical: 'critique',
+  kanbanBoard: 'Tableau',
+  kanbanLane: '{lane}, {count} cartes',
+  kanbanLaneLimit: '{lane}, {count} cartes sur {limit}',
+  kanbanLaneOver: '{lane}, {count} cartes sur {limit}, limite dépassée',
+  kanbanCollapse: 'Réduire {lane}',
+  kanbanExpand: 'Développer {lane}',
+  kanbanCell: '{lane}, {swimlane}',
+  kanbanSwimlane: '{swimlane}, {count} cartes',
+  kanbanHelp:
+    'Appuyez sur Espace pour prendre la carte, sur les flèches pour la déplacer, sur Espace pour la déposer et sur Échap pour annuler.',
+  kanbanPickedUp: '{card} prise : {lane}, position {position} sur {count}.',
+  kanbanMovedTo: '{card} : {lane}, position {position} sur {count}.',
+  kanbanDropped: '{card} déposée : {lane}, position {position} sur {count}.',
+  kanbanCancelled: 'Déplacement annulé : {card} est revenue dans {lane}.',
+  kanbanRefused: '{card} ne peut pas aller dans {lane}.',
+  kanbanLaneFull: '{lane} est pleine : {limit} cartes au plus.',
 };
 
 /** For the `locale` option: numbers and dates as written in France. */

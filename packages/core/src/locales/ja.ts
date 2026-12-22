@@ -428,6 +428,22 @@ export const ja: LocaleText = {
   timelineLinkFrom: 'このタスクを待つタスクへドラッグ',
   timelineRemoveLink: 'リンク {from} → {to} を削除',
   timelineCritical: 'クリティカル',
+  kanbanBoard: 'ボード',
+  kanbanLane: '{lane}、{count} 枚のカード',
+  kanbanLaneLimit: '{lane}、{count} / {limit} 枚のカード',
+  kanbanLaneOver: '{lane}、{count} / {limit} 枚のカード、上限超過',
+  kanbanCollapse: '{lane} を折りたたむ',
+  kanbanExpand: '{lane} を展開',
+  kanbanCell: '{lane}、{swimlane}',
+  kanbanSwimlane: '{swimlane}、{count} 枚のカード',
+  kanbanHelp:
+    'Space キーでカードを持ち上げ、矢印キーで移動、Space キーで置き、Escape キーでキャンセルします。',
+  kanbanPickedUp: '{card} を持ち上げました: {lane}、{count} 中 {position} 番目。',
+  kanbanMovedTo: '{card}: {lane}、{count} 中 {position} 番目。',
+  kanbanDropped: '{card} を置きました: {lane}、{count} 中 {position} 番目。',
+  kanbanCancelled: '移動をキャンセルしました: {card} は {lane} に戻りました。',
+  kanbanRefused: '{card} は {lane} に移動できません。',
+  kanbanLaneFull: '{lane} は上限に達しています: 最大 {limit} 枚。',
 };
 
 /** For the `locale` option: numbers and dates as written in Japan. */

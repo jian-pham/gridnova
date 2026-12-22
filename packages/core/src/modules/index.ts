@@ -64,6 +64,8 @@ export * from './filter-menu';
 export * from './editors';
 export * from './renderers';
 export * from './timeline';
+// a Kanban board without a grid (no module to register)
+export * from './kanban';
 
 /** Every feature module: what the `gridnova` entry registers. */
 export const allModules: readonly GridModule[] = [

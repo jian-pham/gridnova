@@ -1151,6 +1151,21 @@ export const DEFAULT_LOCALE_TEXT: {
     timelineLinkFrom: string;
     timelineRemoveLink: string;
     timelineCritical: string;
+    kanbanBoard: string;
+    kanbanLane: string;
+    kanbanLaneLimit: string;
+    kanbanLaneOver: string;
+    kanbanCollapse: string;
+    kanbanExpand: string;
+    kanbanCell: string;
+    kanbanSwimlane: string;
+    kanbanHelp: string;
+    kanbanPickedUp: string;
+    kanbanMovedTo: string;
+    kanbanDropped: string;
+    kanbanCancelled: string;
+    kanbanRefused: string;
+    kanbanLaneFull: string;
 };
 
 // @public
