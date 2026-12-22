@@ -94,7 +94,9 @@ hears so. Otherwise the calendar keeps the change; save it on your side from the
 <Canvas of={Stories.Cancellable} />
 
 With `selectable` (the default) dragging over empty days or time slots selects them, and a press
-on one selects it alone; `onSelect` gets the range (`end` exclusive) and whether it is whole days.
+on one selects it alone; `onSelect` gets the range and whether it is whole days. Its `end` reads
+as `CalendarEvent.end` does (the last selected day for whole days), so the selection can go
+straight to `addEvent`.
 The calendar adds nothing itself: call `addEvent` from `onSelect`, as the demos do.
 
 ## Loading events per range

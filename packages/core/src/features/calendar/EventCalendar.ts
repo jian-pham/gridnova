@@ -11,6 +11,7 @@ import { DEFAULT_LOCALE_TEXT, fillText, type LocaleText } from '../../core/local
 import { firstDayOfWeek } from '../../ui/Calendar';
 import { toDate } from '../../utils/value';
 import {
+  atMinute,
   byStart,
   dayKey,
   dayStart,
@@ -77,8 +78,12 @@ type Popover =
   | { kind: 'day'; day: Date; opener: string | null }
   | { kind: 'event'; key: string; opener: string | null };
 
-/** A value inside a CSS attribute selector's quotes. */
-const quoted = (v: string) => v.replace(/["\\]/g, '\\$&');
+/** A value inside a CSS attribute selector's quotes (control characters as hex escapes). */
+const quoted = (v: string) =>
+  v
+    .replace(/["\\]/g, '\\$&')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\0-\x1f\x7f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `);
 
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -112,7 +117,10 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
   options: EventCalendarOptions<E> = {},
 ): EventCalendarHandle<E> {
   let opts: EventCalendarOptions<E> = { ...options };
-  let view: CalendarView = opts.view ?? 'month';
+  /** `v` when the calendar knows that view, else `fallback` (plain JS can pass any name). */
+  const known = (v: unknown, fallback: CalendarView): CalendarView =>
+    ALL_VIEWS.includes(v as CalendarView) ? (v as CalendarView) : fallback;
+  let view: CalendarView = known(opts.view, 'month');
   let date = dayStart(toDate(opts.date) ?? new Date());
   let store: E[] = [...(opts.events ?? [])];
   let items: Item<E>[] = [];
@@ -152,7 +160,7 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
     const r = range();
     return { view, ...r, title: viewTitle(view, date, r, opts.locale) };
   };
-  const views = () => opts.views ?? ALL_VIEWS;
+  const views = () => (opts.views ?? ALL_VIEWS).filter((v) => ALL_VIEWS.includes(v));
 
   // ---------------------------------------------------------------- formats
 
@@ -927,15 +935,14 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
     const n = Math.floor((y - r.top) / slotHeight());
     const last = Math.ceil((dayTo() - from) / slot()) - 1;
     const minute = from + Math.max(0, Math.min(last, n)) * slot();
-    return plusMinutes(fromDayKey(best!.dataset.day!), minute);
+    return atMinute(fromDayKey(best!.dataset.day!), minute);
   }
 
   function hit(d: Drag<E>, x: number, y: number): Date | null {
     if (d.unit === 'slot') {
       const at = slotAt(x, y);
       // a selection of slots stays in the day it started in
-      if (at && d.kind === 'select' && d.active)
-        return plusMinutes(dayStart(d.origin), minuteOfDay(at));
+      if (at && d.kind === 'select' && d.active) return atMinute(d.origin, minuteOfDay(at));
       return at;
     }
     return dayAt(x, y, view === 'month' ? '.gn-ec-day' : '.gn-ec-allday-cell');
@@ -1111,7 +1118,9 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
   function select(start: Date, end: Date, allDay: boolean): void {
     if (opts.selectable === false) return;
     announce(text('eventCalSelected', { when: whenText(start, end, allDay) }));
-    opts.onSelect?.({ start, end, allDay, view });
+    // the end as CalendarEvent.end reads it (the last day when all day), so an event added
+    // from onSelect covers the days that were selected
+    opts.onSelect?.({ start, end: publicEnd(end, allDay), allDay, view });
   }
 
   // ---------------------------------------------------------------- clicks
@@ -1377,8 +1386,9 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
       opts = { ...opts, ...patch };
       if ('height' in patch) fit();
       if ('events' in patch) store = [...(patch.events ?? [])];
-      if ('view' in patch && patch.view && patch.view !== view) {
-        view = patch.view;
+      const nextView = known(patch.view, view);
+      if (nextView !== view) {
+        view = nextView;
         resetScroll = true;
       }
       if ('date' in patch) {

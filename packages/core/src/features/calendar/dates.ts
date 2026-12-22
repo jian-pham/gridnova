@@ -25,6 +25,13 @@ export function daysBetween(a: Date, b: Date): number {
   return Math.round((ub - ua) / 864e5);
 }
 
+/**
+ * The wall-clock `minute` of `d`'s day (600 is 10:00), also on a day summer time starts or
+ * ends, where counting minutes from midnight would be an hour off.
+ */
+export const atMinute = (d: Date, minute: number): Date =>
+  new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, minute);
+
 /** Minutes since local midnight. */
 export const minuteOfDay = (d: Date): number => d.getHours() * 60 + d.getMinutes();
 

@@ -250,6 +250,7 @@ export interface CalendarRangeInfo extends CalendarRange {
 // @public
 export interface CalendarSelection extends CalendarRange {
     allDay: boolean;
+    end: Date;
     view: CalendarView;
 }
 

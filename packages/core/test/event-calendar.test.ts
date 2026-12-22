@@ -512,12 +512,12 @@ describe('keyboard', () => {
       '2026-03-05',
     ]);
     key(document.activeElement!, ' ');
-    expect(selected).toEqual(['3-6 true']);
+    expect(selected).toEqual(['3-5 true']); // the last day, as CalendarEvent.end reads it
     key(document.activeElement!, 'Escape');
     expect($$('.gn-ec-day[aria-selected="true"]')).toHaveLength(0);
     // a single day
     key(document.activeElement!, ' ');
-    expect(selected[1]).toBe('5-6 true');
+    expect(selected[1]).toBe('5-5 true');
   });
 
   it('moves and resizes a focused event with Alt+arrows, and announces it', async () => {
@@ -703,13 +703,13 @@ describe('dragging', () => {
     pointer(document, 'pointerup', 450, 300);
     expect(selected[0]).toMatchObject({
       start: new Date(2026, 2, 17),
-      end: new Date(2026, 2, 20),
+      end: new Date(2026, 2, 19),
       allDay: true,
     });
     // a press without a drag: that day
     pointer(cell('2026-03-25'), 'pointerdown', 350, 340);
     pointer(document, 'pointerup', 350, 340);
-    expect(selected[1]).toMatchObject({ start: new Date(2026, 2, 25), end: new Date(2026, 2, 26) });
+    expect(selected[1]).toMatchObject({ start: new Date(2026, 2, 25), end: new Date(2026, 2, 25) });
     cal.setView('day');
     const col = $('.gn-ec-col')!;
     pointer(col, 'pointerdown', 100, 200 + 28 * 24 + 1); // 14:00
@@ -819,5 +819,90 @@ describe('events and loading', () => {
     make({ eventClass: (e) => (e.room ? `room-${e.room}` : undefined) });
     expect(eventsOf('1')[0]!.classList.contains('room-A')).toBe(true);
     expect(eventsOf('3')[0]!.className).not.toContain('room-');
+  });
+});
+
+// ------------------------------------------------------------------ review fixes
+
+describe('edge cases', () => {
+  const TZ = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = TZ ?? '';
+    if (TZ === undefined) Reflect.deleteProperty(process.env, 'TZ');
+  });
+
+  it('hands onSelect an all-day end that addEvent reads as the same days', () => {
+    fakeLayout();
+    make({
+      events: [],
+      onSelect: ({ start, end, allDay }) =>
+        cal.addEvent({ id: 'new', title: 'New', start, end, allDay }),
+    });
+    pointer(cell('2026-03-17'), 'pointerdown', 250, 300);
+    pointer(document, 'pointermove', 450, 300);
+    pointer(document, 'pointerup', 450, 300);
+    // March 17 to 19 selected: the new event covers those three days, not a fourth
+    expect(
+      cell('2026-03-17').querySelector<HTMLElement>('[data-event="new"]')!.style.width,
+    ).toContain('300%');
+    expect(cal.getEvent('new')!.end).toEqual(new Date(2026, 2, 19));
+  });
+
+  it('puts slots at their wall-clock time on a day summer time starts', () => {
+    process.env.TZ = 'Europe/Berlin';
+    fakeLayout();
+    const selected: Array<{ start: Date; end: Date }> = [];
+    const changes: CalendarEventChange<Meeting>[] = [];
+    make({
+      view: 'day',
+      date: '2026-03-29',
+      events: [
+        {
+          id: 9,
+          title: 'Brunch',
+          start: new Date(2026, 2, 29, 10),
+          end: new Date(2026, 2, 29, 11),
+        },
+      ],
+      onSelect: (s) => selected.push(s),
+      onEventChange: (c) => void changes.push(c),
+    });
+    const col = $('.gn-ec-col')!;
+    pointer(col, 'pointerdown', 100, 200 + 28 * 24 + 1); // 14:00
+    pointer(document, 'pointermove', 100, 200 + 30 * 24 + 1); // 15:00
+    pointer(document, 'pointerup', 100, 200 + 30 * 24 + 1);
+    expect(selected[0]!.start).toEqual(new Date(2026, 2, 29, 14, 0));
+    expect(selected[0]!.end).toEqual(new Date(2026, 2, 29, 15, 30));
+    // dragging Brunch from 10:00 to 12:00
+    pointer(eventsOf('9')[0]!, 'pointerdown', 100, 200 + 20 * 24 + 5);
+    pointer(document, 'pointermove', 100, 200 + 24 * 24 + 5);
+    pointer(document, 'pointerup', 100, 200 + 24 * 24 + 5);
+    expect(changes[0]!.start).toEqual(new Date(2026, 2, 29, 12, 0));
+  });
+
+  it('falls back to the month view for a view name it does not know', () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    expect(() => {
+      cal = createCalendar<Meeting>(host, {
+        locale: 'en-US',
+        date: '2026-03-02',
+        view: 'list' as never,
+        views: ['month', 'timeline' as never, 'week'],
+      });
+    }).not.toThrow();
+    expect(cal.view).toBe('month');
+    expect($('.gn-ec-month')).not.toBeNull();
+    expect($$('.gn-ec-view')).toHaveLength(2);
+    cal.setOptions({ view: 'bogus' as never });
+    expect(cal.view).toBe('month');
+  });
+
+  it('opens the popover of an event whose id holds quotes and line breaks', () => {
+    make({ view: 'week', events: [{ id: 'a"b\nc\\d', title: 'Odd', start: '2026-03-03T09:00' }] });
+    const ev = $('.gn-ec-event')!;
+    expect(() => ev.click()).not.toThrow();
+    expect($('.gn-ec-pop-title')!.textContent).toBe('Odd');
+    expect(() => key(document.activeElement!, 'Escape')).not.toThrow();
   });
 });

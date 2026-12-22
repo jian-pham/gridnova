@@ -53,6 +53,12 @@ export interface CalendarRangeInfo extends CalendarRange {
 
 /** A range the user selected on empty days or time slots, to create an event there. */
 export interface CalendarSelection extends CalendarRange {
+  /**
+   * The end, as `CalendarEvent.end` reads it: the last selected day when `allDay`, the moment
+   * after the last slot otherwise. An event added with this `start`, `end` and `allDay` covers
+   * exactly what was selected.
+   */
+  end: Date;
   /** True when whole days were selected (the month view, the all-day row). */
   allDay: boolean;
   /** The view it was selected in. */
