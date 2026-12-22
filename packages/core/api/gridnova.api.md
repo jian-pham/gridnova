@@ -167,7 +167,7 @@ export function buildXlsx(sheet: XlsxSheet): Uint8Array;
 export const BUILTIN_FUNCTIONS: Record<string, FormulaFunction>;
 
 // @public
-export type BuiltinEditor = 'text' | 'number' | 'date' | 'datetime' | 'daterange' | 'select' | 'multiselect' | 'treeselect' | 'checkbox' | 'combo' | 'textarea' | 'file' | 'rating' | 'slider';
+export type BuiltinEditor = 'text' | 'number' | 'date' | 'datetime' | 'daterange' | 'time' | 'select' | 'multiselect' | 'treeselect' | 'checkbox' | 'combo' | 'textarea' | 'file' | 'rating' | 'slider';
 
 // @public
 export const builtinEditors: Partial<Record<BuiltinEditor, EditorFactory>>;
@@ -496,6 +496,7 @@ export class Column<T = RowData> {
     get field(): string | undefined;
     flexLocked: boolean;
     format(value: unknown, params?: Partial<CellParams<T>>, locale?: string): string;
+    // (undocumented)
     formatters(locale?: string): {
         number: Intl.NumberFormat;
         date: Intl.DateTimeFormat;
@@ -637,6 +638,7 @@ export interface ColumnDef<T = RowData> {
     sortable?: boolean;
     sparkline?: SparklineOptions;
     tags?: TagsRendererOptions;
+    timeInput?: TimeEditorOptions;
     tooltip?: boolean | 'overflow' | ((params: CellParams<T>) => string | null | undefined);
     tree?: boolean;
     treeSelect?: Partial<TreeSelectOptions<T>>;
@@ -2753,6 +2755,9 @@ export function parseFilterText<T>(text: string, col: Column<T>,
 as?: 'text' | 'number' | 'date'): FilterCondition | null;
 
 // @public
+export function parseTimeText(text: string, locale?: string): number | null;
+
+// @public
 export type PdfFontData = ArrayBuffer | Uint8Array;
 
 // @public
@@ -3515,6 +3520,18 @@ export interface TagsRendererOptions {
 
 // @public
 export function tagValues<T = RowData>(value: unknown, column: Column<T>, row?: T): unknown[];
+
+// @public
+export function timeEditor<T extends RowData = RowData>(options?: TimeEditorOptions): EditorFactory<T>;
+
+// @public
+export interface TimeEditorOptions {
+    hour12?: boolean;
+    locale?: string;
+    max?: string;
+    min?: string;
+    step?: number;
+}
 
 // @public
 export function toClipboardHtml(rows: ClipboardHtmlCell[][]): string;

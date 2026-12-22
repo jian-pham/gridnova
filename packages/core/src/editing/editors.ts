@@ -292,6 +292,7 @@ export const nativeDate: EditorFactory = (p) => nativeDateEditor(p);
 export const RICH_EDITORS: readonly BuiltinEditor[] = [
   'datetime',
   'daterange',
+  'time',
   'multiselect',
   'treeselect',
   'file',

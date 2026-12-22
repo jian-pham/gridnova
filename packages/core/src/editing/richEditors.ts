@@ -3,6 +3,7 @@ import type { BuiltinEditor, EditorFactory } from '../types';
 import { useNative } from '../ui/Select';
 import { nativeDate } from './editors';
 import { dateEditor as calendarDateEditor, dateRangeEditor, dateTimeEditor } from './dateEditors';
+import { nativeTimeEditor, timeEditor } from './timeEditor';
 import { multiSelectEditor } from './multiSelect';
 import { treeSelectEditor } from './treeSelect';
 import { fileEditor } from './fileInput';
@@ -15,6 +16,8 @@ export const richEditors: Partial<Record<BuiltinEditor, EditorFactory>> = {
     useNative(p.api.getOptions()) ? nativeDate(p) : calendarDateEditor(p.column.def.dateInput)(p),
   datetime: (p) => dateTimeEditor(p.column.def.dateInput)(p),
   daterange: (p) => dateRangeEditor(p.column.def.dateInput)(p),
+  time: (p) =>
+    useNative(p.api.getOptions()) ? nativeTimeEditor(p) : timeEditor(p.column.def.timeInput)(p),
   multiselect: (p) => multiSelectEditor(p.column.def.multiSelect)(p),
   treeselect: treeSelectEditor(),
   file: fileEditor(),

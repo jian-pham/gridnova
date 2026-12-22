@@ -42,6 +42,8 @@ export {
   formatDateText,
 } from './editing/dateEditors';
 export type { DateEditorOptions } from './editing/dateEditors';
+export { timeEditor, parseTimeText } from './editing/timeEditor';
+export type { TimeEditorOptions } from './editing/timeEditor';
 export { Calendar } from './ui/Calendar';
 export type { CalendarOptions } from './ui/Calendar';
 export { multiSelectEditor } from './editing/multiSelect';

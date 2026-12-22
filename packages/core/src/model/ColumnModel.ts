@@ -8,6 +8,7 @@ import type { CellAddress } from '../formula/a1';
 import type { History } from './History';
 import { treeFormatter } from '../editing/treeSelect';
 import { fileText } from '../editing/fileInput';
+import { minutesToDate, timeOfValue } from '../utils/timeOfDay';
 import {
   DEFAULT_INTERVAL_CONTEXT,
   intervalColumn,
@@ -17,6 +18,13 @@ import {
 
 /** How `editor: 'datetime'` cells show without a `dateFormat`. */
 const DATETIME_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'short', timeStyle: 'short' };
+
+/** How `editor: 'time'` cells show without a `dateFormat`: as the locale, or `timeInput.hour12`. */
+const TIME_FORMATS = {
+  auto: { timeStyle: 'short' },
+  h12: { timeStyle: 'short', hour12: true },
+  h24: { timeStyle: 'short', hour12: false },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 export type SpecialColumn = 'rownum' | 'status' | 'check' | 'actions' | 'expand' | 'list';
 
@@ -173,6 +181,14 @@ export class Column<T = RowData> {
    * The number and date formatters of this column for a locale, kept while its formats and
    * the locale stay the same: building the lookup key on every cell cost more than formatting.
    */
+  /** The date format of a `datetime` or `time` editor's column that sets none. */
+  private defaultDateFormat(): Intl.DateTimeFormatOptions | undefined {
+    if (this.def.editor === 'datetime') return DATETIME_FORMAT;
+    if (this.def.editor !== 'time') return undefined;
+    const h12 = this.def.timeInput?.hour12;
+    return TIME_FORMATS[h12 === undefined ? 'auto' : h12 ? 'h12' : 'h24'];
+  }
+
   formatters(locale?: string): {
     number: Intl.NumberFormat;
     date: Intl.DateTimeFormat;
@@ -181,8 +197,7 @@ export class Column<T = RowData> {
   } {
     const c = this.formatCache;
     const nf = this.def.numberFormat;
-    const df =
-      this.def.dateFormat ?? (this.def.editor === 'datetime' ? DATETIME_FORMAT : undefined);
+    const df = this.def.dateFormat ?? this.defaultDateFormat();
     if (c && c.locale === locale && c.numberFormat === nf && c.dateFormat === df) return c;
     const nKey = `${locale}|${JSON.stringify(nf ?? {})}`;
     let number = numberFormats.get(nKey);
@@ -429,6 +444,17 @@ export function defaultFormat<T>(col: Column<T>, value: unknown, locale?: string
   }
   if (Array.isArray(value)) return value.map((v) => defaultFormat(col, v, locale, row)).join(', ');
   if (col.labelled) return col.labelOf(value, row);
+  // a time of day, whatever the column's type: the day of a Date is not shown
+  if (col.def.editor === 'time') {
+    const t = timeOfValue(value);
+    if (t === null) return String(value);
+    const fm = col.formatters(locale);
+    const hit = fm.dates.get(t);
+    if (hit !== undefined) return hit;
+    const text = fm.date.format(minutesToDate(t));
+    fm.dates.set(t, text);
+    return text;
+  }
   switch (col.type) {
     case 'number': {
       const n = typeof value === 'number' && value === value ? value : toNumber(value);

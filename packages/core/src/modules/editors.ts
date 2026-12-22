@@ -5,7 +5,7 @@ import { calendarDate } from '../ui/DateField';
 
 /**
  * The calendar for `date` columns (without it they edit with the browser's date input) and the
- * editors `datetime`, `daterange`, `multiselect`, `treeselect`, `file`, `rating` and
+ * editors `datetime`, `daterange`, `time`, `multiselect`, `treeselect`, `file`, `rating` and
  * `slider`. The date boxes of the filter row, filter menu and builder, and row form use the
  * same calendar (`components.date` replaces them). `gridnova` and `gridnova/lite` register it.
  */
