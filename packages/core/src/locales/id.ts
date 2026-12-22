@@ -428,6 +428,17 @@ export const id: LocaleText = {
   timelineLinkFrom: 'Seret ke tugas yang menunggu tugas ini',
   timelineRemoveLink: 'Hapus tautan {from} → {to}',
   timelineCritical: 'kritis',
+  schedulerNew: 'Acara baru',
+  schedulerEarlier: 'Majukan',
+  schedulerLater: 'Mundurkan',
+  schedulerLonger: 'Perpanjang',
+  schedulerShorter: 'Perpendek',
+  schedulerMoveTo: 'Pindahkan ke {resource}',
+  schedulerDelete: 'Hapus acara',
+  schedulerAdded: 'ditambahkan',
+  schedulerRemoved: 'dihapus',
+  schedulerEventOf: '{index} dari {count}',
+  schedulerNoEvents: 'Tidak ada acara',
 };
 
 /** For the `locale` option: numbers and dates as written in Indonesia. */

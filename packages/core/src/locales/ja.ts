@@ -428,6 +428,17 @@ export const ja: LocaleText = {
   timelineLinkFrom: 'このタスクを待つタスクへドラッグ',
   timelineRemoveLink: 'リンク {from} → {to} を削除',
   timelineCritical: 'クリティカル',
+  schedulerNew: '新しい予定',
+  schedulerEarlier: '早める',
+  schedulerLater: '遅らせる',
+  schedulerLonger: '長くする',
+  schedulerShorter: '短くする',
+  schedulerMoveTo: '{resource} へ移動',
+  schedulerDelete: '予定を削除',
+  schedulerAdded: '追加しました',
+  schedulerRemoved: '削除しました',
+  schedulerEventOf: '{count} 件中 {index} 件目',
+  schedulerNoEvents: '予定はありません',
 };
 
 /** For the `locale` option: numbers and dates as written in Japan. */

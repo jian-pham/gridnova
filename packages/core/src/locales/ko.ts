@@ -428,6 +428,17 @@ export const ko: LocaleText = {
   timelineLinkFrom: '이 작업을 기다리는 작업으로 끌기',
   timelineRemoveLink: '연결 {from} → {to} 삭제',
   timelineCritical: '주요 경로',
+  schedulerNew: '새 일정',
+  schedulerEarlier: '앞당기기',
+  schedulerLater: '미루기',
+  schedulerLonger: '늘리기',
+  schedulerShorter: '줄이기',
+  schedulerMoveTo: '{resource}(으)로 이동',
+  schedulerDelete: '일정 삭제',
+  schedulerAdded: '추가됨',
+  schedulerRemoved: '삭제됨',
+  schedulerEventOf: '{count}개 중 {index}번째',
+  schedulerNoEvents: '일정 없음',
 };
 
 /** For the `locale` option: numbers and dates as written in Korea. */

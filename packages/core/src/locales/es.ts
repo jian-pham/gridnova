@@ -430,6 +430,17 @@ export const es: LocaleText = {
   timelineLinkFrom: 'Arrastre a la tarea que espera a esta',
   timelineRemoveLink: 'Quitar vínculo {from} → {to}',
   timelineCritical: 'crítica',
+  schedulerNew: 'Nuevo evento',
+  schedulerEarlier: 'Adelantar',
+  schedulerLater: 'Retrasar',
+  schedulerLonger: 'Alargar',
+  schedulerShorter: 'Acortar',
+  schedulerMoveTo: 'Mover a {resource}',
+  schedulerDelete: 'Eliminar evento',
+  schedulerAdded: 'añadido',
+  schedulerRemoved: 'eliminado',
+  schedulerEventOf: '{index} de {count}',
+  schedulerNoEvents: 'No hay eventos',
 };
 
 /** For the `locale` option: numbers and dates as written in Spain. */

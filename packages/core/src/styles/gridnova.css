@@ -4136,6 +4136,176 @@ gn-chart {
   }
 }
 
+/* ---------------------------------------------------------- scheduler column */
+
+/* the axis fills the whole cell, padding included, so the events line up with the header */
+.gn-sched,
+.gn-sched-scale {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* time off (`workingHours`): one gradient per row, drawn by the renderer */
+.gn-root {
+  --gn-sched-off: color-mix(in srgb, var(--gn-fg) 7%, transparent);
+}
+
+.gn-sched {
+  background-image: var(--gn-sched-off-time, none);
+}
+
+.gn-sched-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px solid var(--gn-deleted);
+  pointer-events: none;
+}
+
+.gn-sched-event {
+  --gn-sched-color: var(--gn-accent);
+  position: absolute;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 4px;
+  overflow: hidden;
+  border-radius: var(--gn-radius-sm);
+  /* the full colour under the text: a tint failed contrast in some themes */
+  background: var(--gn-sched-color);
+  /* an event's own colour brings its own text colour (`--gn-sched-text`, set by the renderer) */
+  color: var(--gn-sched-text, var(--gn-accent-fg));
+  /* a line between events that touch */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gn-bg) 35%, transparent);
+  font-size: var(--gn-header-font-size);
+  line-height: 1.2;
+}
+
+.gn-sched-text {
+  position: relative;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* a moment (no length): a thin mark */
+.gn-sched-moment {
+  width: 4px;
+  margin-left: -2px;
+}
+
+.gn-sched-draggable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.gn-sched-dragging {
+  opacity: 0.45;
+}
+
+/* where a dragged or drawn event would go */
+.gn-sched-ghost {
+  z-index: 1;
+  opacity: 0.85;
+  outline: 2px dashed var(--gn-fg);
+  outline-offset: 1px;
+  pointer-events: none;
+}
+
+.gn-sched-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.gn-sched-handle[data-edge='start'] {
+  left: 0;
+}
+
+.gn-sched-handle[data-edge='end'] {
+  right: 0;
+}
+
+/* the event the keyboard is on, while its cell has the focus */
+.gn-cell-focus .gn-sched-current {
+  outline: 2px solid var(--gn-fg);
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+.gn-sched-tier {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+}
+
+.gn-sched-upper {
+  top: 0;
+  border-bottom: 1px solid var(--gn-grid-line);
+}
+
+.gn-sched-lower {
+  bottom: 0;
+}
+
+.gn-sched-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 4px;
+  overflow: hidden;
+  border-left: 1px solid var(--gn-grid-line);
+  font-size: 11px;
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+/* the column's name, read by screen readers under the drawn times */
+.gn-sched-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  /* events as outlined boxes in the system's colours: their own colours are dropped */
+  .gn-sched-event {
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+    outline: 1px solid CanvasText;
+    box-shadow: none;
+  }
+
+  .gn-sched-now {
+    border-left-color: CanvasText;
+  }
+
+  .gn-sched-ghost {
+    outline: 2px dashed Highlight;
+  }
+
+  .gn-cell-focus .gn-sched-current {
+    outline: 2px solid Highlight;
+  }
+
+  .gn-sched {
+    background-image: none;
+  }
+}
+
 .gn-databar {
   position: relative;
   display: block;

@@ -429,6 +429,17 @@ export const it: LocaleText = {
   timelineLinkFrom: 'Trascina sull’attività che attende questa',
   timelineRemoveLink: 'Rimuovi collegamento {from} → {to}',
   timelineCritical: 'critica',
+  schedulerNew: 'Nuovo evento',
+  schedulerEarlier: 'Anticipa',
+  schedulerLater: 'Posticipa',
+  schedulerLonger: 'Allunga',
+  schedulerShorter: 'Accorcia',
+  schedulerMoveTo: 'Sposta su {resource}',
+  schedulerDelete: 'Elimina evento',
+  schedulerAdded: 'aggiunto',
+  schedulerRemoved: 'eliminato',
+  schedulerEventOf: '{index} di {count}',
+  schedulerNoEvents: 'Nessun evento',
 };
 
 /** For the `locale` option: numbers and dates as written in Italy. */

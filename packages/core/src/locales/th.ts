@@ -427,6 +427,17 @@ export const th: LocaleText = {
   timelineLinkFrom: 'ลากไปยังงานที่รองานนี้',
   timelineRemoveLink: 'ลบลิงก์ {from} → {to}',
   timelineCritical: 'เส้นทางวิกฤต',
+  schedulerNew: 'กิจกรรมใหม่',
+  schedulerEarlier: 'เลื่อนให้เร็วขึ้น',
+  schedulerLater: 'เลื่อนให้ช้าลง',
+  schedulerLonger: 'ขยายเวลา',
+  schedulerShorter: 'ลดเวลา',
+  schedulerMoveTo: 'ย้ายไปที่ {resource}',
+  schedulerDelete: 'ลบกิจกรรม',
+  schedulerAdded: 'เพิ่มแล้ว',
+  schedulerRemoved: 'ลบแล้ว',
+  schedulerEventOf: '{index} จาก {count}',
+  schedulerNoEvents: 'ไม่มีกิจกรรม',
 };
 
 /** For the `locale` option: numbers and dates as written in Thailand. */

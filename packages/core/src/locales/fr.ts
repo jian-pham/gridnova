@@ -430,6 +430,17 @@ export const fr: LocaleText = {
   timelineLinkFrom: 'Faites glisser vers la tâche qui attend celle-ci',
   timelineRemoveLink: 'Supprimer le lien {from} → {to}',
   timelineCritical: 'critique',
+  schedulerNew: 'Nouvel événement',
+  schedulerEarlier: 'Avancer',
+  schedulerLater: 'Retarder',
+  schedulerLonger: 'Allonger',
+  schedulerShorter: 'Raccourcir',
+  schedulerMoveTo: 'Déplacer vers {resource}',
+  schedulerDelete: 'Supprimer l’événement',
+  schedulerAdded: 'ajouté',
+  schedulerRemoved: 'supprimé',
+  schedulerEventOf: '{index} sur {count}',
+  schedulerNoEvents: 'Aucun événement',
 };
 
 /** For the `locale` option: numbers and dates as written in France. */

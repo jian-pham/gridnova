@@ -429,6 +429,17 @@ export const de: LocaleText = {
   timelineLinkFrom: 'Auf die Aufgabe ziehen, die auf diese wartet',
   timelineRemoveLink: 'Verknüpfung {from} → {to} entfernen',
   timelineCritical: 'kritisch',
+  schedulerNew: 'Neuer Termin',
+  schedulerEarlier: 'Früher',
+  schedulerLater: 'Später',
+  schedulerLonger: 'Verlängern',
+  schedulerShorter: 'Verkürzen',
+  schedulerMoveTo: 'Verschieben zu {resource}',
+  schedulerDelete: 'Termin löschen',
+  schedulerAdded: 'hinzugefügt',
+  schedulerRemoved: 'gelöscht',
+  schedulerEventOf: '{index} von {count}',
+  schedulerNoEvents: 'Keine Termine',
 };
 
 /** For the `locale` option: numbers and dates as written in Germany. */

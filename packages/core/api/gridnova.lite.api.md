@@ -544,6 +544,7 @@ export interface ColumnDef<T = RowData> {
     rowDrag?: boolean;
     rowSpan?: (params: CellParams<T>) => number;
     rules?: ValidationRule<T>[];
+    scheduler?: SchedulerOptions;
     slider?: SliderOptions;
     sortable?: boolean;
     sparkline?: SparklineOptions;
@@ -1151,6 +1152,17 @@ export const DEFAULT_LOCALE_TEXT: {
     timelineLinkFrom: string;
     timelineRemoveLink: string;
     timelineCritical: string;
+    schedulerNew: string;
+    schedulerEarlier: string;
+    schedulerLater: string;
+    schedulerLonger: string;
+    schedulerShorter: string;
+    schedulerMoveTo: string;
+    schedulerDelete: string;
+    schedulerAdded: string;
+    schedulerRemoved: string;
+    schedulerEventOf: string;
+    schedulerNoEvents: string;
 };
 
 // @public
@@ -1465,6 +1477,7 @@ export class Grid<T = RowData> {
         includeDeleted?: boolean;
     }): T[];
     getSaveData(): SaveRow<T>[];
+    getSchedulerEvents(colId: string): readonly SchedulerEvent[];
     getSelectedNodes(): RowNode<T>[];
     getSelectedRange(): CellRange | null;
     getSelectedRows(): T[];
@@ -1590,6 +1603,7 @@ export class Grid<T = RowData> {
     setQuickFilter(text: string): void;
     setRowData(rows: T[]): void;
     setRowHeight(rowId: string | number, height: number | null): void;
+    setSchedulerEvents(colId: string, events: SchedulerOptions['events']): void;
     setSelectedRange(range: CellRange | null): void;
     setSortModel(sort: SortItem[]): void;
     setState(state: GridState): void;
@@ -1605,6 +1619,11 @@ export class Grid<T = RowData> {
     unmergeCells(range?: CellRange | null): boolean;
     unprotectSheet(password?: string): boolean;
     updateRow(rowId: string | number, values: Partial<T>): void;
+    updateSchedulerEvent(colId: string, event: SchedulerEvent, changes: {
+        start?: Date | string | number;
+        end?: Date | string | number;
+        resourceId?: string | number;
+    }): boolean;
     use(plugin: GridPlugin<T>): this;
     validate(options?: {
         onlyChanged?: boolean;
@@ -2020,7 +2039,7 @@ export interface GridModule<N extends GridModuleName = GridModuleName> {
 }
 
 // @public
-export type GridModuleName = 'excel' | 'pdf' | 'word' | 'charts' | 'pivot' | 'formulas' | 'formulaEngine' | 'clipboardHtml' | 'ai' | 'rowForm' | 'import' | 'find' | 'export' | 'sheet' | 'serverRows' | 'lazyTree' | 'responsive' | 'alignedGrids' | 'flash' | 'filterBuilder' | 'columnWidth' | 'noteEditor' | 'sidePanel' | 'toolbar' | 'groupPanel' | 'statusBar' | 'liveViewport' | 'filterMenu' | 'editors' | 'renderers' | 'timeline';
+export type GridModuleName = 'excel' | 'pdf' | 'word' | 'charts' | 'pivot' | 'formulas' | 'formulaEngine' | 'clipboardHtml' | 'ai' | 'rowForm' | 'import' | 'find' | 'export' | 'sheet' | 'serverRows' | 'lazyTree' | 'responsive' | 'alignedGrids' | 'flash' | 'filterBuilder' | 'columnWidth' | 'noteEditor' | 'sidePanel' | 'toolbar' | 'groupPanel' | 'statusBar' | 'liveViewport' | 'filterMenu' | 'editors' | 'renderers' | 'timeline' | 'scheduler';
 
 // @public
 export interface GridOptions<T = RowData> {
@@ -2835,6 +2854,71 @@ export interface SaveResult {
 export type SaveRow<T = RowData> = T & {
     _status: 'I' | 'U' | 'D';
 };
+
+// @public
+export type SchedulerEvent = Record<string, any>;
+
+// @public
+export interface SchedulerEventChange<E extends SchedulerEvent = SchedulerEvent> {
+    colId: string;
+    end: Date;
+    event: E;
+    oldEnd: Date;
+    oldResourceId: string;
+    oldStart: Date;
+    resourceId: string;
+    source: 'drag' | 'keyboard' | 'menu' | 'api';
+    start: Date;
+}
+
+// @public
+export interface SchedulerEventCreate<E extends SchedulerEvent = SchedulerEvent> {
+    colId: string;
+    end: Date;
+    event: E;
+    resourceId: string;
+    source: 'drag' | 'menu' | 'keyboard';
+    start: Date;
+}
+
+// @public
+export interface SchedulerEventParams<E extends SchedulerEvent = SchedulerEvent> {
+    colId: string;
+    domEvent?: Event;
+    event: E;
+    resourceId: string;
+}
+
+// @public
+export interface SchedulerOptions<E extends SchedulerEvent = SchedulerEvent> {
+    color?: string | ((event: E) => string | undefined);
+    editable?: boolean;
+    end?: string;
+    eventRenderer?(event: E): string | Node;
+    events: E[] | (() => readonly E[]);
+    from?: Date | string | number;
+    laneHeight?: number;
+    now?: boolean;
+    onEventChange?(change: SchedulerEventChange<E>): boolean | void;
+    onEventClick?(params: SchedulerEventParams<E>): void;
+    onEventCreate?(create: SchedulerEventCreate<E>): boolean | void;
+    onEventRemove?(params: SchedulerEventParams<E>): boolean | void;
+    resourceField?: string;
+    resourceName?: string | ((row: any) => string);
+    scale?: 'hour' | 'day' | 'week' | 'month';
+    snap?: number;
+    start?: string;
+    title?: string;
+    to?: Date | string | number;
+    workingHours?: boolean | SchedulerWorkingHours;
+}
+
+// @public
+export interface SchedulerWorkingHours {
+    days?: number[];
+    end?: number;
+    start?: number;
+}
 
 // @public
 export interface SelectControl {

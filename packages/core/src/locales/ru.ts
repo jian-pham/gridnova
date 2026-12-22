@@ -429,6 +429,17 @@ export const ru: LocaleText = {
   timelineLinkFrom: 'Перетащите на задачу, которая ждёт эту',
   timelineRemoveLink: 'Удалить связь {from} → {to}',
   timelineCritical: 'критическая',
+  schedulerNew: 'Новое событие',
+  schedulerEarlier: 'Раньше',
+  schedulerLater: 'Позже',
+  schedulerLonger: 'Удлинить',
+  schedulerShorter: 'Сократить',
+  schedulerMoveTo: 'Переместить: {resource}',
+  schedulerDelete: 'Удалить событие',
+  schedulerAdded: 'добавлено',
+  schedulerRemoved: 'удалено',
+  schedulerEventOf: '{index} из {count}',
+  schedulerNoEvents: 'Нет событий',
 };
 
 /** For the `locale` option: numbers and dates as written in Russia. */
