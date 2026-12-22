@@ -426,6 +426,8 @@ export const de: LocaleText = {
   linkOpenHint: 'Strg+Klick oder Strg+Eingabe öffnet den Link',
   timelineAfter: 'nach {tasks}',
   timelineLate: 'beginnt zu früh',
+  timelineLinkFrom: 'Auf die Aufgabe ziehen, die auf diese wartet',
+  timelineRemoveLink: 'Verknüpfung {from} → {to} entfernen',
 };
 
 /** For the `locale` option: numbers and dates as written in Germany. */

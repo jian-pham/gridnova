@@ -47,6 +47,7 @@ function make(
       { field: 'name', tree: !!options.treeData },
       { field: 'start', hidden: true, editable: true },
       { field: 'end', hidden: true, editable: true },
+      { field: 'deps', hidden: true, editable: !options.depsReadOnly },
       {
         colId: 'plan',
         header: 'Plan',
@@ -60,7 +61,7 @@ function make(
     rowData: rows,
     getRowId: (r) => r.id,
     locale: 'en-US',
-    ...options,
+    ...Object.fromEntries(Object.entries(options).filter(([k]) => k !== 'depsReadOnly')),
   });
   return grid;
 }
@@ -402,5 +403,114 @@ describe('dependency arrows', () => {
   it('draws nothing without dependsOn', () => {
     make([{ id: 1, name: 'A', start: '2026-03-02', end: '2026-03-04', deps: [2] }]);
     expect(host.querySelector('.gn-timeline-links')).toBeNull();
+  });
+});
+
+describe('drawing and removing links', () => {
+  const DEPS: Partial<TimelineOptions<Task>> = { ...MARCH, dependsOn: 'deps', label: 'name' };
+  const tasks = (deps: unknown = []): Task[] => [
+    { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04', deps: [] },
+    { id: 2, name: 'Pour', start: '2026-03-10', end: '2026-03-12', deps },
+  ];
+  const barOf = (id: number) =>
+    host.querySelector<HTMLElement>(`.gn-row[data-row-id="${id}"] .gn-timeline-bar`)!;
+  const dotOf = (id: number) =>
+    host.querySelector<HTMLElement>(`.gn-row[data-row-id="${id}"] .gn-timeline-connector`)!;
+  const deps = (id: number) => grid.getNode(id)!.data.deps;
+
+  /** Draws a link from a task's dot to another task's bar. */
+  function link(from: number, to: number) {
+    pointer(dotOf(from), 'pointerdown', 50);
+    pointer(barOf(to), 'pointermove', 120);
+    pointer(barOf(to), 'pointerup', 120);
+  }
+
+  it('puts a dot past each bar to draw links from, when links can be written', () => {
+    make(tasks(), DEPS);
+    const dot = dotOf(1);
+    expect(dot.title).toBe('Drag to the task that waits for this one');
+    expect(px(dot.style.left)).toBe(42); // the end of 3-04 (x 40), and 2 pixels
+    grid.destroy();
+    host.remove();
+    make(tasks(), DEPS, {}, { depsReadOnly: true });
+    expect(host.querySelector('.gn-timeline-connector')).toBeNull();
+    grid.destroy();
+    host.remove();
+    make(tasks(), { ...MARCH }); // no dependsOn
+    expect(host.querySelector('.gn-timeline-connector')).toBeNull();
+  });
+
+  it('links a task to the one it is dropped on, as one undo step', () => {
+    make(tasks(), DEPS);
+    pointer(dotOf(1), 'pointerdown', 50);
+    expect(host.querySelector('.gn-timeline-linking line')).not.toBeNull();
+    pointer(barOf(2), 'pointermove', 120);
+    expect(barOf(2).classList.contains('gn-timeline-link-target')).toBe(true);
+    pointer(barOf(2), 'pointerup', 120);
+    expect(deps(2)).toEqual([1]);
+    expect(host.querySelector('.gn-timeline-linking')).toBeNull();
+    expect(host.querySelector('.gn-timeline-link-target')).toBeNull();
+    expect(host.querySelector('.gn-timeline-link[data-from="1"][data-to="2"]')).not.toBeNull();
+    grid.undo();
+    expect(deps(2)).toEqual([]);
+  });
+
+  it('keeps the form of the ids: text stays text', () => {
+    make(
+      [
+        { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04' },
+        { id: 2, name: 'Pour', start: '2026-03-10', end: '2026-03-12', deps: '3' },
+        { id: 3, name: 'Plan', start: '2026-03-01', end: '2026-03-01' },
+      ],
+      DEPS,
+    );
+    link(1, 2);
+    expect(deps(2)).toBe('3, 1');
+  });
+
+  it('refuses a link to itself, one that is there, and one that closes a loop', () => {
+    make(tasks([1]), DEPS);
+    link(1, 1);
+    expect(deps(1)).toEqual([]);
+    link(1, 2); // already there
+    expect(deps(2)).toEqual([1]);
+    link(2, 1); // Dig would wait for Pour, which waits for Dig
+    expect(deps(1)).toEqual([]);
+  });
+
+  it('links with two clicks, without dragging, and Escape gives up', () => {
+    make(tasks(), DEPS);
+    pointer(dotOf(1), 'pointerdown', 50);
+    pointer(dotOf(1), 'pointerup', 51);
+    expect(host.querySelector('.gn-timeline-linking')).not.toBeNull();
+    pointer(barOf(2), 'pointerdown', 120);
+    expect(deps(2)).toEqual([1]);
+    expect(host.querySelector('.gn-timeline-linking')).toBeNull();
+
+    grid.undo();
+    pointer(dotOf(1), 'pointerdown', 50);
+    pointer(dotOf(1), 'pointerup', 50);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(host.querySelector('.gn-timeline-linking')).toBeNull();
+    pointer(barOf(2), 'pointerdown', 120);
+    expect(deps(2)).toEqual([]);
+  });
+
+  it('removes a link from the menu of its arrow', () => {
+    make(tasks([1]), DEPS);
+    const hit = host.querySelector<SVGPathElement>('.gn-timeline-link-hit')!;
+    expect(hit.getAttribute('d')).toBe(host.querySelector('.gn-timeline-link')!.getAttribute('d'));
+    hit.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
+    const item = host.querySelector<HTMLElement>('.gn-menu-item[data-id="removeLink"]')!;
+    expect(item.textContent).toContain('Remove link Dig → Pour');
+    item.click();
+    expect(deps(2)).toEqual([]);
+    expect(host.querySelector('.gn-timeline-link')).toBeNull();
+  });
+
+  it('cannot remove a link whose row cannot be written', () => {
+    make(tasks([1]), DEPS, {}, { depsReadOnly: true });
+    expect(host.querySelector('.gn-timeline-link')).not.toBeNull();
+    expect(host.querySelector('.gn-timeline-link-hit')).toBeNull();
   });
 });

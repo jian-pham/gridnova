@@ -426,6 +426,8 @@ export const it: LocaleText = {
   linkOpenHint: 'Ctrl+clic o Ctrl+Invio per aprire il link',
   timelineAfter: 'dopo {tasks}',
   timelineLate: 'inizia troppo presto',
+  timelineLinkFrom: 'Trascina sull’attività che attende questa',
+  timelineRemoveLink: 'Rimuovi collegamento {from} → {to}',
 };
 
 /** For the `locale` option: numbers and dates as written in Italy. */

@@ -425,6 +425,8 @@ export const ja: LocaleText = {
   linkOpenHint: 'Ctrl+クリックまたは Ctrl+Enter でリンクを開く',
   timelineAfter: '{tasks} の後',
   timelineLate: '開始が早すぎます',
+  timelineLinkFrom: 'このタスクを待つタスクへドラッグ',
+  timelineRemoveLink: 'リンク {from} → {to} を削除',
 };
 
 /** For the `locale` option: numbers and dates as written in Japan. */

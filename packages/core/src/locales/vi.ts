@@ -428,6 +428,8 @@ export const vi: LocaleText = {
   linkOpenHint: 'Ctrl+nhấp hoặc Ctrl+Enter để mở liên kết',
   timelineAfter: 'sau {tasks}',
   timelineLate: 'bắt đầu quá sớm',
+  timelineLinkFrom: 'Kéo tới công việc phải chờ công việc này',
+  timelineRemoveLink: 'Xóa liên kết {from} → {to}',
 };
 
 /** For the `locale` option: numbers and dates as written in Vietnam. */

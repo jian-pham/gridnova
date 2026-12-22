@@ -427,6 +427,8 @@ export const es: LocaleText = {
   linkOpenHint: 'Ctrl+clic o Ctrl+Intro para abrir el vínculo',
   timelineAfter: 'después de {tasks}',
   timelineLate: 'empieza demasiado pronto',
+  timelineLinkFrom: 'Arrastre a la tarea que espera a esta',
+  timelineRemoveLink: 'Quitar vínculo {from} → {to}',
 };
 
 /** For the `locale` option: numbers and dates as written in Spain. */

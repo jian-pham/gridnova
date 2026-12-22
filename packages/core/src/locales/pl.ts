@@ -426,6 +426,8 @@ export const pl: LocaleText = {
   linkOpenHint: 'Ctrl+kliknięcie lub Ctrl+Enter otwiera łącze',
   timelineAfter: 'po {tasks}',
   timelineLate: 'zaczyna się za wcześnie',
+  timelineLinkFrom: 'Przeciągnij na zadanie, które czeka na to',
+  timelineRemoveLink: 'Usuń powiązanie {from} → {to}',
 };
 
 /** For the `locale` option: numbers and dates as written in Poland. */

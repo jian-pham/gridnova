@@ -426,6 +426,8 @@ export const nl: LocaleText = {
   linkOpenHint: 'Ctrl+klik of Ctrl+Enter om de koppeling te openen',
   timelineAfter: 'na {tasks}',
   timelineLate: 'begint te vroeg',
+  timelineLinkFrom: 'Sleep naar de taak die op deze wacht',
+  timelineRemoveLink: 'Koppeling {from} → {to} verwijderen',
 };
 
 /** For the `locale` option: numbers and dates as written in the Netherlands. */

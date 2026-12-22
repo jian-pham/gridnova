@@ -445,8 +445,9 @@ brought the **header registry** (`contributes.headers`): a module draws the head
 columns of its renderer, unless the column has a `headerRenderer`. `gridnova` registers
 it, `gridnova/lite` does not. Dependency arrows (finish to start, from each row's
 `dependsOn` ids) are drawn in one layer over the column's rows in view, by the module's
-service after each paint; they only show, nothing is rescheduled. Not built: other link
-types, drawing links, moving the tasks that wait, a critical path, working days, moving bars
+service after each paint. Links are drawn from a dot past a bar's end (by dragging, or two
+clicks) and removed from an arrow's menu, written through the `dependsOn` column; loops are
+refused, and nothing is rescheduled. Not built: other link types, moving the tasks that wait, a critical path, working days, moving bars
 from the keyboard, bars in export. A resource scheduler (many events on one row)
 needs an events model the grid does not have, and is not started. It becomes a
 package of its own (`@gridnova/gantt`, in this repository, with

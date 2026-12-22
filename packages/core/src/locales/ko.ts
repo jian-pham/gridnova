@@ -425,6 +425,8 @@ export const ko: LocaleText = {
   linkOpenHint: 'Ctrl+클릭 또는 Ctrl+Enter로 링크 열기',
   timelineAfter: '{tasks} 이후',
   timelineLate: '너무 일찍 시작함',
+  timelineLinkFrom: '이 작업을 기다리는 작업으로 끌기',
+  timelineRemoveLink: '연결 {from} → {to} 삭제',
 };
 
 /** For the `locale` option: numbers and dates as written in Korea. */

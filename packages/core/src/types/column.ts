@@ -118,7 +118,8 @@ export interface TimelineOptions<T = RowData> {
   /**
    * The row's property with the ids of the tasks it waits for (finish to start): an array, or
    * text such as `'3, 7'`. An arrow runs from the end of each to the start of this one, red
-   * when this one starts before the other ends. Arrows only show; nothing moves on its own.
+   * when this one starts before the other ends. Links are drawn from the dot past a bar's end
+   * to the task that waits, and removed from an arrow's menu; no task moves on its own.
    */
   dependsOn?: string;
   /** Text in the bar: a property of the row, or a function of it. */

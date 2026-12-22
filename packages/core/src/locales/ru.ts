@@ -426,6 +426,8 @@ export const ru: LocaleText = {
   linkOpenHint: 'Ctrl+щелчок или Ctrl+Enter открывает ссылку',
   timelineAfter: 'после {tasks}',
   timelineLate: 'начинается слишком рано',
+  timelineLinkFrom: 'Перетащите на задачу, которая ждёт эту',
+  timelineRemoveLink: 'Удалить связь {from} → {to}',
 };
 
 /** For the `locale` option: numbers and dates as written in Russia. */

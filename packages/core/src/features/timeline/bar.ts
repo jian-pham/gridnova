@@ -3,7 +3,7 @@ import type { GridCore } from '../../core/GridCore';
 import type { Column } from '../../model/ColumnModel';
 import type { CellParams, RowNode, TimelineOptions } from '../../types';
 import { el } from '../../ui/elements';
-import { getPath, isBlank, toNumber } from '../../utils/value';
+import { getPath, toNumber } from '../../utils/value';
 import {
   dateText,
   dayNumber,
@@ -15,7 +15,8 @@ import {
   type Range,
   type Span,
 } from './time';
-import { predecessorIds } from './links';
+import { columnOf, labelOf, nameOf, predecessorIds } from './fields';
+import { canLinkTo, startLink } from './linkEdit';
 
 /** Draws the bar of one row: `renderer: 'timeline'`. */
 export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null {
@@ -76,6 +77,15 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
     // the body's own press (selection, range drag) must not start under the bar
     bar.addEventListener('mousedown', (e) => e.stopPropagation());
   }
+  if (!span.summary && o.dependsOn && linkable(g, col)) {
+    // a dot past the end: drawn from, it links a task that waits for this one
+    const dot = el('span', 'gn-timeline-connector', box);
+    dot.style.left = `${x(span.end) + (span.milestone ? 8 : 2)}px`;
+    dot.title = g.text('timelineLinkFrom');
+    dot.setAttribute('aria-hidden', 'true');
+    dot.addEventListener('pointerdown', (e) => startLink(g, col, p.node, dot, e));
+    dot.addEventListener('mousedown', (e) => e.stopPropagation());
+  }
   return box;
 }
 
@@ -94,7 +104,7 @@ function waitsFor<T>(
   for (const id of predecessorIds(getPath(node.data, o.dependsOn!))) {
     const other = g.rows.get(id);
     if (!other || other === node) continue;
-    names.push(labelOf(o, other.data) || id);
+    names.push(nameOf(o, other));
     const s = spanOf(o, other);
     if (s && span.start < s.end) late = true;
   }
@@ -106,16 +116,15 @@ function lastDay(span: Span): number {
   return span.end === Math.floor(span.end) && span.end > span.start ? span.end - 1 : span.end;
 }
 
-function labelOf<T>(o: TimelineOptions<T>, row: T): string {
-  if (typeof o.label === 'function') return o.label(row) ?? '';
-  if (!o.label) return '';
-  const v = getPath(row, o.label);
-  return isBlank(v) ? '' : String(v);
-}
-
-/** The column that a field is written through, as `updateRow` finds it. */
-function columnOf<T>(g: GridCore<T>, field: string): Column<T> | undefined {
-  return g.dataColumn(field) ?? g.columns.all.find((c) => c.field === field);
+/**
+ * Whether links can be drawn from the bars of a column: some row's `dependsOn` can be
+ * written (each target is checked when it is picked).
+ */
+function linkable<T>(g: GridCore<T>, col: Column<T>): boolean {
+  const o = col.def.timeline!;
+  if (col.def.editable === false || !columnOf(g, o.dependsOn!)) return false;
+  const anyRow = g.rows.allNodes().find((n) => !n.group && !n.total);
+  return !!anyRow && canLinkTo(g, col, anyRow);
 }
 
 /**

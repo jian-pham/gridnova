@@ -426,6 +426,10 @@ export const DEFAULT_LOCALE_TEXT = {
   timelineAfter: 'after {tasks}',
   /** A timeline bar that starts before a task it waits for ends. */
   timelineLate: 'starts too early',
+  /** The title of the dot past a timeline bar's end, drawn from to link a task (`dependsOn`). */
+  timelineLinkFrom: 'Drag to the task that waits for this one',
+  /** The menu item of a timeline arrow that removes the link. */
+  timelineRemoveLink: 'Remove link {from} → {to}',
 };
 
 export type LocaleText = typeof DEFAULT_LOCALE_TEXT;

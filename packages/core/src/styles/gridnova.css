@@ -3807,6 +3807,71 @@ gn-grid {
   fill: var(--gn-deleted);
 }
 
+/* the unseen stroke an arrow is pressed by (to remove its link) */
+.gn-timeline-link-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 10;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.gn-timeline-arrow:hover .gn-timeline-link {
+  stroke: var(--gn-accent);
+  stroke-width: 2;
+}
+
+.gn-timeline-arrow:hover .gn-timeline-head {
+  fill: var(--gn-accent);
+}
+
+/* the dot past a bar's end that links are drawn from: shown on the row under the pointer */
+.gn-timeline-connector {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border: 2px solid var(--gn-accent);
+  border-radius: 50%;
+  background: var(--gn-bg);
+  box-sizing: border-box;
+  cursor: crosshair;
+  opacity: 0;
+  touch-action: none;
+  transition: opacity 0.1s;
+}
+
+.gn-row:hover .gn-timeline-connector,
+.gn-timeline-connector:hover {
+  opacity: 1;
+}
+
+/* while a link is drawn: the line to the pointer, and the bar it would link to */
+.gn-timeline-linking {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.gn-timeline-linking line {
+  stroke: var(--gn-accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.gn-timeline-linking-on {
+  cursor: crosshair;
+}
+
+.gn-timeline-link-target {
+  box-shadow: 0 0 0 2px var(--gn-accent);
+}
+
 .gn-timeline-tier {
   position: absolute;
   left: 0;
@@ -3877,6 +3942,21 @@ gn-grid {
 
   .gn-timeline-link.gn-timeline-link-late {
     stroke: Mark;
+  }
+
+  .gn-timeline-arrow:hover .gn-timeline-link,
+  .gn-timeline-linking line {
+    stroke: Highlight;
+  }
+
+  .gn-timeline-connector {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Canvas;
+  }
+
+  .gn-timeline-link-target {
+    outline: 2px solid Highlight;
   }
 
   .gn-timeline-head.gn-timeline-link-late {

@@ -425,6 +425,8 @@ export const tr: LocaleText = {
   linkOpenHint: 'Bağlantıyı açmak için Ctrl+tıklama veya Ctrl+Enter',
   timelineAfter: '{tasks} sonrası',
   timelineLate: 'çok erken başlıyor',
+  timelineLinkFrom: 'Bunu bekleyen göreve sürükleyin',
+  timelineRemoveLink: '{from} → {to} bağlantısını kaldır',
 };
 
 /** For the `locale` option: numbers and dates as written in Turkey. */
