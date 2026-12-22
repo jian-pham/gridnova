@@ -14,13 +14,16 @@
  *   { field: 'qty', ...argsWith(args, 'qty.') }
  */
 import type { ArgTypes } from '@storybook/html-vite';
-import { docText, membersOf, type ApiMember } from './api';
+import { api, docText, membersOf, type ApiMember } from './api';
 
 type Control = NonNullable<ArgTypes[string]['control']>;
 
 /** The string literals of a union type (`'a' | 'b'`), or null when it is anything else. */
 function literals(type: string): string[] | null {
   const parts = type.split('|').map((p) => p.trim());
+  // a named union (`Density`): its own literals
+  const alias = parts.length === 1 ? api[parts[0]] : undefined;
+  if (alias?.kind === 'type' && alias.type) return literals(alias.type);
   const out: string[] = [];
   for (const p of parts) {
     const m = /^'([^']*)'$/.exec(p);
@@ -30,13 +33,28 @@ function literals(type: string): string[] | null {
   return out.length ? out : null;
 }
 
+/** The values a select offers for `type`: its string literals, and `true` / `false` for `boolean`. */
+function choices(type: string): unknown[] | null {
+  const lits = literals(type.trim());
+  if (lits) return lits;
+  const parts = type.split('|').map((p) => p.trim());
+  if (!parts.includes('boolean')) return null;
+  const out: unknown[] = [];
+  for (const p of parts) {
+    if (p === 'boolean') out.push(true, false);
+    else if (/^'[^']*'$/.test(p)) out.push(p.slice(1, -1));
+    else return null;
+  }
+  return out;
+}
+
 function controlOf(m: ApiMember): Control | false {
   const t = m.type.trim();
   if (t === 'boolean') return 'boolean';
   if (t === 'number') return 'number';
   if (t === 'string') return 'text';
-  const lits = literals(t);
-  if (lits) return { type: 'select' } as Control;
+  // string unions, named or not, and `boolean | 'auto'` and the like
+  if (choices(t)) return { type: 'select' } as Control;
   // `boolean | Options`: on or off from here; the object form is for code
   if (/^boolean\s*\|/.test(t) || /\|\s*boolean$/.test(t)) return 'boolean';
   if (/^number\s*\|/.test(t) && !t.includes('=>')) return 'number';
@@ -81,12 +99,12 @@ export function controlsFor(
   for (const m of members) {
     const key = `${prefix}${m.name}`;
     const control = controlOf(m);
-    const lits = literals(m.type.trim());
+    const values = choices(m.type);
     argTypes[key] = {
       name: key,
       description: docText(m.doc),
       control,
-      ...(lits ? { options: lits } : {}),
+      ...(values ? { options: values } : {}),
       table: {
         category: options.category ?? type,
         type: { summary: m.type },

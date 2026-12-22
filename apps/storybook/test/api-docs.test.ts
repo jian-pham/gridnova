@@ -1,4 +1,5 @@
-// The reference the guides draw from the core's JSDoc: every block names real members.
+// The reference the guides draw from the core's JSDoc: every block names real members, and
+// every exported member has a comment, so no page shows an empty Description.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -52,5 +53,14 @@ describe('API reference blocks', () => {
       for (const name of missing) problems.push(`${b.file}: ${b.type} has no ${name}`);
     }
     expect(problems).toEqual([]);
+  });
+});
+
+describe('JSDoc', () => {
+  it('describes every member of every exported type', () => {
+    const bare = Object.values(api).flatMap((t) =>
+      t.members.filter((m) => !m.doc).map((m) => `${t.name}.${m.name} (${t.file})`),
+    );
+    expect(bare).toEqual([]);
   });
 });

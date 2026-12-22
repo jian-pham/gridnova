@@ -45,9 +45,10 @@ const CORE_SRC = fileURLToPath(new URL('../../../packages/core/src/', import.met
 const ENTRY = `${CORE_SRC}index.ts`;
 
 const SECTION = /^\/\/\s*[-=]{3,}\s*(.*?)\s*[-=]*\s*$/;
-// "Default `x`." at the start of a sentence, or "(default `x`)"
+// "Default `x`." as a sentence of its own, or "(default `x`)"; not "Default `x` for …", which
+// depends on something
 const DEFAULT_IN_TEXT =
-  /(?:^|[.!?]\s+|\()[Dd]efault(?:s to)?:?\s+(`[^`]+`|true|false|null|-?\d[\d_.]*(?:\s*px)?)/;
+  /(?:^|[.!?]\s+|\()[Dd]efault:?\s+(`[^`]+`|true|false|null|-?\d[\d_]*(?:\.\d+)?(?:\s*px)?)(?=\s*[.)]|\s*$)/;
 
 function clean(text: string): string {
   return text.replace(/\r\n/g, '\n').trim();
