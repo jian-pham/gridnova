@@ -435,7 +435,17 @@ must keep working across releases without being touched.
 ## Other products (Gantt, scheduler, kanban)
 
 Module first, package later. A Gantt view starts as `gridnova/modules/timeline` on top of
-tree data, released with the grid and built only on the module contract. It becomes a
+tree data, released with the grid and built only on the module contract.
+
+The first step is built: `timelineModule` (`src/features/timeline/`) is a column,
+`renderer: 'timeline'`, that draws each row as a bar on a date axis filling the column, with
+milestones, tree parents as summary bars, and bars dragged to change their dates (written
+through the start and end columns, so undo, change tracking and the edit guards apply). It
+brought the **header registry** (`contributes.headers`): a module draws the header of the
+columns of its renderer, unless the column has a `headerRenderer`. `gridnova` registers
+it, `gridnova/lite` does not. Not built: dependency arrows, a critical path, working days,
+moving bars from the keyboard, bars in export. A resource scheduler (many events on one row)
+needs an events model the grid does not have, and is not started. It becomes a
 package of its own (`@gridnova/gantt`, in this repository, with
 `peerDependencies: { gridnova: '^1' }`) once it has users and outgrows a module. Engines
 that do not need the grid (`@gridnova/xlsx`, `@gridnova/formula`) can become packages

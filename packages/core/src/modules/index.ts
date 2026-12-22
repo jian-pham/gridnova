@@ -31,6 +31,7 @@ import { liveViewportModule } from './live-viewport';
 import { filterMenuModule } from './filter-menu';
 import { editorsModule } from './editors';
 import { renderersModule } from './renderers';
+import { timelineModule } from './timeline';
 
 export * from './excel';
 export * from './pdf';
@@ -62,6 +63,7 @@ export * from './live-viewport';
 export * from './filter-menu';
 export * from './editors';
 export * from './renderers';
+export * from './timeline';
 
 /** Every feature module: what the `gridnova` entry registers. */
 export const allModules: readonly GridModule[] = [
@@ -95,4 +97,5 @@ export const allModules: readonly GridModule[] = [
   filterMenuModule,
   editorsModule,
   renderersModule,
+  timelineModule,
 ];

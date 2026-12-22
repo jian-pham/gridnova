@@ -59,6 +59,17 @@ export class Menu<T> {
     const menu = el('div', 'gn-menu', this.g.root);
     menu.setAttribute('role', 'menu');
     menu.tabIndex = -1;
+    this.fill(menu, items, level);
+    menu.addEventListener('keydown', (e) => this.onKey(e, menu, items, level));
+    menu.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.levels[level] = menu;
+    return menu;
+  }
+
+  /** Draws the items of a menu, in place of those it showed. */
+  private fill(menu: HTMLElement, items: MenuItem[], level: number): void {
+    menu.replaceChildren();
+    menu.classList.remove('gn-menu-with-icons');
     const hasChecks = items.some((i) => i !== 'separator' && i.checked !== undefined);
     const hasIcons = items.some((i) => i !== 'separator' && i.icon);
     if (hasChecks || hasIcons) menu.classList.add('gn-menu-with-icons');
@@ -95,17 +106,12 @@ export class Menu<T> {
       });
       row.addEventListener('click', (e) => {
         e.stopPropagation();
-        this.choose(row, item, level);
+        this.choose(row, item, level, items);
       });
     }
-
-    menu.addEventListener('keydown', (e) => this.onKey(e, menu, items, level));
-    menu.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.levels[level] = menu;
-    return menu;
   }
 
-  private choose(row: HTMLElement, item: MenuEntry, level: number): void {
+  private choose(row: HTMLElement, item: MenuEntry, level: number, items: MenuItem[]): void {
     if (item.disabled) return;
     if (item.items?.length) {
       this.openSub(row, item, level);
@@ -113,9 +119,29 @@ export class Menu<T> {
       if (sub) this.focusItem(sub, 0);
       return;
     }
+    if (item.keepOpen) return this.chooseAndStay(row, item, level, items);
     this.close();
     this.g.events.emit('menuItemClick', { item });
     item.action?.();
+  }
+
+  /**
+   * Runs a `keepOpen` item's action and draws its menu again, scrolled where it was, with the
+   * focus on the same item: the next one can be chosen at once.
+   */
+  private chooseAndStay(row: HTMLElement, item: MenuEntry, level: number, items: MenuItem[]): void {
+    const menu = this.levels[level];
+    const at = [...menu.querySelectorAll(':scope > .gn-menu-item')].indexOf(row);
+    const scroll = menu.scrollTop;
+    this.g.events.emit('menuItemClick', { item });
+    item.action?.();
+    // the action may have closed the menu (it opened a dialog)
+    if (this.levels[level] !== menu) return;
+    this.closeAbove(level);
+    this.fill(menu, items, level);
+    menu.scrollTop = scroll;
+    const rows = menu.querySelectorAll<HTMLElement>(':scope > .gn-menu-item');
+    rows[at]?.focus({ preventScroll: true });
   }
 
   private openSub(row: HTMLElement, item: MenuEntry, level: number): void {
@@ -159,10 +185,10 @@ export class Menu<T> {
         break;
       case 'Enter':
       case ' ':
-        if (at >= 0) this.choose(rows[at], entries[at], level);
+        if (at >= 0) this.choose(rows[at], entries[at], level, items);
         break;
       case 'ArrowRight':
-        if (at >= 0 && entries[at].items?.length) this.choose(rows[at], entries[at], level);
+        if (at >= 0 && entries[at].items?.length) this.choose(rows[at], entries[at], level, items);
         break;
       case 'ArrowLeft':
       case 'Escape':
@@ -186,7 +212,10 @@ export class Menu<T> {
     const rows = menu.querySelectorAll<HTMLElement>(':scope > .gn-menu-item');
     let i = index;
     while (i < rows.length && rows[i].classList.contains('gn-disabled')) i++;
-    (rows[i] ?? rows[index])?.focus({ preventScroll: true });
+    const row = rows[i] ?? rows[index];
+    row?.focus({ preventScroll: true });
+    // a menu taller than its room scrolls: the keyboard keeps the focused item in view
+    row?.scrollIntoView?.({ block: 'nearest' });
   }
 
   /** Positions inside the viewport; `flipX` is where to go when there is no room on the right. */

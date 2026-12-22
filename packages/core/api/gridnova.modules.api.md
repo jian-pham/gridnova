@@ -209,6 +209,9 @@ export const sidePanelModule: GridModule<'sidePanel'>;
 export const statusBarModule: GridModule<'statusBar'>;
 
 // @public
+export const timelineModule: GridModule<'timeline'>;
+
+// @public
 export function toClipboardHtml(rows: ClipboardHtmlCell[][]): string;
 
 // @public

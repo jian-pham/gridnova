@@ -639,6 +639,7 @@ export interface ColumnDef<T = RowData> {
     sparkline?: SparklineOptions;
     tags?: TagsRendererOptions;
     timeInput?: TimeEditorOptions;
+    timeline?: TimelineOptions<T>;
     tooltip?: boolean | 'overflow' | ((params: CellParams<T>) => string | null | undefined);
     tree?: boolean;
     treeSelect?: Partial<TreeSelectOptions<T>>;
@@ -2270,7 +2271,7 @@ export interface GridModule<N extends GridModuleName = GridModuleName> {
 }
 
 // @public
-export type GridModuleName = 'excel' | 'pdf' | 'word' | 'charts' | 'pivot' | 'formulas' | 'formulaEngine' | 'clipboardHtml' | 'ai' | 'rowForm' | 'import' | 'find' | 'export' | 'sheet' | 'serverRows' | 'lazyTree' | 'responsive' | 'alignedGrids' | 'flash' | 'filterBuilder' | 'columnWidth' | 'noteEditor' | 'sidePanel' | 'toolbar' | 'groupPanel' | 'statusBar' | 'liveViewport' | 'filterMenu' | 'editors' | 'renderers';
+export type GridModuleName = 'excel' | 'pdf' | 'word' | 'charts' | 'pivot' | 'formulas' | 'formulaEngine' | 'clipboardHtml' | 'ai' | 'rowForm' | 'import' | 'find' | 'export' | 'sheet' | 'serverRows' | 'lazyTree' | 'responsive' | 'alignedGrids' | 'flash' | 'filterBuilder' | 'columnWidth' | 'noteEditor' | 'sidePanel' | 'toolbar' | 'groupPanel' | 'statusBar' | 'liveViewport' | 'filterMenu' | 'editors' | 'renderers' | 'timeline';
 
 // @public (undocumented)
 export interface GridOptions<T = RowData> {
@@ -2656,6 +2657,7 @@ export interface MenuEntry {
     icon?: IconSpec;
     id?: string;
     items?: MenuItem[];
+    keepOpen?: boolean;
     // (undocumented)
     label: string;
 }
@@ -3537,6 +3539,20 @@ export interface TimeEditorOptions {
     max?: string;
     min?: string;
     step?: number;
+}
+
+// @public
+export interface TimelineOptions<T = RowData> {
+    color?: string | ((row: T) => string | undefined);
+    draggable?: boolean;
+    end?: string;
+    from?: Date | string | number;
+    label?: string | ((row: T) => string);
+    progress?: string;
+    scale?: 'day' | 'week' | 'month';
+    start: string;
+    to?: Date | string | number;
+    today?: boolean;
 }
 
 // @public

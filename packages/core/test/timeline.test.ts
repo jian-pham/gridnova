@@ -1,0 +1,319 @@
+// The timeline module (gridnova/modules/timeline): Gantt bars on a time axis that fills the
+// column, the date scale in its header, and dragging bars to change their dates.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createGrid, type ColumnDef, type Grid, type TimelineOptions } from '../src';
+import {
+  dayNumber,
+  fromDayNumber,
+  rangeOf,
+  scalesFor,
+  ticks,
+  writeLike,
+} from '../src/features/timeline/time';
+
+interface Task {
+  id: number;
+  name: string;
+  start?: unknown;
+  end?: unknown;
+  done?: number;
+  children?: Task[];
+}
+
+let host: HTMLElement;
+let grid: Grid<Task>;
+
+afterEach(() => {
+  grid?.destroy();
+  host?.remove();
+  vi.restoreAllMocks();
+});
+
+const MARCH: Partial<TimelineOptions<Task>> = { from: '2026-03-01', to: '2026-03-31' };
+
+/** A grid with a 300 pixel timeline over March 2026 (30 days: 10 pixels a day) by default. */
+function make(
+  rows: Task[],
+  timeline: Partial<TimelineOptions<Task>> = MARCH,
+  extra: Partial<ColumnDef<Task>> = {},
+  options: Record<string, unknown> = {},
+) {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  grid = createGrid<Task>(host, {
+    columns: [
+      { field: 'name', tree: !!options.treeData },
+      { field: 'start', hidden: true, editable: true },
+      { field: 'end', hidden: true, editable: true },
+      {
+        colId: 'plan',
+        header: 'Plan',
+        renderer: 'timeline',
+        width: 300,
+        editable: true,
+        timeline: { start: 'start', end: 'end', today: false, ...timeline },
+        ...extra,
+      },
+    ],
+    rowData: rows,
+    getRowId: (r) => r.id,
+    locale: 'en-US',
+    ...options,
+  });
+  return grid;
+}
+
+const bars = () => [...host.querySelectorAll<HTMLElement>('.gn-body .gn-timeline-bar')];
+const px = (v: string) => parseFloat(v);
+
+function pointer(target: EventTarget, type: string, clientX: number) {
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, button: 0 });
+  Object.defineProperty(e, 'pointerId', { value: 1 });
+  target.dispatchEvent(e);
+}
+
+/** Drags from x 100 to `to` on an element, as a pointer does. */
+function drag(target: Element, to: number) {
+  pointer(target, 'pointerdown', 100);
+  pointer(document, 'pointermove', to);
+  pointer(document, 'pointerup', to);
+}
+
+describe('time axis', () => {
+  it('counts local days, summer time or not', () => {
+    const a = dayNumber(new Date(2026, 2, 28));
+    const b = dayNumber(new Date(2026, 2, 30));
+    expect(b - a).toBe(2);
+    expect(fromDayNumber(a + 1)).toEqual(new Date(2026, 2, 29));
+  });
+
+  it('writes a date back in the form it was read', () => {
+    const n = dayNumber(new Date(2026, 2, 5));
+    expect(writeLike('2026-03-01', n)).toBe('2026-03-05');
+    expect(writeLike(new Date(2026, 2, 1), n)).toEqual(new Date(2026, 2, 5));
+    expect(writeLike(new Date(2026, 2, 1).getTime(), n)).toBe(new Date(2026, 2, 5).getTime());
+    expect(writeLike('2026-03-01T09:30', n + 9.5 / 24)).toBe('2026-03-05T09:30');
+  });
+
+  it('picks the scales by the room a day gets', () => {
+    expect(scalesFor(undefined, 20)).toEqual(['day', 'month']);
+    expect(scalesFor(undefined, 5)).toEqual(['week', 'month']);
+    expect(scalesFor(undefined, 2)).toEqual(['month', 'year']);
+    expect(scalesFor('month', 50)).toEqual(['month', 'year']);
+  });
+
+  it('starts weeks on Monday and months on the 1st', () => {
+    const range = { from: dayNumber(new Date(2026, 2, 1)), to: dayNumber(new Date(2026, 3, 1)) };
+    const weeks = ticks('week', range, 'en-US');
+    expect(fromDayNumber(weeks[0].start)).toEqual(new Date(2026, 1, 23)); // Monday before
+    expect(fromDayNumber(weeks[1].start)).toEqual(new Date(2026, 2, 2));
+    const months = ticks('month', range, 'en-US');
+    expect(months.map((t) => t.text)).toEqual(['Mar 2026']);
+  });
+});
+
+describe('timeline bars', () => {
+  it('draws a bar from the start to the end of its last day', () => {
+    make([{ id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04' }]);
+    const [bar] = bars();
+    expect(px(bar.style.left)).toBe(10);
+    expect(px(bar.style.width)).toBe(30);
+    expect(bar.getAttribute('role')).toBe('img');
+    expect(bar.getAttribute('aria-label')).toBe('Mar 2, 2026 – Mar 4, 2026');
+  });
+
+  it('shows the label, the colour and the part done', () => {
+    make([{ id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-11', done: 40 }], {
+      ...MARCH,
+      label: 'name',
+      progress: 'done',
+      color: (r) => (r.name === 'Dig' ? 'tomato' : undefined),
+    });
+    const [bar] = bars();
+    expect(bar.querySelector('.gn-timeline-text')!.textContent).toBe('Dig');
+    expect(bar.querySelector<HTMLElement>('.gn-timeline-done')!.style.width).toBe('40%');
+    expect(bar.style.getPropertyValue('--gn-timeline-color')).toBe('tomato');
+    expect(bar.getAttribute('aria-label')).toBe('Dig: Mar 2, 2026 – Mar 11, 2026');
+  });
+
+  it('draws a row without an end as a milestone, and nothing for a row without dates', () => {
+    make([
+      { id: 1, name: 'Go live', start: '2026-03-20' },
+      { id: 2, name: 'Someday' },
+    ]);
+    expect(bars()).toHaveLength(1);
+    expect(bars()[0].classList.contains('gn-timeline-milestone')).toBe(true);
+    expect(px(bars()[0].style.left)).toBe(190);
+  });
+
+  it('reads Date objects and timestamps', () => {
+    make([
+      { id: 1, name: 'A', start: new Date(2026, 2, 3), end: new Date(2026, 2, 3) },
+      {
+        id: 2,
+        name: 'B',
+        start: new Date(2026, 2, 5).getTime(),
+        end: new Date(2026, 2, 6).getTime(),
+      },
+    ]);
+    expect(bars().map((b) => [px(b.style.left), px(b.style.width)])).toEqual([
+      [20, 10],
+      [40, 20],
+    ]);
+  });
+
+  it('draws a tree parent without dates as a summary of its children', () => {
+    make(
+      [
+        {
+          id: 1,
+          name: 'Phase',
+          children: [
+            { id: 2, name: 'A', start: '2026-03-02', end: '2026-03-03' },
+            { id: 3, name: 'B', start: '2026-03-05', end: '2026-03-09' },
+          ],
+        },
+      ],
+      MARCH,
+      {},
+      { treeData: { defaultExpanded: true } },
+    );
+    const [parent] = bars();
+    expect(parent.classList.contains('gn-timeline-summary')).toBe(true);
+    expect([px(parent.style.left), px(parent.style.width)]).toEqual([10, 80]);
+    expect(parent.classList.contains('gn-timeline-draggable')).toBe(false);
+  });
+
+  it('fits the rows when the range is not given', () => {
+    make(
+      [
+        { id: 1, name: 'A', start: '2026-03-10', end: '2026-03-12' },
+        { id: 2, name: 'B', start: '2026-03-15', end: '2026-03-17' },
+      ],
+      {},
+    );
+    // a day before the first start to a day after the last end: 3-09 to 3-19, 10 days, 30 px a day
+    expect(bars().map((b) => px(b.style.left))).toEqual([30, 180]);
+  });
+
+  it('draws a line at today', () => {
+    const today = new Date();
+    const from = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 10);
+    const to = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 20);
+    make([], { from, to, today: true });
+    const lines = host.querySelectorAll('.gn-timeline-today');
+    // no rows, no cells: the line is drawn in each row's cell
+    expect(lines.length).toBe(0);
+    grid.setRowData([{ id: 1, name: 'A', start: from, end: from }]);
+    const line = host.querySelector<HTMLElement>('.gn-timeline-today')!;
+    expect(px(line.style.left)).toBe(100);
+  });
+});
+
+describe('timeline header', () => {
+  it('shows months over days, and keeps the name for screen readers', () => {
+    make([{ id: 1, name: 'A', start: '2026-03-02', end: '2026-03-04' }], MARCH, { width: 600 });
+    const header = host.querySelector<HTMLElement>('.gn-header-cell[data-col-id="plan"]')!;
+    const upper = header.querySelector<HTMLElement>('.gn-timeline-upper')!;
+    const lower = header.querySelector<HTMLElement>('.gn-timeline-lower')!;
+    expect(upper.dataset.unit).toBe('month');
+    expect(upper.textContent).toBe('Mar 2026');
+    expect(lower.dataset.unit).toBe('day');
+    const days = [...lower.querySelectorAll<HTMLElement>('.gn-timeline-tick')];
+    expect(days).toHaveLength(30);
+    expect(days[1].textContent).toBe('2');
+    expect([px(days[1].style.left), px(days[1].style.width)]).toEqual([20, 20]);
+    expect(header.querySelector('.gn-timeline-name')!.textContent).toBe('Plan');
+    expect(upper.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('gives way to a headerRenderer of the column', () => {
+    make([], MARCH, { headerRenderer: () => 'Mine' });
+    const header = host.querySelector<HTMLElement>('.gn-header-cell[data-col-id="plan"]')!;
+    expect(header.querySelector('.gn-timeline-scale')).toBeNull();
+    expect(header.textContent).toContain('Mine');
+  });
+});
+
+describe('dragging bars', () => {
+  const rows = (): Task[] => [
+    { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04' },
+    { id: 2, name: 'Pour', start: '2026-03-10', end: '2026-03-12' },
+  ];
+  const row = (id: number) => grid.getNode(id)!.data;
+
+  it('moves a bar by whole days, as one undo step', () => {
+    make(rows());
+    drag(bars()[0], 124); // 2.4 days → 2
+    expect([row(1).start, row(1).end]).toEqual(['2026-03-04', '2026-03-06']);
+    expect(px(bars()[0].style.left)).toBe(30);
+    grid.undo();
+    expect([row(1).start, row(1).end]).toEqual(['2026-03-02', '2026-03-04']);
+  });
+
+  it('moves one end from its handle, never past the other', () => {
+    make(rows());
+    drag(bars()[0].querySelector('[data-edge="end"]')!, 130);
+    expect([row(1).start, row(1).end]).toEqual(['2026-03-02', '2026-03-07']);
+    drag(bars()[0].querySelector('[data-edge="start"]')!, 300); // far past the end
+    expect([row(1).start, row(1).end]).toEqual(['2026-03-07', '2026-03-07']);
+  });
+
+  it('keeps the form of the dates it writes', () => {
+    make([{ id: 1, name: 'A', start: new Date(2026, 2, 2), end: new Date(2026, 2, 3).getTime() }]);
+    drag(bars()[0], 110);
+    expect(row(1).start).toEqual(new Date(2026, 2, 3));
+    expect(row(1).end).toBe(new Date(2026, 2, 4).getTime());
+  });
+
+  it('leaves the dates as they were on Escape, or without a move', () => {
+    make(rows());
+    pointer(bars()[0], 'pointerdown', 100);
+    pointer(document, 'pointermove', 150);
+    expect(px(bars()[0].style.left)).toBe(60);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    pointer(document, 'pointerup', 150);
+    expect(row(1).start).toBe('2026-03-02');
+    expect(px(bars()[0].style.left)).toBe(10);
+    drag(bars()[0], 103);
+    expect(row(1).start).toBe('2026-03-02');
+  });
+
+  it('does not start a range selection under the bar', () => {
+    make(rows());
+    drag(bars()[0], 120);
+    expect(grid.getSelectedRange()).toBeNull();
+  });
+
+  it('cannot be dragged on a read-only column, with draggable false, or without a column to write', () => {
+    make(rows(), MARCH, { editable: false });
+    expect(bars()[0].classList.contains('gn-timeline-draggable')).toBe(false);
+    drag(bars()[0], 140);
+    expect(row(1).start).toBe('2026-03-02');
+    grid.destroy();
+    host.remove();
+
+    make(rows(), { ...MARCH, draggable: false });
+    expect(bars()[0].classList.contains('gn-timeline-draggable')).toBe(false);
+    grid.destroy();
+    host.remove();
+
+    make(rows(), { ...MARCH, start: 'begin' });
+    expect(host.querySelectorAll('.gn-timeline-draggable')).toHaveLength(0);
+  });
+
+  it('draws the other bars and the scale again when the range moves', () => {
+    make(rows(), {});
+    // a day before 3-02 to a day after 3-12 (which counts whole): 3-01 to 3-14, 13 days
+    const header = () => host.querySelector<HTMLElement>('.gn-header-cell[data-col-id="plan"]')!;
+    expect(px(bars()[1].style.left)).toBe(207.7); // 9 days of 300 / 13 pixels
+    drag(bars()[1].querySelector('[data-edge="end"]')!, 100 + (11 * 300) / 13); // end 3-23
+    // 3-01 to 3-25: 24 days, 12.5 px a day
+    expect(px(bars()[0].style.left)).toBe(12.5);
+    expect(px(bars()[1].style.left)).toBe(112.5);
+    const core = (grid as unknown as { core: Parameters<typeof rangeOf>[0] }).core;
+    const range = rangeOf(core, core.columns.get('plan')!);
+    expect(range.to - range.from).toBe(24);
+    expect(header().querySelector('.gn-timeline-lower')!.getAttribute('data-unit')).toBe('week');
+  });
+});
