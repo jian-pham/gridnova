@@ -398,6 +398,7 @@ export const de: LocaleText = {
   calendarHours: 'Stunden',
   calendarMinutes: 'Minuten',
   calendarSeconds: 'Sekunden',
+  timeDialog: 'Uhrzeit wählen',
   multiSelectPlaceholder: 'Auswählen…',
   tagsMore: '+{count}',
   tagsRemove: '{label} entfernen',

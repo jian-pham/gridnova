@@ -397,6 +397,7 @@ export const ko: LocaleText = {
   calendarHours: '시',
   calendarMinutes: '분',
   calendarSeconds: '초',
+  timeDialog: '시간 선택',
   multiSelectPlaceholder: '선택…',
   tagsMore: '+{count}',
   tagsRemove: '{label} 제거',

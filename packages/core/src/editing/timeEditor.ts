@@ -1,6 +1,6 @@
 import type { CellEditor, EditorFactory, EditorParams, RowData } from '../types';
 import { dayPeriods, uses12Hours } from '../ui/Calendar';
-import { textOf } from '../ui/texts';
+import { TimePopup } from '../ui/TimePopup';
 import { timeOfValue } from '../utils/timeOfDay';
 
 /** Options of the time editor (`editor: 'time'`, the column's `timeInput`). */
@@ -60,274 +60,180 @@ function withTime(old: unknown, seconds: number): Date | number | string {
   return `${day ? `${day[1]}T` : ''}${pad(h)}:${pad(m)}:${pad(s)}`;
 }
 
-/** One box of the three: hours, minutes or seconds. */
-interface Part {
-  el: HTMLInputElement;
-  /** The number in it, or null when empty. */
-  value: number | null;
-  min: number;
-  max: number;
-  /** The most a first digit can be and still start a two-digit number (2 for 0–23). */
-  firstMax: number;
+/** `seconds` since midnight as the text box shows it: `14:05:09`, or `2:05:09 PM`. */
+export function formatTimeOfDay(seconds: number, hour12: boolean, locale?: string): string {
+  const h = Math.floor(seconds / 3600);
+  const rest = `${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}`;
+  if (!hour12) return `${pad(h)}:${rest}`;
+  const [am, pm] = dayPeriods(locale);
+  return `${h % 12 || 12}:${rest} ${h < 12 ? am : pm}`;
 }
 
 function buildTimeEditor<T>(p: EditorParams<T>, opts: TimeEditorOptions): CellEditor {
-  const locale = opts.locale ?? p.api.getOptions().locale;
+  const grid = p.api.getOptions();
+  const locale = opts.locale ?? grid.locale;
   const hour12 = opts.hour12 ?? uses12Hours(locale);
-  const step = Math.max(1, Math.min(59, Math.round(opts.step ?? 1)));
   const min = (opts.min ? parseTimeText(opts.min) : null) ?? 0;
   const max = (opts.max ? parseTimeText(opts.max) : null) ?? DAY - 1;
-  const t = (key: string, fallback: string) => textOf(p.api, key, fallback);
-  const [amText, pmText] = dayPeriods(locale);
   const start = timeOfValue(p.value);
+  const fmt = (secs: number | null) => (secs === null ? '' : formatTimeOfDay(secs, hour12, locale));
+  const startText = fmt(start);
 
   const wrap = document.createElement('div');
   wrap.className = 'gn-editor gn-editor-time';
-  wrap.setAttribute('role', 'group');
-  wrap.setAttribute('aria-label', p.column.header || p.column.colId);
-  const field = document.createElement('div');
-  field.className = 'gn-time-field';
-  wrap.appendChild(field);
+  const box = document.createElement('input');
+  box.className = 'gn-editor-time-input';
+  box.setAttribute('role', 'combobox');
+  box.setAttribute('aria-haspopup', 'dialog');
+  box.setAttribute('aria-expanded', 'false');
+  box.setAttribute('aria-label', p.column.header || p.column.colId);
+  box.autocomplete = 'off';
+  box.value = p.initialKey ?? startText;
+  wrap.appendChild(box);
 
-  const part = (cls: string, label: string, lo: number, hi: number): Part => {
-    const el = document.createElement('input');
-    el.className = `gn-time-part ${cls}`;
-    el.inputMode = 'numeric';
-    el.autocomplete = 'off';
-    el.maxLength = 2;
-    el.placeholder = '--';
-    el.setAttribute('role', 'spinbutton');
-    el.setAttribute('aria-label', label);
-    el.setAttribute('aria-valuemin', String(lo));
-    el.setAttribute('aria-valuemax', String(hi));
-    return { el, value: null, min: lo, max: hi, firstMax: Math.floor(hi / 10) };
-  };
-  const hours = hour12
-    ? part('gn-time-hours', t('calendarHours', 'Hours'), 1, 12)
-    : part('gn-time-hours', t('calendarHours', 'Hours'), 0, 23);
-  const minutes = part('gn-time-minutes', t('calendarMinutes', 'Minutes'), 0, 59);
-  const seconds = part('gn-time-seconds', t('calendarSeconds', 'Seconds'), 0, 59);
-  const parts = [hours, minutes, seconds];
-
-  let pm = start !== null && start >= 12 * 3600;
-  let period: HTMLButtonElement | undefined;
-  const sep = () => {
-    const s = document.createElement('span');
-    s.className = 'gn-time-sep';
-    s.textContent = ':';
-    s.setAttribute('aria-hidden', 'true');
-    return s;
-  };
-  // hours : minutes : seconds reads left to right in every script
-  field.dir = 'ltr';
-  field.append(hours.el, sep(), minutes.el, sep(), seconds.el);
-  if (hour12) {
-    period = document.createElement('button');
-    period.type = 'button';
-    period.className = 'gn-time-period';
-    period.setAttribute('aria-label', `${amText} / ${pmText}`);
-    period.addEventListener('mousedown', (e) => e.preventDefault());
-    period.addEventListener('click', () => {
-      setPm(!pm);
-      period!.focus();
-    });
-    field.appendChild(period);
-  }
-  const focusables: HTMLElement[] = [...parts.map((x) => x.el), ...(period ? [period] : [])];
-
-  const draw = (x: Part) => {
-    x.el.value = x.value === null ? '' : pad(x.value);
-    if (x.value === null) x.el.removeAttribute('aria-valuenow');
-    else x.el.setAttribute('aria-valuenow', String(x.value));
-  };
-  function setPm(on: boolean) {
-    pm = on;
-    if (period) period.textContent = on ? pmText : amText;
-    check();
-  }
-
-  /** Fills the boxes with `seconds` since midnight (null: empties them). */
-  const fill = (secs: number | null) => {
-    if (secs === null) parts.forEach((x) => (x.value = null));
-    else {
-      const h = Math.floor(secs / 3600);
-      hours.value = hour12 ? h % 12 || 12 : h;
-      minutes.value = Math.floor(secs / 60) % 60;
-      seconds.value = secs % 60;
-      pm = h >= 12;
-    }
-    parts.forEach(draw);
-    setPm(pm);
-  };
-
-  /** What the boxes hold: null (all empty), undefined (no valid time), else seconds. */
-  const read = (): number | null | undefined => {
-    if (parts.every((x) => x.value === null)) return null;
-    if (hours.value === null) return undefined;
-    const h = hour12 ? (hours.value % 12) + (pm ? 12 : 0) : hours.value;
-    const secs = h * 3600 + (minutes.value ?? 0) * 60 + (seconds.value ?? 0);
-    return secs >= min && secs <= max ? secs : undefined;
-  };
-
-  function check() {
-    const ok = read() !== undefined;
+  let destroyed = false;
+  const inBounds = (secs: number) => secs >= min && secs <= max;
+  const markValid = (ok: boolean) => {
     wrap.classList.toggle('gn-time-invalid', !ok);
-    for (const x of parts) {
-      if (ok) x.el.removeAttribute('aria-invalid');
-      else x.el.setAttribute('aria-invalid', 'true');
-    }
+    if (ok) box.removeAttribute('aria-invalid');
+    else box.setAttribute('aria-invalid', 'true');
+  };
+  /** What the text box holds: null (empty), undefined (no valid time), else seconds. */
+  const read = (): number | null | undefined => {
+    const text = box.value.trim();
+    if (!text) return null;
+    const secs = parseTimeText(text, locale);
+    return secs !== null && inBounds(secs) ? secs : undefined;
+  };
+
+  const popup = new TimePopup({
+    container: p.api.elements?.root ?? document.body,
+    api: p.api,
+    hour12,
+    periods: dayPeriods(locale),
+    step: opts.step,
+    noClear: !!p.column.def.required,
+    rtl: grid.rtl,
+    parse: (text) => parseTimeText(text, locale),
+    // the boxes write the text box as they change
+    onChange: (secs) => {
+      if (typeof secs === 'number') {
+        box.value = fmt(secs);
+        markValid(inBounds(secs));
+      } else if (secs === null) {
+        box.value = '';
+        markValid(true);
+      } else markValid(false);
+    },
+    onNow: (secs) => {
+      box.value = fmt(secs);
+      markValid(inBounds(secs));
+      finish();
+    },
+    onClear: () => {
+      box.value = '';
+      finish();
+    },
+    onOk: () => finish(),
+    onCancel: () => {
+      popup.hide();
+      refocus();
+      p.cancel();
+    },
+    onClose: () => {
+      if (!destroyed) refocus();
+    },
+  });
+  popup.field.value = read() ?? start;
+
+  /** The focus back in the text box, the popup left closed. */
+  let quiet = false;
+  function refocus() {
+    quiet = true;
+    box.focus();
+    quiet = false;
   }
 
-  const go = (i: number) => {
-    const el = focusables[Math.max(0, Math.min(focusables.length - 1, i))];
-    el.focus();
-    if (el instanceof HTMLInputElement) el.select();
+  function finish() {
+    popup.hide();
+    refocus();
+    p.commit();
+  }
+
+  // the grid saves when the focus leaves the editor; the popup counts as in it
+  const ownContains = wrap.contains.bind(wrap);
+  wrap.contains = (node: Node | null) => ownContains(node) || (!!node && popup.el.contains(node));
+
+  const open = () => {
+    if (!popup.open && !quiet) popup.show(wrap, box);
   };
 
-  /** A digit typed in a box: a fresh box starts over, a second digit completes the number. */
-  let fresh = true;
-  const typeDigit = (x: Part, i: number, d: number) => {
-    if (!fresh && x.value !== null && x.value * 10 + d <= x.max) {
-      x.value = x.value * 10 + d;
-      draw(x);
-      check();
-      go(i + 1);
-      return;
-    }
-    x.value = d;
-    draw(x);
-    check();
-    fresh = false;
-    // no second digit can follow (7 in the minutes, 3 in the hours): on to the next box
-    if (d > x.firstMax) go(i + 1);
-  };
-
-  const spin = (x: Part, by: number) => {
-    const span = x.max - x.min + 1;
-    const from = x.value ?? (by > 0 ? x.min - by : x.max - by);
-    x.value = ((((from + by - x.min) % span) + span) % span) + x.min;
-    draw(x);
-    check();
-    x.el.select();
-  };
-
-  parts.forEach((x, i) => {
-    x.el.addEventListener('focus', () => {
-      fresh = true;
-      x.el.select();
-    });
-    x.el.addEventListener('mouseup', (e) => e.preventDefault());
-    // the boxes take keys one by one; what gets past keydown (IME, autofill) is read here
-    x.el.addEventListener('input', () => {
-      const n = parseInt(x.el.value.replace(/\D/g, ''), 10);
-      x.value = Number.isNaN(n) ? null : Math.min(x.max, Math.max(x.min, n));
-      check();
-    });
-    x.el.addEventListener('paste', (e) => {
-      const secs = parseTimeText(e.clipboardData?.getData('text') ?? '', locale);
-      if (secs === null) return;
-      e.preventDefault();
-      fill(secs);
-      check();
-    });
-    x.el.addEventListener('keydown', (e) => {
-      if (e.isComposing || e.ctrlKey || e.metaKey) return;
-      const k = e.key;
-      const own = () => {
-        e.preventDefault();
-        e.stopPropagation();
-      };
-      if (/^\d$/.test(k)) {
-        own();
-        typeDigit(x, i, +k);
-      } else if (k === 'ArrowUp' || k === 'ArrowDown') {
-        own();
-        const by = x === minutes ? step : 1;
-        spin(x, k === 'ArrowUp' ? by : -by);
-        fresh = true;
-      } else if (k === 'ArrowRight' || k === ':' || k === '.' || k === ' ') {
-        own();
-        go(i + 1);
-      } else if (k === 'ArrowLeft') {
-        own();
-        go(i - 1);
-      } else if (k === 'Home' || k === 'End') {
-        own();
-        go(k === 'Home' ? 0 : focusables.length - 1);
-      } else if (k === 'Backspace' || k === 'Delete') {
-        own();
-        if (x.value === null && k === 'Backspace') go(i - 1);
-        x.value = null;
-        draw(x);
-        check();
-        fresh = true;
-      } else if (hour12 && /^[ap]$/i.test(k)) {
-        own();
-        setPm(k.toLowerCase() === 'p');
-      } else if (k.length === 1 && !e.altKey) {
-        e.preventDefault(); // only digits in a box
-      }
-      // Enter, Tab and Escape: the grid's
-    });
+  box.addEventListener('input', () => {
+    const secs = read();
+    markValid(secs !== undefined);
+    // the popup follows what is typed
+    if (secs !== undefined) popup.field.value = secs;
+  });
+  box.addEventListener('focus', open);
+  box.addEventListener('mousedown', open);
+  wrap.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget as Node | null;
+    if (to && (ownContains(to) || popup.el.contains(to))) return;
+    popup.hide();
   });
 
-  period?.addEventListener('keydown', (e) => {
+  box.addEventListener('keydown', (e) => {
+    if (e.isComposing) return;
     const k = e.key;
-    const own = () => {
+    if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'F4') {
+      // into the popup's hours: the arrows step there
       e.preventDefault();
       e.stopPropagation();
-    };
-    if (k === 'ArrowUp' || k === 'ArrowDown' || k === ' ') {
-      own();
-      setPm(!pm);
-    } else if (/^[ap]$/i.test(k)) {
-      own();
-      setPm(k.toLowerCase() === 'p');
-    } else if (k === 'ArrowLeft' || k === 'Home') {
-      own();
-      go(k === 'Home' ? 0 : parts.length - 1);
-    } else if (k === 'ArrowRight' || k === 'End') own();
-  });
-
-  // a press on the editor outside the boxes goes to the hours
-  wrap.addEventListener('mousedown', (e) => {
-    if (!focusables.includes(e.target as HTMLElement)) {
+      open();
+      popup.field.focus(0);
+    } else if (k === 'Escape' && popup.open) {
+      // the first closes the popup; the next one reaches the grid and cancels
       e.preventDefault();
-      go(0);
+      e.stopPropagation();
+      popup.hide();
     }
+    // Enter and Tab: the grid's, which saves what the box holds
   });
-
-  fill(start);
 
   return {
     el: wrap,
     focus() {
-      go(0);
-      const k = p.initialKey;
-      if (k && /^\d$/.test(k)) {
-        // a digit that started the edit is the first of a new time
-        parts.forEach((x) => (x.value = null));
-        parts.forEach(draw);
-        typeDigit(hours, 0, +k);
-      } else if (k && hour12 && /^[ap]$/i.test(k)) setPm(k.toLowerCase() === 'p');
+      box.focus();
+      if (p.initialKey === undefined) box.select();
+      else {
+        const len = box.value.length;
+        box.setSelectionRange(len, len);
+      }
+      open();
     },
     getValue() {
+      if (box.value.trim() === startText) return p.value;
       const secs = read();
-      // boxes that name no time (or one out of bounds) keep the old value
+      // text that names no time (or one out of bounds) keeps the old value
       if (secs === undefined) return p.value;
       if (secs === null) return p.column.def.required ? p.value : null;
-      if (secs === start) return p.value;
       return withTime(p.value, secs);
+    },
+    destroy() {
+      destroyed = true;
+      popup.destroy();
     },
   };
 }
 
 /**
- * A time of day in three boxes, hours : minutes : seconds (and AM / PM where the locale uses
- * it, or with `hour12`). Digits fill a box and move on to the next; Up / Down step the box
- * (the minutes by `step`); Left / Right, `:` and Space move between boxes; Backspace empties
- * one; a pasted time fills them all. Enter saves, Escape cancels. The value keeps its type:
- * text becomes `'HH:mm:ss'`, a Date or a timestamp keeps its day, ISO date-time text its date.
+ * A time of day in a text box over a popup laid out as the calendar is: hours, minutes and
+ * seconds boxes with up and down arrows (and AM / PM where the locale uses it, or with
+ * `hour12`), then Now, Clear, Cancel and OK. The text box takes typed times (`14:30`,
+ * `2:30:15 pm`); the boxes write it as they change. Up / Down in the text box go into the
+ * boxes, where digits fill a box and move on, Up / Down step it (the minutes by `step`) and
+ * Enter saves. Escape closes the popup, then cancels. The value keeps its type: text becomes
+ * `'HH:mm:ss'`, a Date or a timestamp keeps its day, ISO date-time text its date.
  */
 export function timeEditor<T extends RowData = RowData>(
   options: TimeEditorOptions = {},

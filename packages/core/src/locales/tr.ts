@@ -397,6 +397,7 @@ export const tr: LocaleText = {
   calendarHours: 'Saat',
   calendarMinutes: 'Dakika',
   calendarSeconds: 'Saniye',
+  timeDialog: 'Saat seçin',
   multiSelectPlaceholder: 'Seçin…',
   tagsMore: '+{count}',
   tagsRemove: '{label} öğesini kaldır',

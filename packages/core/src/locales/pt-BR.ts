@@ -399,6 +399,7 @@ export const ptBR: LocaleText = {
   calendarHours: 'Horas',
   calendarMinutes: 'Minutos',
   calendarSeconds: 'Segundos',
+  timeDialog: 'Escolher hora',
   multiSelectPlaceholder: 'Escolher…',
   tagsMore: '+{count}',
   tagsRemove: 'Remover {label}',

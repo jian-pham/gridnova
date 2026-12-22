@@ -400,6 +400,7 @@ export const vi: LocaleText = {
   calendarHours: 'Giờ',
   calendarMinutes: 'Phút',
   calendarSeconds: 'Giây',
+  timeDialog: 'Chọn giờ',
   multiSelectPlaceholder: 'Chọn…',
   tagsMore: '+{count}',
   tagsRemove: 'Bỏ {label}',

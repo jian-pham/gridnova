@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGrid, type Grid, type GridOptions } from '../src';
 import { parseTimeText, timeEditor } from '../src/editing/timeEditor';
 
@@ -34,14 +34,24 @@ function make(extra: Partial<GridOptions<Row>> = {}) {
 afterEach(() => {
   grid?.destroy();
   host?.remove();
+  document.querySelectorAll('.gn-time-popup').forEach((x) => x.remove());
 });
 
-const parts = () => [...host.querySelectorAll<HTMLInputElement>('.gn-time-part')];
+const box = () => host.querySelector<HTMLInputElement>('.gn-editor-time-input')!;
+const popup = () => document.querySelector<HTMLElement>('.gn-time-popup');
+const parts = () => [...popup()!.querySelectorAll<HTMLInputElement>('.gn-time-part')];
 const shown = () => parts().map((x) => x.value);
-const period = () => host.querySelector<HTMLButtonElement>('.gn-time-period');
+const period = () => popup()!.querySelector<HTMLButtonElement>('.gn-time-period');
+const arrow = (i: number, up: boolean) =>
+  popup()!.querySelectorAll<HTMLButtonElement>(`.gn-time-${up ? 'up' : 'down'}`)[i];
+const button = (cls: string) => popup()!.querySelector<HTMLButtonElement>(`.${cls}`)!;
 const key = (k: string, target: HTMLElement = document.activeElement as HTMLElement) =>
   target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
 const typeKeys = (keys: string) => [...keys].forEach((k) => key(k));
+const type = (text: string) => {
+  box().value = text;
+  box().dispatchEvent(new Event('input', { bubbles: true }));
+};
 
 describe('parseTimeText', () => {
   it('reads 24-hour, bare, AM / PM times and seconds', () => {
@@ -73,84 +83,133 @@ describe('time editor', () => {
     expect(text(0, 1)).toBe('9:30:00 AM');
   });
 
-  it('opens three boxes, hours first, with no list', () => {
+  it('opens a popup on the grid root with a box and two arrows per part', () => {
     make();
     grid.startEditing(0, 0);
+    expect(box().value).toBe('09:30:00');
+    expect(document.activeElement).toBe(box());
+    expect(popup()!.parentElement).toBe(grid.root);
+    expect(box().getAttribute('aria-expanded')).toBe('true');
     expect(shown()).toEqual(['09', '30', '00']);
-    expect(document.activeElement).toBe(parts()[0]);
+    expect(popup()!.querySelectorAll('.gn-time-up').length).toBe(3);
     expect(period()).toBeNull();
-    expect(host.querySelector('.gn-editor-time')!.getAttribute('role')).toBe('group');
-    expect(document.querySelector('.gn-list')).toBeNull();
+    const foot = [...popup()!.querySelectorAll('.gn-cal-foot button')].map((b) => b.className);
+    expect(foot).toEqual(['gn-cal-today gn-cal-now', 'gn-cal-clear', 'gn-cal-cancel', 'gn-cal-ok']);
   });
 
-  it('types digits box by box and saves HH:mm:ss text', () => {
+  it('the arrows step a part, wrapping, and write the text box; OK saves HH:mm:ss', () => {
     make();
     grid.startEditing(0, 0);
-    typeKeys('14');
-    expect(document.activeElement).toBe(parts()[1]);
-    typeKeys('05');
-    expect(document.activeElement).toBe(parts()[2]);
-    typeKeys('7');
-    key('Enter');
-    expect(grid.getValue(1, 'start')).toBe('14:05:07');
+    arrow(0, true).click();
+    arrow(1, false).click();
+    expect(box().value).toBe('10:29:00');
+    arrow(2, false).click();
+    expect(box().value).toBe('10:29:59');
+    expect(document.activeElement).toBe(box());
+    button('gn-cal-ok').click();
+    expect(grid.isEditing).toBe(false);
+    expect(grid.getValue(1, 'start')).toBe('10:29:59');
   });
 
-  it('moves on after a digit no second one can follow', () => {
+  it('a typed time moves the boxes; Enter saves it', () => {
     make();
     grid.startEditing(0, 0);
-    key('7');
-    expect(shown()[0]).toBe('07');
-    expect(document.activeElement).toBe(parts()[1]);
-    key('8');
-    expect(shown()[1]).toBe('08');
-    expect(document.activeElement).toBe(parts()[2]);
+    type('2:05 pm');
+    expect(shown()).toEqual(['14', '05', '00']);
+    key('Enter', box());
+    expect(grid.getValue(1, 'start')).toBe('14:05:00');
   });
 
-  it('steps a box with Up / Down, wrapping, and moves with Left / Right', () => {
+  it('Down goes into the boxes, where digits fill a part and move on; Enter saves', () => {
     make();
     grid.startEditing(0, 0);
-    key('ArrowDown');
-    expect(shown()[0]).toBe('08');
-    key('ArrowRight');
-    expect(document.activeElement).toBe(parts()[1]);
-    key('ArrowUp');
-    expect(shown()[1]).toBe('31');
-    key('ArrowLeft');
+    key('ArrowDown', box());
     expect(document.activeElement).toBe(parts()[0]);
-    for (let i = 0; i < 9; i++) key('ArrowDown');
-    expect(shown()[0]).toBe('23');
+    typeKeys('1407');
+    expect(document.activeElement).toBe(parts()[2]);
+    key('ArrowUp');
+    expect(box().value).toBe('14:07:01');
     key('Enter');
-    expect(grid.getValue(1, 'start')).toBe('23:31:00');
+    expect(grid.getValue(1, 'start')).toBe('14:07:01');
   });
 
-  it('keeps the day of a Date and of ISO date-time text', () => {
+  it('keeps the day of a Date and of ISO date-time text; AM / PM in 12 hours', () => {
     make();
     grid.startEditing(1, 0);
-    typeKeys('0745');
-    key('Enter');
-    expect(grid.getValue(2, 'start')).toEqual(new Date(2024, 2, 2, 7, 45, 5));
+    type('07:45');
+    key('Enter', box());
+    expect(grid.getValue(2, 'start')).toEqual(new Date(2024, 2, 2, 7, 45, 0));
     grid.startEditing(0, 1);
-    typeKeys('10');
-    key('p');
-    key('Enter');
-    expect(grid.getValue(1, 'stamp')).toBe('2024-01-15T22:30:00');
-  });
-
-  it('has an AM / PM box in 12-hour form, minutes step by `step`', () => {
-    make();
-    grid.startEditing(2, 1);
-    expect(shown()).toEqual(['11', '45', '00']);
-    expect(period()!.textContent).toBe('PM');
-    key('ArrowRight');
-    key('ArrowUp');
-    expect(shown()[1]).toBe('00');
-    period()!.click();
     expect(period()!.textContent).toBe('AM');
-    key('Enter', parts()[0]);
-    expect(grid.getValue(3, 'stamp')).toBe('11:00:00');
+    period()!.click();
+    expect(box().value).toBe('9:30:00 PM');
+    arrow(1, true).click();
+    expect(box().value).toBe('9:45:00 PM');
+    button('gn-cal-ok').click();
+    expect(grid.getValue(1, 'stamp')).toBe('2024-01-15T21:45:00');
   });
 
-  it('starts a new time with the digit that began the edit', () => {
+  it('Now saves the current time, Clear empties, Cancel keeps the old value', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2024, 4, 9, 14, 7, 30));
+    make();
+    grid.startEditing(0, 0);
+    button('gn-cal-now').click();
+    expect(grid.getValue(1, 'start')).toBe('14:07:30');
+    vi.useRealTimers();
+    grid.startEditing(0, 0);
+    arrow(0, true).click();
+    button('gn-cal-cancel').click();
+    expect(grid.isEditing).toBe(false);
+    expect(grid.getValue(1, 'start')).toBe('14:07:30');
+    grid.startEditing(0, 0);
+    button('gn-cal-clear').click();
+    expect(grid.getValue(1, 'start')).toBeNull();
+  });
+
+  it('keeps the old value for text that names no time', () => {
+    make();
+    grid.startEditing(0, 0);
+    type('25:00');
+    expect(box().getAttribute('aria-invalid')).toBe('true');
+    key('Enter', box());
+    expect(grid.getValue(1, 'start')).toBe('09:30');
+  });
+
+  it('closes the popup on the first Escape and cancels on the next', () => {
+    make();
+    grid.startEditing(0, 0);
+    type('11:00');
+    key('Escape', box());
+    expect(popup()).toBeNull();
+    expect(grid.isEditing).toBe(true);
+    key('Escape', box());
+    expect(grid.isEditing).toBe(false);
+    expect(grid.getValue(1, 'start')).toBe('09:30');
+  });
+
+  it('Escape in the boxes closes the popup and goes back to the text box', () => {
+    make();
+    grid.startEditing(0, 0);
+    key('ArrowDown', box());
+    key('Escape');
+    expect(popup()).toBeNull();
+    expect(document.activeElement).toBe(box());
+    expect(grid.isEditing).toBe(true);
+  });
+
+  it('refuses times outside min and max', () => {
+    make({
+      columns: [{ field: 'start', editor: 'time', timeInput: { min: '08:00', max: '12:00' } }],
+    });
+    grid.startEditing(0, 0);
+    type('13:00');
+    expect(box().getAttribute('aria-invalid')).toBe('true');
+    key('Enter', box());
+    expect(grid.getValue(1, 'start')).toBe('09:30');
+  });
+
+  it('a key that starts the edit goes in the text box', () => {
     const ed = timeEditor({ hour12: false })({
       value: '09:30',
       initialKey: '1',
@@ -159,54 +218,11 @@ describe('time editor', () => {
     } as never);
     document.body.appendChild(ed.el);
     ed.focus();
-    const boxes = [...ed.el.querySelectorAll('input')];
-    expect(boxes.map((x) => x.value)).toEqual(['01', '', '']);
-    key('6');
-    expect(ed.getValue()).toBe('16:00:00');
+    const input = ed.el.querySelector('input')!;
+    expect(input.value).toBe('1');
+    input.value = '16:20';
+    expect(ed.getValue()).toBe('16:20:00');
+    ed.destroy?.();
     ed.el.remove();
-  });
-
-  it('fills every box from a pasted time', () => {
-    make();
-    grid.startEditing(2, 0);
-    expect(shown()).toEqual(['', '', '']);
-    const e = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
-    Object.defineProperty(e, 'clipboardData', { value: { getData: () => '2:15:30 pm' } });
-    parts()[0].dispatchEvent(e);
-    expect(shown()).toEqual(['14', '15', '30']);
-  });
-
-  it('clears with Backspace and keeps the old value when the hours are missing', () => {
-    make();
-    grid.startEditing(0, 0);
-    key('Backspace');
-    expect(shown()[0]).toBe('');
-    expect(parts()[0].getAttribute('aria-invalid')).toBe('true');
-    key('Enter');
-    expect(grid.getValue(1, 'start')).toBe('09:30');
-    grid.startEditing(0, 0);
-    parts().forEach((x) => key('Backspace', x));
-    key('Enter', parts()[0]);
-    expect(grid.getValue(1, 'start')).toBeNull();
-  });
-
-  it('cancels on Escape', () => {
-    make();
-    grid.startEditing(0, 0);
-    typeKeys('11');
-    key('Escape');
-    expect(host.querySelector('.gn-editor-time')).toBeNull();
-    expect(grid.getValue(1, 'start')).toBe('09:30');
-  });
-
-  it('refuses times outside min and max', () => {
-    make({
-      columns: [{ field: 'start', editor: 'time', timeInput: { min: '08:00', max: '12:00' } }],
-    });
-    grid.startEditing(0, 0);
-    typeKeys('13');
-    expect(parts()[0].getAttribute('aria-invalid')).toBe('true');
-    key('Enter', parts()[0]);
-    expect(grid.getValue(1, 'start')).toBe('09:30');
   });
 });
