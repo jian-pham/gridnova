@@ -1,5 +1,5 @@
 import { textOf, type TextSource } from './texts';
-import { TimeField } from './TimeField';
+import { TimeWheel } from './TimeWheel';
 import { placePopup } from './elements';
 
 let calendarSeq = 0;
@@ -164,7 +164,7 @@ export class Calendar {
   private readonly body: HTMLDivElement;
   private readonly prev: HTMLButtonElement;
   private readonly next: HTMLButtonElement;
-  private timeField?: TimeField;
+  private timeField?: TimeWheel;
   private owner?: HTMLElement;
   private anchor?: HTMLElement;
 
@@ -253,11 +253,10 @@ export class Calendar {
       foot.appendChild(this.button('gn-cal-ok', this.t('calendarOk', 'OK'), () => this.ok()));
     el.appendChild(foot);
 
-    // the owner keeps the focus; only the time boxes take it
+    // the owner keeps the focus; only the time columns take it
     el.addEventListener('mousedown', (e) => {
       e.stopPropagation(); // not a press on the grid
-      if (!(e.target instanceof HTMLInputElement) && e.target !== this.timeField?.period)
-        e.preventDefault();
+      if (!(e.target as Element).closest?.('.gn-time-list')) e.preventDefault();
     });
     // keys pressed in the calendar itself (focus() or the time row) stay out of the grid
     el.addEventListener('keydown', (e) => {
@@ -377,6 +376,8 @@ export class Calendar {
     }
     if (this.view === 'days') owner.setAttribute('aria-activedescendant', this.activeId);
     this.place();
+    // the picked hour and minute come to the middle of their columns once they show
+    this.timeField?.center();
   }
 
   private place(): void {
@@ -847,18 +848,18 @@ export class Calendar {
   private timeRow(): HTMLElement {
     const row = document.createElement('div');
     row.className = 'gn-cal-time';
-    const field = (this.timeField = new TimeField({
+    const field = (this.timeField = new TimeWheel({
       api: this.o.api,
       hour12: this.hour12,
       periods: dayPeriods(this.locale),
       seconds: false,
-      spinners: true,
       onChange: () => this.readTime(false),
     }));
-    // the names the calendar's own styles and tests know them by
-    field.hours.classList.add('gn-cal-hours');
-    field.minutes.classList.add('gn-cal-minutes');
-    field.period?.classList.add('gn-cal-period');
+    // the names the calendar's own styles and tests know its columns by
+    const [hours, minutes, period] = field.focusables;
+    hours.classList.add('gn-cal-hours');
+    minutes.classList.add('gn-cal-minutes');
+    period?.classList.add('gn-cal-period');
     row.appendChild(field.el);
     this.drawTime();
     return row;
@@ -869,7 +870,7 @@ export class Calendar {
   }
 
   /**
-   * Reads the time row: a time it names is the calendar's (and the owner is told); boxes
+   * Reads the time row: a time it names is the calendar's (and the owner is told); columns
    * that name none are put back to the last one when `restore` (OK, Enter, Escape).
    */
   private readTime(restore = true): void {

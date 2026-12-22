@@ -29,6 +29,8 @@ const iso = (d: Date) =>
 const days = () => [...cal!.el.querySelectorAll<HTMLElement>('.gn-cal-day')];
 const day = (date: string) => cal!.el.querySelector<HTMLElement>(`[data-date="${date}"]`)!;
 
+const picked = (list: Element) => list.querySelector('.gn-time-picked')?.textContent;
+
 describe('Calendar', () => {
   it('starts the week on the locale’s first day: Sunday in en-US, Monday in vi-VN', () => {
     expect(firstDayOfWeek('en-US')).toBe(0);
@@ -288,40 +290,40 @@ describe('Calendar', () => {
     expect(cal!.open).toBe(false);
   });
 
-  it('time row: 24 hours or AM / PM, arrows step, typed values are read', () => {
+  it('time row: 24 hours or AM / PM, keys step a column, a click picks a value', () => {
     const onTimeChange = vi.fn();
     make({ time: true, hour12: false, onTimeChange }, new Date(2024, 0, 15, 14, 5));
-    const hours = cal!.el.querySelector<HTMLInputElement>('.gn-cal-hours')!;
-    const minutes = cal!.el.querySelector<HTMLInputElement>('.gn-cal-minutes')!;
-    expect([hours.value, minutes.value]).toEqual(['14', '05']);
+    const hours = cal!.el.querySelector<HTMLElement>('.gn-cal-hours')!;
+    const minutes = cal!.el.querySelector<HTMLElement>('.gn-cal-minutes')!;
+    expect(hours.getAttribute('role')).toBe('listbox');
+    expect([picked(hours), picked(minutes)]).toEqual(['14', '05']);
     expect(cal!.el.querySelector('.gn-cal-period')).toBeNull();
-    hours.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    hours.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     expect(onTimeChange).toHaveBeenLastCalledWith(15, 5);
-    minutes.value = '42';
-    minutes.dispatchEvent(new Event('change'));
+    minutes.querySelector<HTMLElement>('[data-value="42"]')!.click();
     expect(onTimeChange).toHaveBeenLastCalledWith(15, 42);
     expect(cal!.withTime(new Date(2024, 0, 1))).toEqual(new Date(2024, 0, 1, 15, 42));
     cal!.destroy();
 
     make({ time: true }, new Date(2024, 0, 15, 14, 5));
-    expect(cal!.el.querySelector<HTMLInputElement>('.gn-cal-hours')!.value).toBe('02');
+    expect(picked(cal!.el.querySelector('.gn-cal-hours')!)).toBe('02');
     const period = cal!.el.querySelector<HTMLElement>('.gn-cal-period')!;
-    expect(period.textContent).toBe('PM');
-    period.click();
-    expect(period.textContent).toBe('AM');
+    expect(picked(period)).toBe('PM');
+    period.querySelector<HTMLElement>('[data-value="0"]')!.click();
+    expect(picked(period)).toBe('AM');
     expect(cal!.time).toEqual({ hours: 2, minutes: 5 });
   });
 
-  it("time row: the time editor's boxes, digits move on, a/p set the period", () => {
+  it("time row: the time editor's columns, digits move on, a/p set the period", () => {
     const onTimeChange = vi.fn();
     make({ time: true, hour12: true, onTimeChange }, new Date(2024, 0, 15, 9, 0));
-    const hours = cal!.el.querySelector<HTMLInputElement>('.gn-cal-hours')!;
-    const minutes = cal!.el.querySelector<HTMLInputElement>('.gn-cal-minutes')!;
-    expect(hours.classList.contains('gn-time-part')).toBe(true);
+    const hours = cal!.el.querySelector<HTMLElement>('.gn-cal-hours')!;
+    const minutes = cal!.el.querySelector<HTMLElement>('.gn-cal-minutes')!;
+    expect(hours.classList.contains('gn-time-list')).toBe(true);
     expect(cal!.el.querySelector('.gn-time-seconds')).toBeNull();
-    // an arrow over and under each box (and AM / PM)
+    // an arrow over and under each column (and AM / PM)
     expect(cal!.el.querySelectorAll('.gn-time-up').length).toBe(3);
-    cal!.el.querySelector<HTMLButtonElement>('.gn-time-up')!.click();
+    cal!.el.querySelector<HTMLButtonElement>('.gn-time-down')!.click();
     expect(onTimeChange).toHaveBeenLastCalledWith(10, 0);
     cal!.el.querySelectorAll<HTMLButtonElement>('.gn-time-down')[2].click();
     expect(onTimeChange).toHaveBeenLastCalledWith(22, 0);
@@ -338,13 +340,19 @@ describe('Calendar', () => {
     press('p');
     expect(onTimeChange).toHaveBeenLastCalledWith(23, 45);
     expect(cal!.time).toEqual({ hours: 23, minutes: 45 });
-    // a box emptied and left: Enter puts the last time back
-    minutes.focus();
-    press('Backspace');
-    hours.focus();
-    press('Backspace');
-    press('Enter');
-    expect(hours.value).toBe('11');
+    expect(picked(hours)).toBe('11');
+  });
+
+  it('a press in a time column may take the focus; elsewhere it stays put', () => {
+    make({ time: true, hour12: false }, new Date(2024, 0, 15, 9, 0));
+    const press = (el: Element) => {
+      const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      el.dispatchEvent(down);
+      return down.defaultPrevented;
+    };
+    expect(press(cal!.el.querySelector('.gn-cal-minutes .gn-time-item')!)).toBe(false);
+    expect(press(cal!.el.querySelector('.gn-time-up')!)).toBe(true);
+    expect(press(day('2024-01-03'))).toBe(true);
   });
 
   it('keys pressed in the calendar itself do not reach what holds it', () => {
