@@ -2,9 +2,24 @@ import type { RowDropPosition, RowDropTargetOptions, RowNode } from '../types';
 import type { GridCore } from '../core/GridCore';
 import { el } from '../ui/elements';
 
+/** How far, in CSS pixels, the pointer goes past a zone border before the drop changes. */
+const HOLD = 4;
+
+const pixelRatio = (): number => window.devicePixelRatio || 1;
+
+/** The drop line's thickness in CSS pixels: about 2, in whole device pixels. */
+function lineSize(): number {
+  const dpr = pixelRatio();
+  return Math.max(1, Math.round(2 * dpr)) / dpr;
+}
+
 interface Drop<T> {
   target: RowNode<T>;
   position: RowDropPosition;
+}
+
+function sameDrop<T>(a: Drop<T> | null, b: Drop<T>): boolean {
+  return !!a && a.target === b.target && a.position === b.position;
 }
 
 /** Somewhere else rows can be dropped: another grid, or any element. */
@@ -156,7 +171,7 @@ export class RowDragHandler<T> {
   showIncoming(clientY: number): void {
     const line = (this.incoming ??= el('div', 'gn-row-drop', this.g.frame.body.el));
     if (!line.isConnected) this.g.frame.body.el.appendChild(line);
-    line.style.top = `${this.incomingPlace(clientY).line - 1}px`;
+    this.placeLine(line, this.incomingPlace(clientY).line);
   }
 
   hideIncoming(): void {
@@ -181,12 +196,27 @@ export class RowDragHandler<T> {
     t.options.onDrop?.({ rows, nodes, event });
   }
 
-  /** Where rows dropped at a screen height would go, or null where they cannot. */
+  /**
+   * Where rows dropped at a screen height would go, or null where they cannot. The drop
+   * shown last holds while the pointer is within a few pixels of where it applies, so a
+   * pointer resting on the border of two zones does not flip the marker between a line and
+   * a box, or on and off, at every pixel it trembles.
+   */
   private dropAt(clientY: number): Drop<T> | null {
+    const y = clientY - this.g.frame.body.el.getBoundingClientRect().top;
+    const drop = this.dropAtY(y);
+    const last = this.drop;
+    if (!last || sameDrop(drop, last)) return drop;
+    return sameDrop(this.dropAtY(y - HOLD), last) || sameDrop(this.dropAtY(y + HOLD), last)
+      ? last
+      : drop;
+  }
+
+  /** The drop at a height in the body, whatever was shown before. */
+  private dropAtY(y: number): Drop<T> | null {
     const { g } = this;
     const rows = g.display.rows;
     if (!rows.length) return null;
-    const y = clientY - g.frame.body.el.getBoundingClientRect().top;
     const index = g.heights.indexAt(y);
     const frac = Math.max(0, Math.min(1, (y - g.heights.top(index)) / g.heights.heightOf(index)));
     let target = rows[index];
@@ -217,14 +247,33 @@ export class RowDragHandler<T> {
     m.hidden = false;
     m.className = d.position === 'inside' ? 'gn-row-drop gn-row-drop-inside' : 'gn-row-drop';
     if (d.position === 'inside') {
-      m.style.top = `${heights.top(index)}px`;
-      m.style.height = `${heights.heightOf(index)}px`;
-    } else {
-      m.style.top = `${heights.top(index + (d.position === 'after' ? 1 : 0)) - 1}px`;
-      m.style.height = '';
-    }
+      const top = this.snap(heights.top(index));
+      m.style.top = `${top}px`;
+      m.style.height = `${this.snap(heights.top(index) + heights.heightOf(index)) - top}px`;
+      m.style.setProperty('--gn-row-drop-size', `${lineSize()}px`);
+    } else this.placeLine(m, heights.top(index + (d.position === 'after' ? 1 : 0)));
     // the line starts at the drop's tree level
     m.style.left = d.position === 'inside' ? '0' : `${d.target.level * 18}px`;
+  }
+
+  /**
+   * Puts a drop line on the border of rows at a height in the body, centred on it and on
+   * whole device pixels. Placed in CSS pixels, 2px at a display scale of 125% is 2.5 device
+   * pixels, and the body itself often starts part way into a pixel, so the line was drawn
+   * 2 or 3 pixels thick, sharp or blurred, depending on the row it sat under.
+   */
+  private placeLine(line: HTMLElement, y: number): void {
+    const size = lineSize();
+    line.style.top = `${this.snap(y - size / 2)}px`;
+    line.style.height = '';
+    line.style.setProperty('--gn-row-drop-size', `${size}px`);
+  }
+
+  /** A height in the body, moved to the nearest device pixel on the screen. */
+  private snap(y: number): number {
+    const dpr = pixelRatio();
+    const base = this.g.frame.body.el.getBoundingClientRect().top;
+    return Math.round((base + y) * dpr) / dpr - base;
   }
 
   finish(apply: boolean): void {

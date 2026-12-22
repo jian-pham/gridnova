@@ -2904,11 +2904,12 @@
   user-select: none;
 }
 
+/* --gn-row-drop-size: the thickness, which the drag sets in whole device pixels */
 .gn-row-drop {
   position: absolute;
   left: 0;
   right: 0;
-  height: 2px;
+  height: var(--gn-row-drop-size, 2px);
   background: var(--gn-accent);
   z-index: 20;
   pointer-events: none;
@@ -2917,8 +2918,8 @@
 .gn-row-drop-inside {
   height: auto;
   background: var(--gn-accent-soft);
-  outline: 2px solid var(--gn-accent);
-  outline-offset: -2px;
+  outline: var(--gn-row-drop-size, 2px) solid var(--gn-accent);
+  outline-offset: calc(-1 * var(--gn-row-drop-size, 2px));
 }
 
 .gn-row-drop[hidden] {
