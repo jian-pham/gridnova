@@ -125,6 +125,54 @@ describe('feature modules', () => {
     ).toThrow("from 'gridnova/modules/sheet'");
   });
 
+  it('formulas ask for the formula engine module, also through setColumns and setOptions', () => {
+    const columns = [{ field: 'name' }, { colId: 'twice', formula: 'id * 2' }];
+    const h = document.createElement('div');
+    hosts.push(h);
+    expect(() => display.createGrid<Row>(h, { columns, rowData: [] })).toThrow(
+      "import { formulaEngineModule } from 'gridnova/modules/formula-engine'",
+    );
+    const typed = [{ field: 'name', formulas: true }];
+    expect(() => display.createGrid<Row>(h, { columns: typed, rowData: [] })).toThrow(
+      "from 'gridnova/modules/formula-engine'",
+    );
+    const grid = make();
+    expect(() => grid.setColumns(columns)).toThrow("from 'gridnova/modules/formula-engine'");
+    expect(() => grid.setOptions({ names: { Rate: '0.1' } })).toThrow(
+      "from 'gridnova/modules/formula-engine'",
+    );
+    expect(grid.getColumns().map((c) => c.colId)).toEqual(['name']);
+  });
+
+  it('a grid given the formula engine works formulas out; the functions are another module', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const rowData = [{ id: 3, name: 'Ann' }];
+    const columns = [
+      { field: 'name' },
+      { colId: 'twice', formula: 'id * 2' },
+      { colId: 'sum', formula: 'SUM(id, 1)' },
+    ];
+    const h = document.createElement('div');
+    document.body.appendChild(h);
+    hosts.push(h);
+    const grid = display.createGrid<Row>(h, {
+      columns,
+      rowData,
+      getRowId: (r) => r.id,
+      modules: [mods.formulaEngineModule],
+    });
+    grids.push(grid);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("from 'gridnova/modules/formulas'"));
+    expect(grid.getValue(3, 'twice')).toBe(6);
+    expect(grid.getValue(3, 'sum')).toBe('#NAME?');
+    const h2 = document.createElement('div');
+    hosts.push(h2);
+    expect(() =>
+      display.createGrid<Row>(h2, { columns, rowData, modules: [mods.formulaModule] }),
+    ).toThrow("import { formulaEngineModule } from 'gridnova/modules/formula-engine'");
+    warn.mockRestore();
+  });
+
   it('the display grid has none of the bars, panels and dialogs, and asks for their imports', () => {
     const grid = make();
     const root = hosts.at(-1)!.querySelector('.gn-root')!;

@@ -965,6 +965,8 @@ export class Grid<T = RowData> {
 
   /** Replaces the column definitions. User-changed widths stay for columns with the same id. */
   setColumns(columns: ColumnDef<T>[]): void {
+    for (const name of modulesFor({ columns }))
+      if (!this.core.modules.has(name)) throw missingModule(name);
     this.core.cols.setColumns(columns);
   }
 

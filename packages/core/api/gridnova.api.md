@@ -1458,6 +1458,9 @@ export function formatNumberForEdit(n: unknown, locale?: string): string;
 // @public
 export function formatReference(ref: FormulaReference): string;
 
+// @public
+export const formulaEngineModule: GridModule<'formulaEngine'>;
+
 // @public (undocumented)
 export type FormulaErrorCode = '#ERROR!' | '#NAME?' | '#VALUE!' | '#DIV/0!' | '#CYCLE!' | '#N/A' | '#NUM!' | '#REF!'
 /** An empty array (`TAKE(A1:A3, 0)`) or a `LAMBDA` left uncalled in a cell, as in Excel. */
@@ -2259,7 +2262,7 @@ export interface GridModule<N extends GridModuleName = GridModuleName> {
 }
 
 // @public
-export type GridModuleName = 'excel' | 'pdf' | 'word' | 'charts' | 'pivot' | 'formulas' | 'clipboardHtml' | 'ai' | 'rowForm' | 'import' | 'find' | 'export' | 'sheet' | 'serverRows' | 'lazyTree' | 'responsive' | 'alignedGrids' | 'flash' | 'filterBuilder' | 'columnWidth' | 'noteEditor' | 'sidePanel' | 'toolbar' | 'groupPanel' | 'statusBar' | 'liveViewport' | 'filterMenu' | 'editors' | 'renderers';
+export type GridModuleName = 'excel' | 'pdf' | 'word' | 'charts' | 'pivot' | 'formulas' | 'formulaEngine' | 'clipboardHtml' | 'ai' | 'rowForm' | 'import' | 'find' | 'export' | 'sheet' | 'serverRows' | 'lazyTree' | 'responsive' | 'alignedGrids' | 'flash' | 'filterBuilder' | 'columnWidth' | 'noteEditor' | 'sidePanel' | 'toolbar' | 'groupPanel' | 'statusBar' | 'liveViewport' | 'filterMenu' | 'editors' | 'renderers';
 
 // @public (undocumented)
 export interface GridOptions<T = RowData> {

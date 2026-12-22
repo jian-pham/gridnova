@@ -90,6 +90,9 @@ export const findModule: GridModule<'find'>;
 export const flashModule: GridModule<'flash'>;
 
 // @public
+export const formulaEngineModule: GridModule<'formulaEngine'>;
+
+// @public
 export function formulaFunctionNames(): string[];
 
 // @public

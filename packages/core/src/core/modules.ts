@@ -21,6 +21,7 @@ export type GridModuleName =
   | 'charts'
   | 'pivot'
   | 'formulas'
+  | 'formulaEngine'
   | 'clipboardHtml'
   | 'ai'
   | 'rowForm'
@@ -186,6 +187,7 @@ const IMPORT: Record<GridModuleName, [string, string]> = {
   charts: ['chartsModule', 'charts'],
   pivot: ['pivotModule', 'pivot'],
   formulas: ['formulaModule', 'formulas'],
+  formulaEngine: ['formulaEngineModule', 'formula-engine'],
   clipboardHtml: ['clipboardHtmlModule', 'clipboard-html'],
   ai: ['aiModule', 'ai'],
   rowForm: ['rowFormModule', 'row-form'],
@@ -219,6 +221,7 @@ const FEATURE: Record<GridModuleName, string> = {
   charts: 'charts',
   pivot: 'pivot mode',
   formulas: 'the built-in formula functions',
+  formulaEngine: 'working out formulas (formula, formulas, spreadsheet)',
   clipboardHtml: 'the rich (HTML) clipboard',
   ai: 'AI columns, smart paste, the query assistant and agent tools',
   rowForm: "the row form (openRowForm, editType: 'form')",

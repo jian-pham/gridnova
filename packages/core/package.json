@@ -70,6 +70,10 @@
       "types": "./dist/modules/formulas.d.ts",
       "import": "./dist/modules/formulas.js"
     },
+    "./modules/formula-engine": {
+      "types": "./dist/modules/formula-engine.d.ts",
+      "import": "./dist/modules/formula-engine.js"
+    },
     "./modules/clipboard-html": {
       "types": "./dist/modules/clipboard-html.d.ts",
       "import": "./dist/modules/clipboard-html.js"

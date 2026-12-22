@@ -2,7 +2,7 @@ import type { CellParams, ConditionalFormat } from '../types';
 import type { GridCore } from '../core/GridCore';
 import { Column } from '../model/ColumnModel';
 import { matches } from '../model/filter';
-import { isErrorCode } from '../formula/formula';
+import { isErrorCode } from '../formula/values';
 import { toNumber } from '../utils/value';
 import { columnRange } from './sparkline';
 

@@ -22,6 +22,7 @@ import {
 } from './dateInterval';
 import { compareValues, isBlank, toDate, toDateInputValue, toNumber } from '../utils/value';
 import { FormulaEngine, FormulaError, isErrorCode } from '../formula/formula';
+import type { FormulaHost } from '../formula/host';
 
 /** Source rows behind each cell of a pivot row, keyed by column id (for exact subtotals). */
 export const PIVOT_CELLS = Symbol('gridnova.pivotCells');
@@ -237,7 +238,7 @@ export function buildPivot<T = RowData>(
   /** Server pivot: the column keys from the server. Only the columns are built then. */
   serverKeys?: unknown[][],
   /** Works out calculated values given as expressions (the grid's, with its functions). */
-  formulas?: FormulaEngine,
+  formulas?: FormulaHost,
 ): PivotResult {
   const colFor = (name: string) => resolve(name) ?? fieldColumn<T>(name);
   const rowCols = config.rows.map(colFor);
@@ -256,7 +257,7 @@ export function buildPivot<T = RowData>(
     if (def.calculate) {
       const calc =
         typeof def.calculate === 'string'
-          ? pivotExpression(def.calculate, formulas)
+          ? pivotExpression(def.calculate, formulas && new FormulaEngine(formulas))
           : def.calculate;
       return { ...base, calc, header: def.header ?? id };
     }

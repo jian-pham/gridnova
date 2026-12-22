@@ -704,6 +704,7 @@ export function modulesFor<T>(options: Partial<GridOptions<T>>): GridModuleName[
   const out: GridModuleName[] = [];
   if (options.dataSource) out.push('serverRows');
   if (sheetOptions(options.spreadsheet)) out.push('sheet');
+  if (worksOutFormulas(options)) out.push('formulaEngine');
   if (options.responsive) out.push('responsive');
   if (options.flashChanges) out.push('flash');
   if (options.alignedGrids?.length) out.push('alignedGrids');
@@ -792,9 +793,18 @@ function hasColumn<T>(
 }
 
 /** The options ask for formulas: spreadsheet mode, a formula column or one that takes typed formulas. */
-function usesFormulas<T>(options: GridOptions<T>): boolean {
+function usesFormulas<T>(options: Partial<GridOptions<T>>): boolean {
   return (
     !!options.spreadsheet ||
     hasColumn(options.columns, (c) => c.formula !== undefined || !!c.formulas)
+  );
+}
+
+/** Whether the options work out formulas: `usesFormulas`, conditional rules with a formula, names. */
+function worksOutFormulas<T>(options: Partial<GridOptions<T>>): boolean {
+  return (
+    usesFormulas(options) ||
+    !!(options.names && Object.keys(options.names).length) ||
+    hasColumn(options.columns, (c) => !!c.conditionalFormats?.some((r) => r.formula))
   );
 }
