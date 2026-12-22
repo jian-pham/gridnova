@@ -20,7 +20,8 @@
   color: inherit;
   opacity: 0.8;
 }
-.sb-grid {
+.sb-grid,
+.sb-calendar {
   position: relative;
   min-width: 0;
   /* keep the set height: a 0 basis in the column layout collapsed every grid */

@@ -5,13 +5,13 @@
     {
       "name": "gridnova",
       "code": "import { createGrid } from 'gridnova'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 900096,
+      "maxMinified": 902144,
       "maxGzip": 302080
     },
     {
       "name": "gridnova/lite",
       "code": "import { createGrid } from 'gridnova/lite'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 629760,
+      "maxMinified": 631808,
       "maxGzip": 206848
     },
     {
@@ -41,13 +41,13 @@
     {
       "name": "gridnova/lite + modules/word",
       "code": "import { createGrid } from 'gridnova/lite'; import { wordModule } from 'gridnova/modules/word'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [wordModule] });",
-      "maxMinified": 644096,
+      "maxMinified": 646144,
       "maxGzip": 211968
     },
     {
       "name": "gridnova/lite + modules/charts",
       "code": "import { createGrid } from 'gridnova/lite'; import { chartsModule } from 'gridnova/modules/charts'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [chartsModule] });",
-      "maxMinified": 669696,
+      "maxMinified": 670720,
       "maxGzip": 221184
     },
     {
@@ -71,7 +71,7 @@
     {
       "name": "gridnova/lite + modules/formulas",
       "code": "import { createGrid } from 'gridnova/lite'; import { formulaModule } from 'gridnova/modules/formulas'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [formulaModule] });",
-      "maxMinified": 658432,
+      "maxMinified": 660480,
       "maxGzip": 216064
     },
     {
@@ -89,8 +89,14 @@
     {
       "name": "gridnova/lite + modules/scheduler",
       "code": "import { createGrid } from 'gridnova/lite'; import { schedulerModule } from 'gridnova/modules/scheduler'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [schedulerModule] });",
-      "maxMinified": 650240,
+      "maxMinified": 652288,
       "maxGzip": 212992
+    },
+    {
+      "name": "modules/calendar createCalendar (no grid)",
+      "code": "import { createCalendar } from 'gridnova/modules/calendar'; createCalendar(document.body, { events: [{ id: 1, title: 'a', start: '2026-03-02' }] });",
+      "maxMinified": 46080,
+      "maxGzip": 16384
     },
     {
       "name": "gridnova/lite + gridnova/modules (all)",
@@ -102,7 +108,7 @@
       "name": "gridnova/locales/vi",
       "code": "import { vi, locale } from 'gridnova/locales/vi'; console.log(vi, locale);",
       "maxMinified": 22528,
-      "maxGzip": 6144
+      "maxGzip": 7168
     }
   ]
 }

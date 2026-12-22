@@ -65,6 +65,8 @@ export * from './filter-menu';
 export * from './editors';
 export * from './renderers';
 export * from './timeline';
+// not a grid module: an event calendar of its own (createCalendar)
+export * from './calendar';
 export * from './scheduler';
 // a Kanban board without a grid (no module to register)
 export * from './kanban';
