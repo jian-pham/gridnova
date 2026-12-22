@@ -39,9 +39,11 @@ afterEach(() => {
 
 const box = () => host.querySelector<HTMLInputElement>('.gn-editor-time-input')!;
 const popup = () => document.querySelector<HTMLElement>('.gn-time-popup');
-const parts = () => [...popup()!.querySelectorAll<HTMLInputElement>('.gn-time-part')];
-const shown = () => parts().map((x) => x.value);
-const period = () => popup()!.querySelector<HTMLButtonElement>('.gn-time-period');
+const lists = () => [...popup()!.querySelectorAll<HTMLElement>('.gn-time-list')];
+const shown = () => lists().map((l) => l.querySelector('.gn-time-picked')?.textContent ?? '');
+const period = () => popup()!.querySelector<HTMLElement>('.gn-time-wcol.gn-time-period');
+const item = (col: number, value: number) =>
+  lists()[col].querySelector<HTMLElement>(`.gn-time-item[data-value="${value}"]`)!;
 const arrow = (i: number, up: boolean) =>
   popup()!.querySelectorAll<HTMLButtonElement>(`.gn-time-${up ? 'up' : 'down'}`)[i];
 const button = (cls: string) => popup()!.querySelector<HTMLButtonElement>(`.${cls}`)!;
@@ -83,7 +85,7 @@ describe('time editor', () => {
     expect(text(0, 1)).toBe('9:30:00 AM');
   });
 
-  it('opens a popup on the grid root with a box and two arrows per part', () => {
+  it('opens a popup on the grid root with a list column and two arrows per part', () => {
     make();
     grid.startEditing(0, 0);
     expect(box().value).toBe('09:30:00');
@@ -97,13 +99,13 @@ describe('time editor', () => {
     expect(foot).toEqual(['gn-cal-today gn-cal-now', 'gn-cal-clear', 'gn-cal-cancel', 'gn-cal-ok']);
   });
 
-  it('the arrows step a part, wrapping, as a draft; OK saves HH:mm:ss', () => {
+  it('the arrows step a column, wrapping, as a draft; OK saves HH:mm:ss', () => {
     make();
     grid.startEditing(0, 0);
-    arrow(0, true).click();
-    arrow(1, false).click();
+    arrow(0, false).click();
+    arrow(1, true).click();
     expect(shown()).toEqual(['10', '29', '00']);
-    arrow(2, false).click();
+    arrow(2, true).click();
     expect(shown()).toEqual(['10', '29', '59']);
     // the cell's text box is untouched until OK or Enter
     expect(box().value).toBe('09:30:00');
@@ -113,7 +115,7 @@ describe('time editor', () => {
     expect(grid.getValue(1, 'start')).toBe('10:29:59');
   });
 
-  it('a typed time moves the boxes; Enter saves it', () => {
+  it('a typed time moves the columns; Enter saves it', () => {
     make();
     grid.startEditing(0, 0);
     type('2:05 pm');
@@ -122,14 +124,28 @@ describe('time editor', () => {
     expect(grid.getValue(1, 'start')).toBe('14:05:00');
   });
 
-  it('Down goes into the boxes, where digits fill a part and move on; Enter saves', () => {
+  it('a click on a value picks it, as a draft', () => {
+    make();
+    grid.startEditing(0, 0);
+    item(0, 17).click();
+    item(1, 5).click();
+    expect(shown()).toEqual(['17', '05', '00']);
+    expect(lists()[0].getAttribute('aria-activedescendant')).toBe(item(0, 17).id);
+    expect(item(0, 17).getAttribute('aria-selected')).toBe('true');
+    expect(item(0, 9).getAttribute('aria-selected')).toBe('false');
+    expect(box().value).toBe('09:30:00');
+    button('gn-cal-ok').click();
+    expect(grid.getValue(1, 'start')).toBe('17:05:00');
+  });
+
+  it('Down goes into the columns, where digits pick a value and move on; Enter saves', () => {
     make();
     grid.startEditing(0, 0);
     key('ArrowDown', box());
-    expect(document.activeElement).toBe(parts()[0]);
+    expect(document.activeElement).toBe(lists()[0]);
     typeKeys('1407');
-    expect(document.activeElement).toBe(parts()[2]);
-    key('ArrowUp');
+    expect(document.activeElement).toBe(lists()[2]);
+    key('ArrowDown');
     expect(shown()).toEqual(['14', '07', '01']);
     expect(box().value).toBe('09:30:00');
     key('Enter');
@@ -143,10 +159,11 @@ describe('time editor', () => {
     key('Enter', box());
     expect(grid.getValue(2, 'start')).toEqual(new Date(2024, 2, 2, 7, 45, 0));
     grid.startEditing(0, 1);
-    expect(period()!.textContent).toBe('AM');
-    period()!.click();
-    arrow(1, true).click();
-    expect(shown()).toEqual(['09', '45', '00']);
+    expect(shown()[3]).toBe('AM');
+    item(3, 1).click();
+    // the minutes step by 15
+    arrow(1, false).click();
+    expect(shown()).toEqual(['09', '45', '00', 'PM']);
     expect(box().value).toBe('9:30:00 AM');
     button('gn-cal-ok').click();
     expect(grid.getValue(1, 'stamp')).toBe('2024-01-15T21:45:00');
@@ -173,7 +190,7 @@ describe('time editor', () => {
   it('Enter in the text box saves the draft; typed text wins over it', () => {
     make();
     grid.startEditing(0, 0);
-    arrow(0, true).click();
+    arrow(0, false).click();
     key('Enter', box());
     expect(grid.getValue(1, 'start')).toBe('10:30:00');
     grid.startEditing(0, 0);
@@ -187,7 +204,7 @@ describe('time editor', () => {
     make();
     grid.startEditing(0, 0);
     key('ArrowDown', box());
-    key('ArrowUp'); // 10 in the hours box
+    key('ArrowDown'); // 10 in the hours column
     key('Escape'); // closes the popup, back in the text box
     expect(popup()).toBeNull();
     key('Enter', box());
@@ -196,18 +213,18 @@ describe('time editor', () => {
     arrow(0, true).click();
     document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     expect(popup()).toBeNull();
-    // opened again: the boxes show the text box, not the dropped draft
+    // opened again: the columns show the text box, not the dropped draft
     box().dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     expect(shown()).toEqual(['09', '30', '00']);
     key('Enter', box());
     expect(grid.getValue(1, 'start')).toBe('09:30');
   });
 
-  it('OK on boxes that name no time keeps the popup open, marked', () => {
+  it('OK on columns that name no hour keeps the popup open, marked', () => {
     make();
-    grid.startEditing(0, 0);
-    key('ArrowDown', box());
-    key('Backspace'); // no hours
+    grid.startEditing(2, 0); // an empty cell: nothing picked
+    expect(shown()).toEqual(['', '', '']);
+    item(1, 15).click(); // minutes, but no hour
     button('gn-cal-ok').click();
     expect(popup()!.classList.contains('gn-time-invalid')).toBe(true);
     expect(grid.isEditing).toBe(true);
@@ -236,7 +253,7 @@ describe('time editor', () => {
     expect(grid.getValue(1, 'start')).toBe('09:30');
   });
 
-  it('Escape in the boxes closes the popup and goes back to the text box', () => {
+  it('Escape in the columns closes the popup and goes back to the text box', () => {
     make();
     grid.startEditing(0, 0);
     key('ArrowDown', box());

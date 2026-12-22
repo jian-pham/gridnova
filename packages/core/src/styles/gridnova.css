@@ -5762,6 +5762,81 @@ gn-grid {
   padding: 4px 4px 2px;
 }
 
+/* The time popup's columns (ui/TimeWheel.ts): hours | minutes | seconds (| AM / PM), five
+   values tall, the picked one marked and scrolled to the middle, an arrow over and under */
+.gn-time-wheel {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-time-wcol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.gn-time-list {
+  position: relative;
+  box-sizing: border-box;
+  width: 52px;
+  height: 180px;
+  /* room for the first and last value to come to the middle */
+  padding: 72px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 8px;
+  outline: none;
+  scrollbar-width: none;
+}
+
+.gn-time-list::-webkit-scrollbar {
+  display: none;
+}
+
+.gn-time-list:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--gn-accent-ring);
+}
+
+.gn-time-period .gn-time-list {
+  width: 56px;
+}
+
+.gn-time-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  border-radius: 8px;
+  color: var(--gn-fg-subtle);
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.gn-time-item:hover {
+  background: var(--gn-hover);
+  color: var(--gn-fg);
+}
+
+.gn-time-item.gn-time-picked {
+  background: var(--gn-accent-soft);
+  color: var(--gn-accent);
+  font-weight: 600;
+}
+
+.gn-time-list:focus .gn-time-item.gn-time-picked {
+  background: var(--gn-accent);
+  color: var(--gn-accent-fg);
+}
+
+.gn-time-popup.gn-time-invalid .gn-time-hours .gn-time-list {
+  box-shadow: inset 0 0 0 1px var(--gn-invalid);
+}
+
 /* The boxes of a time (ui/TimeField.ts), in the time popup and the calendar's time row:
    hours : minutes (: seconds), and AM / PM where the locale uses it. With arrows each box is
    a column, an up arrow over it and a down arrow under it. */
@@ -5841,7 +5916,7 @@ gn-grid {
 }
 
 /* the arrows: a chevron up or down, quiet until hovered */
-.gn-time-field .gn-time-spin {
+:is(.gn-time-field, .gn-time-wheel) .gn-time-spin {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5859,7 +5934,7 @@ gn-grid {
     opacity 0.12s ease;
 }
 
-.gn-time-field .gn-time-spin::before {
+:is(.gn-time-field, .gn-time-wheel) .gn-time-spin::before {
   content: '';
   width: 7px;
   height: 7px;
@@ -5868,16 +5943,16 @@ gn-grid {
   transform: translateY(2px) rotate(-45deg);
 }
 
-.gn-time-field .gn-time-down::before {
+:is(.gn-time-field, .gn-time-wheel) .gn-time-down::before {
   transform: translateY(-2px) rotate(135deg);
 }
 
-.gn-time-field .gn-time-spin:hover {
+:is(.gn-time-field, .gn-time-wheel) .gn-time-spin:hover {
   background: var(--gn-hover);
   opacity: 1;
 }
 
-.gn-time-field .gn-time-spin:active {
+:is(.gn-time-field, .gn-time-wheel) .gn-time-spin:active {
   background: var(--gn-accent-soft);
   color: var(--gn-accent);
 }

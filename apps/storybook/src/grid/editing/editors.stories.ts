@@ -99,7 +99,7 @@ export const ComboTextarea: StoryObj = {
 export const DatesTimes: StoryObj = {
   name: 'Dates and times',
   parameters: params(
-    'Ordered opens the calendar (arrows move, PageUp / PageDown change the month, Shift for the year). Pickup adds the time, Stay picks a range of days, Opens takes a typed time, or set it in its popup: arrows over the hours, minutes and seconds, Up / Down step a box (the minutes by 5). In Pickup and Opens the popup is a draft: OK or Enter puts it in the cell, Escape or a click outside leaves the cell as it was.',
+    'Ordered opens the calendar (arrows move, PageUp / PageDown change the month, Shift for the year). Pickup adds the time, Stay picks a range of days, Opens takes a typed time, or pick it in its popup: a scrolling column each for the hours, minutes and seconds, a click picks a value, Up / Down or the arrows step a column (the minutes by 5), digits pick by typing. In Pickup and Opens the popup is a draft: OK or Enter puts it in the cell, Escape or a click outside leaves the cell as it was.',
   ),
   render: (_args, ctx) =>
     mount(ctx, (s) => {
