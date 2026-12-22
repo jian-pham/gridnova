@@ -5,6 +5,8 @@ import { el, placeFixed } from './elements';
 /**
  * A small popup menu, used for the header menu and `grid.openMenu`.
  * Keyboard: arrows move, Enter / Space choose, Right opens a submenu, Left / Esc close.
+ * In a tree of items (`level`, `expanded`), Right opens a closed branch and Left closes an
+ * open one, or goes to the item's parent.
  */
 export class Menu<T> {
   /** Open levels: the root menu, then any open submenus. */
@@ -69,12 +71,14 @@ export class Menu<T> {
   /** Draws the items of a menu, in place of those it showed. */
   private fill(menu: HTMLElement, items: MenuItem[], level: number): void {
     menu.replaceChildren();
-    menu.classList.remove('gn-menu-with-icons');
+    menu.classList.remove('gn-menu-with-icons', 'gn-menu-with-toggles');
+    if (items.some((i) => i !== 'separator' && i.expanded !== undefined))
+      menu.classList.add('gn-menu-with-toggles');
     const hasChecks = items.some((i) => i !== 'separator' && i.checked !== undefined);
     const hasIcons = items.some((i) => i !== 'separator' && i.icon);
     if (hasChecks || hasIcons) menu.classList.add('gn-menu-with-icons');
 
-    for (const item of items) {
+    for (const item of drawn(items)) {
       if (item === 'separator') {
         el('div', 'gn-menu-separator', menu).setAttribute('role', 'separator');
         continue;
@@ -89,6 +93,15 @@ export class Menu<T> {
       if (item.disabled) {
         row.classList.add('gn-disabled');
         row.setAttribute('aria-disabled', 'true');
+      }
+      const toggle = el('span', 'gn-menu-toggle', row);
+      if (item.expanded !== undefined) {
+        row.setAttribute('aria-expanded', String(item.expanded));
+        toggle.classList.toggle('gn-open', item.expanded);
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.expand(item, !item.expanded, level, items);
+        });
       }
       const icon = el('span', 'gn-menu-icon', row);
       if (item.checked === 'mixed') icon.classList.add('gn-menu-mixed');
@@ -121,7 +134,7 @@ export class Menu<T> {
       if (sub) this.focusItem(sub, 0);
       return;
     }
-    if (item.keepOpen) return this.chooseAndStay(row, item, level, items);
+    if (item.keepOpen) return this.chooseAndStay(item, level, items);
     this.close();
     this.g.events.emit('menuItemClick', { item });
     item.action?.();
@@ -131,17 +144,29 @@ export class Menu<T> {
    * Runs a `keepOpen` item's action and draws its menu again, scrolled where it was, with the
    * focus on the same item: the next one can be chosen at once.
    */
-  private chooseAndStay(row: HTMLElement, item: MenuEntry, level: number, items: MenuItem[]): void {
+  private chooseAndStay(item: MenuEntry, level: number, items: MenuItem[]): void {
     const menu = this.levels[level];
-    const at = [...menu.querySelectorAll(':scope > .gn-menu-item')].indexOf(row);
-    const scroll = menu.scrollTop;
     this.g.events.emit('menuItemClick', { item });
     item.action?.();
     // the action may have closed the menu (it opened a dialog)
     if (this.levels[level] !== menu) return;
+    this.redraw(item, level, items);
+  }
+
+  /** Opens or closes a branch of a tree of items, and draws the menu again. */
+  private expand(item: MenuEntry, open: boolean, level: number, items: MenuItem[]): void {
+    item.expanded = open;
+    this.redraw(item, level, items);
+  }
+
+  /** Draws a menu's items again, scrolled where it was, with the focus on `item`. */
+  private redraw(item: MenuEntry, level: number, items: MenuItem[]): void {
+    const menu = this.levels[level];
+    const scroll = menu.scrollTop;
     this.closeAbove(level);
     this.fill(menu, items, level);
     menu.scrollTop = scroll;
+    const at = entriesOf(items).indexOf(item);
     const rows = menu.querySelectorAll<HTMLElement>(':scope > .gn-menu-item');
     rows[at]?.focus({ preventScroll: true });
   }
@@ -164,12 +189,15 @@ export class Menu<T> {
   private onKey(e: KeyboardEvent, menu: HTMLElement, items: MenuItem[], level: number): void {
     e.stopPropagation();
     const rows = [...menu.querySelectorAll<HTMLElement>(':scope > .gn-menu-item')];
-    const entries = items.filter((i): i is MenuEntry => i !== 'separator');
+    const entries = entriesOf(items);
     const at = rows.indexOf(document.activeElement as HTMLElement);
+    const current = entries[at] as MenuEntry | undefined;
     const move = (step: number) => {
       for (let k = 1; k <= rows.length; k++) {
         const next = (at + step * k + rows.length * k) % rows.length;
-        if (!entries[next].disabled) return this.focusItem(menu, next);
+        // a branch that cannot be chosen can still be opened and closed
+        if (!entries[next].disabled || entries[next].expanded !== undefined)
+          return focusRow(rows[next]);
       }
     };
     switch (e.key) {
@@ -190,16 +218,24 @@ export class Menu<T> {
         if (at >= 0) this.choose(rows[at], entries[at], level, items);
         break;
       case 'ArrowRight':
-        if (at >= 0 && entries[at].items?.length) this.choose(rows[at], entries[at], level, items);
+        if (current?.expanded === false) this.expand(current, true, level, items);
+        else if (current?.items?.length) this.choose(rows[at], current, level, items);
         break;
-      case 'ArrowLeft':
+      case 'ArrowLeft': {
+        if (current?.expanded) {
+          this.expand(current, false, level, items);
+          break;
+        }
+        // to the parent in a tree: the nearest item above that sits one step out
+        let parent = at - 1;
+        if (current?.level)
+          while (parent >= 0 && (entries[parent].level ?? 0) >= current.level) parent--;
+        if (current?.level && parent >= 0) focusRow(rows[parent]);
+        else this.back(menu, level, e.key);
+        break;
+      }
       case 'Escape':
-        if (level > 0) {
-          this.closeAbove(level - 1);
-          const parent = this.levels[level - 1];
-          const key = menu.dataset.parent;
-          parent.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus();
-        } else if (e.key === 'Escape') this.close();
+        this.back(menu, level, e.key);
         break;
       case 'Tab':
         this.close();
@@ -210,14 +246,22 @@ export class Menu<T> {
     e.preventDefault();
   }
 
+  /** Left or Esc: back to the item that opened a submenu; Esc closes the root menu. */
+  private back(menu: HTMLElement, level: number, key: string): void {
+    if (level > 0) {
+      this.closeAbove(level - 1);
+      this.levels[level - 1]
+        .querySelector<HTMLElement>(`[data-key="${menu.dataset.parent}"]`)
+        ?.focus();
+    } else if (key === 'Escape') this.close();
+  }
+
   private focusItem(menu: HTMLElement, index: number): void {
     const rows = menu.querySelectorAll<HTMLElement>(':scope > .gn-menu-item');
     let i = index;
     while (i < rows.length && rows[i].classList.contains('gn-disabled')) i++;
     const row = rows[i] ?? rows[index];
-    row?.focus({ preventScroll: true });
-    // a menu taller than its room scrolls: the keyboard keeps the focused item in view
-    row?.scrollIntoView?.({ block: 'nearest' });
+    if (row) focusRow(row);
   }
 
   /** Positions inside the viewport; `flipX` is where to go when there is no room on the right. */
@@ -235,6 +279,38 @@ export class Menu<T> {
 }
 
 let menuKeys = 0;
+
+function focusRow(row: HTMLElement): void {
+  row.focus({ preventScroll: true });
+  // a menu taller than its room scrolls: the keyboard keeps the focused item in view
+  row.scrollIntoView?.({ block: 'nearest' });
+}
+
+/**
+ * The items a menu draws: those under a closed branch of a tree (after an item with
+ * `expanded: false`, at a greater `level`) are left out.
+ */
+function drawn(items: MenuItem[]): MenuItem[] {
+  const out: MenuItem[] = [];
+  let closedAt = Infinity;
+  for (const item of items) {
+    if (item === 'separator') {
+      closedAt = Infinity;
+      out.push(item);
+      continue;
+    }
+    const level = item.level ?? 0;
+    if (level > closedAt) continue;
+    closedAt = item.expanded === false ? level : Infinity;
+    out.push(item);
+  }
+  return out;
+}
+
+/** The entries a menu draws, in the order of its item rows. */
+function entriesOf(items: MenuItem[]): MenuEntry[] {
+  return drawn(items).filter((i): i is MenuEntry => i !== 'separator');
+}
 
 /** Any icon spec as a node for a menu item. */
 function renderIcon(spec: IconSpec): Node {

@@ -42,7 +42,8 @@ function pinItems<T>(g: GridCore<T>, cols: Column<T>[], t: (k: TextKey) => strin
  * Header groups (columns with `children`) make it a tree: each group is an item above its
  * columns, which sit one step further in. A group's mark is on when all its columns are
  * shown, off when none are, and mixed between; choosing it shows them all, or hides them all
- * when they are all shown. A group split by a column moved out of it is listed once for each
+ * when they are all shown. The button before a group hides its columns from the list and
+ * shows them again. A group split by a column moved out of it is listed once for each
  * part, and each part shows and hides its own columns.
  */
 function columnsItem<T>(g: GridCore<T>, t: (k: TextKey) => string): MenuItem {
@@ -79,6 +80,7 @@ function columnsItem<T>(g: GridCore<T>, t: (k: TextKey) => string): MenuItem {
           label: def.header ?? '',
           className: 'gn-menu-column gn-menu-column-group',
           keepOpen: true,
+          expanded: true,
           ...(k ? { level: k } : {}),
           action: () => {
             const under = current(row.colIds);

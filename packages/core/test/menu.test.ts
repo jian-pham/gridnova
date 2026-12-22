@@ -197,6 +197,65 @@ describe('header menu', () => {
     expect(host.querySelectorAll('.gn-menu')).toHaveLength(2);
   });
 
+  it('opens and closes a header group in the column list', () => {
+    grid = make({
+      columns: [
+        { field: 'name' },
+        {
+          header: 'Details',
+          groupId: 'details',
+          children: [
+            { field: 'team' },
+            { header: 'Numbers', groupId: 'numbers', children: [{ field: 'qty', type: 'number' }] },
+          ],
+        },
+      ],
+    });
+    rightClick(header('name'));
+    item('columns').click();
+    const sub = () => host.querySelectorAll<HTMLElement>('.gn-menu')[1];
+    const shown = () =>
+      [...sub().querySelectorAll<HTMLElement>(':scope > .gn-menu-item')].map((r) => r.dataset.id);
+    const toggle = (id: string) => item(id, sub()).querySelector<HTMLElement>('.gn-menu-toggle')!;
+    const key = (k: string) =>
+      sub().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    expect(item('columnGroup:details', sub()).getAttribute('aria-expanded')).toBe('true');
+    expect(item('column:name', sub()).hasAttribute('aria-expanded')).toBe(false);
+
+    // the button closes the group, without showing or hiding its columns
+    toggle('columnGroup:details').click();
+    expect(shown()).toEqual(['column:name', 'columnGroup:details', 'showAll']);
+    expect(item('columnGroup:details', sub()).getAttribute('aria-expanded')).toBe('false');
+    expect(grid.getColumns().every((c) => !c.hidden)).toBe(true);
+    expect(host.querySelectorAll('.gn-menu')).toHaveLength(2);
+
+    // Right opens it again, with the focus kept on it
+    item('columnGroup:details', sub()).focus();
+    key('ArrowRight');
+    expect(shown()).toEqual([
+      'column:name',
+      'columnGroup:details',
+      'column:team',
+      'columnGroup:numbers',
+      'column:qty',
+      'showAll',
+    ]);
+    expect(document.activeElement).toBe(item('columnGroup:details', sub()));
+
+    // Left on a column goes to its group; Left on an open group closes it
+    item('column:qty', sub()).focus();
+    key('ArrowLeft');
+    expect(document.activeElement).toBe(item('columnGroup:numbers', sub()));
+    key('ArrowLeft');
+    expect(shown()).not.toContain('column:qty');
+    expect(host.querySelectorAll('.gn-menu')).toHaveLength(2);
+
+    // Left on a top-level item that is not a branch closes the submenu, as before
+    item('column:name', sub()).focus();
+    key('ArrowLeft');
+    expect(host.querySelectorAll('.gn-menu')).toHaveLength(1);
+  });
+
   it('does not let a group hide the last columns shown', () => {
     grid = make({
       columns: [

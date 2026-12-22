@@ -21,6 +21,12 @@ export interface MenuEntry {
   checked?: boolean | 'mixed';
   /** How far in the item sits, for a tree of items such as the column list: 0, 1, 2… */
   level?: number;
+  /**
+   * Makes the item a branch of a tree, with a button that opens and closes it: closed, the
+   * items after it at a greater `level` are not shown. The menu sets it when the user opens
+   * or closes the branch (the button, or Right and Left).
+   */
+  expanded?: boolean;
   disabled?: boolean;
   /** Extra class on the item. */
   className?: string;

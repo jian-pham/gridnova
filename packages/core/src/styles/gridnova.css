@@ -1648,6 +1648,51 @@
   font-weight: 600;
 }
 
+/* the button that opens and closes a branch of a tree of items; a slot on every item */
+.gn-menu-toggle {
+  display: none;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-inline-end: -4px;
+  border-radius: 4px;
+  color: var(--gn-fg-subtle);
+}
+
+.gn-menu-with-toggles .gn-menu-toggle {
+  display: inline-flex;
+}
+
+.gn-menu-item[aria-expanded] .gn-menu-toggle {
+  cursor: pointer;
+}
+
+.gn-menu-item[aria-expanded] .gn-menu-toggle:hover {
+  background: var(--gn-border);
+  color: var(--gn-fg);
+}
+
+.gn-menu-item[aria-expanded] .gn-menu-toggle::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  -webkit-mask: var(--gn-icon-chevron) center / contain no-repeat;
+  mask: var(--gn-icon-chevron) center / contain no-repeat;
+  transition: transform 0.12s;
+}
+
+.gn-menu-toggle.gn-open::before {
+  transform: rotate(90deg);
+}
+
+/* the chevron points the way the text runs */
+.gn-rtl .gn-menu-toggle:not(.gn-open)::before {
+  transform: rotate(180deg);
+}
+
 .gn-menu-label {
   flex: 1;
   overflow: hidden;
@@ -7127,6 +7172,7 @@ a.gn-file-name:hover {
   .gn-toggle::before,
   .gn-menu-check::before,
   .gn-menu-mixed::before,
+  .gn-menu-item[aria-expanded] .gn-menu-toggle::before,
   .gn-menu-parent::after,
   .gn-filter-btn::before,
   .gn-select::after,

@@ -47,7 +47,7 @@
     {
       "name": "gridnova/lite + modules/charts",
       "code": "import { createGrid } from 'gridnova/lite'; import { chartsModule } from 'gridnova/modules/charts'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [chartsModule] });",
-      "maxMinified": 654336,
+      "maxMinified": 656384,
       "maxGzip": 216064
     },
     {

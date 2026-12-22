@@ -2655,6 +2655,7 @@ export interface MenuEntry {
     className?: string;
     // (undocumented)
     disabled?: boolean;
+    expanded?: boolean;
     hint?: string;
     icon?: IconSpec;
     id?: string;
