@@ -97,14 +97,16 @@ describe('time editor', () => {
     expect(foot).toEqual(['gn-cal-today gn-cal-now', 'gn-cal-clear', 'gn-cal-cancel', 'gn-cal-ok']);
   });
 
-  it('the arrows step a part, wrapping, and write the text box; OK saves HH:mm:ss', () => {
+  it('the arrows step a part, wrapping, as a draft; OK saves HH:mm:ss', () => {
     make();
     grid.startEditing(0, 0);
     arrow(0, true).click();
     arrow(1, false).click();
-    expect(box().value).toBe('10:29:00');
+    expect(shown()).toEqual(['10', '29', '00']);
     arrow(2, false).click();
-    expect(box().value).toBe('10:29:59');
+    expect(shown()).toEqual(['10', '29', '59']);
+    // the cell's text box is untouched until OK or Enter
+    expect(box().value).toBe('09:30:00');
     expect(document.activeElement).toBe(box());
     button('gn-cal-ok').click();
     expect(grid.isEditing).toBe(false);
@@ -128,7 +130,8 @@ describe('time editor', () => {
     typeKeys('1407');
     expect(document.activeElement).toBe(parts()[2]);
     key('ArrowUp');
-    expect(box().value).toBe('14:07:01');
+    expect(shown()).toEqual(['14', '07', '01']);
+    expect(box().value).toBe('09:30:00');
     key('Enter');
     expect(grid.getValue(1, 'start')).toBe('14:07:01');
   });
@@ -142,9 +145,9 @@ describe('time editor', () => {
     grid.startEditing(0, 1);
     expect(period()!.textContent).toBe('AM');
     period()!.click();
-    expect(box().value).toBe('9:30:00 PM');
     arrow(1, true).click();
-    expect(box().value).toBe('9:45:00 PM');
+    expect(shown()).toEqual(['09', '45', '00']);
+    expect(box().value).toBe('9:30:00 AM');
     button('gn-cal-ok').click();
     expect(grid.getValue(1, 'stamp')).toBe('2024-01-15T21:45:00');
   });
@@ -165,6 +168,51 @@ describe('time editor', () => {
     grid.startEditing(0, 0);
     button('gn-cal-clear').click();
     expect(grid.getValue(1, 'start')).toBeNull();
+  });
+
+  it('Enter in the text box saves the draft; typed text wins over it', () => {
+    make();
+    grid.startEditing(0, 0);
+    arrow(0, true).click();
+    key('Enter', box());
+    expect(grid.getValue(1, 'start')).toBe('10:30:00');
+    grid.startEditing(0, 0);
+    arrow(0, true).click();
+    type('07:15');
+    key('Enter', box());
+    expect(grid.getValue(1, 'start')).toBe('07:15:00');
+  });
+
+  it('a draft left by Escape or a press outside does not reach the cell', () => {
+    make();
+    grid.startEditing(0, 0);
+    key('ArrowDown', box());
+    key('ArrowUp'); // 10 in the hours box
+    key('Escape'); // closes the popup, back in the text box
+    expect(popup()).toBeNull();
+    key('Enter', box());
+    expect(grid.getValue(1, 'start')).toBe('09:30');
+    grid.startEditing(0, 0);
+    arrow(0, true).click();
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(popup()).toBeNull();
+    // opened again: the boxes show the text box, not the dropped draft
+    box().dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(shown()).toEqual(['09', '30', '00']);
+    key('Enter', box());
+    expect(grid.getValue(1, 'start')).toBe('09:30');
+  });
+
+  it('OK on boxes that name no time keeps the popup open, marked', () => {
+    make();
+    grid.startEditing(0, 0);
+    key('ArrowDown', box());
+    key('Backspace'); // no hours
+    button('gn-cal-ok').click();
+    expect(popup()!.classList.contains('gn-time-invalid')).toBe(true);
+    expect(grid.isEditing).toBe(true);
+    key('Enter', box());
+    expect(grid.isEditing).toBe(true);
   });
 
   it('keeps the old value for text that names no time', () => {

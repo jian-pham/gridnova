@@ -208,20 +208,58 @@ describe('dateEditor', () => {
 });
 
 describe('dateTimeEditor', () => {
-  it('a picked day keeps the calendar for the time; Enter saves ISO text with the time', () => {
+  it('the calendar is a draft: a day and a time go in on Enter, not before', () => {
     make();
     grid.startEditing(0, 1);
     expect(box().value).toBe('01/15/2024 09:30');
     day('2024-01-18').click();
     expect(grid.isEditing).toBe(true);
     expect(cal()).not.toBeNull();
-    expect(box().value).toBe('01/18/2024 09:30');
+    // the cell's text box is untouched until OK or Enter
+    expect(box().value).toBe('01/15/2024 09:30');
     const hours = cal()!.querySelector<HTMLInputElement>('.gn-cal-hours')!;
     hours.value = '16';
     hours.dispatchEvent(new Event('change'));
-    expect(box().value).toBe('01/18/2024 16:30');
+    expect(box().value).toBe('01/15/2024 09:30');
     key('Enter');
     expect(grid.getValue(1, 'at')).toBe('2024-01-18T16:30');
+  });
+
+  it('arrows in the text box move the draft day; Enter saves it', () => {
+    make();
+    grid.startEditing(0, 1);
+    key('ArrowRight');
+    key('ArrowDown');
+    expect(box().value).toBe('01/15/2024 09:30');
+    key('Enter');
+    expect(grid.getValue(1, 'at')).toBe('2024-01-23T09:30');
+  });
+
+  it('a draft left by Escape or a press outside does not reach the cell', () => {
+    make();
+    grid.startEditing(0, 1);
+    day('2024-01-18').click();
+    cal()!.querySelector<HTMLButtonElement>('.gn-time-up')!.click();
+    key('Escape'); // closes the calendar, drops the draft
+    expect(cal()).toBeNull();
+    expect(grid.isEditing).toBe(true);
+    key('Enter');
+    expect(grid.getValue(1, 'at')).toBe('2024-01-15T09:30');
+    grid.startEditing(0, 1);
+    day('2024-01-20').click();
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(cal()).toBeNull();
+    key('Enter');
+    expect(grid.getValue(1, 'at')).toBe('2024-01-15T09:30');
+  });
+
+  it('typed text wins over the draft', () => {
+    make();
+    grid.startEditing(0, 1);
+    day('2024-01-18').click();
+    type('01/25/2024 07:05');
+    key('Enter');
+    expect(grid.getValue(1, 'at')).toBe('2024-01-25T07:05');
   });
 
   it('Now and Clear, then Cancel and OK; OK saves the day and a time still being typed', () => {

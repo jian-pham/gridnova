@@ -207,6 +207,35 @@ function buildEditor<T>(p: EditorParams<T>, mode: Mode, opts: DateEditorOptions)
   /** The text was typed since the calendar last wrote it: Left / Right move the caret. */
   let typing = p.initialKey !== undefined;
   let destroyed = false;
+  /**
+   * Date-time: a day or a time was chosen in the calendar since the text box was last
+   * written. The calendar is a draft: the text box (and so the cell) takes it only on OK or
+   * Enter; a press outside, Escape or Cancel leave the cell as it was.
+   */
+  let drafted = false;
+  /** The calendar's day at its time: what OK or Enter puts in the text box. */
+  const draft = () => cal.withTime(cal.active);
+  /** Date-time: the draft into the text box, then saved. */
+  const apply = () => {
+    if (drafted) {
+      box.value = fmt(draft());
+      drafted = false;
+      typing = false;
+      markValid();
+    }
+    cal.hide();
+    box.focus();
+    p.commit();
+  };
+  /** Date-time: the calendar back to what the text box holds, the draft dropped. */
+  const discard = () => {
+    if (!drafted) return;
+    drafted = false;
+    const v = read();
+    if (v === undefined || Array.isArray(v)) return;
+    cal.setValue(v);
+    if (!v) cal.setTime(0, 0);
+  };
 
   const cal = new Calendar({
     container: p.api.elements?.root ?? document.body,
@@ -220,11 +249,15 @@ function buildEditor<T>(p: EditorParams<T>, mode: Mode, opts: DateEditorOptions)
     max,
     noClear: !!p.column.def.required,
     onSelect: (d) => {
+      // date-time: the day goes in the draft, the time is next; OK or Enter saves them
+      if (time && d) {
+        drafted = true;
+        typing = false;
+        return;
+      }
       box.value = fmt(d);
       typing = false;
       markValid();
-      // date-time: the day is in, the time is next
-      if (time && d) return;
       cal.hide();
       p.commit();
     },
@@ -238,27 +271,23 @@ function buildEditor<T>(p: EditorParams<T>, mode: Mode, opts: DateEditorOptions)
     },
     onActiveChange: (d) => {
       if (mode === 'range') return; // the calendar previews the range
-      box.value = fmt(cal.withTime(d));
       typing = false;
+      // date-time: a draft until OK or Enter
+      if (time) {
+        drafted = true;
+        return;
+      }
+      box.value = fmt(d);
       markValid();
     },
     onTimeChange: () => {
-      const day = parse(box.value) ?? cal.active;
-      box.value = fmt(cal.withTime(day));
+      drafted = true;
       typing = false;
     },
-    onEnter: () => {
-      box.focus();
-      p.commit();
-    },
+    // Enter in the time row
+    onEnter: () => apply(),
     // date-time: a picked day stays open for the time; OK (or Enter) saves, Cancel drops it
-    onOk: time
-      ? () => {
-          cal.hide();
-          box.focus();
-          p.commit();
-        }
-      : undefined,
+    onOk: time ? () => apply() : undefined,
     onCancel: time
       ? () => {
           cal.hide();
@@ -267,6 +296,8 @@ function buildEditor<T>(p: EditorParams<T>, mode: Mode, opts: DateEditorOptions)
         }
       : undefined,
     onClose: () => {
+      // closed without OK (Escape, a press outside): the draft is dropped
+      if (time) discard();
       // Escape in the time row: back to the text box, still editing
       if (!destroyed && cal.el.contains(document.activeElement)) box.focus();
     },
@@ -308,6 +339,7 @@ function buildEditor<T>(p: EditorParams<T>, mode: Mode, opts: DateEditorOptions)
 
   box.addEventListener('input', () => {
     typing = true;
+    drafted = false; // what is typed wins over the calendar
     const v = read();
     markValid(v !== undefined);
     if (!v) return;
@@ -340,8 +372,15 @@ function buildEditor<T>(p: EditorParams<T>, mode: Mode, opts: DateEditorOptions)
       return;
     }
     if (k === 'Enter') {
-      // the months view picks a month; a range picks an end; else the grid saves the text
+      // the months view picks a month; a range picks an end; a date-time's draft is saved;
+      // else the grid saves the text
       if (cal.choosingMonth || (mode === 'range' && !typing)) cal.handleKey(e);
+      else if (time && drafted) {
+        // the draft into the text box; the grid then saves it and moves on as Enter does
+        box.value = fmt(draft());
+        drafted = false;
+        markValid();
+      }
       return;
     }
     if (k === 'Tab') return;

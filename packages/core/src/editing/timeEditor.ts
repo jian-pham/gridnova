@@ -115,15 +115,10 @@ function buildTimeEditor<T>(p: EditorParams<T>, opts: TimeEditorOptions): CellEd
     noClear: !!p.column.def.required,
     rtl: grid.rtl,
     parse: (text) => parseTimeText(text, locale),
-    // the boxes write the text box as they change
+    // the boxes are a draft: the text box (and so the cell) takes it on OK or Enter only
     onChange: (secs) => {
-      if (typeof secs === 'number') {
-        box.value = fmt(secs);
-        markValid(inBounds(secs));
-      } else if (secs === null) {
-        box.value = '';
-        markValid(true);
-      } else markValid(false);
+      drafted = true;
+      markDraft(secs !== undefined && (secs === null || inBounds(secs)));
     },
     onNow: (secs) => {
       box.value = fmt(secs);
@@ -134,7 +129,9 @@ function buildTimeEditor<T>(p: EditorParams<T>, opts: TimeEditorOptions): CellEd
       box.value = '';
       finish();
     },
-    onOk: () => finish(),
+    onOk: () => {
+      if (applyDraft()) finish();
+    },
     onCancel: () => {
       popup.hide();
       refocus();
@@ -145,6 +142,28 @@ function buildTimeEditor<T>(p: EditorParams<T>, opts: TimeEditorOptions): CellEd
     },
   });
   popup.field.value = read() ?? start;
+
+  /** The popup's boxes changed since the text box was last written or typed in. */
+  let drafted = false;
+  function markDraft(ok: boolean) {
+    popup.el.classList.toggle('gn-time-invalid', !ok);
+  }
+  /**
+   * The draft into the text box. False when the boxes name no time in bounds: the popup
+   * stays open, marked, and nothing is saved.
+   */
+  function applyDraft(): boolean {
+    if (!drafted) return true;
+    const secs = popup.field.value;
+    if (secs === undefined || (secs !== null && !inBounds(secs))) {
+      markDraft(false);
+      return false;
+    }
+    box.value = fmt(secs);
+    markValid(true);
+    drafted = false;
+    return true;
+  }
 
   /** The focus back in the text box, the popup left closed. */
   let quiet = false;
@@ -164,11 +183,20 @@ function buildTimeEditor<T>(p: EditorParams<T>, opts: TimeEditorOptions): CellEd
   const ownContains = wrap.contains.bind(wrap);
   wrap.contains = (node: Node | null) => ownContains(node) || (!!node && popup.el.contains(node));
 
+  /** Opens the popup on what the text box holds: a draft left by Escape or a press outside
+   * is dropped. */
   const open = () => {
-    if (!popup.open && !quiet) popup.show(wrap, box);
+    if (popup.open || quiet) return;
+    const secs = read();
+    if (drafted && secs !== undefined) popup.field.value = secs ?? start;
+    drafted = false;
+    markDraft(true);
+    popup.show(wrap, box);
   };
 
   box.addEventListener('input', () => {
+    drafted = false; // what is typed wins over the boxes
+    markDraft(true);
     const secs = read();
     markValid(secs !== undefined);
     // the popup follows what is typed
@@ -191,13 +219,19 @@ function buildTimeEditor<T>(p: EditorParams<T>, opts: TimeEditorOptions): CellEd
       e.stopPropagation();
       open();
       popup.field.focus(0);
+    } else if (k === 'Enter' && popup.open && drafted) {
+      // the draft into the text box, which the grid then saves; a bad draft stays open
+      if (!applyDraft()) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     } else if (k === 'Escape' && popup.open) {
       // the first closes the popup; the next one reaches the grid and cancels
       e.preventDefault();
       e.stopPropagation();
       popup.hide();
     }
-    // Enter and Tab: the grid's, which saves what the box holds
+    // Enter and Tab: the grid's, which saves what the text box holds
   });
 
   return {
@@ -230,9 +264,10 @@ function buildTimeEditor<T>(p: EditorParams<T>, opts: TimeEditorOptions): CellEd
  * A time of day in a text box over a popup laid out as the calendar is: hours, minutes and
  * seconds boxes with up and down arrows (and AM / PM where the locale uses it, or with
  * `hour12`), then Now, Clear, Cancel and OK. The text box takes typed times (`14:30`,
- * `2:30:15 pm`); the boxes write it as they change. Up / Down in the text box go into the
- * boxes, where digits fill a box and move on, Up / Down step it (the minutes by `step`) and
- * Enter saves. Escape closes the popup, then cancels. The value keeps its type: text becomes
+ * `2:30:15 pm`). The popup is a draft: its time reaches the text box (and the cell) only on
+ * OK or Enter; Escape, Cancel or a press outside leave the cell as it was. Up / Down in the
+ * text box go into the boxes, where digits fill a box and move on, Up / Down step it (the
+ * minutes by `step`) and Enter saves. Escape closes the popup, then cancels. The value keeps its type: text becomes
  * `'HH:mm:ss'`, a Date or a timestamp keeps its day, ISO date-time text its date.
  */
 export function timeEditor<T extends RowData = RowData>(
