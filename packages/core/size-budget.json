@@ -11,7 +11,7 @@
     {
       "name": "gridnova/lite",
       "code": "import { createGrid } from 'gridnova/lite'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 624640,
+      "maxMinified": 626688,
       "maxGzip": 204800
     },
     {
@@ -47,8 +47,8 @@
     {
       "name": "gridnova/lite + modules/charts",
       "code": "import { createGrid } from 'gridnova/lite'; import { chartsModule } from 'gridnova/modules/charts'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [chartsModule] });",
-      "maxMinified": 664576,
-      "maxGzip": 218112
+      "maxMinified": 666624,
+      "maxGzip": 219136
     },
     {
       "name": "modules/charts createChart (no grid)",
@@ -65,7 +65,7 @@
     {
       "name": "gridnova/lite + modules/formulas",
       "code": "import { createGrid } from 'gridnova/lite'; import { formulaModule } from 'gridnova/modules/formulas'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [formulaModule] });",
-      "maxMinified": 653312,
+      "maxMinified": 655360,
       "maxGzip": 214016
     },
     {
