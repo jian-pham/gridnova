@@ -2,7 +2,7 @@
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { describe, expect, it } from 'vitest';
-import { GridNova, type VueColumnDef } from '../src';
+import { GridNova, GridNovaChart, type VueColumnDef } from '../src';
 
 interface Row {
   id: number;
@@ -22,5 +22,15 @@ describe('server rendering', () => {
     });
     const html = await renderToString(app);
     expect(html).toBe('<div class="gn-host"></div>');
+  });
+});
+
+describe('chart server rendering', () => {
+  it('renders on Node without a DOM: an empty div, the chart is drawn on the client', async () => {
+    expect(typeof document).toBe('undefined');
+    const app = createSSRApp({
+      render: () => h(GridNovaChart, { data: [{ month: 'Jan', sales: 1 }], type: 'line' }),
+    });
+    expect(await renderToString(app)).toBe('<div></div>');
   });
 });
