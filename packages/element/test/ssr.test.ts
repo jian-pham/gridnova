@@ -8,6 +8,7 @@ describe('on the server', () => {
     expect(typeof HTMLElement).toBe('undefined');
     const mod = await import('../src/index');
     expect(mod.define()).toBe(mod.GridNovaElement);
+    expect(mod.defineChart()).toBe(mod.GridNovaChartElement);
     await import('../src/define');
     // the CDN entry adds no CSS where there is no document
     const cdn = await import('../src/cdn');
