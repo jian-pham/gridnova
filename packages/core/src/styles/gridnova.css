@@ -5331,45 +5331,6 @@ gn-grid {
   border-top: 1px solid var(--gn-border);
 }
 
-.gn-cal-time-input {
-  box-sizing: border-box;
-  width: 40px;
-  height: 30px;
-  padding: 0 4px;
-  border: 1px solid var(--gn-border-strong);
-  border-radius: var(--gn-radius-sm);
-  background: var(--gn-bg);
-  color: var(--gn-fg);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  outline: none;
-}
-
-.gn-cal-time-input:focus {
-  border-color: var(--gn-accent);
-  box-shadow: 0 0 0 3px var(--gn-accent-ring);
-}
-
-.gn-cal-time-sep {
-  font-weight: 600;
-}
-
-.gn-cal-period {
-  height: 30px;
-  min-width: 44px;
-  padding: 0 8px;
-  margin-inline-start: 4px !important;
-  border: 1px solid var(--gn-border-strong) !important;
-  border-radius: var(--gn-radius-sm);
-}
-
-.gn-cal-period:focus-visible {
-  outline: none;
-  border-color: var(--gn-accent) !important;
-  box-shadow: 0 0 0 3px var(--gn-accent-ring);
-}
-
 .gn-cal-foot {
   display: flex;
   justify-content: space-between;
@@ -5464,22 +5425,95 @@ gn-grid {
   color: var(--gn-invalid);
 }
 
-/* The time editor (editing/timeEditor.ts): hours : minutes : seconds in three boxes, and
-   AM / PM where the locale uses it. The focused box is a soft pill. */
+/* The time editor (editing/timeEditor.ts): a text box with a clock at its end, over a popup
+   (ui/TimePopup.ts) laid out as the calendar is. */
 .gn-editor-time {
-  display: flex;
-  align-items: center;
-  padding: 0 6px;
+  padding: 0;
   overflow: hidden;
-  cursor: text;
 }
 
+.gn-editor-time-input {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0 10px;
+  padding-inline-end: 30px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+/* a clock mark at the end: a ring with two hands */
+.gn-editor-time::after {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  box-sizing: border-box;
+  background:
+    linear-gradient(currentColor, currentColor) 5.25px 2px / 1.5px 4.5px no-repeat,
+    linear-gradient(currentColor, currentColor) 5.25px 5.25px / 3.5px 1.5px no-repeat;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.gn-editor-time::after {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 8px;
+  margin-top: -7px;
+}
+
+/* in a narrow cell the text gets the room: no clock (Alt+Down still opens the popup) */
+.gn-cell-editing:has(> .gn-editor-time) {
+  container-type: inline-size;
+}
+
+@container (max-width: 100px) {
+  .gn-editor-time::after {
+    display: none;
+  }
+
+  .gn-editor-time-input {
+    padding: 0 6px;
+  }
+}
+
+.gn-editor-time.gn-time-invalid .gn-editor-time-input {
+  color: var(--gn-invalid);
+}
+
+.gn-calendar.gn-time-popup {
+  width: auto;
+  min-width: 220px;
+}
+
+.gn-time-popup-body {
+  display: flex;
+  justify-content: center;
+  padding: 4px 4px 2px;
+}
+
+/* The boxes of a time (ui/TimeField.ts), in the time popup and the calendar's time row:
+   hours : minutes (: seconds), and AM / PM where the locale uses it. With arrows each box is
+   a column, an up arrow over it and a down arrow under it. */
 .gn-time-field {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
   font-variant-numeric: tabular-nums;
+}
+
+.gn-time-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
 }
 
 .gn-time-part {
@@ -5488,7 +5522,7 @@ gn-grid {
   box-sizing: content-box;
   padding: 0 3px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -5496,7 +5530,19 @@ gn-grid {
   text-align: center;
   caret-color: transparent;
   outline: none;
-  transition: background-color 0.12s ease;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.gn-time-spinners .gn-time-part {
+  width: 2.2ch;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--gn-hover);
+  font-size: 1.2em;
+  font-weight: 500;
 }
 
 .gn-time-part::placeholder {
@@ -5513,25 +5559,75 @@ gn-grid {
 }
 
 .gn-time-part:focus,
-.gn-time-period:focus {
+.gn-time-field .gn-time-period:focus {
   background: var(--gn-accent-soft);
   box-shadow: inset 0 0 0 1px var(--gn-accent-ring);
   color: var(--gn-accent);
 }
 
 .gn-time-sep {
+  padding: 0 1px;
   opacity: 0.45;
+  font-weight: 600;
   user-select: none;
 }
 
-.gn-time-period {
+.gn-time-spinners .gn-time-sep {
+  font-size: 1.2em;
+}
+
+/* the arrows: a chevron up or down, quiet until hovered */
+.gn-time-field .gn-time-spin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.5;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    opacity 0.12s ease;
+}
+
+.gn-time-field .gn-time-spin::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 1.75px 1.75px 0 0;
+  transform: translateY(2px) rotate(-45deg);
+}
+
+.gn-time-field .gn-time-down::before {
+  transform: translateY(-2px) rotate(135deg);
+}
+
+.gn-time-field .gn-time-spin:hover {
+  background: var(--gn-hover);
+  opacity: 1;
+}
+
+.gn-time-field .gn-time-spin:active {
+  background: var(--gn-accent-soft);
+  color: var(--gn-accent);
+}
+
+.gn-time-field .gn-time-period {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   box-sizing: border-box;
+  min-width: 44px;
   height: 22px;
-  line-height: 1;
+  margin: 0;
   margin-inline-start: 6px;
-  padding: 0 7px;
+  padding: 0 8px;
   border: 1px solid var(--gn-border);
   border-radius: 999px;
   background: transparent;
@@ -5539,47 +5635,19 @@ gn-grid {
   font: inherit;
   font-size: 0.85em;
   font-weight: 600;
+  line-height: 1;
   letter-spacing: 0.02em;
   cursor: pointer;
   outline: none;
 }
 
-.gn-time-period:focus {
+.gn-time-spinners .gn-time-period {
+  height: 36px;
+  border-radius: 8px;
+}
+
+.gn-time-field .gn-time-period:focus {
   border-color: transparent;
-}
-
-/* a clock mark at the end: a ring with two hands */
-.gn-editor-time::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  inset-inline-end: 8px;
-  width: 14px;
-  height: 14px;
-  margin-top: -7px;
-  border: 1.5px solid currentColor;
-  border-radius: 50%;
-  box-sizing: border-box;
-  background:
-    linear-gradient(currentColor, currentColor) 5.25px 2px / 1.5px 4.5px no-repeat,
-    linear-gradient(currentColor, currentColor) 5.25px 5.25px / 3.5px 1.5px no-repeat;
-  opacity: 0.45;
-  pointer-events: none;
-}
-
-/* in a narrow cell the boxes get the room */
-.gn-cell-editing:has(> .gn-editor-time) {
-  container-type: inline-size;
-}
-
-@container (max-width: 150px) {
-  .gn-editor-time::after {
-    display: none;
-  }
-}
-
-.gn-editor-time.gn-time-invalid .gn-time-part {
-  color: var(--gn-invalid);
 }
 
 /* The grid's date box outside cells (ui/DateField.ts): the classes it is given (gn-input,

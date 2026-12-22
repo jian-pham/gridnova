@@ -1,4 +1,5 @@
 import { textOf, type TextSource } from './texts';
+import { TimeField } from './TimeField';
 import { placeFixed } from './elements';
 
 let calendarSeq = 0;
@@ -128,9 +129,7 @@ export class Calendar {
   private readonly body: HTMLDivElement;
   private readonly prev: HTMLButtonElement;
   private readonly next: HTMLButtonElement;
-  private hoursBox?: HTMLInputElement;
-  private minutesBox?: HTMLInputElement;
-  private periodBtn?: HTMLButtonElement;
+  private timeField?: TimeField;
   private owner?: HTMLElement;
   private anchor?: HTMLElement;
 
@@ -215,13 +214,13 @@ export class Calendar {
     // the owner keeps the focus; only the time boxes take it
     el.addEventListener('mousedown', (e) => {
       e.stopPropagation(); // not a press on the grid
-      if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
+      if (!(e.target instanceof HTMLInputElement) && e.target !== this.timeField?.period)
+        e.preventDefault();
     });
     // keys pressed in the calendar itself (focus() or the time row) stay out of the grid
     el.addEventListener('keydown', (e) => {
       if (e.isComposing) return;
-      const inTime = e.target instanceof HTMLInputElement || e.target === this.periodBtn;
-      if (inTime) this.timeKey(e);
+      if (this.timeField?.el.contains(e.target as Node)) this.timeKey(e);
       else if (!this.handleKey(e) && e.key !== 'Tab') e.stopPropagation();
     });
     this.render();
@@ -509,7 +508,7 @@ export class Calendar {
 
   /** OK: a time still being typed in the time row counts. */
   private ok(): void {
-    if (this.hoursBox) this.readTime();
+    if (this.timeField) this.readTime();
     this.o.onOk?.();
   }
 
@@ -701,78 +700,51 @@ export class Calendar {
   private timeRow(): HTMLElement {
     const row = document.createElement('div');
     row.className = 'gn-cal-time';
-    const box = (cls: string, label: string) => {
-      const b = document.createElement('input');
-      b.className = `gn-cal-time-input ${cls}`;
-      b.inputMode = 'numeric';
-      b.maxLength = 2;
-      b.setAttribute('aria-label', label);
-      b.addEventListener('change', () => this.readTime());
-      b.addEventListener('focus', () => b.select());
-      return b;
-    };
-    this.hoursBox = box('gn-cal-hours', this.t('calendarHours', 'Hours'));
-    this.minutesBox = box('gn-cal-minutes', this.t('calendarMinutes', 'Minutes'));
-    const sep = document.createElement('span');
-    sep.className = 'gn-cal-time-sep';
-    sep.textContent = ':';
-    // hours : minutes reads left to right in every script
-    row.dir = 'ltr';
-    row.append(this.hoursBox, sep, this.minutesBox);
-    if (this.hour12) {
-      this.periodBtn = this.button('gn-cal-period', '', () => {
-        this.hours = (this.hours + 12) % 24;
-        this.drawTime();
-        this.o.onTimeChange?.(this.hours, this.minutes);
-      });
-      this.periodBtn.tabIndex = 0;
-      row.appendChild(this.periodBtn);
-    }
+    const field = (this.timeField = new TimeField({
+      api: this.o.api,
+      hour12: this.hour12,
+      periods: dayPeriods(this.locale),
+      seconds: false,
+      spinners: true,
+      onChange: () => this.readTime(false),
+    }));
+    // the names the calendar's own styles and tests know them by
+    field.hours.classList.add('gn-cal-hours');
+    field.minutes.classList.add('gn-cal-minutes');
+    field.period?.classList.add('gn-cal-period');
+    row.appendChild(field.el);
     this.drawTime();
     return row;
   }
 
   private drawTime(): void {
-    if (!this.hoursBox || !this.minutesBox) return;
-    const h = this.hour12 ? this.hours % 12 || 12 : this.hours;
-    this.hoursBox.value = String(h).padStart(2, '0');
-    this.minutesBox.value = String(this.minutes).padStart(2, '0');
-    if (this.periodBtn)
-      this.periodBtn.textContent = dayPeriods(this.locale)[this.hours < 12 ? 0 : 1];
+    if (this.timeField) this.timeField.value = this.hours * 3600 + this.minutes * 60;
   }
 
-  /** Reads what was typed in the time boxes (out of range: back to what it was). */
-  private readTime(): void {
-    const h = Number(this.hoursBox!.value);
-    const m = Number(this.minutesBox!.value);
-    const pm = this.hours >= 12;
-    const okH = Number.isInteger(h) && (this.hour12 ? h >= 1 && h <= 12 : h >= 0 && h <= 23);
-    if (okH) this.hours = this.hour12 ? (h % 12) + (pm ? 12 : 0) : h;
-    if (Number.isInteger(m) && m >= 0 && m <= 59) this.minutes = m;
-    this.drawTime();
-    this.o.onTimeChange?.(this.hours, this.minutes);
+  /**
+   * Reads the time row: a time it names is the calendar's (and the owner is told); boxes
+   * that name none are put back to the last one when `restore` (OK, Enter, Escape).
+   */
+  private readTime(restore = true): void {
+    const secs = this.timeField!.value;
+    if (typeof secs === 'number') {
+      this.hours = Math.floor(secs / 3600);
+      this.minutes = Math.floor(secs / 60) % 60;
+      this.o.onTimeChange?.(this.hours, this.minutes);
+    } else if (restore) this.drawTime();
   }
 
-  /** Keys in the time row: Up / Down step, Enter applies (and tells the owner), Escape closes. */
+  /** Keys the time row leaves: Enter applies (and tells the owner), Escape closes. */
   private timeKey(e: KeyboardEvent): void {
-    const t = e.target as HTMLElement;
     if (e.key === 'Tab') return; // round the row as the browser does
     e.stopPropagation();
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    if (e.key === 'Enter') {
       e.preventDefault();
-      const step = e.key === 'ArrowUp' ? 1 : -1;
-      if (t === this.minutesBox) this.minutes = (this.minutes + step + 60) % 60;
-      else this.hours = (this.hours + (t === this.periodBtn ? 12 : step) + 24) % 24;
-      this.drawTime();
-      this.o.onTimeChange?.(this.hours, this.minutes);
-      (t as HTMLInputElement).select?.();
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      if (t !== this.periodBtn) this.readTime();
+      this.readTime();
       this.o.onEnter?.();
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      if (t !== this.periodBtn) this.drawTime();
+      this.drawTime();
       this.hide();
     }
   }

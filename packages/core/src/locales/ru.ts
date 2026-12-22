@@ -398,6 +398,7 @@ export const ru: LocaleText = {
   calendarHours: 'Часы',
   calendarMinutes: 'Минуты',
   calendarSeconds: 'Секунды',
+  timeDialog: 'Выберите время',
   multiSelectPlaceholder: 'Выберите…',
   tagsMore: '+{count}',
   tagsRemove: 'Удалить «{label}»',

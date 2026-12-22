@@ -397,6 +397,7 @@ export const id: LocaleText = {
   calendarHours: 'Jam',
   calendarMinutes: 'Menit',
   calendarSeconds: 'Detik',
+  timeDialog: 'Pilih waktu',
   multiSelectPlaceholder: 'Pilih…',
   tagsMore: '+{count}',
   tagsRemove: 'Hapus {label}',

@@ -211,6 +211,41 @@ describe('Calendar', () => {
     expect(cal!.time).toEqual({ hours: 2, minutes: 5 });
   });
 
+  it("time row: the time editor's boxes, digits move on, a/p set the period", () => {
+    const onTimeChange = vi.fn();
+    make({ time: true, hour12: true, onTimeChange }, new Date(2024, 0, 15, 9, 0));
+    const hours = cal!.el.querySelector<HTMLInputElement>('.gn-cal-hours')!;
+    const minutes = cal!.el.querySelector<HTMLInputElement>('.gn-cal-minutes')!;
+    expect(hours.classList.contains('gn-time-part')).toBe(true);
+    expect(cal!.el.querySelector('.gn-time-seconds')).toBeNull();
+    // an arrow over and under each box (and AM / PM)
+    expect(cal!.el.querySelectorAll('.gn-time-up').length).toBe(3);
+    cal!.el.querySelector<HTMLButtonElement>('.gn-time-up')!.click();
+    expect(onTimeChange).toHaveBeenLastCalledWith(10, 0);
+    cal!.el.querySelectorAll<HTMLButtonElement>('.gn-time-down')[2].click();
+    expect(onTimeChange).toHaveBeenLastCalledWith(22, 0);
+    hours.focus();
+    const press = (k: string) =>
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }),
+      );
+    press('1');
+    press('1');
+    expect(document.activeElement).toBe(minutes);
+    press('4');
+    press('5');
+    press('p');
+    expect(onTimeChange).toHaveBeenLastCalledWith(23, 45);
+    expect(cal!.time).toEqual({ hours: 23, minutes: 45 });
+    // a box emptied and left: Enter puts the last time back
+    minutes.focus();
+    press('Backspace');
+    hours.focus();
+    press('Backspace');
+    press('Enter');
+    expect(hours.value).toBe('11');
+  });
+
   it('keys pressed in the calendar itself do not reach what holds it', () => {
     const outer = vi.fn();
     document.body.addEventListener('keydown', outer);
