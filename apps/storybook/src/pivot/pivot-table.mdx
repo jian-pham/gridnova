@@ -1,0 +1,133 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './pivot-table.stories';
+
+<Meta of={Stories} />
+
+# Pivot table
+
+Pivot mode turns the rows around: one row per value of the `rows` fields, one column per value
+of the `columns` fields, and in each cell the `values` combined over the rows it covers. The
+grid keeps its own rows underneath, so edits and data methods still work on them and the pivot
+follows.
+
+| Module | Entry                    | In `gridnova` | In `gridnova/lite`                 |
+| ------ | ------------------------ | ------------- | ---------------------------------- |
+| pivot  | `gridnova/modules/pivot` | yes           | no: add `pivotModule` to `modules` |
+
+## Basic
+
+`pivot` in the options starts in pivot mode. Field names are column ids or fields of the grid's
+columns.
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, {
+  columns,
+  rowData,
+  pivot: { rows: ['region'], columns: ['product'], values: ['qty'] },
+});
+```
+
+## Several values and row groups
+
+With more than one `rows` field, the first ones group the rows, with subtotals. A value given as
+a name alone uses `sum` for number columns and `count` for the others; an object picks the
+`aggregate` (any built-in or registered aggregate, or a function) and the `header`.
+
+<Canvas of={Stories.SeveralValues} />
+
+```ts
+grid.setPivot({
+  rows: ['region', 'city'],
+  columns: ['date:year'],
+  values: ['amount', { field: 'qty', aggregate: 'avg', header: 'Avg qty' }],
+});
+```
+
+Totals and subtotals are worked out again from the rows, so the average of a group is the
+average of its rows, not of its cells' averages. `date:year` groups dates by an interval: see
+[Date intervals](?path=/docs/pivot-date-intervals--docs).
+
+## Totals
+
+`rowTotals` adds a Total column per value at the right; `grandTotals` adds the total row in the
+footer and the subtotals of grouped rows.
+
+<Canvas of={Stories.Totals} />
+
+## Pivot from code
+
+`setPivot(config)` turns pivot mode on or changes it; `setPivot(null)` shows the rows again, with
+the sort, filters and grouping they had. `sidePanel: { panels: ['pivot'] }` gives the user a tab
+to edit the same settings.
+
+<Canvas of={Stories.FromCode} />
+
+- The pivot is read-only. Sort, filters, the quick filter, the footer, export, the status bar and
+  the side panel work on the pivot rows.
+- Generated column ids are `pivot:<value index>:<column values joined by />`, and
+  `pivot:<value index>:*` for totals, for `setSortModel` and filters.
+- The `pivot` state part keeps the setup in `getState` and `persistState`.
+
+## Pivot into another grid
+
+`computePivot(config)` works out the same data without showing it.
+
+<Canvas of={Stories.ComputePivot} />
+
+```ts
+const p = grid.computePivot({ rows: ['region'], columns: ['date:year'], values: ['amount'] });
+createGrid(el, { columns: p.columns, rowData: p.rows, groupBy: p.groupBy });
+```
+
+## Reference
+
+### Options
+
+| Option           | Type                          | Default | Description                                                                                 |
+| ---------------- | ----------------------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `pivot`          | `PivotConfig`                 |         | Starts in pivot mode. Not with `dataSource`.                                                |
+| `pivotDrillDown` | `boolean \| (params) => void` | `false` | See [Calculated values & drill-down](?path=/docs/pivot-calculated-values-drill-down--docs). |
+| `sidePanel`      | `boolean \| SidePanelOptions` |         | Add `'pivot'` to `panels`: its tab edits the setup.                                         |
+
+### `PivotConfig`
+
+| Setting       | Type                          | Default | Description                                                     |
+| ------------- | ----------------------------- | ------- | --------------------------------------------------------------- |
+| `rows`        | `string[]`                    |         | Fields whose values become rows; the first ones group the rows. |
+| `columns`     | `string[]`                    | `[]`    | Fields whose values become columns, nested as header groups.    |
+| `values`      | `Array<string \| PivotValue>` |         | What the cells show.                                            |
+| `rowTotals`   | `boolean`                     | `true`  | A Total column per value at the right.                          |
+| `grandTotals` | `boolean`                     | `true`  | The total row in the footer and the subtotals of grouped rows.  |
+| `filter`      | `(row) => boolean`            |         | Rows to leave out before pivoting.                              |
+
+### `PivotValue`
+
+| Setting        | Type                            | Description                                                   |
+| -------------- | ------------------------------- | ------------------------------------------------------------- |
+| `field`        | `string`                        | Column id or field to read (formula columns too).             |
+| `aggregate`    | `string \| AggregateFn`         | Default `sum` for number columns, else `count`.               |
+| `header`       | `string`                        | Default "Sum of Amount", "Count of Region", …                 |
+| `id`           | `string`                        | Name of the value for calculated values.                      |
+| `showAs`       | `PivotShowAs`                   | See [Show values as](?path=/docs/pivot-show-values-as--docs). |
+| `calculate`    | `string \| (values) => unknown` | A calculated value.                                           |
+| `hidden`       | `boolean`                       | Worked out for `calculate`, not shown.                        |
+| `numberFormat` | `Intl.NumberFormatOptions`      | Format of the cells.                                          |
+
+### Methods
+
+| Method                 | Description                                                     |
+| ---------------------- | --------------------------------------------------------------- |
+| `setPivot(config)`     | Turns pivot mode on or changes it; `null` shows the rows again. |
+| `getPivot()`           | The pivot settings, or `null`.                                  |
+| `computePivot(config)` | `{ columns, rows, totals, groupBy }`, without showing it.       |
+
+### Events
+
+| Event          | Payload | Cancelable |
+| -------------- | ------- | ---------- |
+| `pivotChanged` | `pivot` | no         |
+
+With a `dataSource` the server works the pivot out: see
+[Pivot on the server](?path=/docs/pivot-pivot-on-the-server--docs).

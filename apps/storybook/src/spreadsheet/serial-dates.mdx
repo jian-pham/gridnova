@@ -1,0 +1,43 @@
+import { Canvas, Meta } from '@storybook/addon-docs/blocks';
+import * as Stories from './serial-dates.stories';
+
+<Meta of={Stories} />
+
+# Serial dates
+
+By default, dates in formulas are `Date` objects, and where a number is needed they count in
+milliseconds. `dateSerials: true` makes them Excel serial numbers instead: days since 1899-12-30,
+so 45292 is 2024-01-01. Use it when users bring formulas from Excel that do arithmetic on dates.
+
+| Module         | Entry                             | In `gridnova` | In `gridnova/lite` |
+| -------------- | --------------------------------- | ------------- | ------------------ |
+| formula-engine | `gridnova/modules/formula-engine` | yes           | yes                |
+
+The date functions (`YEAR`, `EOMONTH`, …) are the formulas module, which `gridnova/lite` does
+not register.
+
+## Basic
+
+<Canvas of={Stories.Basic} />
+
+```ts
+createGrid(el, { columns, rowData, spreadsheet: true, dateSerials: true });
+```
+
+With `dateSerials`:
+
+- `=A1*1`, `=INT(NOW())`, `=VALUE(A1)`, sums and comparisons with numbers give serials;
+- date functions read a number as a serial (`=YEAR(45292)` is 2024);
+- a number a formula gives in a `date` column shows as a date, and a date a formula gives in a
+  `number` column shows as its serial.
+
+Stored values do not change: a date column still holds `Date` objects or ISO text, and typing
+`45292` into a date column is not read as a serial.
+
+## Reference
+
+### Options
+
+| Option        | Type      | Default | Description                                     |
+| ------------- | --------- | ------- | ----------------------------------------------- |
+| `dateSerials` | `boolean` | `false` | Formulas read and give dates as serial numbers. |
