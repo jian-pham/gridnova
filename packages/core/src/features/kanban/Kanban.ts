@@ -199,8 +199,12 @@ export function createKanban<R = Record<string, unknown>>(
     laneOf(row) !== lane &&
     laneCount(lane) >= lane.limit;
 
-  /** Lanes and swimlanes from the options, or from the rows (keeping those known unless `reset`). */
-  const derive = (reset: boolean): void => {
+  /**
+   * Lanes and swimlanes from the options, or from the rows (keeping those known unless `reset`).
+   * `given` applies the `collapsed` of the lanes and swimlanes in the options: only when they are
+   * given, so a lane the user opened does not fold again when cards change.
+   */
+  const derive = (reset: boolean, given = false): void => {
     lanes = opts.lanes
       ? givenBands(opts.lanes)
       : derivedBands(rows, opts.laneField, reset ? [] : lanes);
@@ -218,8 +222,10 @@ export function createKanban<R = Record<string, unknown>>(
       if (known.some((s) => s.key === '') || rows.some((r) => keyOf(valueOf(r, field)) === ''))
         swims.push({ id: '', key: '', title: text('blank') });
     }
-    const given = [...(opts.lanes ? lanes : []), ...(opts.swimlanes ? (swims ?? []) : [])];
-    for (const b of given) {
+    const bands = given
+      ? [...(opts.lanes ? lanes : []), ...(opts.swimlanes ? (swims ?? []) : [])]
+      : [];
+    for (const b of bands) {
       if (b.collapsed === undefined) continue;
       const set = lanes.includes(b) ? laneCollapsed : swimCollapsed;
       if (b.collapsed) set.add(b.key);
@@ -371,6 +377,12 @@ export function createKanban<R = Record<string, unknown>>(
   function render(): void {
     if (destroyed) return;
     const focused = root.contains(document.activeElement) && document.activeElement !== root;
+    // a swimlane's button is no roving item: it gets the focus back itself
+    const swimFocus = closest(
+      document.activeElement,
+      '.gn-kanban-swim-fold',
+      scroller,
+    )?.closest<HTMLElement>('.gn-kanban-swim')?.dataset.swim;
     const { scrollLeft, scrollTop } = scroller;
     clear(scroller);
     described = 0;
@@ -464,7 +476,14 @@ export function createKanban<R = Record<string, unknown>>(
     scroller.scrollLeft = scrollLeft;
     scroller.scrollTop = scrollTop;
     rove();
-    if (focused) focusActive();
+    const swimButton =
+      swimFocus === undefined
+        ? undefined
+        : [...scroller.querySelectorAll<HTMLElement>('.gn-kanban-swim')]
+            .find((s) => s.dataset.swim === swimFocus)
+            ?.querySelector<HTMLElement>('.gn-kanban-swim-fold');
+    if (swimButton) swimButton.focus();
+    else if (focused) focusActive();
   }
 
   // ------------------------------------------------------------------ focus
@@ -695,7 +714,8 @@ export function createKanban<R = Record<string, unknown>>(
       return;
     }
     const item = closest(e.target, '.gn-kanban-card, .gn-kanban-toggle', scroller);
-    if (!item || e.altKey || e.ctrlKey || e.metaKey) return;
+    // keys in a control drawn inside a card (cardRenderer) are the control's
+    if (!item || e.target !== item || e.altKey || e.ctrlKey || e.metaKey) return;
     if (item.classList.contains('gn-kanban-toggle')) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -744,9 +764,11 @@ export function createKanban<R = Record<string, unknown>>(
     }
     const head = closest(e.target, '.gn-kanban-head', scroller);
     if (head) {
+      // the toggle itself is what assistive technology clicks (it has role=button)
       if (
         head.classList.contains('gn-kanban-collapsed') ||
-        closest(e.target, '.gn-kanban-fold', head)
+        closest(e.target, '.gn-kanban-fold', head) ||
+        closest(e.target, '.gn-kanban-toggle', head) === e.target
       )
         toggleLane(head.dataset.lane!);
       return;
@@ -973,7 +995,11 @@ export function createKanban<R = Record<string, unknown>>(
     render();
   };
 
-  setData(options.data);
+  rows = opts.orderField
+    ? sortByOrder(options.data ?? [], opts.orderField)
+    : [...(options.data ?? [])];
+  derive(true, true);
+  render();
 
   return {
     element: root,
@@ -983,14 +1009,14 @@ export function createKanban<R = Record<string, unknown>>(
       stopMoves();
       const { data: _ignored, ...rest } = next as KanbanOptions<R>;
       void _ignored;
+      const given = 'lanes' in rest || 'swimlanes' in rest;
       const reset =
-        'lanes' in rest ||
-        'swimlanes' in rest ||
+        given ||
         (rest.laneField !== undefined && rest.laneField !== opts.laneField) ||
         (rest.swimlaneField !== opts.swimlaneField && 'swimlaneField' in rest);
       opts = { ...opts, ...rest };
       if (rest.orderField) rows = sortByOrder(rows, rest.orderField);
-      derive(reset);
+      derive(reset, given);
       render();
     },
     addCard(row, lane, index) {

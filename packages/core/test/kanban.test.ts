@@ -539,7 +539,9 @@ describe('keyboard', () => {
     key(card(2), ' ');
     expect(card(2).classList.contains('gn-kanban-grabbed')).toBe(false);
     expect(card(2).getAttribute('aria-describedby')).toBeNull();
-    expect(card(1).getAttribute('aria-describedby')).toBe(host.querySelector('.gn-kanban > .gn-kanban-sr')!.id);
+    expect(card(1).getAttribute('aria-describedby')).toBe(
+      host.querySelector('.gn-kanban > .gn-kanban-sr')!.id,
+    );
   });
 
   it('does nothing with draggable: false', () => {
@@ -710,5 +712,64 @@ describe('dragging', () => {
     expect(down.defaultPrevented).toBe(false);
     pointer(document, 'pointermove', 40, 90);
     expect(host.querySelector('.gn-kanban-ghost')).toBeNull();
+  });
+});
+
+describe('review fixes', () => {
+  it('leaves keys alone in a control inside a card', () => {
+    const clicked = vi.fn();
+    make({
+      cardRenderer: (row) => {
+        const b = document.createElement('button');
+        b.textContent = row.title;
+        b.addEventListener('click', clicked);
+        return b;
+      },
+    });
+    const button = card(1).querySelector('button')!;
+    button.focus();
+    expect(key(button, ' ')).toBe(true);
+    expect(key(button, 'Enter')).toBe(true);
+    expect(card(1).classList.contains('gn-kanban-grabbed')).toBe(false);
+    expect(host.querySelector('.gn-kanban-carrying')).toBeNull();
+    expect(key(button, 'ArrowRight')).toBe(true);
+    expect(focused()).toBe(button);
+  });
+
+  it('toggles a lane when its header button itself is activated (assistive tech click)', () => {
+    const b = make();
+    toggles()[0].click();
+    expect(b.getLanes()[0].collapsed).toBe(true);
+    toggles()[0].click();
+    expect(b.getLanes()[0].collapsed).toBe(false);
+  });
+
+  it('keeps lanes the user opened open when cards change', () => {
+    const b = make({
+      lanes: [{ id: 'todo', collapsed: true }, { id: 'doing' }, { id: 'done' }],
+      swimlaneField: 'team',
+      swimlanes: [{ id: 'A', collapsed: true }, { id: 'B' }],
+    });
+    b.toggleLane('todo', false);
+    b.toggleSwimlane('A', false);
+    b.addCard({ id: 9, title: 'New', status: 'doing', team: 'A' });
+    b.refresh();
+    b.setData(tasks());
+    b.setOptions({ theme: 'gn-theme-dark' });
+    expect(b.getLanes()[0].collapsed).toBe(false);
+    expect(cellOf('todo', 'A')).toBeTruthy();
+    // giving the lanes again applies their collapsed state again
+    b.setOptions({ lanes: [{ id: 'todo', collapsed: true }, { id: 'doing' }] });
+    expect(b.getLanes()[0].collapsed).toBe(true);
+  });
+
+  it('keeps the focus on a swimlane button that was pressed', () => {
+    make({ swimlaneField: 'team' });
+    const fold = () =>
+      host.querySelector<HTMLElement>('.gn-kanban-swim[data-swim="A"] .gn-kanban-swim-fold')!;
+    fold().focus();
+    fold().click();
+    expect(focused()).toBe(fold());
+    expect(fold().getAttribute('aria-expanded')).toBe('false');
   });
 });

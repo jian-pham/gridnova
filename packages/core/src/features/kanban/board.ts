@@ -12,7 +12,7 @@ export interface Band {
   title: string;
   /** The work-in-progress limit (lanes). */
   limit?: number;
-  /** Whether `collapsed` was given (it then wins over the board's state when options change). */
+  /** Whether `collapsed` was given (applied when the lanes are given, at creation or setOptions). */
   collapsed?: boolean;
 }
 
