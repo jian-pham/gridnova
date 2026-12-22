@@ -135,17 +135,24 @@ function linkedPlan(): Task[] {
 }
 
 // the options on this page, as controls described from the core's comments
-const tryControls = controlsFor('TimelineOptions', ['scale', 'draggable', 'today'], {
-  prefix: 'timeline.',
-  category: 'timeline',
-});
+const tryControls = controlsFor(
+  'TimelineOptions',
+  ['scale', 'draggable', 'today', 'autoSchedule', 'criticalPath'],
+  {
+    prefix: 'timeline.',
+    category: 'timeline',
+  },
+);
 
 export const TryIt: StoryObj = {
   name: 'Try it',
   ...tryControls,
   parameters: params(
-    "Change the timeline's options in Controls: the header's lower scale, dragging and the line of today. Drag a bar or its ends; the log shows the dates written.",
-    [{ 'timeline.scale': 'month', 'timeline.draggable': false, 'timeline.today': false }],
+    "Change the timeline's options in Controls: the header's lower scale, dragging, the line of today, auto-scheduling and the critical path. Drag a bar or its ends (or Alt+arrows on a focused bar); with autoSchedule the tasks that wait follow. The log shows the dates written.",
+    [
+      { 'timeline.scale': 'month', 'timeline.draggable': false, 'timeline.today': false },
+      { 'timeline.autoSchedule': 'asap', 'timeline.criticalPath': true },
+    ],
   ),
   render: (args, ctx) =>
     mount(ctx, (s) => {
@@ -153,9 +160,12 @@ export const TryIt: StoryObj = {
         ...base,
         columns: [
           ...taskColumns(),
-          timeline(argsWith(args, 'timeline.') as Partial<TimelineOptions<Task>>),
+          timeline({
+            dependsOn: 'after',
+            ...(argsWith(args, 'timeline.') as Partial<TimelineOptions<Task>>),
+          }),
         ],
-        rowData: projectPlan(),
+        rowData: linkedPlan(),
       });
       grid.on('cellValueChanged', (e) =>
         s.log(`${String(e.colId)}: ${String(e.oldValue)} → ${String(e.newValue)}`),
@@ -242,6 +252,102 @@ export const Dependencies: StoryObj = {
           `${String(e.colId)} of ${String(e.node.data.name)}: ${String(e.oldValue)} → ${String(e.newValue)}`,
         ),
       );
+    }),
+};
+
+/** The linked plan with typed links and lags in some entries. */
+function typedLinks(): Task[] {
+  const typed: Record<number, string> = { 4: '3SS+2', 8: '7SS+5', 9: '7FF+4' };
+  const set = (t: Task): Task => ({
+    ...t,
+    ...(typed[t.id] ? { after: typed[t.id] } : {}),
+    ...(t.children ? { children: t.children.map(set) } : {}),
+  });
+  return linkedPlan().map(set);
+}
+
+export const LinkTypes: StoryObj = {
+  name: 'Link types and lag',
+  parameters: params(
+    'Screens starts 2 days after Schema starts (3SS+2), Frontend 5 days after Backend starts (7SS+5), and Reports ends at most 4 days after Backend ends (7FF+4). Edit Waits for to try other types: FS, SS, FF, SF, then a lag in days.',
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Task>({
+        ...base,
+        columns: [
+          ...taskColumns(true),
+          { field: 'after', header: 'Waits for', width: 100, editable: true },
+          timeline({ dependsOn: 'after' }),
+        ],
+        rowData: typedLinks(),
+      });
+    }),
+};
+
+export const Scheduling: StoryObj<{ autoSchedule: boolean | 'asap' }> = {
+  name: 'Auto-scheduling',
+  args: { autoSchedule: true },
+  argTypes: {
+    autoSchedule: {
+      control: { type: 'select' },
+      options: [false, true, 'asap'],
+      description: 'false: arrows only. true: tasks that wait move later. asap: earlier too.',
+    },
+  },
+  parameters: params(
+    'Drag Backend to end later: Frontend and Reports, which wait for it, move with it, and Testing and Go live after them. With asap, dragging it earlier pulls them back too. Ctrl+Z undoes the whole move.',
+    [{ autoSchedule: 'asap' }, { autoSchedule: false }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const grid = s.grid<Task>({
+        ...base,
+        columns: [
+          ...taskColumns(),
+          timeline({ dependsOn: 'after', autoSchedule: args.autoSchedule }),
+        ],
+        rowData: linkedPlan(),
+      });
+      grid.on('cellValuesChanged', (e) => s.log(`${e.changes.length} dates written (${e.source})`));
+    }),
+};
+
+export const CriticalPath: StoryObj = {
+  name: 'Critical path',
+  parameters: params(
+    'criticalPath: true rings the tasks with no slack in red and draws the arrows between them bold. Drag a task off the path later and watch the path change.',
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Task>({
+        ...base,
+        columns: [...taskColumns(), timeline({ dependsOn: 'after', criticalPath: true })],
+        rowData: linkedPlan(),
+      });
+    }),
+};
+
+export const WorkingDays: StoryObj = {
+  name: 'Working days and holidays',
+  parameters: params(
+    'Monday to Friday, with 6 April 2026 off: weekends and the holiday are shaded, and auto-scheduling starts the tasks that wait on a working day.',
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      s.grid<Task>({
+        ...base,
+        columns: [
+          ...taskColumns(),
+          timeline({
+            dependsOn: 'after',
+            autoSchedule: true,
+            workingDays: [1, 2, 3, 4, 5],
+            holidays: ['2026-04-06'],
+          }),
+        ],
+        rowData: linkedPlan(),
+      });
     }),
 };
 

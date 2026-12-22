@@ -40,7 +40,7 @@ createGrid(el, {
 
 ## Try it
 
-The scale, dragging and the line of today, live.
+The scale, dragging, the line of today, auto-scheduling and the critical path, live.
 
 <Canvas of={Stories.TryIt} />
 <Controls of={Stories.TryIt} />
@@ -71,6 +71,13 @@ fine) and their cells must be editable. Summary bars are not dragged.
 
 <Canvas of={Stories.Dragging} />
 
+### From the keyboard
+
+On a focused timeline cell whose bar a drag could change, Alt+→ and Alt+← move the bar a day
+later or earlier, and Alt+Shift+→ and Alt+Shift+← move its end (a bar keeps at least a day).
+Each press is one edit, like a drag (undoable, auto-scheduled), and the new dates are read out
+to screen readers. Right to left the keys keep their meaning: → is later.
+
 ## Range and scale
 
 The axis runs from `from` at the left edge to `to` at the right edge, so a wider column (`flex`,
@@ -89,12 +96,13 @@ The header has two rows in the grid's `locale`: months over days or weeks, or ye
 
 `dependsOn` names the row's property with the ids of the tasks it waits for: an array, or text
 (`'3, 7'`). An arrow runs from the end of each task the row waits for to the start of the row
-(finish to start). When the row starts before that task ends, the arrow turns back between the
+(finish to start; other types below). When the row starts before that task ends, the arrow turns back between the
 rows and is red and dashed.
 
 <Canvas of={Stories.Dependencies} />
 
-- Arrows only show: a drag that breaks a link moves nothing else and is not refused.
+- Without `autoSchedule`, arrows only show: a drag that breaks a link moves nothing else and is
+  not refused.
 - Ids are row ids (`getRowId`). A task that is filtered out, under a closed parent or not in the
   grid draws no arrow.
 - The arrows are drawn over the rows in view, so they follow scrolling, drags and edits.
@@ -112,6 +120,80 @@ then click the task (Escape, or a click elsewhere, gives up).
 - Both write the waiting row's `dependsOn` as one edit (undoable, tracked), in the form it holds
   its ids: an array (numbers kept as numbers) or text (`'3, 1'`). From the keyboard, edit the
   `dependsOn` column; code changes links through the field too (`updateRow`).
+
+### Link types and lag
+
+An entry can name the type of link after the id, then a lag in days (negative or a fraction is
+fine): `'3, 7SS+2, 9FF-1'`.
+
+| Type | Link                                                       |
+| ---- | ---------------------------------------------------------- |
+| `FS` | finish to start (the default): starts after the other ends |
+| `SS` | start to start: starts after the other starts              |
+| `FF` | finish to finish: ends after the other ends                |
+| `SF` | start to finish: ends after the other starts               |
+
+Types are capital letters, and a lag needs a type before it (`T-12` is an id). In an array an
+entry can also be `{ id, type?, lag? }`. The arrow leaves and enters the ends the type links
+(`data-type` on the arrow when it is not `FS`) and turns around a bar when the ends face away.
+Lateness, auto-scheduling and the critical path follow the type and lag, and the bar's name says
+it ("after Dig (SS+2)"). Links drawn with the dot are finish to start; removing a link keeps the
+others as they were written.
+
+<Canvas of={Stories.LinkTypes} />
+
+## Auto-scheduling
+
+With `autoSchedule: true`, when a task ends later (a drag, a typed or pasted date, a new link),
+every task that waits for it moves later too, keeping its length, so it starts when all the tasks
+it waits for have ended; the tasks after those follow, along the whole chain. A start without a
+time moves by whole days (a task waiting for one that ends on the 7th starts on the 8th).
+
+- The moves are written with the change that caused them, through `beforeCellValueChange`, so
+  they are one undo step and fire `cellValueChanged` like the change; undo and redo move
+  nothing more.
+- With `true`, tasks are never moved earlier: a gap stays when a task ends sooner.
+- With `'asap'`, they are: when a task ends sooner, or a link is removed, the tasks after it
+  start as soon as their links let them, and gaps close. A task that waits for nothing keeps its
+  dates.
+- A task moved by hand is not held back: it may start before what it waits for, and shows late
+  (the tasks after it follow it either way). Tasks on a loop typed into the data stay where they
+  are.
+
+<Canvas of={Stories.Scheduling} />
+<Controls of={Stories.Scheduling} />
+
+## Critical path
+
+With `criticalPath: true`, the tasks that cannot end later without the plan ending later get a
+red ring (`--gn-timeline-critical`; the bar keeps its colour), and the arrows between them are
+drawn bold in that colour.
+
+It is the critical path method over the dates as they are: from the plan's end (the latest end of
+all tasks), each task's latest end is the earliest latest start of the tasks that wait for it, or
+the plan's end when nothing does. A task whose latest start is its start (no slack), or earlier
+(already late for what follows), is critical. A link is critical when both its tasks are and no
+gap lies between them. Summary rows are not tasks, and tasks on a loop are left out. Screen
+readers hear "critical" in the bar's name (text `timelineCritical`).
+
+<Canvas of={Stories.CriticalPath} />
+
+## Working days and holidays
+
+With `workingDays` (0 Sunday to 6 Saturday) or `holidays`, the other days are shaded behind
+the bars (`--gn-timeline-off`, when a day has 3 pixels or more) and in a scale of days, and
+links count working days:
+
+- a lag is in working days, and a task is late when it starts before the working day its links
+  allow;
+- the critical path's slack is in working days (a Friday task and the Monday task after it leave
+  no slack);
+- auto-scheduling starts a task on a working day and keeps its number of working days, so a
+  weekend inside it makes it longer in dates.
+
+A drag still moves a bar by calendar days. A week with no working day counts every day.
+
+<Canvas of={Stories.WorkingDays} />
 
 ## Colors and labels
 
@@ -139,15 +221,14 @@ Any rows with a start get bars; tree data only adds the summary bars.
   the tasks it waits for and whether it starts too early (`; after Dig; starts too early`, texts
   `timelineAfter` and `timelineLate` in `localeText`). The arrows are hidden from screen readers.
   The header keeps the column's name for screen readers.
-- Dragging needs a pointer. From the keyboard, edit the start and end columns.
+- From the keyboard, Alt+arrows move a focused bar (see Dragging), or edit the start and end
+  columns.
 - Copy and export see the column's own value (its `field`, blank without one), not the bar.
 - A `headerRenderer` on the column replaces the date scale.
 
 ## Not built yet
 
-Other link types (start to start, finish to finish), moving the tasks that wait when one moves, a
-critical path, working days and holidays, moving bars with the keyboard, and drawing the bars in
-Excel or PDF export.
+Drawing the bars in Excel or PDF export.
 
 ## State
 
