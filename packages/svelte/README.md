@@ -68,6 +68,46 @@ The `icons` prop takes what the core takes (SVG or HTML strings, elements) and a
 
 Each component is drawn once, its markup kept and copied wherever the grid shows the icon (an SVG becomes a mask that takes the text color, like the built-in icons). The icon is static: state and effects inside it do not run in the grid. A component is told apart from the core's `() => Node` icon functions by its parameters: a function that takes none is called as a core icon. `toIconSpec` and `convertIcons` are exported for other uses.
 
+## Charts without a grid
+
+`<GridNovaChart>` draws one of the grid's charts from rows of your own (`createChart` of the core): any of its kinds, themes and texts, hover tips and a legend that hides series.
+
+```svelte
+<script lang="ts">
+  import { GridNovaChart, type ChartHandle } from 'gridnova-svelte';
+
+  interface Sale {
+    month: string;
+    sales: number;
+    cost: number;
+  }
+
+  let chart = $state.raw<ChartHandle<Sale> | null>(null);
+  let sales = $state.raw<Sale[]>([
+    { month: 'Jan', sales: 120, cost: 80 },
+    { month: 'Feb', sales: 150, cost: 95 },
+  ]);
+</script>
+
+<GridNovaChart
+  bind:chart
+  data={sales}
+  category="month"
+  series={[{ field: 'sales', name: 'Sales' }, { field: 'cost', name: 'Cost', type: 'line' }]}
+  type="combo"
+  title="Sales by month"
+  height={300}
+  onMarkClick={(point) => console.log(point.category, point.value)}
+/>
+
+<button onclick={() => chart?.download('png')}>Download</button>
+```
+
+- Every option of `createChart` is a prop. A new `data` array draws again (`setData`), a new `type` switches the kind, other changed props go to `setOptions`.
+- `bind:chart` gives the chart's handle (`setFormat`, `toSvg`, `toPng`, `download`, …). Bind it to `$state.raw`: a deep `$state` would wrap the handle in a proxy.
+- `bind:type` follows the type the user picks with the head's buttons (`types`); `onTypeChange` is called for that pick too, not for a type set from code.
+- The chart is created in `onMount` and destroyed on unmount; on the server only the empty element is rendered.
+
 ## SSR
 
 The grid is created in `onMount`, so server rendering outputs only the empty container and the grid appears after hydration.
