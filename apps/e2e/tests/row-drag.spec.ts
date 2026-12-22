@@ -88,7 +88,7 @@ async function recordMarker(grid: Locator): Promise<void> {
       else if (m.hidden) w.markerLog.push('hidden');
       else {
         const shape = m.classList.contains('gn-row-drop-inside') ? 'box' : 'line';
-        w.markerLog.push(`${shape} ${m.style.top} ${m.style.left}`);
+        w.markerLog.push(`${shape} ${m.style.top} ${m.style.getPropertyValue('--gn-row-drop-at')}`);
       }
     });
   });
@@ -117,7 +117,7 @@ test.describe('row drag', () => {
       const handle = await box(grid.locator('.gn-body .gn-row[data-r="0"] .gn-row-drag'));
       await page.mouse.move(handle.x + 5, handle.y + 7);
       await page.mouse.down();
-      const expected = Math.max(1, Math.round(2 * dpr));
+      const expected = Math.max(1, Math.round(1.5 * dpr));
       const line = grid.locator('.gn-row-drop');
       const thickness: number[] = [];
       for (let r = 1; r < 7; r++) {
@@ -167,6 +167,60 @@ test.describe('row drag', () => {
     expect(seen.filter((s) => s === 'hidden').length).toBe(1);
     await page.mouse.up();
     expect(errors).toEqual([]);
+  });
+
+  test('the line starts at the text of its level, and a row cannot go below itself', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, TREE);
+    const body = await box(grid.locator('.gn-body'));
+    const marker = grid.locator('.gn-row-drop');
+    const label = page.locator('.gn-row-drag-action');
+    const web = await box(row(grid, 'Web').locator('.gn-row-drag'));
+    await page.mouse.move(web.x + 5, web.y + 7);
+    await page.mouse.down();
+    for (const [name, words] of [
+      ['Finance', 'In Company, before Finance'],
+      ['Sales', 'In Company, before Sales'],
+    ]) {
+      const r = await box(row(grid, name));
+      await page.mouse.move(web.x + 40, r.y + 3, { steps: 3 });
+      await expect(label).toHaveText(words);
+      const line = await box(marker);
+      const text = await box(row(grid, name).locator('.gn-cell-tree > .gn-cell-content'));
+      expect(Math.abs(line.x - text.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(line.x + line.width - (body.x + body.width))).toBeLessThan(1);
+    }
+    await page.keyboard.press('Escape');
+    await expect(label).toHaveCount(0);
+    await page.mouse.up();
+    // a parent over its own child
+    const company = await box(row(grid, 'Company').locator('.gn-row-drag'));
+    await page.mouse.move(company.x + 5, company.y + 7);
+    await page.mouse.down();
+    const sales = await box(row(grid, 'Sales'));
+    await page.mouse.move(company.x + 40, sales.y + sales.height / 2, { steps: 3 });
+    await expect(marker).toHaveClass(/gn-row-drop-blocked/);
+    await expect(label).toHaveText('Cannot go inside itself');
+    await page.mouse.up();
+    await expect(row(grid, 'Company')).toHaveAttribute('aria-level', '1');
+  });
+
+  test('the focused cell is not outlined while a row is dragged', async ({ page }) => {
+    const grid = await openStory(page, TREE);
+    await row(grid, 'Sales').locator('.gn-cell').last().click();
+    const focus = grid.locator('.gn-range-box:not([hidden])').first();
+    await expect(focus).toBeVisible();
+    const handle = await box(row(grid, 'Finance').locator('.gn-row-drag'));
+    const web = await box(row(grid, 'Web'));
+    await page.mouse.move(handle.x + 5, handle.y + 7);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + 40, web.y + 3, { steps: 3 });
+    await expect(grid.locator('.gn-row-drop')).toBeVisible();
+    await expect(focus).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(focus).toBeVisible();
+    await page.mouse.up();
   });
 
   test('a pointer trembling on a zone border keeps one marker', async ({ page }) => {

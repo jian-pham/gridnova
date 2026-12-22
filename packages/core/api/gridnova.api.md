@@ -965,6 +965,13 @@ export const DEFAULT_LOCALE_TEXT: {
     announceColumnWidth: string;
     announceRowMoved: string;
     announceRowsMoved: string;
+    rowDropBefore: string;
+    rowDropAfter: string;
+    rowDropBeforeIn: string;
+    rowDropAfterIn: string;
+    rowDropInside: string;
+    rowDropBlocked: string;
+    rowDropCount: string;
     statusCount: string;
     statusSum: string;
     statusAvg: string;

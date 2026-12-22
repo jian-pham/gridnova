@@ -29,7 +29,8 @@ from the keyboard, from the handle's menu, and from code.
 columns: [{ field: 'title', rowDrag: true }, { field: 'owner' }];
 ```
 
-- A line shows where the row goes; Esc cancels. Dragging a selected row takes every selected
+- A line shows where the row goes, and a label at the pointer names the row and the place
+  ("After Load the container"); Esc cancels. Dragging a selected row takes every selected
   row along.
 - Moves can be undone (Ctrl+Z).
 - Rows move in the data's own order, so there is no handle while the grid is sorted or grouped,
@@ -60,8 +61,19 @@ columns: [{ field: 'title', rowDrag: true }, { field: 'owner' }];
 
 ## Into a tree
 
-With tree data, dropping on the middle of a row moves the dragged rows into it, as its last
-children. A row cannot go inside itself or one of its own children. With nested data the
+With tree data there are three drops, and the label at the pointer says which one it is:
+
+| Pointer on a row            | Marker                                                       | Label                          |
+| --------------------------- | ------------------------------------------------------------ | ------------------------------ |
+| Top or bottom quarter       | A line from the level the row gets; the new parent is tinted | "In Engineering, before Web"   |
+| Middle                      | The row is filled                                            | "Into Web" (as its last child) |
+| A row below the dragged one | A red fill; dropping does nothing                            | "Cannot go inside itself"      |
+
+Resting the pointer on the middle of a closed parent for half a second opens it, so rows can be
+dropped between its children.
+
+The texts are `rowDropBefore`, `rowDropAfter`, `rowDropBeforeIn`, `rowDropAfterIn`,
+`rowDropInside`, `rowDropBlocked` and `rowDropCount` (several rows) in `localeText`. With nested data the
 parent's `children` array changes; with `parentIdField` the moved rows' parent field changes,
 so they count as changed rows and `save()` sends them.
 

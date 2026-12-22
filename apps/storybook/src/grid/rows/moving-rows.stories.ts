@@ -76,7 +76,7 @@ export const Basic: StoryObj = {
 export const Tree: StoryObj = {
   name: 'Into a tree',
   parameters: params(
-    'With tree data, drop a row on the middle of another row to move it inside, as its last child; drop near an edge to place it before or after.',
+    'With tree data, drop a row on the middle of another row to move it inside, as its last child; drop near an edge to place it before or after. The label at the pointer says where it goes; a row cannot go inside itself.',
   ),
   render: (_args, ctx) =>
     mount(ctx, (s) => {

@@ -1,3 +1,4 @@
+import type { Column } from '../model/ColumnModel';
 import type { RowDropPosition, RowDropTargetOptions, RowNode } from '../types';
 import type { GridCore } from '../core/GridCore';
 import { el } from '../ui/elements';
@@ -5,12 +6,15 @@ import { el } from '../ui/elements';
 /** How far, in CSS pixels, the pointer goes past a zone border before the drop changes. */
 const HOLD = 4;
 
+/** How long, in milliseconds, the pointer rests on a closed parent before it opens. */
+const OPEN_DELAY = 500;
+
 const pixelRatio = (): number => window.devicePixelRatio || 1;
 
-/** The drop line's thickness in CSS pixels: about 2, in whole device pixels. */
+/** The drop line's thickness in CSS pixels: about 1.5, in whole device pixels. */
 function lineSize(): number {
   const dpr = pixelRatio();
-  return Math.max(1, Math.round(2 * dpr)) / dpr;
+  return Math.max(1, Math.round(1.5 * dpr)) / dpr;
 }
 
 interface Drop<T> {
@@ -22,6 +26,13 @@ function sameDrop<T>(a: Drop<T> | null, b: Drop<T>): boolean {
   return !!a && a.target === b.target && a.position === b.position;
 }
 
+/** What the pointer is over: a drop, a row the dragged rows cannot go to, or neither. */
+interface Aim<T> {
+  drop: Drop<T> | null;
+  /** The row under the pointer, where it is below a dragged row: rows cannot go inside themselves. */
+  blocked?: RowNode<T>;
+}
+
 /** Somewhere else rows can be dropped: another grid, or any element. */
 interface DropTarget<T> {
   el: HTMLElement;
@@ -31,13 +42,25 @@ interface DropTarget<T> {
 }
 
 /**
- * Dragging rows by their handle (`column.rowDrag`): a line shows where they will go, or a
- * box around the row they will go into (tree data). Esc cancels.
+ * Dragging rows by their handle (`column.rowDrag`): a line shows where they will go, or the
+ * row they will go into is filled (tree data). With tree data the line starts at the level
+ * the rows get, and their new parent is tinted. A red fill marks a row they cannot go to; a
+ * closed parent opens when the pointer rests on it. A label at the pointer names the rows and
+ * says the same in words. Esc cancels.
  */
 export class RowDragHandler<T> {
   private nodes: RowNode<T>[] | null = null;
   private drop: Drop<T> | null = null;
   private marker: HTMLElement | null = null;
+  /** Tints the row that becomes the parent of rows dropped at the line. */
+  private parentMarker: HTMLElement | null = null;
+  private blocked: RowNode<T> | null = null;
+  /** The label at the pointer: the rows' name, and what a drop here does. */
+  private ghost: HTMLElement | null = null;
+  /** The column whose handle was pressed: its text names rows outside tree data. */
+  private handleCol: Column<T> | undefined;
+  /** The closed parent under the pointer, about to open. */
+  private opening: { node: RowNode<T>; timer: ReturnType<typeof setTimeout> } | null = null;
   private readonly targets: DropTarget<T>[] = [];
   /** The other target under the pointer while dragging. */
   private over: DropTarget<T> | null = null;
@@ -69,7 +92,12 @@ export class RowDragHandler<T> {
     g.listeners.on<MouseEvent>(g.frame.body.el, 'mousedown', (e) => this.onDown(e), {
       capture: true,
     });
-    g.listeners.on<MouseEvent>(document, 'mousemove', (e) => this.onMove(e));
+    g.listeners.on<MouseEvent>(document, 'mousemove', (e) => {
+      // the button was let go where the page could not see it (another window, a screenshot
+      // tool): dropping at the next click would move rows the user no longer drags
+      if (this.nodes && !(e.buttons & 1)) this.finish(false);
+      else this.onMove(e);
+    });
     g.listeners.on<MouseEvent>(document, 'mouseup', () => this.finish(true));
     g.listeners.on<KeyboardEvent>(document, 'keydown', (e) => {
       if (this.nodes && e.key === 'Escape') {
@@ -93,9 +121,14 @@ export class RowDragHandler<T> {
     if (!node || node.group || node.loading) return;
     g.grid.focus({ preventScroll: true });
     // a selected row takes the other selected rows along
+    this.finish(false); // a drag whose release was missed must not leave its marker behind
+    const cell = (e.target as Element).closest<HTMLElement>('.gn-cell');
+    this.handleCol = g.columns.displayed[Number(cell?.dataset.c)];
     this.nodes = node.selected ? g.select.selectedNodes().filter((n) => !n.group) : [node];
     this.marker = el('div', 'gn-row-drop', g.frame.body.el);
     this.marker.hidden = true;
+    this.parentMarker = el('div', 'gn-row-drop-parent', g.frame.body.el);
+    this.parentMarker.hidden = true;
     g.root.classList.add('gn-row-dragging');
   }
 
@@ -118,15 +151,41 @@ export class RowDragHandler<T> {
     }
     if (out) {
       this.drop = null;
+      this.blocked = null;
+      this.openLater();
       this.showMarker();
+      this.showGhost(e);
       out.grid?.rowDrag.showIncoming(e.clientY);
       return;
     }
     if (e.clientY > bottom - edge) s.scrollTop += Math.min(30, e.clientY - (bottom - edge));
     else if (e.clientY < top + edge) s.scrollTop -= Math.min(30, top + edge - e.clientY);
     // inside the grid rows move only in the data's own order
-    this.drop = g.canMoveRows ? this.dropAt(e.clientY) : null;
+    const aim: Aim<T> = g.canMoveRows ? this.dropAt(e.clientY) : { drop: null };
+    this.drop = aim.drop;
+    this.blocked = aim.blocked ?? null;
+    this.openLater();
     this.showMarker();
+    this.showGhost(e);
+  }
+
+  /** Opens the closed parent the rows would go into, once the pointer has rested on it. */
+  private openLater(): void {
+    const { g, drop } = this;
+    const node =
+      drop?.position === 'inside' && !drop.target.expanded && g.canOpen(drop.target)
+        ? drop.target
+        : null;
+    if (node === (this.opening?.node ?? null)) return;
+    if (this.opening) clearTimeout(this.opening.timer);
+    this.opening = node && {
+      node,
+      timer: setTimeout(() => {
+        this.opening = null;
+        g.view.toggleNode(node, true);
+        this.showMarker();
+      }, OPEN_DELAY),
+    };
   }
 
   /** The other drop target under a point. */
@@ -197,30 +256,30 @@ export class RowDragHandler<T> {
   }
 
   /**
-   * Where rows dropped at a screen height would go, or null where they cannot. The drop
+   * Where rows dropped at a screen height would go, or why they cannot. The drop
    * shown last holds while the pointer is within a few pixels of where it applies, so a
    * pointer resting on the border of two zones does not flip the marker between a line and
    * a box, or on and off, at every pixel it trembles.
    */
-  private dropAt(clientY: number): Drop<T> | null {
+  private dropAt(clientY: number): Aim<T> {
     const y = clientY - this.g.frame.body.el.getBoundingClientRect().top;
-    const drop = this.dropAtY(y);
+    const aim = this.dropAtY(y);
     const last = this.drop;
-    if (!last || sameDrop(drop, last)) return drop;
-    return sameDrop(this.dropAtY(y - HOLD), last) || sameDrop(this.dropAtY(y + HOLD), last)
-      ? last
-      : drop;
+    if (!last || sameDrop(aim.drop, last)) return aim;
+    const near = (dy: number) => sameDrop(this.dropAtY(y + dy).drop, last);
+    return near(-HOLD) || near(HOLD) ? { drop: last } : aim;
   }
 
   /** The drop at a height in the body, whatever was shown before. */
-  private dropAtY(y: number): Drop<T> | null {
+  private dropAtY(y: number): Aim<T> {
     const { g } = this;
     const rows = g.display.rows;
-    if (!rows.length) return null;
+    if (!rows.length) return { drop: null };
     const index = g.heights.indexAt(y);
     const frac = Math.max(0, Math.min(1, (y - g.heights.top(index)) / g.heights.heightOf(index)));
     let target = rows[index];
-    if (!target || target.group || target.loading) return null;
+    if (!target || target.group || target.loading) return { drop: null };
+    const hovered = target;
     let position: RowDropPosition;
     if (g.rows.isTree) position = frac < 0.25 ? 'before' : frac > 0.75 ? 'after' : 'inside';
     else position = frac < 0.5 ? 'before' : 'after';
@@ -230,30 +289,104 @@ export class RowDragHandler<T> {
       position = 'before';
     }
     const moving = new Set(this.nodes);
-    for (let n: RowNode<T> | undefined = target; n; n = n.parent) if (moving.has(n)) return null;
-    return { target, position };
+    // over a dragged row itself nothing would change; below one the drop is refused
+    if (moving.has(hovered)) return { drop: null };
+    for (let n = hovered.parent; n; n = n.parent)
+      if (moving.has(n)) return { drop: null, blocked: hovered };
+    if (moving.has(target)) return { drop: null }; // already the first child
+    return { drop: { target, position } };
   }
 
   private showMarker(): void {
     const m = this.marker;
-    if (!m) return;
+    const p = this.parentMarker;
+    if (!m || !p) return;
+    const { rows } = this.g.display;
     const d = this.drop;
-    const index = d ? this.g.display.rows.indexOf(d.target) : -1;
-    if (!d || index < 0) {
-      m.hidden = true;
-      return;
+    const box = this.blocked ?? (d?.position === 'inside' ? d.target : null);
+    const index = box ? rows.indexOf(box) : d ? rows.indexOf(d.target) : -1;
+    const parent = !box && d?.target.parent ? rows.indexOf(d.target.parent) : -1;
+    p.hidden = index < 0 || parent < 0;
+    if (!p.hidden) this.placeBox(p, parent);
+    m.hidden = index < 0;
+    if (index < 0) return;
+    m.className = 'gn-row-drop';
+    m.classList.toggle('gn-row-drop-inside', !!box);
+    m.classList.toggle('gn-row-drop-blocked', !!this.blocked);
+    m.classList.toggle('gn-row-drop-level', !box && this.g.rows.isTree);
+    if (box) this.placeBox(m, index);
+    else {
+      this.placeLine(m, this.g.heights.top(index + (d!.position === 'after' ? 1 : 0)));
+      m.style.setProperty('--gn-row-drop-at', `${this.levelStart(index)}px`);
     }
+  }
+
+  /** Where a tree row's text starts, in pixels from the start edge of the body. */
+  private levelStart(index: number): number {
+    const body = this.g.frame.body.el;
+    const text = body.querySelector(`.gn-row[data-r="${index}"] .gn-cell-tree > .gn-cell-content`);
+    if (!text) return 0;
+    const a = body.getBoundingClientRect();
+    const b = text.getBoundingClientRect();
+    return Math.max(0, Math.round(this.g.rtl ? a.right - b.right : b.left - a.left));
+  }
+
+  /** Puts a marker over a whole row. */
+  private placeBox(box: HTMLElement, index: number): void {
     const { heights } = this.g;
-    m.hidden = false;
-    m.className = d.position === 'inside' ? 'gn-row-drop gn-row-drop-inside' : 'gn-row-drop';
-    if (d.position === 'inside') {
-      const top = this.snap(heights.top(index));
-      m.style.top = `${top}px`;
-      m.style.height = `${this.snap(heights.top(index) + heights.heightOf(index)) - top}px`;
-      m.style.setProperty('--gn-row-drop-size', `${lineSize()}px`);
-    } else this.placeLine(m, heights.top(index + (d.position === 'after' ? 1 : 0)));
-    // the line starts at the drop's tree level
-    m.style.left = d.position === 'inside' ? '0' : `${d.target.level * 18}px`;
+    const top = this.snap(heights.top(index));
+    box.style.top = `${top}px`;
+    box.style.height = `${this.snap(heights.top(index) + heights.heightOf(index)) - top}px`;
+  }
+
+  /** What names a row in the label: its text in the tree column, or beside the handle. */
+  private nameOf(node: RowNode<T>): string {
+    const { g } = this;
+    const col = (g.rows.isTree && g.treeColumn) || this.handleCol;
+    return col?.isData ? g.view.textOf(col, node) : '';
+  }
+
+  /** What a drop here does, in words; empty where it does nothing. */
+  private dropText(): string {
+    const { g, drop } = this;
+    if (this.blocked) return g.text('rowDropBlocked');
+    if (!drop) return '';
+    const row = this.nameOf(drop.target);
+    if (!row) return ''; // an unnamed row: the marker alone has to do
+    if (drop.position === 'inside') return g.text('rowDropInside', { row });
+    const before = drop.position === 'before';
+    const parent = drop.target.parent && this.nameOf(drop.target.parent);
+    return parent
+      ? g.text(before ? 'rowDropBeforeIn' : 'rowDropAfterIn', { row, parent })
+      : g.text(before ? 'rowDropBefore' : 'rowDropAfter', { row });
+  }
+
+  private showGhost(e: MouseEvent): void {
+    const { g, nodes } = this;
+    if (!nodes) return;
+    if (!this.ghost) {
+      this.ghost = el('div', 'gn-drag-ghost gn-row-drag-ghost', document.body);
+      this.ghost.dir = g.rtl ? 'rtl' : 'ltr';
+      this.ghost.setAttribute('aria-hidden', 'true');
+      el('div', 'gn-row-drag-name', this.ghost).textContent =
+        nodes.length === 1
+          ? this.nameOf(nodes[0])
+          : g.text('rowDropCount', { count: g.announcer.number(nodes.length) });
+      el('div', 'gn-row-drag-action', this.ghost);
+    }
+    const { ghost } = this;
+    const [name, action] = ghost.children as unknown as HTMLElement[];
+    action.textContent = this.dropText();
+    ghost.hidden = !name.textContent && !action.textContent;
+    ghost.classList.toggle('gn-row-drag-refused', !!this.blocked);
+    g.root.classList.toggle('gn-row-drag-refused', !!this.blocked);
+    // beside the pointer, and kept inside the window
+    const x = g.rtl ? e.clientX - 14 - ghost.offsetWidth : e.clientX + 14;
+    const max = document.documentElement.clientWidth - ghost.offsetWidth - 4;
+    ghost.style.left = `${Math.max(4, Math.min(x, max))}px`;
+    const below = e.clientY + 18;
+    const fits = below + ghost.offsetHeight <= window.innerHeight;
+    ghost.style.top = `${fits ? below : e.clientY - 10 - ghost.offsetHeight}px`;
   }
 
   /**
@@ -285,10 +418,16 @@ export class RowDragHandler<T> {
     this.leave();
     this.nodes = null;
     this.drop = null;
+    this.openLater(); // no drop: stops the timer
     this.lastEvent = null;
     this.marker?.remove();
     this.marker = null;
-    this.g.root.classList.remove('gn-row-dragging');
+    this.parentMarker?.remove();
+    this.parentMarker = null;
+    this.ghost?.remove();
+    this.ghost = null;
+    this.blocked = null;
+    this.g.root.classList.remove('gn-row-dragging', 'gn-row-drag-refused');
     if (!apply) return;
     if (over && event) this.dropOn(over, nodes, event);
     else if (drop) this.g.data.moveRows(nodes, drop.target, drop.position);

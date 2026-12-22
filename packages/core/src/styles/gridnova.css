@@ -2918,6 +2918,21 @@
   user-select: none;
 }
 
+/* the focused cell and the range step back while rows are dragged: only the drop is outlined.
+   Selected rows keep their tint, as they go along with the drag. */
+.gn-row-dragging .gn-range-box {
+  visibility: hidden;
+}
+
+.gn-row-dragging .gn-cell-range {
+  background-color: transparent;
+}
+
+.gn-row-dragging.gn-row-drag-refused,
+.gn-row-dragging.gn-row-drag-refused * {
+  cursor: not-allowed !important;
+}
+
 /* --gn-row-drop-size: the thickness, which the drag sets in whole device pixels */
 .gn-row-drop {
   position: absolute;
@@ -2929,13 +2944,62 @@
   pointer-events: none;
 }
 
+/* the row the dragged rows go into: filled, deeper than the tint of a line's parent */
 .gn-row-drop-inside {
   height: auto;
-  background: var(--gn-accent-soft);
-  outline: var(--gn-row-drop-size, 2px) solid var(--gn-accent);
-  outline-offset: calc(-1 * var(--gn-row-drop-size, 2px));
+  background: color-mix(in srgb, var(--gn-accent) 24%, transparent);
 }
 
+/* a row below the dragged one: rows cannot go inside themselves */
+.gn-row-drop-blocked {
+  background: color-mix(in srgb, var(--gn-invalid) 16%, transparent);
+}
+
+/* tree data: the line starts where the text of the level the rows get starts */
+.gn-row-drop-level {
+  left: var(--gn-row-drop-at, 0);
+}
+
+/* tree data: the row that becomes the parent of rows dropped at the line */
+.gn-row-drop-parent {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--gn-accent-soft);
+  z-index: 19;
+  pointer-events: none;
+}
+
+.gn-row-drag-ghost {
+  max-width: 320px;
+}
+
+.gn-row-drag-ghost[hidden] {
+  display: none;
+}
+
+.gn-row-drag-name,
+.gn-row-drag-action {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-row-drag-action {
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.gn-row-drag-action:empty {
+  display: none;
+}
+
+.gn-row-drag-refused .gn-row-drag-action {
+  color: #fda4af;
+  opacity: 1;
+}
+
+.gn-row-drop-parent[hidden],
 .gn-row-drop[hidden] {
   display: none;
 }
@@ -7684,10 +7748,22 @@ a.gn-file-name:hover {
 
   .gn-range-handle,
   .gn-drop-marker,
+  .gn-row-drop:not(.gn-row-drop-inside),
   .gn-resize:hover::after,
   .gn-header-resizing .gn-resize::after {
     forced-color-adjust: none;
     background: Highlight;
+  }
+
+  /* fills are dropped here: the row dropped into gets an outline */
+  .gn-row-drop-inside {
+    background: transparent;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .gn-row-drop-blocked {
+    outline: 2px dashed GrayText;
   }
 
   .gn-header-cell:hover .gn-resize::after,

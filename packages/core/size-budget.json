@@ -5,13 +5,13 @@
     {
       "name": "gridnova",
       "code": "import { createGrid } from 'gridnova'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 902144,
-      "maxGzip": 302080
+      "maxMinified": 906240,
+      "maxGzip": 304128
     },
     {
       "name": "gridnova/lite",
       "code": "import { createGrid } from 'gridnova/lite'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 631808,
+      "maxMinified": 634880,
       "maxGzip": 206848
     },
     {
@@ -29,26 +29,26 @@
     {
       "name": "gridnova/lite + modules/excel",
       "code": "import { createGrid } from 'gridnova/lite'; import { excelModule } from 'gridnova/modules/excel'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [excelModule] });",
-      "maxMinified": 700416,
-      "maxGzip": 232448
+      "maxMinified": 704512,
+      "maxGzip": 234496
     },
     {
       "name": "gridnova/lite + modules/pdf",
       "code": "import { createGrid } from 'gridnova/lite'; import { pdfModule } from 'gridnova/modules/pdf'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [pdfModule] });",
-      "maxMinified": 655360,
-      "maxGzip": 217088
+      "maxMinified": 659456,
+      "maxGzip": 219136
     },
     {
       "name": "gridnova/lite + modules/word",
       "code": "import { createGrid } from 'gridnova/lite'; import { wordModule } from 'gridnova/modules/word'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [wordModule] });",
-      "maxMinified": 646144,
-      "maxGzip": 211968
+      "maxMinified": 649216,
+      "maxGzip": 214016
     },
     {
       "name": "gridnova/lite + modules/charts",
       "code": "import { createGrid } from 'gridnova/lite'; import { chartsModule } from 'gridnova/modules/charts'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [chartsModule] });",
-      "maxMinified": 670720,
-      "maxGzip": 221184
+      "maxMinified": 674816,
+      "maxGzip": 222208
     },
     {
       "name": "modules/charts createChart (no grid)",
@@ -59,38 +59,38 @@
     {
       "name": "modules/kanban createKanban (no grid)",
       "code": "import { createKanban } from 'gridnova/modules/kanban'; createKanban(document.body, { data: [{ id: 1, title: 'a', lane: 'x' }], laneField: 'lane' });",
-      "maxMinified": 34816,
-      "maxGzip": 12288
+      "maxMinified": 35840,
+      "maxGzip": 13312
     },
     {
       "name": "gridnova/lite + modules/pivot",
       "code": "import { createGrid } from 'gridnova/lite'; import { pivotModule } from 'gridnova/modules/pivot'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [pivotModule] });",
-      "maxMinified": 650240,
-      "maxGzip": 212992
+      "maxMinified": 654336,
+      "maxGzip": 215040
     },
     {
       "name": "gridnova/lite + modules/formulas",
       "code": "import { createGrid } from 'gridnova/lite'; import { formulaModule } from 'gridnova/modules/formulas'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [formulaModule] });",
-      "maxMinified": 660480,
-      "maxGzip": 216064
+      "maxMinified": 663552,
+      "maxGzip": 218112
     },
     {
       "name": "gridnova/lite + modules/clipboard-html",
       "code": "import { createGrid } from 'gridnova/lite'; import { clipboardHtmlModule } from 'gridnova/modules/clipboard-html'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [clipboardHtmlModule] });",
-      "maxMinified": 642048,
-      "maxGzip": 210944
+      "maxMinified": 646144,
+      "maxGzip": 212992
     },
     {
       "name": "gridnova/lite + modules/ai",
       "code": "import { createGrid } from 'gridnova/lite'; import { aiModule } from 'gridnova/modules/ai'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [aiModule] });",
-      "maxMinified": 660480,
-      "maxGzip": 215040
+      "maxMinified": 664576,
+      "maxGzip": 217088
     },
     {
       "name": "gridnova/lite + modules/scheduler",
       "code": "import { createGrid } from 'gridnova/lite'; import { schedulerModule } from 'gridnova/modules/scheduler'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [schedulerModule] });",
-      "maxMinified": 652288,
-      "maxGzip": 212992
+      "maxMinified": 654336,
+      "maxGzip": 215040
     },
     {
       "name": "modules/calendar createCalendar (no grid)",
@@ -101,13 +101,13 @@
     {
       "name": "gridnova/lite + gridnova/modules (all)",
       "code": "import { createGrid, registerModules } from 'gridnova/lite'; import { allModules } from 'gridnova/modules'; registerModules(...allModules); createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 903168,
+      "maxMinified": 906240,
       "maxGzip": 305152
     },
     {
       "name": "gridnova/locales/vi",
       "code": "import { vi, locale } from 'gridnova/locales/vi'; console.log(vi, locale);",
-      "maxMinified": 22528,
+      "maxMinified": 23552,
       "maxGzip": 7168
     }
   ]
