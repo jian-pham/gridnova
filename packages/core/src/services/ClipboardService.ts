@@ -5,7 +5,7 @@ import { toEventChanges, type CellUpdate } from './EditService';
 import { parseDelimited, toDelimited } from '../export/delimited';
 import { toDate, toDateInputValue, toSerial } from '../utils/value';
 import { cleanRuns, isRichText, plainValue, richValue } from '../utils/richText';
-import { rewriteReferences } from '../formula/formula';
+import { formulaRuntime } from '../formula/host';
 import { matchesText, type ClipboardHtml, type ClipboardHtmlCell } from '../export/clipboardHtml';
 import { columnNumFmt } from '../export/numFmt';
 
@@ -571,7 +571,7 @@ export class ClipboardService<T> {
       copied: copy.copied,
       model,
       cut: (f) =>
-        `=${rewriteReferences(
+        `=${formulaRuntime().rewriteReferences(
           f.slice(1),
           (ref) => (ref.sheet === undefined ? { ...ref, sheet: name } : null),
           model.isFieldName,

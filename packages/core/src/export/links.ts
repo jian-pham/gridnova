@@ -1,5 +1,5 @@
 import { Column, type ColumnModel } from '../model/ColumnModel';
-import { parseFormula } from '../formula/formula';
+import { formulaRuntime } from '../formula/host';
 import { isBlank } from '../utils/value';
 import type { GridCore } from '../core/GridCore';
 import { safeUrl } from '../utils/url';
@@ -22,7 +22,7 @@ export function isHyperlinkFormula(formula: string): boolean {
   let known = isLinkFormula.get(formula);
   if (known === undefined) {
     try {
-      const node = parseFormula(formula);
+      const node = formulaRuntime().parseFormula(formula);
       known = node.t === 'call' && node.name.toUpperCase() === 'HYPERLINK' && node.args.length > 0;
     } catch {
       known = false;

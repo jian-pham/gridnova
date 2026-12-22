@@ -234,13 +234,13 @@ alignedGrids, state (initialState, persistState; reads the state slices).
 
 ### Spreadsheet
 
-| Module      | Contains                                                                                                | Requires    | Refs today                  |
-| ----------- | ------------------------------------------------------------------------------------------------------- | ----------- | --------------------------- |
-| formulas    | the parser (today in the core) and the functions (module today)                                         |             | in ColumnModel and CellView |
-| spreadsheet | SheetService (named ranges, merges, freeze, insert and delete rows and columns), SheetBar, date serials | formulas    | 58                          |
-| cellFormats | FormatService, user formatting                                                                          |             | 17                          |
-| protection  | ProtectionService, sha512                                                                               |             | 42                          |
-| workbook    | createWorkbook, linkSheets                                                                              | spreadsheet | entry today                 |
+| Module      | Contains                                                                                                | Requires      | Refs today  |
+| ----------- | ------------------------------------------------------------------------------------------------------- | ------------- | ----------- |
+| formulas    | the functions (formulaModule); the parser and evaluator are formulaEngineModule                         | formulaEngine | done        |
+| spreadsheet | SheetService (named ranges, merges, freeze, insert and delete rows and columns), SheetBar, date serials | formulas      | 58          |
+| cellFormats | FormatService, user formatting                                                                          |               | 17          |
+| protection  | ProtectionService, sha512                                                                               |               | 42          |
+| workbook    | createWorkbook, linkSheets                                                                              | spreadsheet   | entry today |
 
 ### Files
 
@@ -285,6 +285,8 @@ registered. It is not published until it holds only the display table (phase 6, 
 | Sheet                           | 400.5 KB / 129.6 KB       | sheet (insert and delete columns and rows, formulas following) | 188.9 KB gzip   |
 | Formula bar, server rows, pivot | 376.4 KB / 122.2 KB       | formula bar into sheet; serverRows; PivotService into pivot    | 186.5 KB gzip   |
 | Small option modules            | 370.1 KB / 120.4 KB       | flash, alignedGrids, responsive, lazyTree                      | 187.0 KB gzip   |
+| Formula engine                  | 361.6 KB / 117.2 KB       | the formula parser and evaluator (formulaEngine)               | 191.5 KB gzip   |
+| Sheet menus                     | 359.1 KB / 116.5 KB       | the spreadsheet items of the cell and row number menus         | 191.7 KB gzip   |
 
 Phase 0 built:
 
@@ -362,6 +364,23 @@ flashing, aligned grids, responsive columns and lazy tree children. `modulesFor(
 lists the modules the options need; creating a grid or `setOptions` throws for a missing
 one before changing anything. The formula bar moved into `sheetModule`. Display grid:
 120.4 KB gzip.
+
+Then the formula engine: the parser and the evaluator (`formula/formula.ts`, `lambda.ts`) are
+`formulaEngineModule` (`gridnova/modules/formula-engine`). The core keeps `FormulaHost`
+(`formula/host.ts`): a grid's functions, names and the flags the views read on every render
+(`usesCells`, `serialDates`); working a formula out asks the runtime the module installed, as
+the functions module fills the library. Formula columns, typed formulas, spreadsheet mode,
+`names` and conditional rules with a formula need it: without it creating the grid,
+`setColumns` and `setOptions` throw the error naming the import. `formulaModule` (the
+functions) requires it. `gridnova/lite` registers it, so lite apps see no change (lite grew
+0.5 KB gzip: the host and the module). The spill and cell-reading logic of `ColumnModel` stays
+in the core for now. Display grid: 117.2 KB gzip.
+
+The spreadsheet's items in the cell menu and the row number menu (insert and delete columns
+and rows, merge, freeze panes, hide rows) moved to `features/sheet/sheetMenu.ts`; the cell
+menu asks the sheet module's service for them. Spreadsheet mode already needs that module. The
+rest of the cell menu (notes, formatting, row moves, fill series) stays in the core. Display
+grid: 116.5 KB gzip.
 
 **The texts of each module are not split.** Measured key by key, only about 3 KB minified
 (about 1 KB gzip) of `core/locale.ts` is used by one module alone; the rest is read by the

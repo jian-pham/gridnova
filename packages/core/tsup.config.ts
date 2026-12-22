@@ -37,6 +37,7 @@ const lightEntry = {
   'modules/charts': 'src/modules/charts.ts',
   'modules/pivot': 'src/modules/pivot.ts',
   'modules/formulas': 'src/modules/formulas.ts',
+  'modules/formula-engine': 'src/modules/formula-engine.ts',
   'modules/clipboard-html': 'src/modules/clipboard-html.ts',
   'modules/ai': 'src/modules/ai.ts',
   'modules/row-form': 'src/modules/row-form.ts',

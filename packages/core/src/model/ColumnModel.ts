@@ -1,14 +1,9 @@
 import type { CellParams, ColumnDef, ColumnType, PinSide, RowData, SelectOption } from '../types';
 import { fromSerial, getPath, isBlank, setPath, toDate, toNumber, toSerial } from '../utils/value';
 import { isRichText, plainValue, richTextString } from '../utils/richText';
-import {
-  FormulaEngine,
-  FormulaError,
-  isErrorCode,
-  shiftReferences,
-  type FormulaReference,
-  type FormulaScope,
-} from '../formula/formula';
+import type { FormulaReference, FormulaScope } from '../formula/formula';
+import { FormulaError, isErrorCode } from '../formula/values';
+import { FormulaHost, formulaRuntime } from '../formula/host';
 import type { CellAddress } from '../formula/a1';
 import type { History } from './History';
 import { treeFormatter } from '../editing/treeSelect';
@@ -511,7 +506,7 @@ export class ColumnModel<T = RowData> {
   /** Number of header rows taken by header groups and leaves. */
   headerDepth = 1;
   /** Parses and works out column formulas; `registerFunction` adds to its functions. */
-  readonly formulas = new FormulaEngine();
+  readonly formulas = new FormulaHost();
   /** Formula names: column ids, fields and headers (lower case for headers). */
   private names = new Map<string, Column<T>>();
   /** Cells being worked out right now (column → rows), to catch formulas that use themselves. */
@@ -663,7 +658,7 @@ export class ColumnModel<T = RowData> {
     to: { row: number; col: number } | null,
   ): string {
     if (!from || !to) return formula;
-    const moved = shiftReferences(
+    const moved = formulaRuntime().shiftReferences(
       formula.slice(1),
       to.row - from.row,
       to.col - from.col,

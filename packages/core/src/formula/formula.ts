@@ -15,6 +15,7 @@ import { FUNCTIONS, LAZY_FUNCTIONS } from './library';
 import type { LazyContext } from './functions';
 import { Lambda, LAMBDA_FUNCTIONS, REFERENCE_FUNCTIONS } from './lambda';
 import { columnLetter, MAX_COLUMNS, parseAddress, type CellAddress } from './a1';
+import { FormulaHost, type FormulaRunner } from './host';
 
 export { FormulaError, isErrorCode } from './values';
 export type { FormulaErrorCode } from './values';
@@ -518,21 +519,32 @@ export function isValidName(name: string): boolean {
 
 const isMatrix = (v: unknown): v is unknown[][] => Array.isArray(v) && Array.isArray(v[0]);
 
-/** Parses (with a cache) and evaluates formulas. One per grid, for its functions. */
-export class FormulaEngine {
-  readonly functions = new Map<string, FormulaFunction>(Object.entries(BUILTIN_FUNCTIONS));
+/**
+ * Parses (with a cache) and evaluates formulas, with the functions, names and flags of a host:
+ * a grid's (`ColumnModel.formulas`), or one of its own when none is given.
+ */
+export class FormulaEngine implements FormulaRunner {
   private cache = new Map<string, Node | FormulaError>();
-  /**
-   * Set once any formula read cells by address, or may give a range that spills: views then
-   * redraw every row after a change, and results are kept per data version.
-   */
-  usesCells = false;
-  /** Formulas read dates as Excel serial numbers (`dateSerials`). */
-  serialDates = false;
-  /** Named ranges and constants of this grid: upper-case name → formula without `=`. */
-  readonly names = new Map<string, string>();
-  /** Names shared by every sheet of a workbook; the grid's own names win. */
-  sharedNames?: () => ReadonlyMap<string, string> | undefined;
+
+  constructor(readonly host: FormulaHost = new FormulaHost()) {}
+
+  get functions(): Map<string, FormulaFunction> {
+    return this.host.functions;
+  }
+
+  /** Named ranges and constants: upper-case name → formula without `=`. */
+  get names(): Map<string, string> {
+    return this.host.names;
+  }
+
+  get usesCells(): boolean {
+    return this.host.usesCells;
+  }
+
+  get serialDates(): boolean {
+    return this.host.serialDates;
+  }
+
   /** Names being worked out right now, to catch a name that uses itself. */
   private activeNames = new Set<string>();
   /** Names bound by the `LET` / `LAMBDA` being worked out, innermost first. */
@@ -548,7 +560,7 @@ export class FormulaEngine {
       try {
         tree = parseFormula(src);
         if (!this.usesCells && (readsCells(tree) || mayGiveArray(tree, this.known)))
-          this.usesCells = true;
+          this.host.usesCells = true;
       } catch (e) {
         tree = e instanceof FormulaError ? e : new FormulaError('#ERROR!');
       }
@@ -571,8 +583,7 @@ export class FormulaEngine {
 
   /** The formula a name stands for (without `=`), the grid's own before the workbook's. */
   nameFormula(name: string): string | undefined {
-    const upper = name.toUpperCase();
-    return this.names.get(upper) ?? this.sharedNames?.()?.get(upper);
+    return this.host.nameFormula(name);
   }
 
   /**

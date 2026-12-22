@@ -27,6 +27,7 @@ import { liveViewportModule } from './modules/live-viewport';
 import { filterMenuModule } from './modules/filter-menu';
 import { editorsModule } from './modules/editors';
 import { renderersModule } from './modules/renderers';
+import { formulaEngineModule } from './modules/formula-engine';
 
 registerModules(
   rowFormModule,
@@ -50,6 +51,7 @@ registerModules(
   filterMenuModule,
   editorsModule,
   renderersModule,
+  formulaEngineModule,
 );
 
 export * from './display';

@@ -11,7 +11,7 @@ import type { Column } from '../model/ColumnModel';
 import type { GridCore } from '../core/GridCore';
 import type { RowEditAction } from '../editing/CellEditing';
 import { isSame } from '../utils/value';
-import { isErrorCode } from '../formula/formula';
+import { isErrorCode } from '../formula/values';
 import { missingModule } from '../core/modules';
 import { conditionalFormat } from './conditional';
 import { el } from './elements';

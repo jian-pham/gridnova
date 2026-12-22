@@ -7,6 +7,7 @@ import { wordModule } from './word';
 import { chartsModule } from './charts';
 import { pivotModule } from './pivot';
 import { formulaModule } from './formulas';
+import { formulaEngineModule } from './formula-engine';
 import { clipboardHtmlModule } from './clipboard-html';
 import { aiModule } from './ai';
 import { rowFormModule } from './row-form';
@@ -37,6 +38,7 @@ export * from './word';
 export * from './charts';
 export * from './pivot';
 export * from './formulas';
+export * from './formula-engine';
 export * from './clipboard-html';
 export * from './ai';
 export * from './row-form';
@@ -68,6 +70,7 @@ export const allModules: readonly GridModule[] = [
   wordModule,
   chartsModule,
   pivotModule,
+  formulaEngineModule,
   formulaModule,
   clipboardHtmlModule,
   aiModule,

@@ -150,6 +150,7 @@ export {
   wordModule,
   chartsModule,
   pivotModule,
+  formulaEngineModule,
   formulaModule,
   clipboardHtmlModule,
   aiModule,
