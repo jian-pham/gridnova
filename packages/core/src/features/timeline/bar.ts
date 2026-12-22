@@ -19,6 +19,35 @@ import { columnOf, labelOf, nameOf, parseLinks } from './fields';
 import { isLate, typeText } from './linkMath';
 import { canLinkTo, startLink } from './linkEdit';
 import { criticalOf } from './critical';
+import { calendarOf, hasCalendar, toWorkSpan, type Calendar } from './calendar';
+
+/** Below this many pixels a day, days off are not shaded: the stripes would be noise. */
+const OFF_MIN = 3;
+
+const offKnown = new WeakMap<Calendar, { key: string; image: string }>();
+
+/**
+ * The days off over a range, as a background (one gradient, the same for every row): no
+ * element per day. Empty when every day in the range works.
+ */
+function offDays(cal: Calendar, range: Range, perDay: number): string {
+  const key = `${range.from}:${range.to}:${perDay}`;
+  const known = offKnown.get(cal);
+  if (known?.key === key) return known.image;
+  const stops: string[] = [];
+  for (let d = range.from; d < range.to; d++) {
+    if (cal.working(d)) continue;
+    let e = d + 1;
+    while (e < range.to && !cal.working(e)) e++;
+    const a = Math.round((d - range.from) * perDay * 10) / 10;
+    const b = Math.round((e - range.from) * perDay * 10) / 10;
+    stops.push(`transparent ${a}px`, `var(--gn-timeline-off) ${a}px ${b}px`, `transparent ${b}px`);
+    d = e;
+  }
+  const image = stops.length ? `linear-gradient(to right, ${stops.join(', ')})` : '';
+  offKnown.set(cal, { key, image });
+  return image;
+}
 
 /** Draws the bar of one row: `renderer: 'timeline'`. */
 export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null {
@@ -34,6 +63,10 @@ export function renderTimeline<T>(g: GridCore<T>, p: CellParams<T>): Node | null
     const today = Math.floor(dayNumber(new Date()));
     if (today >= range.from && today < range.to)
       el('div', 'gn-timeline-today', box).style.left = `${x(today)}px`;
+  }
+  if (hasCalendar(o) && perDay >= OFF_MIN) {
+    const off = offDays(calendarOf(o), range, perDay);
+    if (off) box.style.setProperty('--gn-timeline-off-days', off);
   }
   const span = spanOf(o, p.node);
   if (!span) return box;
@@ -106,13 +139,14 @@ function waitsFor<T>(
 ): { names: string[]; late: boolean } {
   const names: string[] = [];
   let late = false;
+  const cal = calendarOf(o);
   for (const { id, type, lag } of parseLinks(getPath(node.data, o.dependsOn!))) {
     const other = g.rows.get(id);
     if (!other || other === node) continue;
     const how = typeText(type, lag);
     names.push(how ? `${nameOf(o, other)} (${how})` : nameOf(o, other));
     const s = spanOf(o, other);
-    if (s && isLate(type, lag, s, span)) late = true;
+    if (s && isLate(type, lag, toWorkSpan(cal, s), toWorkSpan(cal, span))) late = true;
   }
   return { names, late };
 }

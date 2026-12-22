@@ -9,6 +9,7 @@ import type { CellValueChange, RowNode, TimelineOptions, ValueSource } from '../
 import { getPath } from '../../utils/value';
 import { columnOf, parseLinks, type LinkType } from './fields';
 import { NONE, earliestStart } from './linkMath';
+import { calendarOf, endFromWork, hasCalendar, toWorkSpan } from './calendar';
 import { dayOf, spanOf, writeLike, type Span } from './time';
 
 /** Writes that are not the user's work on the plan: put back as they were, nothing follows. */
@@ -42,6 +43,8 @@ function scheduleColumn<T>(
   const depsCol = columnOf(g, o.dependsOn);
   if (!startCol) return;
   const asap = o.autoSchedule === 'asap';
+  const cal = calendarOf(o);
+  const calendar = hasCalendar(o);
   const ids = (c: Column<T> | undefined) => c?.colId;
   const dated = new Set([ids(startCol), ids(endCol)]);
 
@@ -105,12 +108,14 @@ function scheduleColumn<T>(
    * earlier too, to that moment.
    */
   const follow = (node: RowNode<T>): boolean => {
-    const span = spanNow(node);
-    if (!span || span.summary) return false;
+    const dates = spanNow(node);
+    if (!dates || dates.summary) return false;
+    // in working time: a link's lag and a task's length count working days
+    const span = toWorkSpan(cal, dates);
     let due = -Infinity;
     for (const { node: p, type, lag } of before.get(node) ?? []) {
       const s = spanNow(p);
-      if (s) due = Math.max(due, earliestStart(type, lag, s, span));
+      if (s) due = Math.max(due, earliestStart(type, lag, toWorkSpan(cal, s), span));
     }
     if (due === -Infinity || (asap ? Math.abs(due - span.start) < NONE : due <= span.start))
       return false;
@@ -120,11 +125,22 @@ function scheduleColumn<T>(
     // (rounding up, so a task moved earlier still starts after `due`)
     const delta = whole ? Math.ceil(due - span.start - NONE) : due - span.start;
     if (!delta) return false;
-    set(node, startCol, writeLike(startValue, span.start + delta));
-    if (endCol && o.end) {
-      const endValue = read(node, o.end, endCol);
-      const end = dayOf(endValue);
-      if (end !== null) set(node, endCol, writeLike(endValue, end + delta));
+    const endValue = endCol && o.end ? read(node, o.end, endCol) : undefined;
+    const end = dayOf(endValue);
+    if (!calendar) {
+      set(node, startCol, writeLike(startValue, dates.start + delta));
+      if (endCol && end !== null) set(node, endCol, writeLike(endValue, end + delta));
+      return true;
+    }
+    // the same working days later (or earlier), the same number of working days long
+    const start = span.start + delta;
+    const from = cal.fromWork(start);
+    if (from === dates.start) return false;
+    set(node, startCol, writeLike(startValue, from));
+    if (endCol && end !== null) {
+      const to = endFromWork(cal, start + (span.end - span.start));
+      // an end without a time is the last day the task covers
+      set(node, endCol, writeLike(endValue, end === Math.floor(end) ? Math.max(from, to - 1) : to));
     }
     return true;
   };

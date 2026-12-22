@@ -857,3 +857,110 @@ describe('link types and lags', () => {
     expect(grid.getNode(2)!.data.deps).toEqual(['3SS+1']);
   });
 });
+
+describe('working days and holidays', () => {
+  const WEEK: Partial<TimelineOptions<Task>> = {
+    ...MARCH,
+    dependsOn: 'deps',
+    label: 'name',
+    workingDays: [1, 2, 3, 4, 5],
+  };
+  const dates = (id: number) => {
+    const r = grid.getNode(id)!.data;
+    return [r.start, r.end];
+  };
+  const barOf = (id: number) =>
+    host.querySelector<HTMLElement>(`.gn-row[data-row-id="${id}"] .gn-timeline-bar`)!;
+
+  it('maps dates onto working time and back', async () => {
+    const { calendarOf } = await import('../src/features/timeline/calendar');
+    const { dayOf } = await import('../src/features/timeline/time');
+    const cal = calendarOf<Task>({
+      start: 's',
+      workingDays: [1, 2, 3, 4, 5],
+      holidays: ['2026-03-04'],
+    });
+    const day = (s: string) => dayOf(s)!;
+    expect(cal.working(day('2026-03-03'))).toBe(true);
+    expect(cal.working(day('2026-03-04'))).toBe(false); // the holiday
+    expect(cal.working(day('2026-03-07'))).toBe(false); // Saturday
+    // Monday the 2nd to Monday the 9th: four working days (the 4th is off)
+    expect(cal.toWork(day('2026-03-09')) - cal.toWork(day('2026-03-02'))).toBe(4);
+    // a weekend day maps to the Monday after it
+    expect(cal.toWork(day('2026-03-08'))).toBe(cal.toWork(day('2026-03-09')));
+    for (const d of ['2026-03-02', '2026-03-05', '2026-03-09', '1969-07-21', '2031-01-03'])
+      expect(cal.fromWork(cal.toWork(day(d)))).toBe(day(d));
+    expect(cal.fromWork(cal.toWork(day('2026-03-02')) + 2)).toBe(day('2026-03-05'));
+    expect(cal.fromWork(cal.toWork(day('2026-03-03')) + 0.5)).toBe(day('2026-03-03') + 0.5);
+  });
+
+  it('shades the days off behind the bars, and in a scale of days', () => {
+    make([{ id: 1, name: 'A', start: '2026-03-02', end: '2026-03-04' }], {
+      ...WEEK,
+      holidays: ['2026-03-04'],
+      scale: 'day',
+    });
+    const box = host.querySelector<HTMLElement>('.gn-body .gn-timeline')!;
+    const off = box.style.getPropertyValue('--gn-timeline-off-days');
+    expect(off).toContain('var(--gn-timeline-off) 0px 10px'); // Sunday the 1st
+    expect(off).toContain('var(--gn-timeline-off) 30px 40px'); // the holiday
+    expect(off).toContain('var(--gn-timeline-off) 60px 80px'); // the weekend
+    const offTicks = [...host.querySelectorAll('.gn-timeline-lower .gn-timeline-tick')]
+      .filter((t) => t.classList.contains('gn-timeline-off'))
+      .map((t) => t.textContent);
+    expect(offTicks.slice(0, 4)).toEqual(['1', '4', '7', '8']);
+    grid.destroy();
+    host.remove();
+
+    make([{ id: 1, name: 'A', start: '2026-03-02', end: '2026-03-04' }], MARCH);
+    expect(
+      host
+        .querySelector<HTMLElement>('.gn-body .gn-timeline')!
+        .style.getPropertyValue('--gn-timeline-off-days'),
+    ).toBe('');
+  });
+
+  it('schedules over weekends and holidays, keeping the working days of each task', () => {
+    make(
+      [
+        { id: 1, name: 'Dig', start: '2026-03-02', end: '2026-03-04', deps: [] },
+        { id: 2, name: 'Pour', start: '2026-03-05', end: '2026-03-06', deps: [1] },
+        { id: 3, name: 'Cure', start: '2026-03-09', end: '2026-03-11', deps: [2] },
+      ],
+      { ...WEEK, holidays: ['2026-03-10'], autoSchedule: true },
+    );
+    drag(barOf(1), 110); // Dig a day later: Tue 3-03 to Thu 3-05
+    expect(dates(1)).toEqual(['2026-03-03', '2026-03-05']);
+    // Pour: Friday, and Monday after the weekend (two working days)
+    expect(dates(2)).toEqual(['2026-03-06', '2026-03-09']);
+    // Cure: two working days (the holiday inside it never counted), not starting on the
+    // holiday: Wednesday and Thursday
+    expect(dates(3)).toEqual(['2026-03-11', '2026-03-12']);
+  });
+
+  it('counts lags and slack in working days', () => {
+    const rows = (): Task[] => [
+      { id: 1, name: 'A', start: '2026-03-06', end: '2026-03-06', deps: [] },
+      { id: 2, name: 'B', start: '2026-03-09', end: '2026-03-09', deps: '1FS+1' },
+    ];
+    make(rows(), { ...WEEK, criticalPath: true });
+    // a working day after Friday is Monday: B must start Tuesday
+    expect(barOf(2).classList.contains('gn-timeline-late')).toBe(true);
+    grid.destroy();
+    host.remove();
+
+    make(rows(), { ...MARCH, dependsOn: 'deps', label: 'name' });
+    expect(barOf(2).classList.contains('gn-timeline-late')).toBe(false); // Saturday counts
+    grid.destroy();
+    host.remove();
+
+    // Friday then Monday: no working day between them, so both are critical
+    const plain = rows().map((r) => ({ ...r, deps: r.id === 2 ? [1] : [] }));
+    make(plain, { ...WEEK, criticalPath: true });
+    expect(host.querySelectorAll('.gn-body .gn-timeline-critical')).toHaveLength(2);
+    grid.destroy();
+    host.remove();
+    make(plain, { ...MARCH, dependsOn: 'deps', criticalPath: true });
+    expect(host.querySelectorAll('.gn-body .gn-timeline-critical')).toHaveLength(1);
+  });
+});

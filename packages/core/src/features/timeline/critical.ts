@@ -9,9 +9,10 @@ import type { RowNode } from '../../types';
 import { getPath } from '../../utils/value';
 import { parseLinks, type LinkType } from './fields';
 import { NONE, isTight, latestEnd } from './linkMath';
+import { calendarOf, toWorkSpan } from './calendar';
 import { spanOf, type Span } from './time';
 
-/** The critical tasks of a column, and each task's slack in days. */
+/** The critical tasks of a column, and each task's slack in (working) days. */
 export interface CriticalPath<T> {
   tasks: Set<RowNode<T>>;
   slack: Map<RowNode<T>, number>;
@@ -28,11 +29,13 @@ export function criticalOf<T>(g: GridCore<T>, col: Column<T>): CriticalPath<T> |
   const cached = known.get(key);
   if (cached && cached.version === version) return cached.path as CriticalPath<T>;
 
-  // the tasks: rows with dates of their own (summaries are not tasks)
+  // the tasks: rows with dates of their own (summaries are not tasks), in working time, so
+  // slack counts working days
+  const cal = calendarOf(o);
   const spans = new Map<RowNode<T>, Span>();
   for (const n of g.rows.allNodes()) {
     const s = spanOf(o, n);
-    if (s && !s.summary) spans.set(n, s);
+    if (s && !s.summary) spans.set(n, toWorkSpan(cal, s));
   }
   /** A link seen from either end: the other task, and how one waits for the other. */
   type Edge = { node: RowNode<T>; type: LinkType; lag: number };
@@ -92,7 +95,7 @@ export function criticalOf<T>(g: GridCore<T>, col: Column<T>): CriticalPath<T> |
 
 /**
  * Whether a link is on the critical path: both tasks are, and the link leaves the one that
- * waits no room (it starts when the link lets it, or before).
+ * waits no room (it starts when the link lets it, or before). The spans are in working time.
  */
 export function criticalLink<T>(
   path: CriticalPath<T>,

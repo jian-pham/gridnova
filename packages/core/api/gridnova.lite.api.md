@@ -3371,12 +3371,14 @@ export interface TimelineOptions<T = RowData> {
     draggable?: boolean;
     end?: string;
     from?: Date | string | number;
+    holidays?: Array<Date | string | number>;
     label?: string | ((row: T) => string);
     progress?: string;
     scale?: 'day' | 'week' | 'month';
     start: string;
     to?: Date | string | number;
     today?: boolean;
+    workingDays?: number[];
 }
 
 // @public (undocumented)
