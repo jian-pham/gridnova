@@ -62,6 +62,22 @@ describe('cell formats', () => {
     ]);
   });
 
+  it('picks a readable text color on a fill without one', () => {
+    grid = make({
+      cellFormats: [
+        { rowId: 1, colId: 'name', format: { background: '#fef9c3' } },
+        { rowId: 2, colId: 'name', format: { background: '#1e3a8a' } },
+        { rowId: 3, colId: 'name', format: { background: '#fef9c3', color: '#dc2626' } },
+        { rowId: 1, colId: 'qty', format: { background: 'rgba(255, 0, 0, 0.1)' } },
+      ],
+    });
+    expect(cellOf(0, 'name').style.color).toBe('rgb(17, 17, 17)');
+    expect(cellOf(1, 'name').style.color).toBe('rgb(255, 255, 255)');
+    expect(cellOf(2, 'name').style.color).toBe('rgb(220, 38, 38)');
+    // the theme's background shows through: its text color stays
+    expect(cellOf(0, 'qty').style.color).toBe('');
+  });
+
   it('patches formats: a value sets, null removes, a missing key keeps', () => {
     grid = make();
     grid.setCellFormat([{ rowId: 1, colId: 'qty' }], { bold: true, background: '#fef9c3' });

@@ -1,5 +1,24 @@
-// Colours an app gives (a bar's, an event's): the text colour that reads on them. Shared by the
-// timeline and scheduler modules.
+// Colours an app gives (a bar's, an event's, a cell's fill): the text colour that reads on them.
+
+/** The red, green and blue of an opaque hex or `rgb()` colour; null for any other. */
+export function rgbOf(color: string): number[] | null {
+  const c = color.trim().toLowerCase();
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(c);
+  if (hex) {
+    const h = hex[1].length === 3 ? [...hex[1]].map((d) => d + d).join('') : hex[1];
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  }
+  const fn = /^rgb\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*\)$/.exec(c);
+  return fn ? [fn[1], fn[2], fn[3]].map(Number) : null;
+}
+
+/**
+ * The text colour for a cell's fill. Null when the fill lets the theme's background through
+ * (alpha) or cannot be read: the theme's text colour stays.
+ */
+export function textOnFill(fill: string): string | null {
+  return rgbOf(fill) && textOn(fill);
+}
 
 /**
  * The text colour that reads best on a bar of a row's own colour: near white or near black,

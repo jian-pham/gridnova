@@ -11,6 +11,7 @@ import type { FormatChange } from '../model/History';
 import { CellStore } from '../model/CellStore';
 import { alive, redrawRows } from './NoteService';
 import { cellImages } from '../export/cellLook';
+import { textOnFill } from '../utils/color';
 
 type CellId = { rowId: string; colId: string };
 
@@ -218,7 +219,12 @@ export function applyFormat(cell: HTMLElement, f: CellFormat): void {
   if (f.italic) s.fontStyle = 'italic';
   if (f.underline) s.textDecoration = 'underline';
   if (f.color) s.color = f.color;
-  if (f.background) s.backgroundColor = f.background;
+  if (f.background) {
+    s.backgroundColor = f.background;
+    // a fill picked on a light theme keeps its text readable on a dark one, and the reverse
+    const text = f.color ? null : textOnFill(f.background);
+    if (text) s.color = text;
+  }
   if (f.borderTop) s.borderTop = f.borderTop;
   if (f.borderRight) s.borderRight = f.borderRight;
   if (f.borderBottom) s.borderBottom = f.borderBottom;

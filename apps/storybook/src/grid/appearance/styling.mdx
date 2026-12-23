@@ -80,10 +80,10 @@ createGrid(host, { id: 'orders', theme: 'my-grid', columns, rowData });
   text-transform: uppercase;
 }
 #orders .gn-row-odd {
-  background: #f8fafc;
+  background: var(--gn-bg-alt);
 }
 #orders .gn-cell[data-col-id='price'] {
-  color: #0f766e;
+  color: light-dark(#0f766e, #2dd4bf);
 }
 .my-grid .gn-menu {
   border-radius: 8px;

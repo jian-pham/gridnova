@@ -74,8 +74,9 @@ export const Editors: StoryObj = {
             editor: 'color',
             renderer: (p) => {
               const el = document.createElement('span');
-              el.textContent = String(p.value);
-              el.style.color = String(p.value);
+              const swatch = document.createElement('span');
+              swatch.style.cssText = `display:inline-block;width:12px;height:12px;margin-inline-end:6px;border-radius:3px;vertical-align:-2px;background:${String(p.value)}`;
+              el.append(swatch, String(p.value));
               return el;
             },
           },

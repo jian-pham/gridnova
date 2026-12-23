@@ -72,6 +72,16 @@ describe('conditional formats', () => {
     expect(color(2)).toBe('color-mix(in srgb, green 100%, white)');
   });
 
+  it('set the text color that reads on a scale of hex colors, and leave others alone', () => {
+    const text = (r: number) => cell(r).style.getPropertyValue('--gn-cf-text');
+    grid = make({ conditionalFormats: [{ colorScale: { colors: ['#ffffff', '#1e3a8a'] } }] });
+    expect([text(0), text(2)]).toEqual(['#111', '#fff']);
+    grid.destroy();
+    grid = make({ conditionalFormats: [{ colorScale: { colors: ['transparent', '#1e3a8a'] } }] });
+    expect(text(2)).toBe('');
+    expect(cell(2).classList.contains('gn-cf-scale-text')).toBe(false);
+  });
+
   it('use three colors through the middle one', () => {
     grid = make({
       conditionalFormats: [

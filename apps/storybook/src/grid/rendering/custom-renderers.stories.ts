@@ -9,11 +9,19 @@ export default meta;
 const rows = makeOrders(120);
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const statusLabel = (v: unknown) => STATUSES.find((x) => x.value === v)?.label ?? String(v);
+/** Fills for white text. */
 const STATUS_COLORS: Record<string, string> = {
   new: '#2563eb',
-  paid: '#16a34a',
+  paid: '#15803d',
   shipped: '#9333ea',
   cancelled: '#dc2626',
+};
+/** Text colors that read on a light and on a dark theme. */
+const STATUS_TEXT: Record<string, string> = {
+  new: 'light-dark(#2563eb, #60a5fa)',
+  paid: 'light-dark(#15803d, #4ade80)',
+  shipped: 'light-dark(#9333ea, #c084fc)',
+  cancelled: 'light-dark(#dc2626, #f87171)',
 };
 
 export const Basic: StoryObj = {
@@ -143,7 +151,7 @@ export const ClassesAndStyles: StoryObj = {
             header: 'Status',
             width: 120,
             formatter: statusLabel,
-            cellStyle: (p) => ({ color: STATUS_COLORS[String(p.value)] ?? 'inherit' }),
+            cellStyle: (p) => ({ color: STATUS_TEXT[String(p.value)] ?? 'inherit' }),
           },
           { field: 'vip', header: 'VIP', width: 70, type: 'boolean' },
         ],
@@ -163,7 +171,7 @@ export const HeaderRenderer: StoryObj = {
   render: (_args, ctx) =>
     mount(ctx, (s) => {
       const withUnit = (unit: string) => (column: { header: string }) => ({
-        html: `${esc(column.header)} <small style="opacity:.6">(${esc(unit)})</small>`,
+        html: `${esc(column.header)} <small style="font-weight:400">(${esc(unit)})</small>`,
       });
       s.grid<Row>({
         columns: [
@@ -194,7 +202,7 @@ const badgePlugin: GridPlugin<Row> = {
   name: 'badge',
   init(grid) {
     grid.registerRenderer('badge', (p) => ({
-      html: `<b style="color:${STATUS_COLORS[String(p.value)] ?? 'inherit'}">● ${esc(
+      html: `<b style="color:${STATUS_TEXT[String(p.value)] ?? 'inherit'}">● ${esc(
         statusLabel(p.value),
       )}</b>`,
     }));

@@ -14,6 +14,7 @@ import { isSame } from '../utils/value';
 import { isErrorCode } from '../formula/values';
 import { missingModule } from '../core/modules';
 import { conditionalFormat } from './conditional';
+import { textOn } from '../utils/color';
 import { el } from './elements';
 import { formatWithCode } from '../formula/textformat';
 import { addIcon } from './icons';
@@ -328,6 +329,7 @@ function presence<T>(
   const first = here[0] ?? row[0];
   if (!first) return;
   cell.style.setProperty('--gn-presence-color', first.color ?? '');
+  cell.style.setProperty('--gn-presence-fg', (first.color && textOn(first.color)) || '');
   if (!here.length) {
     classes.push('gn-cell-presence-row');
     return;

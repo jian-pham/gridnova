@@ -288,7 +288,7 @@ describe('month view', () => {
     expect(planning.classList.contains('gn-ec-event-timed')).toBe(true);
     expect(planning.querySelector('.gn-ec-event-time')!.textContent).toBe('9:00 AM');
     expect(planning.getAttribute('aria-label')).toMatch(
-      /^Planning, Monday, March 2, 2026, 9:00\s?–\s?10:30\sAM$/,
+      /^9:00\sAM Planning, Monday, March 2, 2026, 9:00\s?–\s?10:30\sAM$/,
     );
     expect(planning.tabIndex).toBe(-1);
   });
@@ -304,7 +304,9 @@ describe('month view', () => {
     expect(day.querySelectorAll('.gn-ec-event')).toHaveLength(2);
     const more = day.querySelector<HTMLButtonElement>('.gn-ec-more')!;
     expect(more.textContent).toBe('+3 more');
-    expect(more.getAttribute('aria-label')).toBe('Show all events on Thursday, March 12, 2026');
+    expect(more.getAttribute('aria-label')).toBe(
+      '+3 more, Show all events on Thursday, March 12, 2026',
+    );
     more.click();
     const pop = $('.gn-ec-popover')!;
     expect(pop.getAttribute('role')).toBe('dialog');
@@ -366,7 +368,7 @@ describe('week and day views', () => {
   it('lays out the all-day row and the time grid, overlapping events side by side', () => {
     make({ view: 'week', firstDay: 1 });
     expect($$('.gn-ec-colhead')).toHaveLength(7);
-    expect($('.gn-ec-colhead')!.getAttribute('aria-label')).toBe('Monday, March 2, 2026');
+    expect($('.gn-ec-colhead')!.getAttribute('aria-label')).toBe('2 Mon, Monday, March 2, 2026');
     const fair = eventsOf('2')[0]!;
     expect(fair.closest('.gn-ec-allday-days')).not.toBeNull();
     expect(fair.style.width).toMatch(/42\.857/); // three of seven days

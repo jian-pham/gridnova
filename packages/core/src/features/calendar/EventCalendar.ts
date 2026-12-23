@@ -52,6 +52,8 @@ const VIEW_TEXT: Record<CalendarView, keyof LocaleText> = {
 const DRAG_THRESHOLD = 4;
 /** Height of a lane of bars in the month view and the all-day row (`--gn-ec-lane`). */
 const LANE = 22;
+/** The all-day row's lanes: its events are Tab stops, 24px tall (WCAG 2.5.8). */
+const ALLDAY_LANE = 26;
 
 let calendarSeq = 0;
 
@@ -212,8 +214,6 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
     ev.title == null || String(ev.title).trim() === ''
       ? text('eventCalUntitled')
       : String(ev.title);
-  const nameOf = (item: Item<E>, start = item.start, end = item.end) =>
-    `${titleOf(item.ev)}, ${whenText(start, end, item.allDay)}`;
   const countText = (n: number) =>
     n === 1 ? text('eventCalOneEvent') : text('eventCalEvents', { count: n });
 
@@ -364,7 +364,6 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
     const extra = opts.eventClass?.(item.ev);
     if (extra) for (const c of extra.split(/\s+/).filter(Boolean)) b.classList.add(c);
     if (drag?.active && drag.item?.key === item.key) b.classList.add('gn-ec-dragging');
-    b.setAttribute('aria-label', nameOf(item, start, end));
     if (where === 'month' || where === 'allday') b.tabIndex = where === 'month' ? -1 : 0;
     const f = fmt();
     if (timed && where === 'month') {
@@ -385,6 +384,14 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
       const h = el('span', 'gn-ec-resize', b);
       h.setAttribute('aria-hidden', 'true');
     }
+    // the name starts with the text on screen, so speech input finds the event by it: a space
+    // between the parts, which only the layout sets apart
+    const shown = [...b.querySelectorAll('.gn-ec-event-time, .gn-ec-event-title')];
+    shown[1]?.before(' ');
+    b.setAttribute(
+      'aria-label',
+      `${shown.map((s) => s.textContent).join(' ')}, ${whenText(start, end, item.allDay)}`,
+    );
     return b;
   }
 
@@ -473,7 +480,7 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
           more.textContent = text('eventCalMore', { count: hidden });
           more.setAttribute(
             'aria-label',
-            text('eventCalShowDay', { date: f.fullDate.format(day) }),
+            `${more.textContent}, ${text('eventCalShowDay', { date: f.fullDate.format(day) })}`,
           );
         }
       }
@@ -505,7 +512,7 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
       b.dataset.goto = dayKey(d);
       b.dataset.focus = `col:${dayKey(d)}`;
       b.textContent = f.colHead.format(d);
-      b.setAttribute('aria-label', f.fullDate.format(d));
+      b.setAttribute('aria-label', `${b.textContent}, ${f.fullDate.format(d)}`);
       if (sameDate(d, today)) {
         b.classList.add('gn-ec-today');
         b.setAttribute('aria-current', 'date');
@@ -527,7 +534,7 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
       days,
     );
     const lanes = segs.reduce((m, s) => Math.max(m, s.lane + 1), 0);
-    area.style.minHeight = `${Math.max(1, lanes) * LANE + 4}px`;
+    area.style.minHeight = `${Math.max(1, lanes) * ALLDAY_LANE + 4}px`;
     const sel = selection?.allDay ? selectedDays() : null;
     for (let i = 0; i < days; i++) {
       const d = plusDays(r.start, i);
@@ -539,7 +546,7 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
       const ev = eventEl(s.item, s.item.start, s.item.end, 'allday', s.tail && s.item.allDay);
       ev.style.insetInlineStart = `calc(${(s.col / days) * 100}% + 2px)`;
       ev.style.width = `calc(${(s.span / days) * 100}% - 4px)`;
-      ev.style.top = `${s.lane * LANE + 2}px`;
+      ev.style.top = `${s.lane * ALLDAY_LANE + 2}px`;
       if (!s.head) ev.classList.add('gn-ec-cont-before');
       if (!s.tail) ev.classList.add('gn-ec-cont-after');
       area.appendChild(ev);

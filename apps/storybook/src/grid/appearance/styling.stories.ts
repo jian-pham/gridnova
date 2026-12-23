@@ -61,8 +61,8 @@ export const Parts: StoryObj = {
       styleSheet(
         s.root,
         `#styled-orders .gn-header-cell { font-weight: 700; text-transform: uppercase; }
-#styled-orders .gn-row-odd { background: #f8fafc; }
-#styled-orders .gn-cell[data-col-id="price"] { font-variant-numeric: tabular-nums; color: #0f766e; }
+#styled-orders .gn-row-odd { background: var(--gn-bg-alt); }
+#styled-orders .gn-cell[data-col-id="price"] { font-variant-numeric: tabular-nums; color: light-dark(#0f766e, #2dd4bf); }
 #styled-orders .gn-menu { border-radius: 8px; }`,
       );
       s.grid<Row>({
@@ -83,9 +83,9 @@ export const DataClasses: StoryObj = {
     mount(ctx, (s) => {
       styleSheet(
         s.root,
-        `#classed-orders .is-cancelled { text-decoration: line-through; opacity: 0.6; }
-#classed-orders .is-large { font-weight: 700; color: #b45309; }
-#classed-orders .is-key { color: #b45309; }`,
+        `#classed-orders .is-cancelled { text-decoration: line-through; opacity: 0.75; }
+#classed-orders .is-large { font-weight: 700; color: light-dark(#92400e, #fbbf24); }
+#classed-orders .is-key { color: light-dark(#92400e, #fbbf24); }`,
       );
       s.grid<Row>({
         id: 'classed-orders',
