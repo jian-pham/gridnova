@@ -299,41 +299,58 @@ export class ColumnTotals<T> {
    */
   update(changes: Array<{ node: RowNode<T>; index: number; counted: boolean }>): void {
     for (const s of this.cols) {
-      let sumDirty = false;
-      let extremeDirty = false;
+      // a column shows its sum (or average) or an extreme: only that one is kept up to date
+      const extreme = s.agg === 'min' || s.agg === 'max';
+      let dirty = false;
       for (const { node, index, counted } of changes) {
         const old = s.values[index];
         const now = counted ? numberOf(s.read(node.data)) : NaN;
         if (Object.is(old, now) || (old !== old && now !== now)) continue;
         s.values[index] = now;
-        if (sumDirty) continue;
         const had = old === old;
         const has = now === now;
-        // sum, count and size: by the difference only while every number is whole
+        s.n += (has ? 1 : 0) - (had ? 1 : 0);
+        if (extreme) {
+          // a zero's sign depends on which zero the pass met first: worked out again
+          if ((had && (old === s.min || old === s.max)) || (has && now === 0)) dirty = true;
+          else if (has) {
+            if (now < s.min) s.min = now;
+            if (now > s.max) s.max = now;
+          }
+          continue;
+        }
+        // the sum: by the difference only while every number is whole
         const whole =
           s.fractions === 0 && (!had || Number.isInteger(old)) && (!has || Number.isInteger(now));
-        if (!whole) sumDirty = true;
-        else {
+        s.fractions +=
+          (has && !Number.isInteger(now) ? 1 : 0) - (had && !Number.isInteger(old) ? 1 : 0);
+        if (!whole) dirty = true;
+        else if (!dirty) {
           const abs = s.abs - (had ? Math.abs(old) : 0) + (has ? Math.abs(now) : 0);
-          if (abs >= EXACT || s.abs >= EXACT) sumDirty = true;
+          if (abs >= EXACT || s.abs >= EXACT) dirty = true;
           else {
             if (had) s.sum -= old;
             if (has) s.sum += now;
             s.abs = abs;
-            s.n += (has ? 1 : 0) - (had ? 1 : 0);
           }
         }
-        if (extremeDirty) continue;
-        // a zero's sign depends on which zero the pass met first: worked out again
-        if ((had && (old === s.min || old === s.max)) || (has && now === 0)) {
-          extremeDirty = true;
-          continue;
-        }
-        if (has && now < s.min) s.min = now;
-        if (has && now > s.max) s.max = now;
       }
-      if (sumDirty || extremeDirty) ColumnTotals.rescan(s);
+      if (!dirty) continue;
+      // `abs` is read only once no fraction is left, and then it is worked out here again
+      if (!extreme && s.fractions > 0) ColumnTotals.addUp(s);
+      else ColumnTotals.rescan(s);
     }
+  }
+
+  /** The sum alone, in the order and with the operations of `rescan`. */
+  private static addUp<T>(s: ColumnState<T>): void {
+    const v = s.values;
+    let sum = 0;
+    for (let i = 0; i < v.length; i++) {
+      const x = v[i];
+      if (x === x) sum += x;
+    }
+    s.sum = sum;
   }
 
   /**

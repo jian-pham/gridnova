@@ -107,7 +107,8 @@ runs fewer; `BENCH_OUT=out.json` writes `out.chromium.json`, `out.firefox.json`,
 `out.webkit.json`). Firefox and WebKit have no DevTools protocol, so script and layout time per
 frame are only measured in Chromium, and both round `performance.now()` to whole milliseconds.
 Same laptop, Playwright 1.66 (Firefox 162, WebKit 27.2 for Windows), 1,000,000 rows, one run
-while other work shared the machine:
+while other work shared the machine (the last row is from a later run on an idle machine, after
+the fourth step below):
 
 | Case                                 | Chromium median / p95 | Firefox median / p95 | WebKit median / p95 |
 | ------------------------------------ | --------------------: | -------------------: | ------------------: |
@@ -117,7 +118,7 @@ while other work shared the machine:
 | Sideways, 40 columns, 120 px a frame |        16.7 / 16.8 ms |       17.3 / 46.3 ms |          66 / 78 ms |
 | Push 20 prices, unsorted (call)      |          5.2 / 7.1 ms |             6 / 8 ms |            7 / 9 ms |
 | Push, sorted by another column       |          5.4 / 7.3 ms |             6 / 8 ms |            6 / 8 ms |
-| Push, sorted by the pushed column    |          138 / 158 ms |         254 / 836 ms |        208 / 284 ms |
+| Push, sorted by the pushed column    |        10.2 / 18.6 ms |           23 / 42 ms |          15 / 47 ms |
 
 Headless Firefox runs its frames at 120 Hz, not 60, so 8.3 ms is its full rate: smooth, fling
 and jump keep it; sideways scrolling over 40 columns drops to about 60 fps with some long frames
@@ -125,7 +126,7 @@ and jump keep it; sideways scrolling over 40 columns drops to about 60 fps with 
 a frame whatever the grid does: a push that costs 7 ms of script still gives 33 ms frames, so its
 frame times measure that build, not the grid; Safari on a Mac needs its own run. The grid's own
 work per push (the call times) is close in the three browsers, except the push into the sorted
-column, where Firefox and WebKit are slower at the million-row totals and list copies.
+column: there Chromium keeps 60 fps, and Firefox takes 33 ms a frame.
 
 ## Server pushes in a browser
 
@@ -142,8 +143,8 @@ numbers as a ratio, not absolutes):
 
 Sorted by the pushed column, rows move, so the million rows were sorted again on each push; the
 difference between the two runs there is noise of the busy machine (a second pair of runs gave
-444 and 462 ms). That case has been made faster since, in three steps, each measured in one
-session on the same laptop:
+444 and 462 ms). That case has been made faster since, in four steps, each measured on the
+same laptop:
 
 - Moving only the changed rows (round 5): a median call of 303 ms before, 97 ms after (p95 372 →
   130 ms). Of what was left, about 7 ms moved the rows, 43 ms worked the footer totals (`sum` of
@@ -155,9 +156,19 @@ session on the same laptop:
 - Keeping the elements of the rows that stay in view when a push moves rows (round 6): 42 and
   45 ms → 34 and 28 ms a call in two runs (p95 57 / 65 → 68 / 44 ms, noisy), rows built per
   push 56 → 0.3. The bench pushes the twenty rows that were at the top when it started; once
-  they have moved away, the rows in view do not change. The rest of the call includes copies of
+  they have moved away, the rows in view do not change. The rest of the call included copies of
   million-row lists (the displayed rows, the leaves, the row numbers) and the comparison of the
   old and new row order.
+- Changing the sorted lists in place instead of copying them, and numbering the rows once: median
+  calls, one run before and one after:
+
+  | Case                            |       Chromium |     Firefox |     WebKit |
+  | ------------------------------- | -------------: | ----------: | ---------: |
+  | Sorted by the pushed column     | 34.9 → 10.2 ms | 106 → 23 ms | 97 → 15 ms |
+  | Grouped by region, sorted by it | 37.2 → 11.2 ms |  84 → 45 ms | 86 → 31 ms |
+
+  Chromium draws both at 60 fps. Firefox takes 33 and 50 ms a frame, and its grouped pushes have
+  a p95 call of 226 ms.
 
 ## State
 
