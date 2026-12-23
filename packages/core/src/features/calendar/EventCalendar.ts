@@ -138,6 +138,8 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
   let loadToken = 0;
   let lastRange = '';
   let resetScroll = true;
+  /** Waits for the first layout after a scroll to the start: see `keepStart`. */
+  let sizeWatch: ResizeObserver | null = null;
   let destroyed = false;
   const id = `gn-ec-${++calendarSeq}`;
 
@@ -775,6 +777,28 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
     return true;
   }
 
+  /** Where `scrollToHour` is in the time grid. */
+  const startScroll = () =>
+    (Math.max(0, (opts.scrollToHour ?? 8) * 60 - dayFrom()) / slot()) * slotHeight();
+
+  /**
+   * The start is lost when the element has no size yet (not in the page, or hidden) or is moved
+   * in the page right after it was made, as Storybook does. It is set again at the first layout,
+   * which comes before the first paint, unless something else scrolled meanwhile.
+   */
+  function keepStart(): void {
+    if (sizeWatch || typeof ResizeObserver === 'undefined') return;
+    sizeWatch = new ResizeObserver(() => {
+      const scroll = body.querySelector<HTMLElement>('[data-scroll]');
+      // another view was picked meanwhile: its first draw sets the scroll
+      if (scroll && !scroll.clientHeight) return;
+      sizeWatch?.disconnect();
+      sizeWatch = null;
+      if (scroll && !scroll.scrollTop) scroll.scrollTop = startScroll();
+    });
+    sizeWatch.observe(root);
+  }
+
   /** Draws everything again, keeping focus and the time grid's scroll. */
   function draw(): void {
     if (destroyed) return;
@@ -797,9 +821,8 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
     else drawTime(info);
     const scroll = body.querySelector<HTMLElement>('[data-scroll]');
     if (scroll) {
-      scroll.scrollTop = resetScroll
-        ? (Math.max(0, (opts.scrollToHour ?? 8) * 60 - dayFrom()) / slot()) * slotHeight()
-        : scrollTop;
+      scroll.scrollTop = resetScroll ? startScroll() : scrollTop;
+      if (resetScroll) keepStart();
     }
     resetScroll = false;
     drawPopover();
@@ -1413,6 +1436,7 @@ export function createCalendar<E extends CalendarEvent = CalendarEvent>(
       if (destroyed) return;
       destroyed = true;
       endDrag();
+      sizeWatch?.disconnect();
       clearInterval(nowTimer);
       clearTimeout(announceTimer);
       root.removeEventListener('pointerdown', onPointerDown);

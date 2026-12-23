@@ -26,3 +26,19 @@ for (const view of ['week', 'day']) {
     expect(errors).toEqual([]);
   });
 }
+
+test('the week view opens at scrollToHour, and keeps the place it is scrolled to', async ({
+  page,
+}) => {
+  // Storybook moves the story's element once the calendar is made, which resets its scroll
+  const cal = await openContent(page, { id: 'event-event-calendar--week', title: TITLE });
+  const times = cal.locator('.gn-ec-scroll');
+  const top = () => times.evaluate((el) => el.scrollTop);
+  // 8:00, in half hours of 24px
+  await expect.poll(top).toBe(8 * 2 * 24);
+  await times.evaluate((el) => (el.scrollTop = 100));
+  // a new size does not scroll it back
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.waitForTimeout(200);
+  expect(await top()).toBe(100);
+});
