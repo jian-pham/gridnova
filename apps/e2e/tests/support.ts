@@ -19,6 +19,35 @@ export function watchErrors(page: Page): string[] {
 }
 
 /**
+ * What a story shows: the selector of its root, and of the part that says it has drawn. Most
+ * show a grid; the products that work without one have a root of their own.
+ */
+export function contentOf(story: Pick<IndexEntry, 'title'>): { root: string; ready: string } {
+  if (story.title === 'Charts/Charts without a grid')
+    return { root: '.gn-chart-standalone', ready: 'svg.gn-chart-svg' };
+  if (story.title.startsWith('Event/'))
+    return { root: '.gn-event-calendar', ready: '.gn-ec-event' };
+  if (story.title.startsWith('Kanban/')) return { root: '.gn-kanban', ready: '.gn-kanban-card' };
+  return { root: '.gn-root', ready: '.gn-cell' };
+}
+
+/** Opens any story alone and waits for its first grid, chart, calendar or board to have drawn. */
+export async function openContent(
+  page: Page,
+  story: Pick<IndexEntry, 'id' | 'title'>,
+  globals: Record<string, string> = {},
+): Promise<Locator> {
+  const { root, ready } = contentOf(story);
+  const g = Object.entries(globals)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(';');
+  await page.goto(`/iframe.html?id=${story.id}&viewMode=story${g ? `&globals=${g}` : ''}`);
+  const content = page.locator(root).first();
+  await expect(content.locator(ready).first()).toBeVisible();
+  return content;
+}
+
+/**
  * Opens a story alone (no Storybook UI) and waits for its first grid to have cells. `args`
  * overrides the story's args, as Controls would; `globals` the toolbar's (gridTheme, gridLocale,
  * gridDir).

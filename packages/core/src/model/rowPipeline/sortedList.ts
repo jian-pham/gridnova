@@ -6,9 +6,11 @@ import { compareNodes, type SortMode, type Sorter } from '../sort';
 /**
  * `list` without the items at `drop` (positions, ascending) and with each `add` value put in
  * before the item at its `at` (positions into `list`, ascending; equal ones in order). Built
- * from slices: one copy of the list, where a splice per row would move it each time.
+ * from slices: one copy of the list, where a splice per row would move it each time. The list
+ * itself when nothing goes or comes.
  */
 export function rebuild<V>(list: V[], drop: number[], add: Array<{ at: number; value: V }>): V[] {
+  if (!drop.length && !add.length) return list;
   const parts: V[][] = [];
   let from = 0;
   let d = 0;
@@ -27,6 +29,46 @@ export function rebuild<V>(list: V[], drop: number[], add: Array<{ at: number; v
   }
   parts.push(list.slice(from));
   return ([] as V[]).concat(...parts);
+}
+
+/**
+ * `rebuild` for a list nothing else holds: when as many values come in as go out, the list is
+ * changed in place, so a push into a million rows leaves no copy of them to collect.
+ */
+export function replace<V>(list: V[], drop: number[], add: Array<{ at: number; value: V }>): V[] {
+  if (drop.length !== add.length) return rebuild(list, drop, add);
+  // the runs that stay, between the places touched: where each starts, ends and moves by
+  const runs: Array<{ from: number; to: number; by: number }> = [];
+  const puts: number[] = [];
+  let from = 0;
+  let by = 0;
+  let d = 0;
+  let a = 0;
+  while (d < drop.length || a < add.length) {
+    const nextDrop = d < drop.length ? drop[d] : Infinity;
+    const nextAdd = a < add.length ? add[a].at : Infinity;
+    const to = Math.min(nextDrop, nextAdd);
+    if (by && to > from) runs.push({ from, to, by });
+    if (nextAdd <= nextDrop) {
+      puts.push(nextAdd + by);
+      by++;
+      a++;
+      from = nextAdd;
+    } else {
+      by--;
+      d++;
+      from = nextDrop + 1;
+    }
+  }
+  // no run is written over before it has moved: those going left from the left, then those
+  // going right from the right
+  for (const r of runs) if (r.by < 0) for (let i = r.from; i < r.to; i++) list[i + r.by] = list[i];
+  for (let k = runs.length - 1; k >= 0; k--) {
+    const r = runs[k];
+    if (r.by > 0) for (let i = r.to - 1; i >= r.from; i--) list[i + r.by] = list[i];
+  }
+  for (let i = 0; i < puts.length; i++) list[puts[i]] = add[i].value;
+  return list;
 }
 
 /** The first index in an ascending list not below `value`. */

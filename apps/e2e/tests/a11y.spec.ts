@@ -2,17 +2,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { type IndexEntry, openStory } from './support';
+import { contentOf, type IndexEntry, openContent, openStory } from './support';
 
-// axe-core (WCAG 2.0, 2.1 and 2.2, levels A and AA) over the grid in every story, and over
-// the pop-ups it opens. Only the grid is checked (.gn-root and its pop-ups), not the story's
-// own controls. Runs in every browser: the rules are the same, but what the page exposes
+// axe-core (WCAG 2.0, 2.1 and 2.2, levels A and AA) over the grid, chart or calendar in every
+// story, and over the pop-ups it opens. Only that is checked (the root and its pop-ups), not
+// the story's own controls. Runs in every browser: the rules are the same, but what the page exposes
 // (computed roles, names, colours) comes from each engine.
 
 const indexFile = fileURLToPath(
   new URL('../../storybook/storybook-static/index.json', import.meta.url),
 );
-// a Kanban board has no grid to wait for: tests/kanban.spec.ts audits its stories
+// tests/kanban.spec.ts audits the Kanban stories
 const stories = existsSync(indexFile)
   ? Object.values(
       (JSON.parse(readFileSync(indexFile, 'utf8')) as { entries: Record<string, IndexEntry> })
@@ -21,6 +21,12 @@ const stories = existsSync(indexFile)
   : [];
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+/**
+ * A day of the month view is named by its date and how many events it has. The events drawn in
+ * it are buttons with names of their own, but axe takes their text for the day's label.
+ */
+const NAMED_BY_DATE = /^<div class="gn-ec-day[ "]/;
 
 /** The violations axe finds in the grids and pop-ups on the page, one line each. */
 async function audit(
@@ -41,7 +47,14 @@ async function audit(
   let builder = new AxeBuilder({ page }).withTags(TAGS).disableRules(disabled);
   for (const sel of include) builder = builder.include(sel);
   const { violations } = await builder.analyze();
-  return violations.map(
+  const found = violations
+    .map((v) =>
+      v.id === 'label-content-name-mismatch'
+        ? { ...v, nodes: v.nodes.filter((n) => !NAMED_BY_DATE.test(n.html)) }
+        : v,
+    )
+    .filter((v) => v.nodes.length);
+  return found.map(
     (v) =>
       `${v.id} (${v.impact}): ${v.help} — ${v.nodes
         .slice(0, 3)
@@ -54,9 +67,9 @@ for (const story of stories) {
   test(`${story.title} / ${story.name} has no axe violations`, async ({ page, browserName }) => {
     // axe walks the page several times slower in Firefox, more so in stories that keep updating
     test.slow(browserName === 'firefox');
-    await openStory(page, story.id);
+    await openContent(page, story);
     await page.waitForTimeout(300);
-    expect(await audit(page)).toEqual([]);
+    expect(await audit(page, [contentOf(story).root])).toEqual([]);
   });
 }
 
@@ -314,29 +327,41 @@ const PRESETS = ['ledger', 'paper', 'ticker'].flatMap((name) => [
 ]);
 
 /**
- * Stories that set light colours of their own (a colour scale from white, a light header from
- * Controls): they fail on any dark surface, the built-in gn-theme-dark included.
+ * Stories that set text or header colours of their own, picked for a light theme: they fail on any dark surface, the built-in gn-theme-dark included.
  */
-const LIGHT_ONLY = ['excel--excel-round-trip', 'more--theming'];
+const LIGHT_ONLY = [
+  'more--theming',
+  // cell formats and rich text in hex colours, which the exported files need
+  'excel--excel-round-trip',
+  'data-grid-import-export-excel-export--styles-and-dropdowns',
+  'data-grid-import-export-pdf-export--cell-formats',
+  'data-grid-rendering-links-rich-text--rich-text',
+  'spreadsheet-cell-formats--basic',
+  'spreadsheet-cell-formats--try-it',
+];
 
 test.describe('theme presets', () => {
   for (const theme of PRESETS) {
     test.describe(theme, () => {
-      for (const story of stories) {
-        test(`${story.title} / ${story.name}`, async ({ page, browserName }) => {
-          test.skip(browserName !== 'chromium', 'every story per preset in Chromium only');
-          test.skip(
-            theme.includes('gn-theme-dark') && LIGHT_ONLY.includes(story.id),
-            'the story sets light colours of its own',
-          );
-          await openStory(page, story.id, {}, { gridTheme: theme });
-          await expect(page.locator('.gn-root').first()).toHaveClass(
-            new RegExp(theme.replace(' ', '.*')),
-          );
-          await page.waitForTimeout(300);
-          expect(await audit(page)).toEqual([]);
-        });
-      }
+      test.describe('stories', () => {
+        // for the group, not in each test: a skipped test then opens no page
+        test.skip(
+          ({ browserName }) => browserName !== 'chromium',
+          'every story per preset in Chromium only',
+        );
+        for (const story of stories) {
+          test(`${story.title} / ${story.name}`, async ({ page }) => {
+            test.skip(
+              theme.includes('gn-theme-dark') && LIGHT_ONLY.includes(story.id),
+              'the story sets light colours of its own',
+            );
+            const content = await openContent(page, story, { gridTheme: theme });
+            await expect(content).toHaveClass(new RegExp(theme.replace(' ', '.*')));
+            await page.waitForTimeout(300);
+            expect(await audit(page, [contentOf(story).root])).toEqual([]);
+          });
+        }
+      });
 
       // the parts, in three tests: one would pass Firefox's and WebKit's time limit
       const panels = (page: Page) =>

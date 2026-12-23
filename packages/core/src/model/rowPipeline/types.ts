@@ -36,6 +36,8 @@ export interface MovedRows<T> {
   idx: number[] | null;
   /** The changed rows that were or are in `source`: index in `roots`, counted in totals now. */
   counted: Array<{ node: RowNode<T>; index: number; counted: boolean }>;
+  /** Known without reading the rows: none of `source` is deleted. */
+  noneDeleted?: boolean;
 }
 
 /**
@@ -76,6 +78,8 @@ export interface Grouped<T> {
   byK: Map<string, GroupEntry<T>>;
   /** Deleted rows among the filtered ones (none: `leaves` is a copy of the filtered list). */
   deleted: number;
+  /** The last push's row numbers, and the groups' lengths they were made for. */
+  numbered?: { shape: string; rowNumbers: number[] };
 }
 
 /** What `group` records for `Grouped` while it builds the groups of a push. */
@@ -105,6 +109,8 @@ export interface Sorted<T> {
   order: Uint32Array | null;
   modes: SortMode[];
   dataIdx?: number[];
+  /** No row of `source` was deleted: a push need not read every row's state again. */
+  noneDeleted?: boolean;
 }
 
 export interface PipelineInput<T> {

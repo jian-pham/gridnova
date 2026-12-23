@@ -3674,8 +3674,10 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  /* 24px, and 6px from the check box: room to hit each (WCAG 2.5.8) */
+  width: 24px;
+  height: 24px;
+  margin-inline: -4px 2px;
   padding: 0;
   border: 0;
   border-radius: 4px;
@@ -4620,6 +4622,11 @@ gn-chart {
   background-color: var(--gn-cf-color);
 }
 
+/* the scale's colours are the app's, the same in every theme: so is the text on them */
+.gn-cf-scale-text {
+  color: var(--gn-cf-text);
+}
+
 /* the text is mixed with the text colour so it keeps 4.5:1 on its tint */
 .gn-cf-good {
   color: color-mix(in srgb, var(--gn-added) 60%, var(--gn-fg));
@@ -5024,7 +5031,7 @@ gn-chart {
   overflow: hidden;
   font-size: 10px;
   line-height: 13px;
-  color: #fff;
+  color: var(--gn-presence-fg, #fff);
   white-space: nowrap;
   text-overflow: ellipsis;
   pointer-events: none;
@@ -7425,7 +7432,8 @@ a.gn-file-name:hover {
   border-radius: 50%;
   /* the hue on the theme's background: soft in light and dark themes alike */
   background: color-mix(in srgb, var(--gn-avatar-color, var(--gn-accent)) 22%, var(--gn-bg));
-  color: color-mix(in srgb, var(--gn-avatar-color, var(--gn-accent)) 70%, var(--gn-fg));
+  /* 40%: the most that keeps every hue of the palette at 4.5:1 */
+  color: color-mix(in srgb, var(--gn-avatar-color, var(--gn-accent)) 40%, var(--gn-fg));
   font-size: calc(var(--gn-avatar-size) * 0.42);
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -8562,6 +8570,8 @@ a.gn-file-name:hover {
 
 .gn-ec-tg-head,
 .gn-ec-allday {
+  /* overflow hidden lets a flex item shrink below its content: keep the full rows */
+  flex: none;
   /* the room of the scroll bar under them, so their columns line up with the grid's */
   overflow-y: hidden;
   scrollbar-gutter: stable;
@@ -8579,7 +8589,12 @@ a.gn-file-name:hover {
   background: var(--gn-header-bg);
 }
 
+.gn-ec-in-allday {
+  height: 24px;
+}
+
 .gn-ec-colhead {
+  min-height: 28px;
   padding: 6px 4px;
   overflow: hidden;
   border: 0;

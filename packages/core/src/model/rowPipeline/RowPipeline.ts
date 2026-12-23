@@ -21,7 +21,7 @@ import {
   type PipelineResult,
   type Sorted,
 } from './types';
-import { findSorted, lowerBound, placeSorted, rebuild } from './sortedList';
+import { findSorted, lowerBound, placeSorted, rebuild, replace } from './sortedList';
 import { bucketKey, grandContext, groupContext, grandTotalNode } from './groups';
 
 /** Works out the rows a RowModel shows (`RowModel.compute`). */
@@ -49,6 +49,9 @@ export class RowPipeline<T> {
     aggregates: unknown;
     totals: Record<string, unknown>;
   } | null = null;
+
+  /** 1, 2, 3, … as long as the last flat list: the same for every pass over as many rows. */
+  private numbers: number[] = [];
 
   constructor(private readonly rows: RowModel<T>) {}
 
@@ -331,7 +334,9 @@ export class RowPipeline<T> {
         // million rows. Count the deleted ones in data order and skip the per-row reads when
         // there are none, which is the usual case.
         let deleted = 0;
-        for (let i = 0; i < filtered.length; i++) if (filtered[i].state === 'deleted') deleted++;
+        if (!moved?.noneDeleted)
+          for (let i = 0; i < filtered.length; i++) if (filtered[i].state === 'deleted') deleted++;
+        this.lastSorted!.noneDeleted = !deleted;
         if (deleted) {
           for (const n of data) if (n.state !== 'deleted') leaves.push(n);
           totalSource = filtered.filter((n) => n.state !== 'deleted');
@@ -339,10 +344,15 @@ export class RowPipeline<T> {
           leaves = data.slice();
           totalSource = filtered;
         }
-        rows = data.slice();
-        const numbers = new Array<number>(rows.length);
-        for (let i = 0; i < numbers.length; i++) numbers[i] = i + 1;
-        rowNumbers = numbers;
+        // one copy for both where they are the same rows; the grand total goes into `rows` only
+        const grandRow = input.grandTotalRow === 'top' || input.grandTotalRow === 'bottom';
+        rows = deleted || grandRow ? data.slice() : leaves;
+        if (this.numbers.length !== rows.length) {
+          const numbers = new Array<number>(rows.length);
+          for (let i = 0; i < numbers.length; i++) numbers[i] = i + 1;
+          this.numbers = numbers;
+        }
+        rowNumbers = this.numbers;
         // totals do not depend on the order: a new sort keeps them
         const aggCols = columns.all.filter((c) => c.def.aggregate);
         const last = this.lastTotals;
@@ -522,8 +532,9 @@ export class RowPipeline<T> {
       // where their new values go, among the rows that stay; ties by place in `roots`
       const put = placeSorted(data, dataIdx!, out, back, (c) => rootIdx.get(c)!, sorters, modes);
       const gone = [...out].sort((a, b) => a - b);
-      newData = rebuild(data, gone, put);
-      newDataIdx = rebuild(
+      // both lists are this class's own: `compute` hands out copies
+      newData = replace(data, gone, put);
+      newDataIdx = replace(
         dataIdx!,
         gone,
         put.map((p) => ({ at: p.at, value: p.r })),
@@ -540,7 +551,8 @@ export class RowPipeline<T> {
       modes,
       dataIdx: newDataIdx,
     };
-    return { source: newSource, data: newData, idx: newSrcIdx, counted };
+    const noneDeleted = !!ps.noneDeleted && list.every((n) => n.state !== 'deleted');
+    return { source: newSource, data: newData, idx: newSrcIdx, counted, noneDeleted };
   }
 
   /**
@@ -764,8 +776,8 @@ export class RowPipeline<T> {
             e.modes!,
           );
           const gone = [...out].sort((a, b) => a - b);
-          e.sorted = rebuild(e.sorted, gone, put);
-          e.sortedIdx = rebuild(
+          e.sorted = replace(e.sorted, gone, put);
+          e.sortedIdx = replace(
             e.sortedIdx!,
             gone,
             put.map((q) => ({ at: q.at, value: q.r })),
@@ -829,28 +841,49 @@ export class RowPipeline<T> {
     this.grouped = cache;
 
     // the rows as drawn, numbered as `compute` numbers them (group and total rows 0)
-    const rows: RowNode<T>[] = [];
-    const rowNumbers: number[] = [];
+    // group rows (g), rows under them (their number) and total rows (t), in order
+    let size = 0;
+    const shapes: Array<string | number> = [];
+    const measure = (list: GroupEntry<T>[]) => {
+      for (const e of list) {
+        size += e.total ? 2 : 1;
+        shapes.push('g');
+        if (e.row.expanded) {
+          if (e.children) measure(e.children);
+          else {
+            const n = (e.sorted ?? e.nodes).length;
+            size += n;
+            shapes.push(n);
+          }
+        }
+        if (e.total) shapes.push('t');
+      }
+    };
+    measure(cache.top);
+    const shape = shapes.join(' ');
+    // groups as long as they were: the same numbers
+    const known = cache.numbered?.shape === shape ? cache.numbered.rowNumbers : null;
+    const rowNumbers = known ?? new Array<number>(size).fill(0);
+    // at its full length from the start: growing it copies the list again and again
+    const rows = new Array<RowNode<T>>(size);
+    let at = 0;
     let no = 0;
     const emit = (list: GroupEntry<T>[]) => {
       for (const e of list) {
-        rows.push(e.row);
-        rowNumbers.push(0);
+        rows[at++] = e.row;
         if (e.row.expanded) {
           if (e.children) emit(e.children);
-          else
-            for (const n of e.sorted ?? e.nodes) {
-              rows.push(n);
-              rowNumbers.push(++no);
-            }
+          else {
+            const shown = e.sorted ?? e.nodes;
+            if (!known) for (let i = 0; i < shown.length; i++) rowNumbers[at + i] = ++no;
+            for (let i = 0; i < shown.length; i++) rows[at++] = shown[i];
+          }
         }
-        if (e.total) {
-          rows.push(e.total);
-          rowNumbers.push(0);
-        }
+        if (e.total) rows[at++] = e.total;
       }
     };
     emit(cache.top);
+    cache.numbered = { shape, rowNumbers };
     const leaves = cache.deleted
       ? newSource.filter((n) => n.state !== 'deleted')
       : newSource.slice();

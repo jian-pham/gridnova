@@ -258,7 +258,8 @@ export function drawChart(
     width,
     height,
     viewBox: `0 0 ${width} ${height}`,
-    role: 'img',
+    // a legend that toggles series holds buttons, which an image cannot
+    role: legendToggle ? 'group' : 'img',
   });
   const fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   // a series keeps its color when others are hidden

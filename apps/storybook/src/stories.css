@@ -98,7 +98,7 @@
   --gn-font-size: var(--sb-font-size, 13px);
 }
 .sb-negative {
-  color: #dc2626;
+  color: light-dark(#dc2626, #f87171);
 }
 .sb-card {
   display: flex;

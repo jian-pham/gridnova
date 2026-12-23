@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { type IndexEntry, watchErrors } from './support';
+import { contentOf, type IndexEntry, openContent, watchErrors } from './support';
 
 // the story list of the static build the tests run against
 const indexFile = fileURLToPath(
@@ -20,13 +20,11 @@ test('the build has stories', () => {
 });
 
 for (const story of stories) {
-  test(`${story.title} / ${story.name} renders a grid`, async ({ page }) => {
+  test(`${story.title} / ${story.name} renders`, async ({ page }) => {
     const errors = watchErrors(page);
-    await page.goto(`/iframe.html?id=${story.id}&viewMode=story`);
-    const roots = page.locator('.gn-root');
-    await expect(roots.first()).toBeVisible();
-    await expect(page.locator('.gn-root .gn-cell').first()).toBeVisible();
-    // a grid of real size: jsdom passed grids of height 0
+    await openContent(page, story);
+    const roots = page.locator(contentOf(story).root);
+    // content of real size: jsdom passed grids of height 0
     const sizes = await roots.evaluateAll((els) =>
       els.map((e) => {
         const r = e.getBoundingClientRect();
@@ -35,7 +33,7 @@ for (const story of stories) {
     );
     expect(
       sizes.some((s) => s.width > 200 && s.height > 50),
-      `a grid larger than 200x50, got ${JSON.stringify(sizes)}`,
+      `content larger than 200x50, got ${JSON.stringify(sizes)}`,
     ).toBe(true);
     // let timers, observers and async loads of the story run
     await page.waitForTimeout(300);
