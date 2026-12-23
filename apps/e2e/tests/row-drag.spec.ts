@@ -146,7 +146,12 @@ test.describe('row drag', () => {
     });
   }
 
-  test('the tree marker moves through each place once, and stays on', async ({ page }) => {
+  test('the tree marker moves through each place once, and stays on', async ({
+    page,
+    browserName,
+  }) => {
+    // a mouse move per pixel: 13 s alone in WebKit, over 30 s with every worker busy
+    test.slow(browserName === 'webkit');
     const errors = watchErrors(page);
     const grid = await openStory(page, TREE);
     await recordMarker(grid);
