@@ -135,6 +135,94 @@ describe('tooltips', () => {
     expect(tip()).toBeNull();
   });
 
+  it('takes the user to the first cell the server refused, with its message', async () => {
+    const outside = document.body.appendChild(document.createElement('button'));
+    outside.focus();
+    grid = make({ editable: true, pagination: true, pageSize: 1 });
+    grid.setValue(1, 'name', 'Al');
+    grid.setValue(2, 'note', 'x');
+    const errors = [
+      { rowId: 'gone', colId: 'name', message: 'Not displayed' },
+      { rowId: 2, colId: 'note', message: 'Note refused' },
+      { rowId: 1, colId: 'name', message: 'Name refused' },
+    ];
+    // the first in the answer that can be shown, on another page
+    expect((await grid.save(() => ({ errors }))).reason).toBe('server');
+    vi.advanceTimersByTime(50);
+    expect(grid.getFocusedCell()).toMatchObject({ rowId: '2', colId: 'note' });
+    expect(tip()!.textContent).toBe('Note refused');
+    expect(tip()!.classList.contains('gn-tooltip-error')).toBe(true);
+    expect(document.activeElement).not.toBe(outside);
+
+    // left where the user is
+    grid.setFocusedCell(0, 'qty');
+    expect(tip()).toBeNull();
+    outside.focus();
+    await grid.save(() => ({ errors }), { focus: false });
+    vi.advanceTimersByTime(50);
+    expect(grid.getFocusedCell()?.colId).toBe('qty');
+    expect(tip()).toBeNull();
+    expect(document.activeElement).toBe(outside);
+
+    // the user went elsewhere while the server was thinking: the keyboard stays there
+    const other = document.body.appendChild(document.createElement('input'));
+    await grid.save(() => {
+      other.focus();
+      return { errors };
+    });
+    expect(document.activeElement).toBe(other);
+    outside.remove();
+    other.remove();
+  });
+
+  it('goes on to the next error when one is corrected, not after other edits', () => {
+    grid = make({ editable: true });
+    grid.showErrors([
+      { rowId: 2, colId: 'qty', message: 'Too many' },
+      { rowId: 1, message: 'Changed by somebody else' },
+      { rowId: 1, colId: 'note', message: 'Too short' },
+    ]);
+    const type = (text: string, key: string) => {
+      const f = grid.getFocusedCell()!;
+      grid.startEditing(f.rowIndex, f.colIndex);
+      const input = host.querySelector<HTMLInputElement>('.gn-editor input, input.gn-editor')!;
+      input.value = text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      vi.advanceTimersByTime(50);
+    };
+    const at = () => `${grid.getFocusedCell()?.rowId}:${grid.getFocusedCell()?.colId}`;
+    type('3', 'Enter');
+    expect([at(), tip()!.textContent]).toEqual(['1:name', 'Changed by somebody else']);
+    type('Al', 'Tab');
+    expect([at(), tip()!.textContent]).toEqual(['1:note', 'Too short']);
+    // unchanged, so still wrong: Enter goes down as always
+    grid.startEditing(0, 1);
+    type('short', 'Enter');
+    expect(at()).toBe('2:note');
+    type('other', 'Tab');
+    expect(at()).toBe('2:qty');
+    grid.setFocusedCell(0, 'note');
+    type('long enough', 'Enter');
+    expect(at()).toBe('2:note');
+    expect(tip()).toBeNull();
+  });
+
+  it('showErrors marks cells for a save of your own; a row error shows on its first cell', () => {
+    grid = make({ editable: true });
+    grid.showErrors([
+      { rowId: 2, message: 'Changed by somebody else' },
+      { rowId: 1, colId: 'note', message: 'Too short' },
+    ]);
+    vi.advanceTimersByTime(50);
+    expect(grid.getFocusedCell()).toMatchObject({ rowId: '2', colId: 'name' });
+    expect(tip()!.textContent).toBe('Changed by somebody else');
+    expect(cell(0, 'note').getAttribute('aria-invalid')).toBe('true');
+    // editing the cell settles it
+    grid.setValue(1, 'note', 'longer');
+    expect(cell(0, 'note').hasAttribute('aria-invalid')).toBe(false);
+  });
+
   it('hides on mousedown and while editing, and has no tooltip without the option', () => {
     grid = make({ tooltipDelay: 0, editable: true });
     hover(cell(0, 'name'));

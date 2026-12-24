@@ -2,6 +2,7 @@ import type {
   CellRange,
   CellValueChange,
   RowNode,
+  CellError,
   ValidationError,
   ValidationMode,
   ValueSource,
@@ -27,6 +28,9 @@ export interface CellUpdate<T> {
 export class EditService<T> {
   /** Columns' `asyncValidator` checks. */
   readonly async: AsyncValidation<T>;
+
+  /** The errors the user was taken to, which are gone through one after the other. */
+  private toSettle: readonly CellError[] = [];
 
   constructor(private readonly g: GridCore<T>) {
     this.async = new AsyncValidation(g);
@@ -357,6 +361,8 @@ export class EditService<T> {
     const wholeRow = !!this.g.opts.validateRowOnEdit;
     const columns = this.g.columns.all.filter((col) => col.isData);
     for (const [node, ids] of changed) {
+      // what was said about the row as a whole was about its old values
+      if (node.errors) delete node.errors._row;
       if (wholeRow) {
         const errors = this.validateRow(node.data);
         node.errors = Object.keys(errors).length ? errors : undefined;
@@ -461,18 +467,62 @@ export class EditService<T> {
       }
     }
     g.renderer.invalidate();
-    if (errors.length && options.focus !== false) {
-      const first = errors.find((e) => e.rowIndex >= 0);
-      const ci = first ? g.columns.displayed.findIndex((c) => c.colId === first.colId) : -1;
-      const node = first && g.rows.get(first.rowId);
-      const ri = node ? g.view.reveal(node) : -1;
-      if (ri >= 0 && ci >= 0) {
-        g.select.setFocus({ rowIndex: ri, colIndex: ci }, false);
-        // say why, not only where
-        g.tooltip.showErrorAt(ri, ci);
-      }
-    }
+    this.toSettle = options.focus === false ? [] : errors;
+    this.revealError(this.toSettle);
     return errors;
+  }
+
+  /**
+   * Marks the cells that a server refused with its messages, until they are edited or checked
+   * again. An error without a column is on the row as a whole. Whether the focus went to one.
+   */
+  showErrors(errors: readonly CellError[], focus = true): boolean {
+    const { g } = this;
+    for (const e of errors) {
+      const node = g.rows.get(String(e.rowId));
+      if (node) (node.errors ??= {})[e.colId ?? '_row'] = e.message;
+    }
+    g.renderer.invalidate();
+    this.toSettle = focus ? errors : [];
+    return this.revealError(this.toSettle);
+  }
+
+  /**
+   * After the user edited a cell: when that settled an error they were taken to, goes on to
+   * the first one left. False when it did not, so the focus moves as after any edit.
+   */
+  nextError(node: RowNode<T>, colId: string): boolean {
+    const { g } = this;
+    const left = this.toSettle.filter(
+      (e) => g.rows.get(String(e.rowId))?.errors?.[e.colId ?? '_row'],
+    );
+    const settled = this.toSettle.some(
+      (e) =>
+        String(e.rowId) === node.id &&
+        (e.colId === undefined || e.colId === colId) &&
+        !left.includes(e),
+    );
+    this.toSettle = left;
+    return settled && this.revealError(left);
+  }
+
+  /**
+   * Takes the focus to the first error whose row is displayed, on another page too, and says
+   * why there. An error of the row as a whole, or of a hidden column, shows on the first cell.
+   */
+  private revealError(errors: readonly CellError[]): boolean {
+    const { g } = this;
+    for (const e of errors) {
+      const node = g.rows.get(String(e.rowId));
+      const rowIndex = node ? g.view.reveal(node) : -1;
+      if (rowIndex < 0) continue;
+      const at = g.columns.displayed.findIndex((c) => c.colId === e.colId);
+      const colIndex = at < 0 ? g.firstDataCol() : at;
+      g.select.setFocus({ rowIndex, colIndex }, false);
+      g.tooltip.showErrorAt(rowIndex, colIndex, at < 0 ? e.message : undefined);
+      return true;
+    }
+    return false;
   }
 
   // ------------------------------------------------------------ undo / redo

@@ -175,6 +175,52 @@ export const Save: StoryObj = {
     }),
 };
 
+export const FirstError: StoryObj = {
+  name: 'Go to the first error',
+  parameters: params(
+    'Three rows wait to be saved, further down than you see, and the pretend server has at most 100 of each product. Press Save: the grid goes to the first cell that was refused and says why. Type a smaller number and press Enter: it goes on to the next one, until none is left. Then save again. "Own save" shows errors of a save that does not go through grid.save(), one of them about a whole row.',
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const grid = s.grid<Row>({
+        columns,
+        rowData: makeOrders(60),
+        getRowId: (r) => r.id,
+        editable: true,
+        statusColumn: true,
+        onSave: async ({ rows }) => {
+          await delay(400);
+          return {
+            errors: rows
+              .filter((r) => Number(r.qty) > 100)
+              .map((r) => ({
+                rowId: r.id,
+                colId: 'qty',
+                message: `Only 100 in stock, ${r.qty} ordered`,
+              })),
+          };
+        },
+      });
+      for (const [id, qty] of [
+        [25, 500],
+        [32, 250],
+        [40, 120],
+      ])
+        grid.setValue(id, 'qty', qty);
+      s.button(bar, 'Save', async () => {
+        const r = await grid.save();
+        s.log(r.ok ? `saved ${r.saved}` : `refused: ${r.errors.length} error(s)`);
+      });
+      s.button(bar, 'Own save', () =>
+        grid.showErrors([
+          { rowId: 12, message: 'Somebody else changed this order' },
+          { rowId: 14, colId: 'customer', message: 'This customer is blocked' },
+        ]),
+      );
+    }),
+};
+
 export const BeforeSave: StoryObj = {
   name: 'Refuse a save',
   parameters: params(

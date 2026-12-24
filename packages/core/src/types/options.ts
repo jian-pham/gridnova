@@ -1,7 +1,7 @@
 import type { RowData } from './common';
 import type { CellRendererResult, CellStyle, ColumnDef, ValidationMode } from './column';
 import type { CellMenuParams, HeaderGroupMenuParams, HeaderMenuParams, MenuItem } from './menu';
-import type { ChangeSet, GroupInfo, RowNode, SaveRow } from './row';
+import type { CellError, ChangeSet, GroupInfo, RowNode, SaveRow } from './row';
 import type { GridState, StatePersistOptions } from './state';
 import type { DataSource, ViewportSource } from './server';
 import type { PivotConfig, PivotDrillDownParams } from './pivot';
@@ -1007,8 +1007,11 @@ export interface SavePayload<T = RowData> extends ChangeSet<T> {
 export interface SaveResponse<T = RowData> {
   /** Values to write back into rows after saving, e.g. ids the server created. */
   updates?: Array<{ rowId: string | number; values: Partial<T> }>;
-  /** Server-side validation errors. When present nothing is committed. */
-  errors?: Array<{ rowId: string | number; colId?: string; message: string }>;
+  /**
+   * Server-side validation errors. When present nothing is committed, the cells are marked
+   * and the first one gets the focus, with its message in a tooltip.
+   */
+  errors?: CellError[];
 }
 
 export type SaveHandler<T = RowData> = (

@@ -44,8 +44,10 @@ export class Tooltip<T> {
     // an invalid cell tells its message when the keyboard reaches it
     g.events.on('focusChanged', () => {
       const f = g.selection.focus;
-      if (!f || g.root.ownerDocument.activeElement !== g.grid) return;
-      const cell = g.body.visibleCell(f.rowIndex, f.colIndex);
+      if (!f) return;
+      // with the keyboard elsewhere only the tooltip of the cell left behind goes
+      const here = g.root.ownerDocument.activeElement === g.grid;
+      const cell = here ? g.body.visibleCell(f.rowIndex, f.colIndex) : null;
       const content = cell && this.contentOf(cell);
       if (cell && content?.error) this.show(cell, content);
       else if (this.anchor && !this.anchor.isConnected) this.hide();
@@ -163,16 +165,17 @@ export class Tooltip<T> {
   /**
    * Shows the message of the invalid cell the grid just took the user to, as after a refused
    * save, when the keyboard is not in the grid (the save button has it). Waits a frame:
-   * scrolling to the cell would hide a tooltip shown earlier.
+   * scrolling to the cell would hide a tooltip shown earlier. `text` is a message that is not
+   * the cell's own, such as one about the whole row.
    */
-  showErrorAt(rowIndex: number, colIndex: number): void {
+  showErrorAt(rowIndex: number, colIndex: number, text?: string): void {
     const { g } = this;
     requestAnimationFrame(() => {
       const f = g.selection.focus;
       // the user moved on in the meantime
       if (g.destroyed || f?.rowIndex !== rowIndex || f.colIndex !== colIndex) return;
       const cell = g.body.visibleCell(rowIndex, colIndex);
-      const content = cell && this.contentOf(cell);
+      const content = cell && (text ? { text, error: true } : this.contentOf(cell));
       if (cell && content?.error) this.show(cell, content);
     });
   }
