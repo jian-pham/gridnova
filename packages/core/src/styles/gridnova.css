@@ -1470,7 +1470,26 @@
   visibility: hidden;
 }
 
+/* from the top of the cell, not 1px over it: in the first row that line is under the header.
+   `:where` leaves the height to the editors that grow with their content */
+:where(.gn-cell-row-editing) > .gn-editor:where(:not(.gn-editor-checkbox)) {
+  height: calc(100% + 1px);
+  /* the text on the line of the cells that are only read */
+  padding-bottom: 1px;
+}
+
+.gn-cell-row-editing > :is(.gn-editor-date, .gn-editor-time) {
+  padding-bottom: 1px;
+}
+
+/* as a block: on a text line it would stand 1px lower */
+.gn-cell-row-editing > :is(.gn-editor-date, .gn-editor-time) > input {
+  display: block;
+}
+
 .gn-cell-row-editing > .gn-editor:not(.gn-editor-checkbox) {
+  top: 0;
+  min-height: calc(100% + 1px);
   border-width: 1px;
   border-color: var(--gn-border-strong);
   border-radius: 2px;
@@ -1487,8 +1506,10 @@
   border-color: var(--gn-invalid);
 }
 
-/* the focused editor of the row, when the layer draws its border and ring */
+/* the focused editor of the row, when the layer draws its border and ring. Its own border stays
+   1px wide, or the text would move when the focus comes and goes */
 .gn-cell-row-editing > .gn-editor.gn-editor-ringed:not(.gn-editor-checkbox) {
+  border-width: 1px;
   border-color: transparent;
   box-shadow: none;
 }

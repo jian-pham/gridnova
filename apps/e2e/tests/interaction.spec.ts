@@ -387,6 +387,35 @@ test.describe('editor ring', () => {
     await page.keyboard.press('Escape');
     await expect(grid.locator('.gn-editor-ring')).toHaveCount(0);
   });
+
+  test('shows the whole border of the editors in the first row, and keeps their text still', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, 'editing--editing', { editType: 'row' });
+    const customer = cell(grid, 0, await colIndex(grid, 'Customer'));
+    await customer.dblclick();
+    const editor = customer.locator('.gn-editor');
+    const qty = cell(grid, 0, await colIndex(grid, 'Qty')).locator('.gn-editor');
+    await expect(editor).toHaveClass(/gn-editor-ringed/);
+
+    const headerBox = await box(grid.locator('.gn-header').first());
+    const qb = await box(qty);
+    const cb = await box(qty.locator('xpath=..'));
+    expect(qb.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height - 0.1);
+    expect(Math.abs(qb.y + qb.height - (cb.y + cb.height))).toBeLessThan(0.1);
+
+    // where the text starts: the border and the padding
+    const inset = () =>
+      editor.evaluate((e) => {
+        const s = getComputedStyle(e);
+        return parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft);
+      });
+    const focused = await inset();
+    await qty.focus();
+    await expect(editor).not.toHaveClass(/gn-editor-ringed/);
+    expect(await inset()).toBe(focused);
+    await page.keyboard.press('Escape');
+  });
 });
 
 test.describe('drop-downs', () => {
