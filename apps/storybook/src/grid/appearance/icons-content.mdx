@@ -39,6 +39,17 @@ createGrid(el, {
 });
 ```
 
+## Required icon in the header
+
+<Canvas of={Stories.RequiredIcon} />
+
+```ts
+createGrid(el, {
+  columns: [{ field: 'customer', required: true }],
+  icons: { required: '<svg viewBox="0 0 24 24">…</svg>' }, // unset: *
+});
+```
+
 ## Markup and functions
 
 Other markup (an icon font, an image, a colored SVG wrapped in a `span`) is put in the page as

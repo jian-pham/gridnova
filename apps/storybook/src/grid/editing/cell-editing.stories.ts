@@ -99,6 +99,7 @@ export const PerCell: StoryObj = {
 
 // which columns are required, their mark and the way to edit, as controls
 const requiredControls = mergeControls(
+  requiredIconControl,
   controlsFor('ColumnDef', ['required'], {
     prefix: 'customer.',
     category: 'Customer column',
@@ -109,7 +110,6 @@ const requiredControls = mergeControls(
     category: 'Qty column',
     args: { 'qty.required': true },
   }),
-  requiredIconControl,
   controlsFor('GridOptions', ['editType'], { args: { editType: 'cell' } }),
 );
 

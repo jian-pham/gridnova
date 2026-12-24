@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
+import { REQUIRED_ICONS } from '../../docs/requiredIcon';
 import { makeOrders, mount, orderColumns, params, STATUSES, type Row } from '../../support';
 
 // The guide is icons-content.mdx; these are the demos it shows.
@@ -30,6 +31,38 @@ export const Basic: StoryObj = {
           required: svg('M12 4v16M5 8l14 8M19 8L5 16'),
         },
       });
+    }),
+};
+
+export const RequiredIcon: StoryObj = {
+  name: 'Required icon in the header',
+  parameters: params(
+    'icons.required is the mark in the header of a column with required: true, here Customer and Qty. One grid for each kind: the * of the grid, an SVG in the color of the mark, and markup.',
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      const cols = s.columns();
+      for (const [name, required] of Object.entries(REQUIRED_ICONS)) {
+        const box = document.createElement('div');
+        const title = document.createElement('p');
+        title.textContent = name;
+        box.append(title);
+        cols.append(box);
+        s.grid<Row>(
+          {
+            columns: [
+              { field: 'code', header: 'Order', width: 110, editable: false },
+              { field: 'customer', header: 'Customer', width: 130, required: true },
+              { field: 'qty', header: 'Qty', width: 80, type: 'number', required: true },
+            ],
+            rowData: makeOrders(5),
+            getRowId: (r) => r.id,
+            editable: true,
+            icons: required ? { required } : {},
+          },
+          { parent: box, height: 230 },
+        );
+      }
     }),
 };
 

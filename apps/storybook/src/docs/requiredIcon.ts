@@ -2,7 +2,8 @@
 import type { ArgTypes } from '@storybook/html-vite';
 import type { IconSpec } from 'gridnova';
 
-const ICONS: Record<string, IconSpec | undefined> = {
+/** The marks to choose from, by the name shown. */
+export const REQUIRED_ICONS: Record<string, IconSpec | undefined> = {
   '* (default)': undefined,
   'SVG star':
     '<svg viewBox="0 0 24 24" stroke="black" stroke-width="3"><path d="M12 4v16M5 8l14 8M19 8L5 16"/></svg>',
@@ -18,7 +19,7 @@ export const requiredIconControl: { argTypes: ArgTypes; args: Record<string, unk
       name: NAME,
       description: 'The mark of a required column, in its header and its row form label.',
       control: { type: 'select' },
-      options: Object.keys(ICONS),
+      options: Object.keys(REQUIRED_ICONS),
       table: { category: 'GridOptions', type: { summary: 'IconSpec' } },
     },
   },
@@ -27,6 +28,6 @@ export const requiredIconControl: { argTypes: ArgTypes; args: Record<string, unk
 
 /** The `icons` option chosen in the control. */
 export function requiredIcon(args: Record<string, unknown>): { required?: IconSpec } {
-  const required = ICONS[String(args[NAME])];
+  const required = REQUIRED_ICONS[String(args[NAME])];
   return required ? { required } : {};
 }
