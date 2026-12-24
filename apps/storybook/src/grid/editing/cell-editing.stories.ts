@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef } from 'gridnova';
-import { controlsFor, gridArgs } from '../../docs/controls';
+import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
+import { requiredIcon, requiredIconControl } from '../../docs/requiredIcon';
 import { makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is cell-editing.mdx; these are the demos it shows.
@@ -93,6 +94,55 @@ export const PerCell: StoryObj = {
         rowData: makeOrders(100),
         getRowId: (r) => r.id,
       });
+    }),
+};
+
+// which columns are required, their mark and the way to edit, as controls
+const requiredControls = mergeControls(
+  controlsFor('ColumnDef', ['required'], {
+    prefix: 'customer.',
+    category: 'Customer column',
+    args: { 'customer.required': true },
+  }),
+  controlsFor('ColumnDef', ['required'], {
+    prefix: 'qty.',
+    category: 'Qty column',
+    args: { 'qty.required': true },
+  }),
+  requiredIconControl,
+  controlsFor('GridOptions', ['editType'], { args: { editType: 'cell' } }),
+);
+
+export const Required: StoryObj = {
+  name: 'Required columns',
+  ...requiredControls,
+  parameters: params(
+    'Customer and Qty are required: their headers carry a mark. Clear one of them and press Enter: the editor stays open and says why. Add row puts in an empty row, Check all marks what is missing in it. In Controls, choose the required columns, the mark, and editType form to see the mark in the row form.',
+    [{ 'qty.required': false, 'icons.required': 'SVG star' }, { editType: 'form' }],
+  ),
+  render: (args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const grid = s.grid<Row>({
+        ...gridArgs(args),
+        columns: columns.map((c) =>
+          'field' in c && (c.field === 'customer' || c.field === 'qty')
+            ? { ...c, ...argsWith(args, `${c.field}.`) }
+            : c,
+        ),
+        rowData: makeOrders(50),
+        getRowId: (r) => r.id,
+        editable: true,
+        newRowPosition: 'top',
+        icons: requiredIcon(args),
+      });
+      let next = 1000;
+      s.button(bar, '+ Add row', () => {
+        next++;
+        grid.addRows([{ id: next, code: `NEW-${next}` }], { focus: true });
+      });
+      s.button(bar, 'Check all', () => s.log(`${grid.validate().length} value(s) missing`));
+      grid.on('validationError', (e) => s.log(`validationError ${e.colId}: ${e.message}`));
     }),
 };
 

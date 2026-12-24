@@ -13,7 +13,7 @@ import { isBlank, toDate, toDateInputValue } from '../utils/value';
 import { PANES } from './Frame';
 import { appendContent, checkbox } from './CellView';
 import { filterKind } from './filterOps';
-import { addIcon } from './icons';
+import { addIcon, addRequiredMark } from './icons';
 import { clear, el } from './elements';
 import { createSelect } from './Select';
 
@@ -281,7 +281,10 @@ export class HeaderView<T> {
       const custom = own ? own(col) : namedHeader(g, col);
       if (custom === undefined || custom === null) label.textContent = col.header;
       else appendContent(g, label, custom, cell);
-      if (col.def.required) el('span', 'gn-required', cell).textContent = '*';
+      if (col.def.required) {
+        cell.setAttribute('aria-required', 'true');
+        addRequiredMark(g, cell);
+      }
       const mark = this.sortMark(cell, col);
       if (mark) cell.appendChild(mark);
       if (g.view.isSortable(col)) cell.classList.add('gn-sortable');

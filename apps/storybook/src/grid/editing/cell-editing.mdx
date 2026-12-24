@@ -51,6 +51,24 @@ may be a function of the cell, so one row can be locked while the others stay op
 { field: 'qty', type: 'number', editable: (p) => p.row.status !== 'shipped' }
 ```
 
+## Required columns
+
+`required: true` on a column puts a mark in its header and refuses a blank value. `icons.required`
+replaces the `*` for the whole grid, see
+[Icons & custom content](?path=/docs/data-grid-appearance-icons-custom-content--docs).
+
+<Canvas of={Stories.Required} />
+<Controls of={Stories.Required} />
+
+```ts
+createGrid(el, {
+  columns: [{ field: 'customer', required: true }],
+  icons: { required: '<svg viewBox="0 0 24 24">…</svg>' }, // unset: *
+});
+```
+
+The other checks are in [Validation](?path=/docs/data-grid-editing-validation--docs).
+
 ## Cancel or change an edit
 
 `beforeEdit` fires before an editor opens; `e.cancel()` keeps it closed.
@@ -117,12 +135,12 @@ committed; see [Change tracking & saving](?path=/docs/data-grid-editing-change-t
 
 <ApiTable
   of="GridOptions"
-  pick={['editable', 'editType', 'newRowPosition', 'hideDeletedRows', 'confirmDelete']}
+  pick={['editable', 'editType', 'newRowPosition', 'hideDeletedRows', 'confirmDelete', 'icons']}
 />
 
 ### Column options
 
-<ApiTable of="ColumnDef" pick={['editable', 'editor']} />
+<ApiTable of="ColumnDef" pick={['editable', 'editor', 'required']} />
 
 ### Methods
 

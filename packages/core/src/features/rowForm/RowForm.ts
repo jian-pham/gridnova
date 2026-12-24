@@ -12,6 +12,7 @@ import type { CellUpdate } from '../../services/EditService';
 import { normalizeOptions } from '../../model/ColumnModel';
 import { cloneRow, toDate, toDateInputValue } from '../../utils/value';
 import { el, placeFixed } from '../../ui/elements';
+import { addRequiredMark } from '../../ui/icons';
 import { createSelect } from '../../ui/Select';
 import { editorField, usesColumnEditor } from './editor';
 import { listedIds, planSections, sectionElement, spanOf } from './layout';
@@ -305,7 +306,7 @@ export class RowForm<T> implements FeatureService {
     const label = el('span', 'gn-field-label', wrap);
     label.textContent = col.header;
     label.id = `${id}-label`;
-    if (col.def.required) el('span', 'gn-required', label).textContent = '*';
+    if (col.def.required) addRequiredMark(g, label);
     const errorId = `${id}-error`;
     if (own) {
       wrap.classList.add('gn-field-own');

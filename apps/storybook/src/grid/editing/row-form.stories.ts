@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { ColumnDef, RowFormLayout } from 'gridnova';
 import { argsWith, controlsFor, gridArgs, mergeControls } from '../../docs/controls';
+import { requiredIcon, requiredIconControl } from '../../docs/requiredIcon';
 import { delay, makeOrders, mount, orderColumns, params, type Row } from '../../support';
 
 // The guide is row-form.mdx; these are the demos it shows.
@@ -24,14 +25,15 @@ const tryControls = mergeControls(
     category: 'form (layout)',
     args: { 'form.columns': 2 },
   }),
+  requiredIconControl,
 );
 
 export const TryIt: StoryObj = {
   name: 'Try it',
   ...tryControls,
   parameters: params(
-    'Change the options in Controls, then press Enter on a row, or use Add in form. form.columns is the number of fields per line, 1 to 4.',
-    [{ editType: 'cell', 'form.columns': 4 }],
+    'Change the options in Controls, then press Enter on a row, or use Add in form. form.columns is the number of fields per line, 1 to 4; icons.required is the mark of Customer, which is required.',
+    [{ editType: 'cell', 'form.columns': 4 }, { 'icons.required': 'SVG star' }],
   ),
   render: (args, ctx) =>
     mount(ctx, (s) => {
@@ -39,6 +41,7 @@ export const TryIt: StoryObj = {
       const grid = s.grid<Row>({
         ...gridArgs(args),
         form: argsWith(args, 'form.') as RowFormLayout,
+        icons: requiredIcon(args),
         columns,
         rowData: makeOrders(100),
         getRowId: (r) => r.id,

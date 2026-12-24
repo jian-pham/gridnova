@@ -10,6 +10,7 @@ export const ICON_VARS: Record<GridIconName, string> = {
   indeterminate: '--gn-icon-minus',
   empty: '--gn-icon-empty',
   filter: '--gn-icon-filter',
+  required: '--gn-icon-required',
 };
 
 /**
@@ -47,4 +48,13 @@ export function addIcon<T>(g: GridCore<T>, host: HTMLElement, name: GridIconName
   host.classList.add('gn-has-icon', `gn-has-icon-${name}`);
   host.appendChild(icon);
   return true;
+}
+
+/** The mark of a required column, in its header and its row form label: `*` or `icons.required`. */
+export function addRequiredMark<T>(g: GridCore<T>, parent: HTMLElement): void {
+  const mark = document.createElement('span');
+  mark.className = 'gn-required';
+  if (!g.opts.icons?.required) mark.textContent = '*';
+  else if (!addIcon(g, mark, 'required')) mark.classList.add('gn-required-mask');
+  parent.appendChild(mark);
 }
