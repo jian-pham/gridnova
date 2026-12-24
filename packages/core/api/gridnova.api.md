@@ -281,6 +281,13 @@ export interface CellEditor {
 }
 
 // @public
+export interface CellError {
+    colId?: string;
+    message: string;
+    rowId: string | number;
+}
+
+// @public
 export interface CellFormat {
     align?: 'left' | 'center' | 'right';
     background?: string;
@@ -1822,6 +1829,7 @@ export class Grid<T = RowData> {
     runAgentTool(name: string, input: unknown, options?: AgentToolOptions): Promise<AgentToolResult>;
     save(handler?: SaveHandler<T>, options?: {
         validate?: boolean;
+        focus?: boolean;
     }): Promise<SaveResult>;
     scrollToRow(rowIndex: number): void;
     selectAll(): void;
@@ -1862,6 +1870,9 @@ export class Grid<T = RowData> {
     setSortModel(sort: SortItem[]): void;
     setState(state: GridState): void;
     setValue(rowId: string | number, colId: string, value: unknown): void;
+    showErrors(errors: readonly CellError[], options?: {
+        focus?: boolean;
+    }): void;
     showRows(ids?: Array<string | number>): void;
     smartPaste(options?: SmartPasteOptions): Promise<SmartPasteResult>;
     startEditing(rowIndex?: number, colIndex?: number): boolean;
@@ -3255,11 +3266,7 @@ export interface SavePayload<T = RowData> extends ChangeSet<T> {
 
 // @public
 export interface SaveResponse<T = RowData> {
-    errors?: Array<{
-        rowId: string | number;
-        colId?: string;
-        message: string;
-    }>;
+    errors?: CellError[];
     updates?: Array<{
         rowId: string | number;
         values: Partial<T>;

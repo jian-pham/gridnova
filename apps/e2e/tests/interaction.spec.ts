@@ -282,6 +282,31 @@ test.describe('editing', () => {
   });
 });
 
+test('a refused save goes to the first error, says why, and is ready to type', async ({ page }) => {
+  const grid = await openStory(page, 'data-grid-editing-change-tracking-saving--first-error');
+  const qty = (id: number) => grid.locator(`[data-row-id="${id}"] [data-col-id="qty"]`);
+  const tip = grid.locator('.gn-tooltip.gn-tooltip-error');
+  const save = page.getByRole('button', { name: 'Save', exact: true });
+  await save.click();
+  await expect(tip).toHaveText('Only 100 in stock, 500 ordered');
+  await expect(qty(25)).toBeInViewport();
+  const tb = await box(tip);
+  const cb = await box(qty(25));
+  expect(Math.abs(tb.y - (cb.y + cb.height))).toBeLessThan(cb.height * 2);
+  await page.keyboard.type('50');
+  await page.keyboard.press('Enter');
+  // corrected: on to the next one, without saving in between
+  await expect(tip).toHaveText('Only 100 in stock, 250 ordered');
+  await page.keyboard.type('60');
+  await page.keyboard.press('Enter');
+  await expect(tip).toHaveText('Only 100 in stock, 120 ordered');
+  await page.keyboard.type('70');
+  await page.keyboard.press('Enter');
+  await expect(tip).toBeHidden();
+  await save.click();
+  await expect(page.locator('.sb-log')).toContainText('saved 3');
+});
+
 test.describe('editor ring', () => {
   test('lies over the header and the pinned columns, and is cut where the cell scrolls under', async ({
     page,

@@ -1,4 +1,4 @@
-import type { RowNode, SaveHandler, SavePayload, SaveResult } from '../types';
+import type { SaveHandler, SavePayload, SaveResult } from '../types';
 import type { GridCore } from '../core/GridCore';
 
 /**
@@ -18,7 +18,10 @@ export class SaveService<T> {
     return { ...this.g.rows.getChanges(), rows: this.g.rows.getSaveData() };
   }
 
-  async save(handler?: SaveHandler<T>, options: { validate?: boolean } = {}): Promise<SaveResult> {
+  async save(
+    handler?: SaveHandler<T>,
+    options: { validate?: boolean; focus?: boolean } = {},
+  ): Promise<SaveResult> {
     const { g } = this;
     const run = handler ?? g.opts.onSave;
     if (!run) throw new Error('[gridnova] save() needs a handler or the `onSave` option');
@@ -31,10 +34,20 @@ export class SaveService<T> {
         error: new Error('save in progress'),
       };
 
+    const focus = options.focus !== false;
+    const doc = g.root.ownerDocument;
+    const from = doc.activeElement;
+    /** The keyboard goes along to the first error, unless the user went elsewhere meanwhile. */
+    const takeKeyboard = () => {
+      const now = doc.activeElement;
+      if (focus && (!now || now === doc.body || now === from))
+        g.grid.focus({ preventScroll: true });
+    };
+
     g.editing.commitQuietly();
     if (options.validate !== false) {
       const waits = g.edits.async.used;
-      let invalid = g.edits.validateAll({ onlyChanged: true, focus: !waits });
+      let invalid = g.edits.validateAll({ onlyChanged: true, focus: focus && !waits });
       if (waits) {
         // the first pass starts the async checks it needs; wait for them, then count again
         if (!invalid.length && g.edits.async.busy) {
@@ -45,9 +58,10 @@ export class SaveService<T> {
             this.setBusy(false);
           }
         }
-        invalid = g.edits.validateAll({ onlyChanged: true, focus: true });
+        invalid = g.edits.validateAll({ onlyChanged: true, focus });
       }
       if (invalid.length) {
+        takeKeyboard();
         return this.finish({
           ok: false,
           saved: 0,
@@ -67,7 +81,8 @@ export class SaveService<T> {
     try {
       const response = (await run(payload)) || {};
       if (response.errors?.length) {
-        this.showServerErrors(response.errors);
+        g.edits.showErrors(response.errors, focus);
+        takeKeyboard();
         return this.finish({
           ok: false,
           saved: 0,
@@ -89,18 +104,6 @@ export class SaveService<T> {
     } finally {
       this.setBusy(false);
     }
-  }
-
-  private showServerErrors(
-    errors: Array<{ rowId: string | number; colId?: string; message: string }>,
-  ): void {
-    const { g } = this;
-    for (const e of errors) {
-      const node: RowNode<T> | undefined = g.rows.get(String(e.rowId));
-      if (!node) continue;
-      (node.errors ??= {})[e.colId ?? '_row'] = e.message;
-    }
-    g.renderer.invalidate();
   }
 
   private setBusy(busy: boolean): void {

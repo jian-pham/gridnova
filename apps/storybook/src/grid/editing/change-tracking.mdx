@@ -73,7 +73,7 @@ const result = await grid.save(); // { ok, saved, errors, reason?, error? }
 - Invalid rows stop the save: `reason` is `'invalid'`, the cells are marked and the grid moves
   to the first one and shows its message. Running async checks are waited for first.
 - `updates` are written into the rows (ids or codes the server made) before the commit.
-- `errors` mark the cells and keep the changes: `reason` is `'server'`.
+- `errors` mark the cells and keep the changes: `reason` is `'server'`. The first one gets the focus.
 - A thrown error keeps the changes: `reason` is `'exception'`, with `error`.
 - A status chip shows while saving; `saveStart` and `saveEnd` fire around it, and `isSaving`
   is true.
@@ -83,6 +83,26 @@ The payload holds `added`, `changed` and `deleted` as well as `rows`. With a `da
 adapters in `gridnova/adapters` (`odataSource`, `restSource`, `graphqlSource`) give a ready
 save handler that sends the rows as OData requests or a `$batch`, REST calls or GraphQL
 mutations: see [Data adapters](?path=/docs/data-grid-data-data-adapters--docs).
+
+## Go to the first error
+
+A refused save takes the user to the first error, in the order of `errors`: the grid turns to its
+page and scrolls to it, the cell gets the focus and the keyboard, and the message shows in a
+tooltip. Once the user corrects it with Enter or Tab, the grid goes on to the next one, until none
+is left. The same happens when the grid's own checks stop the save. `save(handler, { focus: false })`
+only marks the cells.
+
+<Canvas of={Stories.FirstError} />
+
+An application that saves without `grid.save()` hands the errors over itself. Without `colId` an
+error is about the whole row and shows on its first cell.
+
+```ts
+grid.showErrors([
+  { rowId: 12, message: 'Somebody else changed this order' },
+  { rowId: 14, colId: 'customer', message: 'This customer is blocked' },
+]);
+```
 
 ## Refuse a save
 
@@ -112,6 +132,7 @@ what was not saved.
 
 <ApiTable of="SavePayload" />
 <ApiTable of="SaveResponse" />
+<ApiTable of="CellError" />
 <ApiTable of="SaveResult" />
 
 ### Methods
@@ -124,6 +145,7 @@ what was not saved.
     'commitChanges',
     'revertChanges',
     'save',
+    'showErrors',
     'isSaving',
   ]}
 />

@@ -68,6 +68,7 @@ import type {
   ShortcutHandler,
   ShortcutOptions,
   SortItem,
+  CellError,
   ValidationError,
   MergeArea,
   FreezePanes,
@@ -825,13 +826,29 @@ export class Grid<T = RowData> {
   /**
    * Validates the changed rows (waiting for `asyncValidator` answers), sends the changes to
    * `handler` (or the `onSave` option) and commits on success. Server errors returned by the
-   * handler are shown on their rows and nothing is committed. `options.validate: false` skips
-   * the checks. Resolves with `{ ok, saved, errors, reason }`; a save while one is running
+   * handler mark their cells and nothing is committed. The focus goes to the first cell that
+   * stopped the save, with its message in a tooltip, and on to the next one each time the user
+   * corrects one (not with `options.focus: false`).
+   * `options.validate: false` skips the checks. Resolves with `{ ok, saved, errors, reason }`; a save while one is running
    * resolves `ok: false` at once. Throws without a handler or `onSave`. Fires `beforeSave`
    * (cancelable), `saveStart` and `saveEnd`, and `changesCommitted` on success.
    */
-  save(handler?: SaveHandler<T>, options: { validate?: boolean } = {}): Promise<SaveResult> {
+  save(
+    handler?: SaveHandler<T>,
+    options: { validate?: boolean; focus?: boolean } = {},
+  ): Promise<SaveResult> {
     return this.core.saver.save(handler, options);
+  }
+
+  /**
+   * Shows the errors of a save that does not go through `save()`: marks the cells until they
+   * are edited or checked again, and (unless `focus` is false) moves the focus and the keyboard
+   * to the first one whose row is displayed, with its message in a tooltip, and on to the next
+   * one each time the user corrects one. An error without
+   * `colId` is about the whole row and shows on its first cell.
+   */
+  showErrors(errors: readonly CellError[], options: { focus?: boolean } = {}): void {
+    if (this.core.edits.showErrors(errors, options.focus !== false)) this.focus();
   }
 
   /** True while `save()` waits for its handler (or for `asyncValidator` answers before it). */

@@ -168,6 +168,16 @@ export interface ChangeSet<T = RowData> {
  */
 export type SaveRow<T = RowData> = T & { _status: 'I' | 'U' | 'D' };
 
+/** An error to show on a cell, as a save handler returns it and `showErrors` takes it. */
+export interface CellError {
+  /** Id of the row. */
+  rowId: string | number;
+  /** Id of the column. Left out: the error is about the row as a whole. */
+  colId?: string;
+  /** What the user reads. */
+  message: string;
+}
+
 /** One invalid cell, as `validate()` returns it. */
 export interface ValidationError {
   /** Id of the row. */

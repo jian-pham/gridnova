@@ -117,7 +117,8 @@ export class CellEditing<T> {
         // a typed formula is edited as its text, not its result
         value: col.getRaw(node.data),
         initialKey,
-        commit: () => this.session === session && this.stop(false),
+        commit: () =>
+          this.session === session && this.stop(false) && void g.edits.nextError(node, col.colId),
         cancel: () => this.session === session && this.stop(true),
       },
       g.registry.editors,
@@ -166,13 +167,13 @@ export class CellEditing<T> {
   private onKey(e: KeyboardEvent, session: EditSession<T>): void {
     e.stopPropagation();
     if (e.isComposing || runShortcut(this.g, e, true)) return;
-    const { rowIndex, colIndex } = session;
+    const { rowIndex, colIndex, node, col } = session;
     if (e.key === 'Escape') {
       e.preventDefault();
       this.stop(true);
     } else if (e.key === 'Enter' && !e.altKey) {
       e.preventDefault();
-      if (!this.stop(false)) return;
+      if (!this.stop(false) || this.g.edits.nextError(node, col.colId)) return;
       // a row span is one cell: Enter goes on below (or above) the whole of it
       const span = this.g.body.rowSpanAt(rowIndex, colIndex);
       const next = e.shiftKey ? (span?.[0] ?? rowIndex) - 1 : (span?.[1] ?? rowIndex) + 1;
@@ -182,7 +183,8 @@ export class CellEditing<T> {
       }
     } else if (e.key === 'Tab') {
       e.preventDefault();
-      if (this.stop(false)) this.g.select.moveTab(e.shiftKey);
+      if (this.stop(false) && !this.g.edits.nextError(node, col.colId))
+        this.g.select.moveTab(e.shiftKey);
     }
   }
 
