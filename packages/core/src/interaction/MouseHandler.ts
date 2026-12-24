@@ -25,8 +25,10 @@ export class MouseHandler<T> {
   private dragging = false;
   /** The range a fill-handle drag started from, while it lasts. */
   private fillSource: CellRange | null = null;
-  /** The row a press on a cell selects when it is released, while range selection is on. */
-  private pendingRow: { node: RowNode<T>; toggle: boolean } | null = null;
+  /** The row a Ctrl or Cmd press on a cell toggles on release, while range selection is on. */
+  private pendingToggle: RowNode<T> | null = null;
+  /** While a plain press on a cell lasts: the row selection follows the focus. */
+  private rowFollows = false;
 
   constructor(private readonly g: GridCore<T>) {}
 
@@ -71,14 +73,10 @@ export class MouseHandler<T> {
   /** Ends a range or fill drag. */
   endDrag(e: MouseEvent): void {
     this.dragging = false;
-    const pending = this.pendingRow;
-    this.pendingRow = null;
-    if (pending && !this.g.selection.isMulti) {
-      this.g.select.selectNodes([pending.node], true, pending.toggle);
-    } else if (pending && !pending.toggle) {
-      // a plain press replaces the row selection; dragged into a range, it selects no row
-      this.g.select.followFocus();
-    }
+    this.rowFollows = false;
+    const toggled = this.pendingToggle;
+    this.pendingToggle = null;
+    if (toggled && !this.g.selection.isMulti) this.g.select.selectNodes([toggled], true, true);
     this.g.select.endCheckDrag();
     if (this.fillSource) this.endFill(e);
   }
@@ -150,11 +148,15 @@ export class MouseHandler<T> {
     this.dragging = g.opts.enableRangeSelection;
     if (g.opts.rowSelection !== 'none' && !g.opts.checkboxColumn && !node.group) {
       const toggle = e.ctrlKey || e.metaKey;
-      // With range selection the press may become a drag over several cells: the row is
-      // selected on release, and only if the range is still one cell, so a dragged range
-      // does not carry the row of the cell it started on.
-      if (this.dragging) this.pendingRow = { node, toggle };
-      else g.select.selectNodes([node], true, toggle);
+      if (!this.dragging) g.select.selectNodes([node], true, toggle);
+      // a toggle waits for the release: the press may become a drag over several cells, and
+      // a range does not carry the row of the cell it started on
+      else if (toggle) this.pendingToggle = node;
+      else {
+        // at once, not on release: the row selected before must not show while the button is down
+        this.rowFollows = true;
+        g.select.followFocus();
+      }
     }
   }
 
@@ -196,9 +198,9 @@ export class MouseHandler<T> {
     if (f && f.rowIndex === hit.rowIndex && f.colIndex === hit.colIndex) return;
     g.selection.set({ rowIndex: hit.rowIndex, colIndex: hit.colIndex }, true);
     g.select.afterChange(false);
-    // a plain press replaces the row selection, and a range selects no row: drop it as soon
-    // as the drag leaves the first cell, not on release, so the old row is not shown meanwhile
-    if (this.pendingRow && !this.pendingRow.toggle && g.selection.isMulti) g.select.followFocus();
+    // a range selects no row: the row goes as soon as the drag leaves the first cell, and
+    // comes back when the drag returns to it
+    if (this.rowFollows) g.select.followFocus();
   }
 
   /**

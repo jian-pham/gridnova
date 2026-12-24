@@ -45,12 +45,34 @@ describe('row selection by clicking a cell, with range selection', () => {
     host.remove();
   });
 
-  it('selects the row when the press is released on the same cell', () => {
+  it('selects the row at the press, so the earlier row never shows under the new focus', () => {
     grid = make();
+    down(0, 0);
+    up();
     down(1, 0);
-    expect(selected()).toEqual([]); // not yet: the press may still become a drag
+    expect(selected()).toEqual([2]); // still pressed
     up();
     expect(selected()).toEqual([2]);
+  });
+
+  it('selects the pressed row again when the drag returns to its first cell', () => {
+    grid = make();
+    let target = cell(3, 1);
+    const original = document.elementFromPoint;
+    document.elementFromPoint = () => target;
+    const move = () =>
+      document.dispatchEvent(
+        new MouseEvent('mousemove', { bubbles: true, clientX: 5, clientY: 5 }),
+      );
+    down(1, 0);
+    move();
+    expect(selected()).toEqual([]);
+    target = cell(1, 0);
+    move();
+    expect(selected()).toEqual([2]);
+    up();
+    expect(selected()).toEqual([2]);
+    document.elementFromPoint = original;
   });
 
   it('selects no row when the press is dragged into a range', () => {
