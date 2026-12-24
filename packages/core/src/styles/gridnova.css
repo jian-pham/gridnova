@@ -611,6 +611,22 @@
   font-weight: 700;
 }
 
+/* icons.required: SVG is a mask, anything else is in the DOM (.gn-icon) */
+.gn-required-mask,
+.gn-required.gn-has-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.gn-required-mask::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  -webkit-mask: var(--gn-icon-required) center / contain no-repeat;
+  mask: var(--gn-icon-required) center / contain no-repeat;
+}
+
 .gn-resize {
   position: absolute;
   top: 0;
@@ -7710,6 +7726,7 @@ a.gn-file-name:hover {
   .gn-overlay::before,
   .gn-group-expand::before,
   .gn-sort::before,
+  .gn-required-mask::before,
   .gn-toggle::before,
   .gn-menu-check::before,
   .gn-menu-mixed::before,

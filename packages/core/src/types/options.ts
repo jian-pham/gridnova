@@ -64,10 +64,11 @@ export interface TreeDataOptions<T = RowData> {
 
 /**
  * Icons the grid draws itself. `sort` points up and is turned for descending,
- * unless `sortDesc` is given.
+ * unless `sortDesc` is given. `required` replaces the `*` that marks a required column in the
+ * header and the row form.
  */
 export type GridIconName =
-  'sort' | 'sortDesc' | 'toggle' | 'check' | 'indeterminate' | 'empty' | 'filter';
+  'sort' | 'sortDesc' | 'toggle' | 'check' | 'indeterminate' | 'empty' | 'filter' | 'required';
 
 /**
  * An icon from any source:

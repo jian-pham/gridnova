@@ -209,6 +209,26 @@ describe('icons', () => {
     expect(host.querySelector('.gn-sort .my-sort')).not.toBeNull();
     expect(calls).toBeGreaterThan(0);
   });
+
+  it('marks a required column with * or with icons.required', () => {
+    const columns = [{ field: 'name', required: true }, { field: 'qty' }] as const;
+    const marks = () => [...host.querySelectorAll<HTMLElement>('.gn-header-leaf .gn-required')];
+    grid = make({ columns: [...columns] });
+    expect(marks().map((m) => m.textContent)).toEqual(['*']);
+    expect(marks()[0].parentElement!.getAttribute('aria-required')).toBe('true');
+
+    grid.setOptions({ icons: { required: svg } });
+    expect(marks().map((m) => m.textContent)).toEqual(['']);
+    expect(marks()[0].classList.contains('gn-required-mask')).toBe(true);
+    expect(grid.root.style.getPropertyValue('--gn-icon-required')).toContain('data:image/svg+xml');
+
+    grid.setOptions({ icons: { required: '<i class="fa fa-asterisk"></i>' } });
+    expect(marks()[0].querySelector('.gn-icon-required i.fa-asterisk')).not.toBeNull();
+    expect(marks()[0].classList.contains('gn-required-mask')).toBe(false);
+
+    grid.setOptions({ icons: undefined });
+    expect(marks().map((m) => m.textContent)).toEqual(['*']);
+  });
 });
 
 describe('cell and row styles', () => {

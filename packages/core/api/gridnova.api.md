@@ -2285,7 +2285,7 @@ export type GridEvents<T = RowData> = {
 };
 
 // @public
-export type GridIconName = 'sort' | 'sortDesc' | 'toggle' | 'check' | 'indeterminate' | 'empty' | 'filter';
+export type GridIconName = 'sort' | 'sortDesc' | 'toggle' | 'check' | 'indeterminate' | 'empty' | 'filter' | 'required';
 
 // @public
 export interface GridModule<N extends GridModuleName = GridModuleName> {

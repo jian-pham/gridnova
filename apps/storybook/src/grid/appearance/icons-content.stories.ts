@@ -12,12 +12,12 @@ const svg = (path: string) =>
 export const Basic: StoryObj = {
   name: 'Custom icons',
   parameters: params(
-    "icons replaces the sort, filter and check icons with SVG markup of your own; SVG takes the theme's text color. Sort a column and open a filter to see them.",
+    "icons replaces the sort, filter, check and required icons with SVG markup of your own; SVG takes the theme's text color. Sort a column and open a filter to see them.",
   ),
   render: (_args, ctx) =>
     mount(ctx, (s) => {
       s.grid<Row>({
-        columns: orderColumns,
+        columns: orderColumns.map((c) => (c.field === 'customer' ? { ...c, required: true } : c)),
         rowData: makeOrders(100),
         getRowId: (r) => r.id,
         checkboxColumn: true,
@@ -27,6 +27,7 @@ export const Basic: StoryObj = {
           sortDesc: svg('M12 5v14M5 12l7 7 7-7'),
           filter: svg('M3 5h18l-7 8v6l-4-2v-4z'),
           check: svg('M5 12l5 5L20 7'),
+          required: svg('M12 4v16M5 8l14 8M19 8L5 16'),
         },
       });
     }),
