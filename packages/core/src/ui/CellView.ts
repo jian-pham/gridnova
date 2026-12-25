@@ -58,7 +58,6 @@ export function fillCell<T>(
   rowIndex: number,
 ): void {
   const classes = ['gn-cell'];
-  if (col === g.columns.displayed.at(-1)) classes.push('gn-cell-end');
   const fmt = col.isData ? g.formats.of(node, col.colId) : undefined;
   const align =
     fmt?.align ??

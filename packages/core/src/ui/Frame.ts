@@ -231,14 +231,16 @@ export class Frame<T> {
    */
   layout(): boolean {
     const { columns, adaptive } = this.g;
-    this.closeGutter();
+    this.root.classList.remove('gn-rows-fit', 'gn-columns-fit');
     const width = this.scroller.clientWidth;
     const fit = this.g.opts.fitColumns;
     let changed = adaptive.update(width);
     columns.applyFlex(width, fit);
     this.lastWidth = width;
     this.sizeBody();
-    // a vertical scrollbar may have appeared and narrowed the viewport
+    this.content.style.width = `${columns.widths.left + columns.widths.center + columns.widths.right}px`;
+    this.fitRows();
+    // a vertical scrollbar may have come, or gone, and changed the width of the viewport
     const narrower = this.scroller.clientWidth;
     if (narrower !== width) {
       if (adaptive.update(narrower)) changed = true;
@@ -285,53 +287,36 @@ export class Frame<T> {
     this.updateAria();
     this.root.classList.toggle('gn-has-left', left > 0);
     this.root.classList.toggle('gn-has-right', right > 0);
-    this.fillGutter();
+    if (total <= this.scroller.clientWidth) {
+      this.root.classList.add('gn-columns-fit');
+      this.sizeBody(); // to the height without a horizontal scrollbar
+    }
     this.g.notify('laidOut');
     return changed;
   }
 
-  /** The width of the scrollbar's room while the last column is drawn over it, else 0. */
-  private gutter = 0;
-
-  private closeGutter(): void {
-    this.gutter = 0;
-    this.root.classList.remove('gn-gutter-filled', 'gn-gutter-clipped', 'gn-columns-fit');
-  }
-
   /**
-   * `scrollbarGutter: 'stable'` while the rows fit: the kept room at the end would look like an
-   * empty column, so the rows, the header and the footer are drawn on over it. The columns
-   * keep their width, so nothing moves when the scrollbar comes.
-   *
-   * Worked out from the rows and columns, not read from what scrolls now: rows still drawn for
-   * wider columns bring a horizontal scrollbar for a moment, and the height it takes made these
-   * rows look too many. Both scrollbars are switched here too, or on a zoomed page, where sizes
-   * are fractions, a fraction too much brings one, and that one the other.
+   * Takes the vertical scrollbar away while the rows fit, as `layout` does the horizontal one
+   * while the columns do. The browser alone brings one for a fraction of a pixel, which a zoomed
+   * page always has somewhere, and the room that it takes brings the other one.
    */
-  fillGutter(): void {
-    this.closeGutter();
-    if (this.g.opts.scrollbarGutter !== 'stable') return;
+  private fitRows(): void {
     const { scroller: s, root } = this;
-    const room = s.offsetWidth - s.clientWidth;
     const { left, center, right } = this.g.columns.widths;
-    const total = left + center + right;
-    // under rows that scroll, a fraction of a pixel would still bring the horizontal scrollbar
-    root.classList.toggle('gn-columns-fit', total <= s.clientWidth);
+    // rows still drawn for wider columns can bring a horizontal scrollbar for a moment: only one
+    // that stays takes its height from the rows
+    const bar = left + center + right > s.offsetWidth ? s.offsetHeight - s.clientHeight : 0;
+    const rows = this.g.heights.total + this.bodyTop + this.bodyBottom + bar;
     // a border is never thinner than a pixel of the screen: far zoomed out it takes from the rows
     const slack = 1 + 2 * Math.max(0, root.clientTop - 1);
-    const wide = total > s.offsetWidth + 1;
-    // zoomed, a scrollbar can count as a pixel less in height than in width
-    const bar = wide ? s.offsetHeight - s.clientHeight || room : 0;
-    const rows = this.g.heights.total + this.bodyTop + this.bodyBottom + bar;
-    // rows that scroll, and columns that end before the edge, leave the room as it is
-    if (room <= 0 || rows > s.offsetHeight + slack || total < s.clientWidth - 1) return;
-    this.gutter = room;
-    // a few pixels more than the rest are drawn and cut off, not to leave a gap
-    const rest = wide ? 0 : Math.max(0, s.offsetWidth - total) + 4;
-    root.style.setProperty('--gn-gutter', `${rest}px`);
-    root.classList.add('gn-gutter-filled');
-    root.classList.toggle('gn-gutter-clipped', !wide);
-    this.sizeBody(); // to the height without that scrollbar
+    root.classList.toggle('gn-rows-fit', rows <= s.offsetHeight + slack);
+  }
+
+  /** After the heights of rows changed: a scrollbar may come or go, and the columns follow. */
+  rowsResized(): void {
+    this.sizeBody();
+    this.fitRows();
+    if (this.scroller.clientWidth !== this.lastWidth) this.resizeSoon();
   }
 
   /**
@@ -473,21 +458,23 @@ export class Frame<T> {
     // the work runs in the next frame, not inside the observer's callback: laying the grid out
     // again there resizes what is observed, and Safari then reports "ResizeObserver loop
     // completed with undelivered notifications" as a page error
-    this.resizeObserver = new ResizeObserver(() => {
-      if (this.g.destroyed || this.resizeFrame) return;
-      this.resizeFrame = requestAnimationFrame(() => {
-        this.resizeFrame = 0;
-        this.onResize();
-      });
-    });
+    this.resizeObserver = new ResizeObserver(() => this.resizeSoon());
     this.resizeObserver.observe(this.root);
+  }
+
+  private resizeSoon(): void {
+    if (this.g.destroyed || this.resizeFrame) return;
+    this.resizeFrame = requestAnimationFrame(() => {
+      this.resizeFrame = 0;
+      this.onResize();
+    });
   }
 
   private resizeFrame = 0;
 
   private onResize(): void {
     if (this.g.destroyed) return;
-    const widthChanged = this.scroller.clientWidth - this.gutter !== this.lastWidth;
+    const widthChanged = this.scroller.clientWidth !== this.lastWidth;
     const { opts, columns } = this.g;
     if (
       widthChanged &&

@@ -226,92 +226,48 @@ test.describe('column sizing', () => {
     expect(await width()).toBeCloseTo(before, 0);
   });
 
-  test('the kept room of the scrollbar is drawn as the end of the last column', async ({
-    page,
-  }) => {
-    const grid = await openStory(page, 'data-grid-columns-sizing--scrollbar-gutter');
-    // how far each part is drawn, from the edge of the grid
-    const ends = () =>
-      grid.evaluate((root) => {
-        const scroller = root.querySelector('.gn-scroller')!.getBoundingClientRect();
-        return ['.gn-body .gn-pane-center > .gn-row', '.gn-header-end'].map((one) => {
-          const part = root.querySelector(one)!;
-          const after = getComputedStyle(part, '::after');
-          const drawn = after.content === 'none' ? 0 : parseFloat(after.width);
-          // a pixel more may be drawn, and is cut off
-          return Math.max(
-            0,
-            Math.round(scroller.right - part.getBoundingClientRect().right - drawn),
-          );
-        });
-      });
-    expect(await ends()).toEqual([0, 0]);
-    const last = async () => (await box(grid.locator('.gn-header-end'))).width;
-    const before = await last();
-    const add = page.getByRole('button', { name: '+ Add 5 rows' });
-    const scrolls = () =>
-      grid.locator('.gn-scroller').evaluate((s) => s.scrollHeight > s.clientHeight);
-    while (!(await scrolls())) await add.click();
-    // the scrollbar has its room back (Chromium's headless scrollbars take room, not all do)
-    const room = await grid
-      .locator('.gn-scroller')
-      .evaluate((s: HTMLElement) => s.offsetWidth - s.clientWidth);
-    expect(await ends()).toEqual([room, room]);
-    expect(await last()).toBe(before);
-  });
-
-  test('a zoomed page brings no scrollbar to a grid that fits', async ({ page }) => {
-    const grid = await openStory(page, 'data-grid-columns-sizing--scrollbar-gutter');
-    for (const zoom of [0.67, 0.75, 0.8, 0.9, 1.1, 1.25, 1.5]) {
-      const bars = await grid.evaluate(async (root, zoom) => {
-        document.body.style.setProperty('zoom', String(zoom));
-        const s = root.querySelector<HTMLElement>('.gn-scroller')!;
-        const found: string[] = [];
-        // scrollbars that lie over the content take no room, so there is none to fill
-        const probe = document.createElement('div');
-        probe.style.cssText = 'width: 50px; height: 50px; overflow: scroll; position: absolute';
-        document.body.append(probe);
-        const takesRoom = probe.offsetWidth > probe.clientWidth;
-        probe.remove();
-        for (const width of [700, 700.4, 701.7, 733.3]) {
-          root.style.width = `${width}px`;
-          // the grid follows its size in the next frame
-          for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
-          // filled: no scrollbar, and no empty room for one either
-          if (
-            root.classList.contains('gn-gutter-filled') !== takesRoom ||
-            s.offsetWidth > s.clientWidth ||
-            s.offsetHeight > s.clientHeight
-          )
-            found.push(`${width} at ${zoom}`);
-        }
-        return found;
-      }, zoom);
-      expect(bars).toEqual([]);
-    }
-  });
-
-  test('a zoomed page brings no horizontal scrollbar to rows that scroll', async ({ page }) => {
-    const grid = await openStory(page, 'data-grid-columns-sizing--scrollbar-gutter');
-    const add = page.getByRole('button', { name: '+ Add 5 rows' });
-    const scrolls = () =>
-      grid.locator('.gn-scroller').evaluate((s) => s.scrollHeight > s.clientHeight + 50);
-    while (!(await scrolls())) await add.click();
-    const bars = await grid.evaluate(async (root) => {
-      const s = root.querySelector<HTMLElement>('.gn-scroller')!;
-      const found: string[] = [];
-      for (const zoom of [0.67, 0.75, 0.8, 0.9, 1.1, 1.25, 1.5]) {
-        document.body.style.setProperty('zoom', String(zoom));
-        for (let width = 700; width < 702; width += 0.3) {
-          root.style.width = `${width}px`;
-          for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
-          if (s.offsetHeight > s.clientHeight) found.push(`${width.toFixed(1)} at ${zoom}`);
-        }
-      }
-      return found;
+  for (const gutter of ['auto', 'stable'])
+    test(`a zoomed page brings only the scrollbar that is needed, gutter ${gutter}`, async ({
+      page,
+    }) => {
+      const grid = await openStory(page, 'data-grid-columns-sizing--scrollbar-gutter');
+      await page.getByRole('button', { name: gutter, exact: true }).click();
+      const wrong = (many: boolean) =>
+        grid.evaluate(
+          async (root, { many, stable }) => {
+            const s = root.querySelector<HTMLElement>('.gn-scroller')!;
+            const content = root.querySelector<HTMLElement>('.gn-content')!;
+            // scrollbars that lie over the content take no room
+            const probe = document.createElement('div');
+            probe.style.cssText = 'width: 50px; height: 50px; overflow: scroll; position: absolute';
+            document.body.append(probe);
+            const takesRoom = probe.offsetWidth > probe.clientWidth;
+            probe.remove();
+            const found: string[] = [];
+            for (const zoom of [0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5]) {
+              document.body.style.setProperty('zoom', String(zoom));
+              for (let width = 700; width < 702; width += 0.3) {
+                root.style.width = `${width}px`;
+                // the grid follows its size in the next frame
+                for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+                const at = `${width.toFixed(1)} at ${zoom}`;
+                if (s.offsetHeight > s.clientHeight) found.push(`horizontal, ${at}`);
+                if (s.offsetWidth > s.clientWidth !== (takesRoom && (many || stable)))
+                  found.push(`vertical, ${at}`);
+                if (parseFloat(content.style.width) !== s.clientWidth) found.push(`gap, ${at}`);
+              }
+            }
+            document.body.style.removeProperty('zoom');
+            return found;
+          },
+          { many, stable: gutter === 'stable' },
+        );
+      expect(await wrong(false)).toEqual([]);
+      const scrolls = () =>
+        grid.locator('.gn-scroller').evaluate((s) => s.scrollHeight > s.clientHeight + 50);
+      while (!(await scrolls())) await page.getByRole('button', { name: '+ Add 5 rows' }).click();
+      expect(await wrong(true)).toEqual([]);
     });
-    expect(bars).toEqual([]);
-  });
 
   test('dragging a header edge resizes the column and its cells', async ({ page }) => {
     const grid = await openStory(page, 'grid--playground');

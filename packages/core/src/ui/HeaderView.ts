@@ -88,13 +88,6 @@ export class HeaderView<T> {
         if (g.opts.filterRow)
           rowOf(levels.length).appendChild(this.filterCell(col, offsets[p] + i, levels));
       });
-      // the cells at the end of the header go on over the scrollbar's room (`Frame.fillGutter`)
-      if (p === (g.columns.panes.right.length ? 'right' : 'center'))
-        for (const cell of pane.querySelectorAll<HTMLElement>(
-          '.gn-header-cell, .gn-filter-cell, .gn-sheet-letter',
-        ))
-          if (parseFloat(cell.style.left) + parseFloat(cell.style.width) > g.columns.widths[p] - 1)
-            cell.classList.add('gn-header-end');
     }
   }
 
