@@ -223,6 +223,17 @@ describe('tooltips', () => {
     expect(cell(0, 'note').hasAttribute('aria-invalid')).toBe(false);
   });
 
+  it('goes with the rows it was about', () => {
+    grid = make({ editable: true });
+    grid.showErrors([{ rowId: 1, colId: 'name', message: 'Too short' }]);
+    vi.advanceTimersByTime(50);
+    expect(tip()).not.toBeNull();
+    // the focus is on the same place of the new rows, so it does not change
+    grid.setRowData([{ id: 9, name: 'New', note: '', qty: 0 }]);
+    grid.setFocusedCell(0, 'name');
+    expect(tip()).toBeNull();
+  });
+
   it('hides on mousedown and while editing, and has no tooltip without the option', () => {
     grid = make({ tooltipDelay: 0, editable: true });
     hover(cell(0, 'name'));
