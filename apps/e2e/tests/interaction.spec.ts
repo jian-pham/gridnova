@@ -293,6 +293,34 @@ test.describe('column sizing', () => {
     expect(colours).toHaveLength(1);
   });
 
+  test('the vertical scrollbar begins below the header', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'only Chromium shortens the track of a scrollbar');
+    const grid = await openStory(page, 'grid--playground');
+    const scroller = grid.locator('.gn-scroller');
+    const top = () => scroller.evaluate((s) => s.scrollTop);
+    const { x, y, room, header, height } = await scroller.evaluate((s: HTMLElement) => {
+      const at = s.getBoundingClientRect();
+      const header = s.querySelector('.gn-header')!.getBoundingClientRect().height;
+      return {
+        x: at.right,
+        y: at.top,
+        room: s.offsetWidth - s.clientWidth,
+        header,
+        height: at.height,
+      };
+    });
+    test.skip(!room, 'its scrollbars take no room here');
+    // beside the rows a press on the track goes on by a page
+    await page.mouse.click(x - room / 2, y + height * 0.7);
+    await expect.poll(top).toBeGreaterThan(0);
+    await scroller.evaluate((s) => (s.scrollTop = s.scrollHeight));
+    const end = await top();
+    // beside the header there is no track, so nothing scrolls back
+    await page.mouse.click(x - room / 2, y + header / 2);
+    await page.waitForTimeout(300);
+    expect(await top()).toBe(end);
+  });
+
   test('dragging a header edge resizes the column and its cells', async ({ page }) => {
     const grid = await openStory(page, 'grid--playground');
     const customer = header(grid, 'Customer');

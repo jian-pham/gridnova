@@ -189,6 +189,35 @@
     var(--gn-header-total) no-repeat;
 }
 
+/*
+ * The vertical scrollbar stands beside the rows only: the header goes on over it to the edge, and
+ * so does the footer. The scroller holds them too, so the track is shortened, which only the
+ * browser's own pseudo-elements can do, and they need the standard properties unset. Firefox does
+ * not have them and keeps a scrollbar of full height. So does Safari, the one with
+ * `-webkit-hyphens`: it keeps no room (`scrollbar-gutter`) for a scrollbar drawn this way.
+ */
+@supports selector(::-webkit-scrollbar) and (not (-webkit-hyphens: none)) {
+  .gn-scroller {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+
+  .gn-scroller::-webkit-scrollbar-track:vertical {
+    margin-top: var(--gn-header-total);
+    margin-bottom: var(--gn-footer-total);
+  }
+
+  .gn-scroller::-webkit-scrollbar:vertical {
+    background:
+      linear-gradient(var(--gn-border), var(--gn-border)) 0 calc(var(--gn-header-total) - 1px) /
+        100% 1px no-repeat,
+      linear-gradient(var(--gn-header-bg), var(--gn-header-bg)) top / 100% var(--gn-header-total)
+        no-repeat,
+      linear-gradient(var(--gn-footer-bg), var(--gn-footer-bg)) bottom / 100% var(--gn-footer-total)
+        no-repeat;
+  }
+}
+
 /* Set by `Frame`: what fits brings no scrollbar for the fraction of a pixel that zooming leaves. */
 .gn-rows-fit > .gn-scroller {
   overflow-y: hidden;
@@ -204,8 +233,11 @@
 }
 
 .gn-scroller::-webkit-scrollbar-thumb {
+  /* long enough to take hold of, however many rows there are */
+  min-width: 32px;
+  min-height: 32px;
   background: var(--gn-scrollbar);
-  border: 3px solid transparent;
+  border: 2px solid transparent;
   border-radius: 10px;
   background-clip: padding-box;
 }

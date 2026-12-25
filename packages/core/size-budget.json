@@ -5,7 +5,7 @@
     {
       "name": "gridnova",
       "code": "import { createGrid } from 'gridnova'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 909312,
+      "maxMinified": 910336,
       "maxGzip": 304128
     },
     {
