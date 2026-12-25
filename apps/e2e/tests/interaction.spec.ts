@@ -110,6 +110,71 @@ test.describe('scrolling', () => {
   });
 });
 
+test.describe('refused actions', () => {
+  const story = 'data-grid-editing-validation--refused';
+
+  /** How far the grid goes from its place, and what else changes, while `act` is refused. */
+  async function watch(page: Page, grid: Locator, act: () => Promise<unknown>) {
+    await grid.evaluate((root) => {
+      const at = () => root.getBoundingClientRect();
+      const start = at();
+      const page = document.scrollingElement!;
+      const seen = { left: 0, right: 0, size: 0, overflow: 0, tip: [] as number[] };
+      (window as unknown as { seen: typeof seen }).seen = seen;
+      const look = () => {
+        const now = at();
+        seen.left = Math.max(seen.left, start.x - now.x);
+        seen.right = Math.max(seen.right, now.x - start.x);
+        seen.size = Math.max(seen.size, Math.abs(now.width - start.width));
+        seen.overflow = Math.max(seen.overflow, page.scrollWidth - page.clientWidth);
+        const tip = root.querySelector('.gn-tooltip');
+        if (tip) seen.tip.push(tip.getBoundingClientRect().x);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await act();
+    await expect(grid).toHaveClass(/gn-shake/);
+    await expect(grid).not.toHaveClass(/gn-shake/);
+    return page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            seen: { left: number; right: number; size: number; overflow: number; tip: number[] };
+          }
+        ).seen,
+    );
+  }
+
+  test('a refused save shakes the grid and leaves its message still', async ({ page }) => {
+    const grid = await openStory(page, story);
+    const before = await box(grid);
+    const seen = await watch(page, grid, () =>
+      page.getByRole('button', { name: 'Save', exact: true }).click(),
+    );
+    expect(seen.left).toBeGreaterThan(4);
+    expect(seen.left).toBeLessThanOrEqual(8.01);
+    expect(seen.right).toBeLessThan(0.1);
+    expect(seen.size).toBeLessThan(0.1);
+    expect(seen.overflow).toBe(0);
+    await expect(grid.locator('.gn-tooltip')).toHaveText('The price is fixed');
+    expect(Math.max(...seen.tip) - Math.min(...seen.tip)).toBeLessThan(0.1);
+    expect((await box(grid)).x).toBeCloseTo(before.x, 1);
+  });
+
+  test('with reduced motion the grid stays still and its border tells', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const grid = await openStory(page, story);
+    const color = () => grid.evaluate((root) => getComputedStyle(root).borderTopColor);
+    const before = await color();
+    const seen = await watch(page, grid, async () => {
+      await page.getByRole('button', { name: 'shake()' }).click();
+      expect(await color()).not.toBe(before);
+    });
+    expect(seen.left).toBe(0);
+  });
+});
+
 test.describe('column sizing', () => {
   test('fitColumns fills the width and follows the viewport', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 720 });

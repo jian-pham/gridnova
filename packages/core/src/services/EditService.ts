@@ -278,7 +278,7 @@ export class EditService<T> {
       if (!g.events.ask('beforeCellValueChange', ask)) pending = [];
       else pending = ask.changes.filter((c) => !isSame(c.oldValue, c.newValue));
     }
-    if (!rowChecked) pending = this.screen(pending);
+    if (!rowChecked) pending = this.screen(pending, source);
     if (!pending.length) {
       g.renderer.invalidateRows(items.map((x) => x.node));
       return [];
@@ -311,7 +311,7 @@ export class EditService<T> {
    * column rejects and reports the ones a highlighting column will mark. Without a mode
    * nothing is reported, as before modes existed.
    */
-  private screen(pending: CellValueChange<T>[]): CellValueChange<T>[] {
+  private screen(pending: CellValueChange<T>[], source: ValueSource): CellValueChange<T>[] {
     const { g } = this;
     const kept: CellValueChange<T>[] = [];
     for (const change of pending) {
@@ -331,6 +331,8 @@ export class EditService<T> {
       }
       kept.push(change);
     }
+    // a write from code is not something the user did
+    if (kept.length < pending.length && source !== 'api') g.frame.refused();
     return kept;
   }
 
@@ -468,6 +470,7 @@ export class EditService<T> {
     }
     g.renderer.invalidate();
     this.toSettle = options.focus === false ? [] : errors;
+    if (this.toSettle.length) g.frame.refused();
     this.revealError(this.toSettle);
     return errors;
   }
@@ -484,6 +487,7 @@ export class EditService<T> {
     }
     g.renderer.invalidate();
     this.toSettle = focus ? errors : [];
+    if (this.toSettle.length) g.frame.refused();
     return this.revealError(this.toSettle);
   }
 

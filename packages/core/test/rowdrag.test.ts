@@ -236,6 +236,7 @@ describe('dragging rows', () => {
     mouse(document, 'mousemove', RH * 1.5);
     mouse(document, 'mouseup');
     expect(names()).toEqual(['A', 'A1', 'A2', 'B']);
+    expect(host.querySelector('.gn-shake')).not.toBeNull();
   });
 
   it('does not refuse a first child over the lower edge of its parent', () => {

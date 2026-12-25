@@ -30,7 +30,7 @@ const columns: ColumnDef<Row>[] = [
 
 // the options on this page, as controls described from the core's comments
 const tryControls = mergeControls(
-  controlsFor('GridOptions', ['validationMode', 'validateRowOnEdit']),
+  controlsFor('GridOptions', ['validationMode', 'validateRowOnEdit', 'shakeOnRefusal']),
   controlsFor('ColumnDef', ['required'], {
     prefix: 'customer.',
     category: 'Customer column',
@@ -211,6 +211,35 @@ export const RowCheck: StoryObj = {
           `validate({ onlyChanged }) → ${grid.validate({ onlyChanged: true }).length} error(s)`,
         ),
       );
+    }),
+};
+
+export const Refused: StoryObj = {
+  name: 'Refused actions',
+  parameters: params(
+    'Type a Qty that is odd or above 100, or press Save, which the server refuses: the grid shakes. shake() does it for an action your own code refuses. With shakeOnRefusal: false only shake() does.',
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const grid = s.grid<Row>({
+        columns,
+        rowData: rows(),
+        getRowId: (r) => r.id,
+        editable: true,
+      });
+      s.button(bar, 'Save', async () => {
+        const row = grid.getRowData()[1];
+        grid.setValue(row.id, 'price', row.price + 1);
+        const result = await grid.save(async () => {
+          await delay(300);
+          return { errors: [{ rowId: row.id, colId: 'price', message: 'The price is fixed' }] };
+        });
+        s.log(`save → ok: ${result.ok}, reason: ${result.reason}`);
+      });
+      s.button(bar, 'shake()', () => grid.shake());
+      s.button(bar, 'on', () => grid.setOptions({ shakeOnRefusal: true }));
+      s.button(bar, 'off', () => grid.setOptions({ shakeOnRefusal: false }));
     }),
 };
 

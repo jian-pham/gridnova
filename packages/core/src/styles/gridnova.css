@@ -5958,6 +5958,48 @@ gn-chart {
   }
 }
 
+/* =============================================================== refused action */
+
+/*
+ * The whole grid shakes when something the user did cannot be completed (`shakeOnRefusal`).
+ * It moves by `left`, not by a transform: a transformed root would hold and clip the tooltip
+ * with the message and the menus, which are fixed to the window. It goes only towards the side
+ * the page starts at: the other way it would make a page it fills scroll sideways.
+ */
+.gn-root.gn-shake {
+  --gn-shake: -8px;
+  animation: gn-shake 0.4s ease-in-out;
+}
+
+[dir='rtl'] .gn-root.gn-shake {
+  --gn-shake: 8px;
+}
+
+@keyframes gn-shake {
+  0%,
+  30%,
+  60%,
+  100% {
+    left: 0;
+  }
+  15% {
+    left: var(--gn-shake);
+  }
+  45% {
+    left: calc(var(--gn-shake) * 0.75);
+  }
+  80% {
+    left: calc(var(--gn-shake) * 0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gn-root.gn-shake {
+    animation: none;
+    border-color: var(--gn-invalid);
+  }
+}
+
 /* =============================================================== calendar */
 
 /* The grid's own calendar (`ui/Calendar.ts`): a popup on the grid root like `.gn-list`, so
