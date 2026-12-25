@@ -295,7 +295,7 @@ export class Frame<T> {
 
   private closeGutter(): void {
     this.gutter = 0;
-    this.root.classList.remove('gn-gutter-filled', 'gn-gutter-clipped');
+    this.root.classList.remove('gn-gutter-filled', 'gn-gutter-clipped', 'gn-columns-fit');
   }
 
   /**
@@ -315,6 +315,8 @@ export class Frame<T> {
     const room = s.offsetWidth - s.clientWidth;
     const { left, center, right } = this.g.columns.widths;
     const total = left + center + right;
+    // under rows that scroll, a fraction of a pixel would still bring the horizontal scrollbar
+    root.classList.toggle('gn-columns-fit', total <= s.clientWidth);
     // a border is never thinner than a pixel of the screen: far zoomed out it takes from the rows
     const slack = 1 + 2 * Math.max(0, root.clientTop - 1);
     const wide = total > s.offsetWidth + 1;

@@ -202,6 +202,10 @@
   overflow: hidden;
 }
 
+.gn-columns-fit > .gn-scroller {
+  overflow-x: hidden;
+}
+
 .gn-gutter-filled .gn-header-end {
   overflow: visible;
 }

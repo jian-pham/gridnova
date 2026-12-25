@@ -291,6 +291,28 @@ test.describe('column sizing', () => {
     }
   });
 
+  test('a zoomed page brings no horizontal scrollbar to rows that scroll', async ({ page }) => {
+    const grid = await openStory(page, 'data-grid-columns-sizing--scrollbar-gutter');
+    const add = page.getByRole('button', { name: '+ Add 5 rows' });
+    const scrolls = () =>
+      grid.locator('.gn-scroller').evaluate((s) => s.scrollHeight > s.clientHeight + 50);
+    while (!(await scrolls())) await add.click();
+    const bars = await grid.evaluate(async (root) => {
+      const s = root.querySelector<HTMLElement>('.gn-scroller')!;
+      const found: string[] = [];
+      for (const zoom of [0.67, 0.75, 0.8, 0.9, 1.1, 1.25, 1.5]) {
+        document.body.style.setProperty('zoom', String(zoom));
+        for (let width = 700; width < 702; width += 0.3) {
+          root.style.width = `${width}px`;
+          for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+          if (s.offsetHeight > s.clientHeight) found.push(`${width.toFixed(1)} at ${zoom}`);
+        }
+      }
+      return found;
+    });
+    expect(bars).toEqual([]);
+  });
+
   test('dragging a header edge resizes the column and its cells', async ({ page }) => {
     const grid = await openStory(page, 'grid--playground');
     const customer = header(grid, 'Customer');
