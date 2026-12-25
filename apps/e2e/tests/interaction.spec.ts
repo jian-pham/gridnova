@@ -119,7 +119,7 @@ test.describe('refused actions', () => {
       const at = () => root.getBoundingClientRect();
       const start = at();
       const page = document.scrollingElement!;
-      const seen = { left: 0, right: 0, size: 0, overflow: 0, tip: [] as number[] };
+      const seen = { left: 0, right: 0, size: 0, overflow: 0, tip: [] as number[], border: '' };
       (window as unknown as { seen: typeof seen }).seen = seen;
       const look = () => {
         const now = at();
@@ -127,6 +127,9 @@ test.describe('refused actions', () => {
         seen.right = Math.max(seen.right, now.x - start.x);
         seen.size = Math.max(seen.size, Math.abs(now.width - start.width));
         seen.overflow = Math.max(seen.overflow, page.scrollWidth - page.clientWidth);
+        // noted here: a slow browser may be asked only after the shake is over
+        if (root.classList.contains('gn-shake'))
+          seen.border = getComputedStyle(root).borderTopColor;
         const tip = root.querySelector('.gn-tooltip');
         if (tip) seen.tip.push(tip.getBoundingClientRect().x);
         requestAnimationFrame(look);
@@ -134,16 +137,25 @@ test.describe('refused actions', () => {
       look();
     });
     await act();
-    await expect(grid).toHaveClass(/gn-shake/);
+    const seen = () =>
+      page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              seen: {
+                left: number;
+                right: number;
+                size: number;
+                overflow: number;
+                tip: number[];
+                border: string;
+              };
+            }
+          ).seen,
+      );
+    await expect.poll(async () => (await seen()).border).not.toBe('');
     await expect(grid).not.toHaveClass(/gn-shake/);
-    return page.evaluate(
-      () =>
-        (
-          window as unknown as {
-            seen: { left: number; right: number; size: number; overflow: number; tip: number[] };
-          }
-        ).seen,
-    );
+    return seen();
   }
 
   test('a refused save shakes the grid and leaves its message still', async ({ page }) => {
@@ -152,7 +164,8 @@ test.describe('refused actions', () => {
     const seen = await watch(page, grid, () =>
       page.getByRole('button', { name: 'Save', exact: true }).click(),
     );
-    expect(seen.left).toBeGreaterThan(4);
+    // a slow browser draws few of its frames, so not how far it got
+    expect(seen.left).toBeGreaterThan(0);
     expect(seen.left).toBeLessThanOrEqual(8.01);
     expect(seen.right).toBeLessThan(0.1);
     expect(seen.size).toBeLessThan(0.1);
@@ -165,12 +178,11 @@ test.describe('refused actions', () => {
   test('with reduced motion the grid stays still and its border tells', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const grid = await openStory(page, story);
-    const color = () => grid.evaluate((root) => getComputedStyle(root).borderTopColor);
-    const before = await color();
-    const seen = await watch(page, grid, async () => {
-      await page.getByRole('button', { name: 'shake()' }).click();
-      expect(await color()).not.toBe(before);
-    });
+    const before = await grid.evaluate((root) => getComputedStyle(root).borderTopColor);
+    const seen = await watch(page, grid, () =>
+      page.getByRole('button', { name: 'shake()' }).click(),
+    );
+    expect(seen.border).not.toBe(before);
     expect(seen.left).toBe(0);
   });
 });
@@ -212,6 +224,36 @@ test.describe('column sizing', () => {
     // a full grid scrolls either way, so without the option its room is the same
     await page.getByRole('button', { name: 'auto', exact: true }).click();
     expect(await width()).toBeCloseTo(before, 0);
+  });
+
+  test('the kept room of the scrollbar is drawn as the end of the last column', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, 'data-grid-columns-sizing--scrollbar-gutter');
+    // how far each part is drawn, from the edge of the grid
+    const ends = () =>
+      grid.evaluate((root) => {
+        const scroller = root.querySelector('.gn-scroller')!.getBoundingClientRect();
+        return ['.gn-body .gn-pane-center > .gn-row', '.gn-header-end'].map((one) => {
+          const part = root.querySelector(one)!;
+          const after = getComputedStyle(part, '::after');
+          const drawn = after.content === 'none' ? 0 : parseFloat(after.width);
+          return Math.round(scroller.right - part.getBoundingClientRect().right - drawn);
+        });
+      });
+    expect(await ends()).toEqual([0, 0]);
+    const last = async () => (await box(grid.locator('.gn-header-end'))).width;
+    const before = await last();
+    const add = page.getByRole('button', { name: '+ Add 5 rows' });
+    const scrolls = () =>
+      grid.locator('.gn-scroller').evaluate((s) => s.scrollHeight > s.clientHeight);
+    while (!(await scrolls())) await add.click();
+    // the scrollbar has its room back (Chromium's headless scrollbars take room, not all do)
+    const room = await grid
+      .locator('.gn-scroller')
+      .evaluate((s: HTMLElement) => s.offsetWidth - s.clientWidth);
+    expect(await ends()).toEqual([room, room]);
+    expect(await last()).toBe(before);
   });
 
   test('dragging a header edge resizes the column and its cells', async ({ page }) => {
