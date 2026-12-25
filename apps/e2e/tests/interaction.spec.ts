@@ -238,7 +238,11 @@ test.describe('column sizing', () => {
           const part = root.querySelector(one)!;
           const after = getComputedStyle(part, '::after');
           const drawn = after.content === 'none' ? 0 : parseFloat(after.width);
-          return Math.round(scroller.right - part.getBoundingClientRect().right - drawn);
+          // a pixel more may be drawn, and is cut off
+          return Math.max(
+            0,
+            Math.round(scroller.right - part.getBoundingClientRect().right - drawn),
+          );
         });
       });
     expect(await ends()).toEqual([0, 0]);
@@ -254,6 +258,26 @@ test.describe('column sizing', () => {
       .evaluate((s: HTMLElement) => s.offsetWidth - s.clientWidth);
     expect(await ends()).toEqual([room, room]);
     expect(await last()).toBe(before);
+  });
+
+  test('a zoomed page brings no scrollbar to a grid that fits', async ({ page }) => {
+    const grid = await openStory(page, 'data-grid-columns-sizing--scrollbar-gutter');
+    for (const zoom of [0.67, 0.75, 0.8, 0.9, 1.1, 1.25, 1.5]) {
+      const bars = await grid.evaluate(async (root, zoom) => {
+        document.body.style.setProperty('zoom', String(zoom));
+        const s = root.querySelector<HTMLElement>('.gn-scroller')!;
+        const found: string[] = [];
+        for (const width of [700, 700.4, 701.7, 733.3]) {
+          root.style.width = `${width}px`;
+          // the grid follows its size in the next frame
+          for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+          if (s.offsetWidth > s.clientWidth || s.offsetHeight > s.clientHeight)
+            found.push(`${width} at ${zoom}`);
+        }
+        return found;
+      }, zoom);
+      expect(bars).toEqual([]);
+    }
   });
 
   test('dragging a header edge resizes the column and its cells', async ({ page }) => {
