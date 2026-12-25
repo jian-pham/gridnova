@@ -231,6 +231,7 @@ export class Frame<T> {
    */
   layout(): boolean {
     const { columns, adaptive } = this.g;
+    this.closeGutter();
     const width = this.scroller.clientWidth;
     const fit = this.g.opts.fitColumns;
     let changed = adaptive.update(width);
@@ -284,8 +285,37 @@ export class Frame<T> {
     this.updateAria();
     this.root.classList.toggle('gn-has-left', left > 0);
     this.root.classList.toggle('gn-has-right', right > 0);
+    this.fillGutter();
     this.g.notify('laidOut');
     return changed;
+  }
+
+  /** The width of the scrollbar's room while the last column is drawn over it, else 0. */
+  private gutter = 0;
+
+  private closeGutter(): void {
+    this.gutter = 0;
+    this.root.classList.remove('gn-gutter-filled');
+  }
+
+  /**
+   * `scrollbarGutter: 'stable'` without a scrollbar: the kept room at the end would look like an
+   * empty column, so the rows, the header and the footer are drawn on over it. The columns
+   * keep their width, so nothing moves when the scrollbar comes.
+   */
+  fillGutter(): void {
+    this.closeGutter();
+    if (this.g.opts.scrollbarGutter !== 'stable') return;
+    const s = this.scroller;
+    const room = s.offsetWidth - s.clientWidth;
+    const { left, center, right } = this.g.columns.widths;
+    const past = left + center + right - s.clientWidth;
+    // rows that scroll, and columns that end before the edge, leave the room as it is; under
+    // columns pinned to the right others scroll sideways, and would show in it
+    if (room <= 0 || s.scrollHeight > s.clientHeight || past < -1 || (right && past > 1)) return;
+    this.gutter = room;
+    this.root.style.setProperty('--gn-gutter', `${room}px`);
+    this.root.classList.add('gn-gutter-filled');
   }
 
   /**
@@ -441,7 +471,7 @@ export class Frame<T> {
 
   private onResize(): void {
     if (this.g.destroyed) return;
-    const widthChanged = this.scroller.clientWidth !== this.lastWidth;
+    const widthChanged = this.scroller.clientWidth - this.gutter !== this.lastWidth;
     const { opts, columns } = this.g;
     if (
       widthChanged &&
