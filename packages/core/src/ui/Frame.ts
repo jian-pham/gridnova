@@ -269,6 +269,7 @@ export class Frame<T> {
     this.header.el.style.height = `${this.headerHeight}px`;
     // the header's colour goes on over the scrollbar's room (`scrollbarGutter`)
     this.root.style.setProperty('--gn-header-total', `${this.headerHeight}px`);
+    this.root.style.setProperty('--gn-footer-total', `${this.footerHeight}px`);
     this.header.el.style.display = columns.listMode ? 'none' : '';
     this.root.classList.toggle('gn-list-view', columns.listMode);
     this.footer.el.style.height = `${this.footerHeight}px`;
