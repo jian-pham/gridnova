@@ -1,5 +1,5 @@
 ---
-'gridnova': patch
+'gridnova-planner': patch
 ---
 
 Timeline fixes found by new Playwright tests in Chromium, Firefox and WebKit:

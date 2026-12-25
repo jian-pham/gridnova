@@ -1,0 +1,74 @@
+{
+  "name": "gridnova-planner",
+  "version": "1.0.0",
+  "description": "Gantt timeline, resource scheduler, event calendar and Kanban board for the gridnova data grid.",
+  "keywords": [
+    "gantt",
+    "timeline",
+    "scheduler",
+    "event-calendar",
+    "kanban",
+    "gridnova"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jian-pham/gridnova.git",
+    "directory": "packages/planner"
+  },
+  "homepage": "https://github.com/jian-pham/gridnova/tree/main/packages/planner#readme",
+  "bugs": {
+    "url": "https://github.com/jian-pham/gridnova/issues"
+  },
+  "type": "module",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./timeline": {
+      "types": "./dist/timeline.d.ts",
+      "import": "./dist/timeline.js"
+    },
+    "./scheduler": {
+      "types": "./dist/scheduler.d.ts",
+      "import": "./dist/scheduler.js"
+    },
+    "./calendar": {
+      "types": "./dist/calendar.d.ts",
+      "import": "./dist/calendar.js"
+    },
+    "./kanban": {
+      "types": "./dist/kanban.d.ts",
+      "import": "./dist/kanban.js"
+    },
+    "./style.css": "./dist/style.css",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "api": "node ../core/scripts/check-api.mjs",
+    "api:update": "node ../core/scripts/check-api.mjs --write"
+  },
+  "peerDependencies": {
+    "gridnova": "workspace:^"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "gridnova": "workspace:^"
+  }
+}

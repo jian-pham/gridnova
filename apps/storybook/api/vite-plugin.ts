@@ -1,7 +1,7 @@
 /**
  * `virtual:gridnova-api`: the API model (see extract.ts) as a module, for the reference blocks
- * and the stories' controls. Read once per build; the dev server reads it again when a core
- * source changes and reloads the page if the model changed.
+ * and the stories' controls. Read once per build; the dev server reads it again when a source
+ * of theirs changes and reloads the page if the model changed.
  */
 import { API_SOURCES, extractApi, type ApiModel } from './extract.ts';
 
@@ -36,11 +36,11 @@ export function gridnovaApi(): {
       return `export default JSON.parse(${JSON.stringify(read())});`;
     },
     configureServer(server) {
-      const sources = API_SOURCES.replace(/\\/g, '/').toLowerCase();
+      const sources = API_SOURCES.map((path) => path.replace(/\\/g, '/').toLowerCase());
       let timer: ReturnType<typeof setTimeout> | undefined;
       server.watcher.on('change', (file) => {
         const path = file.replace(/\\/g, '/').toLowerCase();
-        if (!path.startsWith(sources) || !path.endsWith('.ts')) return;
+        if (!sources.some((s) => path.startsWith(s)) || !path.endsWith('.ts')) return;
         clearTimeout(timer);
         timer = setTimeout(() => {
           const before = json;

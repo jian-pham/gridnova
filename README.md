@@ -4,14 +4,15 @@ A fast, free (MIT) data grid for the web. It doesn't depend on any framework, an
 
 It handles large, editable business sheets: virtual scrolling over 100k+ rows, Excel-style keyboard and clipboard, inline editing with change tracking (I/U/D), validation, undo/redo, grouping, tree data, totals and Excel export.
 
-| Package                                |                                                |
-| -------------------------------------- | ---------------------------------------------- |
-| [`gridnova`](packages/core)            | Core grid, vanilla TypeScript, no dependencies |
-| [`gridnova-react`](packages/react)     | React component                                |
-| [`gridnova-vue`](packages/vue)         | Vue 3 component                                |
-| [`gridnova-angular`](packages/angular) | Angular component                              |
-| [`gridnova-svelte`](packages/svelte)   | Svelte 5 component                             |
-| [`gridnova-element`](packages/element) | `<gridnova-grid>` custom element               |
+| Package                                |                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| [`gridnova`](packages/core)            | Core grid, vanilla TypeScript, no dependencies                      |
+| [`gridnova-react`](packages/react)     | React component                                                     |
+| [`gridnova-vue`](packages/vue)         | Vue 3 component                                                     |
+| [`gridnova-angular`](packages/angular) | Angular component                                                   |
+| [`gridnova-svelte`](packages/svelte)   | Svelte 5 component                                                  |
+| [`gridnova-element`](packages/element) | `<gridnova-grid>` custom element                                    |
+| [`gridnova-planner`](packages/planner) | Gantt timeline, resource scheduler, event calendar and Kanban board |
 
 ## Install
 

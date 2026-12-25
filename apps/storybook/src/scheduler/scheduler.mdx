@@ -14,11 +14,12 @@ bar per row.
 
 | Module            | Entry                        | In `gridnova` | In `gridnova/lite` |
 | ----------------- | ---------------------------- | ------------- | ------------------ |
-| `schedulerModule` | `gridnova/modules/scheduler` | yes           | no                 |
+| `schedulerModule` | `gridnova-planner/scheduler` | no            | no                 |
 
 ```ts
 import { createGrid } from 'gridnova/lite';
-import { schedulerModule } from 'gridnova/modules/scheduler';
+import { schedulerModule } from 'gridnova-planner/scheduler';
+import 'gridnova-planner/style.css';
 
 createGrid(el, {
   modules: [schedulerModule],

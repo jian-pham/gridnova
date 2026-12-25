@@ -45,8 +45,6 @@ Pass these in `modules` (or `registerModules`) when using `gridnova/lite`.
 | `formulaModule`       | `gridnova/modules/formulas`       | The built-in functions (SUM, IF, VLOOKUP, …)                   | [Formulas](?path=/docs/spreadsheet-formulas--docs)                     |
 | `clipboardHtmlModule` | `gridnova/modules/clipboard-html` | Copy and paste of HTML tables with their formats               | [Clipboard](?path=/docs/data-grid-selection-clipboard-clipboard--docs) |
 | `aiModule`            | `gridnova/modules/ai`             | AI columns, smart paste, natural-language queries, agent tools | [AI](?path=/docs/data-grid-advanced-ai--docs)                          |
-| `timelineModule`      | `gridnova/modules/timeline`       | The Gantt timeline column: task bars on a date axis            | [Timeline column](?path=/docs/gantt-timeline-column--docs)             |
-| `schedulerModule`     | `gridnova/modules/scheduler`      | The resource scheduler column: many events per row             | [Scheduler column](?path=/docs/scheduler-scheduler-column--docs)       |
 
 ## Modules that `gridnova/lite` registers
 
@@ -87,14 +85,28 @@ in the core are moving into modules (see `docs/MODULES.md` in the repository).
 The grid is the first product. The others are built as modules on the same contract, and get a
 section of their own in these docs:
 
-| Product   | Status                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------ |
-| Pivot     | Built: `pivotModule`                                                                       |
-| Charts    | Built: `chartsModule`                                                                      |
-| Gantt     | First step built: `timelineModule` (`gridnova/modules/timeline`), not in `gridnova/lite`   |
-| Scheduler | First step built: `schedulerModule` (`gridnova/modules/scheduler`), not in `gridnova/lite` |
-| Kanban    | Built: `createKanban` (`gridnova/modules/kanban`), a Kanban board without a grid           |
-| Event     | Built: `createCalendar` (`gridnova/modules/calendar`), an event calendar without a grid    |
+| Product   | Status                                                                                  |
+| --------- | --------------------------------------------------------------------------------------- |
+| Pivot     | Built: `pivotModule`                                                                    |
+| Charts    | Built: `chartsModule`                                                                   |
+| Gantt     | First step built: `timelineModule` (`gridnova-planner/timeline`)                        |
+| Scheduler | First step built: `schedulerModule` (`gridnova-planner/scheduler`)                      |
+| Kanban    | Built: `createKanban` (`gridnova-planner/kanban`), a Kanban board without a grid        |
+| Event     | Built: `createCalendar` (`gridnova-planner/calendar`), an event calendar without a grid |
+
+Gantt, Scheduler, Kanban and Event are in a package of their own, `gridnova-planner`, which
+neither `gridnova` nor `gridnova/lite` includes. Install it at the version of `gridnova`, import
+its CSS, and register the two modules that draw columns:
+
+```ts
+import { registerModules } from 'gridnova';
+import { timelineModule } from 'gridnova-planner/timeline';
+import { schedulerModule } from 'gridnova-planner/scheduler';
+import 'gridnova/style.css';
+import 'gridnova-planner/style.css';
+
+registerModules(timelineModule, schedulerModule); // once, at the start of the app
+```
 
 See the [Roadmap](?path=/docs/introduction-roadmap--docs).
 

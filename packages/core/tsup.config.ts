@@ -44,10 +44,8 @@ const lightEntry = {
   'modules/filter-menu': 'src/modules/filter-menu.ts',
   'modules/editors': 'src/modules/editors.ts',
   'modules/renderers': 'src/modules/renderers.ts',
-  'modules/timeline': 'src/modules/timeline.ts',
-  'modules/calendar': 'src/modules/calendar.ts',
-  'modules/scheduler': 'src/modules/scheduler.ts',
-  'modules/kanban': 'src/modules/kanban.ts',
+  // for the other packages of this repository only
+  internal: 'src/internal.ts',
 };
 
 export default defineConfig([

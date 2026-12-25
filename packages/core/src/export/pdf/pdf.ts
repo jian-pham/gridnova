@@ -8,7 +8,7 @@ import { toArgb } from '../xlsx';
 import { zlib } from '../deflate';
 import { helveticaWidth, toWinAnsi } from './helvetica';
 import { cssBorder, type PrintTable } from './table';
-import { TIMELINE_COLOR, type TimelineBar } from '../timelineCells';
+import { BAR_COLOR, type DrawnBar } from '../drawnCells';
 import { subsetTrueType } from './subset';
 import { parseTrueType, type TrueTypeFont } from './ttf';
 
@@ -561,12 +561,12 @@ export function buildPdf(table: PrintTable, layout: PdfLayout = {}): Uint8Array 
    * A timeline cell's bar over its box: a bar half the row high (a summary's thinner and
    * dark), or a diamond for a milestone.
    */
-  const barLook = (b: TimelineBar, x: number, y: number, w: number, h: number) => {
+  const barLook = (b: DrawnBar, x: number, y: number, w: number, h: number) => {
     const inner = w - 2 * padX;
     const mid = y + h / 2;
     const fill = b.summary
       ? '0.25 0.25 0.25'
-      : (pdfColor(b.color ?? undefined) ?? pdfColor(TIMELINE_COLOR)!);
+      : (pdfColor(b.color ?? undefined) ?? pdfColor(BAR_COLOR)!);
     const left = x + padX + b.from * inner;
     if (b.milestone) {
       const r = Math.min(h * 0.3, fs * 0.6);

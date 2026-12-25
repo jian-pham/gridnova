@@ -11,11 +11,12 @@ end, on a time axis that fills the column, and the column's header shows the dat
 
 | Module           | Entry                       | In `gridnova` | In `gridnova/lite` |
 | ---------------- | --------------------------- | ------------- | ------------------ |
-| `timelineModule` | `gridnova/modules/timeline` | yes           | no                 |
+| `timelineModule` | `gridnova-planner/timeline` | no            | no                 |
 
 ```ts
 import { createGrid } from 'gridnova/lite';
-import { timelineModule } from 'gridnova/modules/timeline';
+import { timelineModule } from 'gridnova-planner/timeline';
+import 'gridnova-planner/style.css';
 
 createGrid(el, {
   modules: [timelineModule],

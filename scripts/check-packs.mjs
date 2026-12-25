@@ -38,6 +38,7 @@ const EXTRA = {
         ),
     ],
   ],
+  'gridnova-planner': [['the CSS (dist/style.css)', (f) => f.has('dist/style.css')]],
   'gridnova-element': [['the script-tag build', (f) => f.has('dist/gridnova-element.global.js')]],
   'gridnova-svelte': [['the component', (f) => f.has('dist/GridNova.svelte')]],
 };

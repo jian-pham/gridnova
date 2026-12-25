@@ -258,7 +258,7 @@ export type SaveOutcome<T> = {
 
 // Warnings were encountered during analysis:
 //
-// dist/adapters.d.ts:249:5 - (ae-forgotten-export) The symbol "ResolvedField" needs to be exported by the entry point adapters.d.ts
+// dist/adapters.d.ts:246:5 - (ae-forgotten-export) The symbol "ResolvedField" needs to be exported by the entry point adapters.d.ts
 
 // (No @packageDocumentation comment for this package)
 

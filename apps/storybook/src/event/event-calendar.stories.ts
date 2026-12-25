@@ -1,5 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import type { CalendarEvent, CalendarRange, CalendarView, EventCalendarOptions } from 'gridnova';
+import type {
+  CalendarEvent,
+  CalendarRange,
+  CalendarView,
+  EventCalendarOptions,
+} from 'gridnova-planner';
 import { controlsFor } from '../docs/controls';
 import { delay, mount, params, type Scope } from '../support';
 

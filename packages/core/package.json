@@ -166,21 +166,9 @@
       "types": "./dist/modules/renderers.d.ts",
       "import": "./dist/modules/renderers.js"
     },
-    "./modules/timeline": {
-      "types": "./dist/modules/timeline.d.ts",
-      "import": "./dist/modules/timeline.js"
-    },
-    "./modules/calendar": {
-      "types": "./dist/modules/calendar.d.ts",
-      "import": "./dist/modules/calendar.js"
-    },
-    "./modules/scheduler": {
-      "types": "./dist/modules/scheduler.d.ts",
-      "import": "./dist/modules/scheduler.js"
-    },
-    "./modules/kanban": {
-      "types": "./dist/modules/kanban.d.ts",
-      "import": "./dist/modules/kanban.js"
+    "./internal": {
+      "types": "./dist/internal.d.ts",
+      "import": "./dist/internal.js"
     },
     "./adapters": {
       "import": {

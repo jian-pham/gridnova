@@ -1,8 +1,8 @@
 {
   "$schema": "https://typedoc.org/schema.json",
   "name": "gridnova",
-  "entryPoints": ["packages/core/src/index.ts"],
-  "tsconfig": "packages/core/tsconfig.json",
+  "entryPoints": ["packages/core/src/index.ts", "packages/planner/src/index.ts"],
+  "tsconfig": "packages/planner/tsconfig.json",
   "out": "site/api",
   "readme": "docs/API.md",
   "projectDocuments": ["docs/ROADMAP.md", "CONTRIBUTING.md"],

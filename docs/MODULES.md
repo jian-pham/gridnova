@@ -432,38 +432,55 @@ must keep working across releases without being touched.
   (CONTRIBUTING.md, "Public API"). A removed or changed line in a report needs a major
   changeset.
 
-## Other products (Gantt, scheduler, kanban)
+## Other products (Gantt, scheduler, event calendar, kanban)
 
-Module first, package later. A Gantt view starts as `gridnova/modules/timeline` on top of
-tree data, released with the grid and built only on the module contract.
+They live in `packages/planner` (`gridnova-planner`), released with the grid at the same version.
+They began as modules of the core and moved out so that the core holds the grid only. Paths below
+are from `packages/planner/src`.
 
-The first step is built: `timelineModule` (`src/features/timeline/`) is a column,
+- **`gridnova/internal`** (`packages/core/src/internal.ts`) is what the package imports beyond the
+  public API: DOM helpers, value reading, the types of the module contract. It is an entry point so
+  that both packages share one copy of the core, and it is not public: it has no API report and
+  changes without notice. Add to it only what the planner uses.
+- **The core never imports the planner.** It knows the names `timeline` and `scheduler` only, so
+  that a column without its module throws an error naming the package. A module gives the exports
+  what its cells hold through `contributes.exportCells` (`export/drawnCells.ts` in the core reads
+  it): text for CSV and Word, a bar for Excel, PDF and print.
+- **What stayed in the core:** the option types (`TimelineOptions`, `SchedulerOptions`), since
+  `ColumnDef` names them; `Grid.getSchedulerEvents`, `setSchedulerEvents` and
+  `updateSchedulerEvent`; and the texts in `LocaleText`, since a translation is one object.
+- **Neither `gridnova` nor `gridnova/lite` registers its modules**: the app passes them in
+  `modules` or calls `registerModules` once. The CSS is `gridnova-planner/style.css`.
+
+### Gantt timeline
+
+The first step is built: `timelineModule` (`timeline/`) is a column,
 `renderer: 'timeline'`, that draws each row as a bar on a date axis filling the column, with
 milestones, tree parents as summary bars, and bars dragged to change their dates (written
 through the start and end columns, so undo, change tracking and the edit guards apply). It
 brought the **header registry** (`contributes.headers`): a module draws the header of the
-columns of its renderer, unless the column has a `headerRenderer`. `gridnova` registers
-it, `gridnova/lite` does not. Dependency arrows (finish to start, start to start,
-finish to finish, start to finish, with a lag; from each row's `dependsOn`) are drawn in one layer over the column's rows in view, by the module's
-service after each paint. Links are drawn from a dot past a bar's end (by dragging, or two
+columns of its renderer, unless the column has a `headerRenderer`. Dependency arrows (finish to
+start, start to start, finish to finish, start to finish, with a lag; from each row's
+`dependsOn`) are drawn in one layer over the column's rows in view, by the module's service after
+each paint. Links are drawn from a dot past a bar's end (by dragging, or two
 clicks) and removed from an arrow's menu, written through the `dependsOn` column; loops are
 refused. `autoSchedule` moves the tasks that wait later, in order (Kahn's algorithm over the
 tasks after the change), by adding their moves to the same `beforeCellValueChange` write, so
 they are one undo step. `criticalPath` is a backward pass over the same links. `'asap'` moves them earlier too. `workingDays` and `holidays` map dates onto working time (working days before each date), so the same link rules count working days. Alt+arrows move a focused bar (the `cellKeyDown`
-event, through the same write as a drag). Exports draw the bars without the module: the dates of a
-row and the range of an axis are core helpers (`utils/days.ts`) that both use. The Gantt view becomes a
-package of its own (`@gridnova/gantt`, in this repository, with
-`peerDependencies: { gridnova: '^1' }`) once it has users and outgrows a module. Engines
+event, through the same write as a drag). Exports draw the bars from
+the module's `exportCells`.
+
+Engines
 that do not need the grid (`@gridnova/xlsx`, `@gridnova/formula`) can become packages
 earlier, since they cost no upkeep against the grid's versions.
 
-### Event calendar (`gridnova/modules/calendar`)
+### Event calendar (`gridnova-planner/calendar`)
 
 A product of its own on the core, not a grid module: `createCalendar(element, options)` draws
 month, week, day and agenda views of events, with no grid, as `createChart` does for charts.
-Its files live in `src/features/calendar/` (dates, layout, the calendar), which no other module
+Its files live in `calendar/` (dates, layout, the calendar), which no other part
 imports; it uses the core's `toDate`, `firstDayOfWeek` (the date picker's) and the locale texts.
-`gridnova` and `gridnova/modules` re-export it; `gridnova/lite` does not. It is not in
+It is not in
 `GridModuleName` and has no service: there is no grid to register with. Its root is a
 `.gn-root`, so it takes the grid's tokens, the dark theme and the presets; its classes are
 `gn-ec-*` (`gn-cal-*` is the date picker's). Each change draws the view again, with focus,
@@ -473,36 +490,33 @@ is the scheduler) are not built.
 
 ### Resource scheduler
 
-`schedulerModule` (`src/features/scheduler/`) is the many-events-per-row counterpart of the
+`schedulerModule` (`scheduler/`) is the many-events-per-row counterpart of the
 timeline: a column, `renderer: 'scheduler'`, where each grid row is a resource and the events
 whose `resourceField` is the row's id sit on its row, on a time axis filling the column, with a
-two-tier scale in the header (hours under days when zoomed in). `gridnova` registers it,
-`gridnova/lite` does not.
+two-tier scale in the header (hours under days when zoomed in).
 
 - **Events model.** Events are the app's plain objects, in `scheduler.events` (an array, or a
   function returning one). The grid writes a change into the event object, in the form its
   fields were read, and adds or removes events in the array. It keeps no store of its own:
-  exports, which run without the module, read the same list. The service indexes each column's
+  exports read the same list. The service indexes each column's
   events by row, in lanes, again when the list's identity or the service's version changes
   (`setSchedulerEvents` bumps it after in-place changes).
 - **Row heights.** It brought the **row height registry** (`contributes.rowHeights`): a module
   asks for a row height for the columns of its renderer, and `RowHeights` takes the largest of
   it and `getRowHeight`. Overlapping events stack in lanes and the row grows to fit.
 - **Changes.** Drags, keys, the event menu and `updateSchedulerEvent` all go through one write
-  (`features/scheduler/edit.ts`): `onEventChange` (or `onEventCreate`, `onEventRemove`) may
+  (`scheduler/edit.ts`): `onEventChange` (or `onEventCreate`, `onEventRemove`) may
   refuse, then one `'sheet'` history entry with undo and redo closures.
-- **Core helpers.** The events of a row, their spans and their text are core
-  (`utils/schedule.ts`); `export/schedulerCells.ts` writes each row's events as text for CSV,
-  Excel, Word, PDF and print. `writeLike` (`utils/days.ts`) and `textOn` (`utils/color.ts`)
-  moved out of the timeline so both modules use them without importing each other.
+- **Shared helpers.** `days.ts` and `schedule.ts` hold what the timeline and the scheduler both
+  use (the dates of a row, the events of a row, their spans and text); `scheduler/exportCells.ts`
+  writes each row's events as text for CSV, Excel, Word, PDF and print.
 
 Not built: recurring events, links between events, the boxes in PDF and Excel, a right-to-left
 axis, and virtual rendering along the time axis.
 
 ### Kanban
 
-`createKanban(element, options)` (`src/features/kanban/`, entry `gridnova/modules/kanban`, also
-exported from `gridnova`, not from `gridnova/lite`) is a product without a grid, as `createChart`
+`createKanban(element, options)` (`kanban/`, entry `gridnova-planner/kanban`) is a product without a grid, as `createChart`
 is: it registers no `GridModule`, since there is no grid for a module to extend, and it uses only
 the core's locale texts, DOM helpers and theme tokens. Its model (`board.ts`: lanes and
 swimlanes from the options or the rows, where a moved row goes) has no DOM; `Kanban.ts` draws

@@ -1,5 +1,6 @@
 import type { Preview } from '@storybook/html-vite';
 import 'gridnova/style.css';
+import 'gridnova-planner/style.css';
 import 'gridnova/themes/ledger.css';
 import 'gridnova/themes/paper.css';
 import 'gridnova/themes/ticker.css';

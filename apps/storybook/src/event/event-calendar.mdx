@@ -8,11 +8,13 @@ import * as Stories from './event-calendar.stories';
 
 `createCalendar(element, options)` draws a calendar of events into an element: month, week, day
 and agenda views, a header with previous / today / next, the title and the view buttons. It
-needs no grid. It is in `gridnova` and in `gridnova/modules/calendar`, which loads only the
-calendar.
+needs no grid. It is in the package `gridnova-planner`; the entry `gridnova-planner/calendar`
+loads only the calendar.
 
 ```ts
-import { createCalendar } from 'gridnova'; // or 'gridnova/modules/calendar'
+import { createCalendar } from 'gridnova-planner/calendar';
+import 'gridnova/style.css';
+import 'gridnova-planner/style.css';
 
 const calendar = createCalendar(document.querySelector('#team'), {
   view: 'week',
@@ -28,7 +30,7 @@ const calendar = createCalendar(document.querySelector('#team'), {
 
 | Function         | Entry                       | In `gridnova` | In `gridnova/lite` |
 | ---------------- | --------------------------- | ------------- | ------------------ |
-| `createCalendar` | `gridnova/modules/calendar` | yes           | no                 |
+| `createCalendar` | `gridnova-planner/calendar` | no            | no                 |
 
 ## Try it
 
