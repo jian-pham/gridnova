@@ -910,6 +910,7 @@ export class BodyView<T> {
     const { g } = this;
     const { heights } = g;
     g.frame.sizeBody();
+    g.frame.fillGutter();
     for (const [idx, view] of this.rendered) {
       const top = heights.top(idx);
       const h = heights.cellHeight(idx);
@@ -1014,6 +1015,7 @@ export class BodyView<T> {
     const cols = this.g.columns.displayed;
     cell.style.width = `${cols[end].left + cols[end].width - cols[ci].left}px`;
     cell.classList.add('gn-cell-spanned');
+    if (end === cols.length - 1) cell.classList.add('gn-cell-end');
     cell.setAttribute('aria-colspan', String(end - ci + 1));
   }
 

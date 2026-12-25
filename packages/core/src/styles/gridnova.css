@@ -189,6 +189,61 @@
     var(--gn-header-total) no-repeat;
 }
 
+/*
+ * While nothing scrolls, the kept room is drawn as the end of the last column: each row, header
+ * cell and the footer goes on over it to the grid's edge, without the last column's line.
+ */
+.gn-gutter-filled > .gn-scroller {
+  scrollbar-gutter: auto;
+}
+
+.gn-gutter-filled .gn-header-end {
+  overflow: visible;
+}
+
+/* right to left the cells are turned back, so their line is on the side of the column before */
+.gn-gutter-filled:not(.gn-rtl) .gn-cell-end,
+.gn-gutter-filled:not(.gn-rtl) .gn-header-end {
+  border-right-color: transparent;
+}
+
+.gn-gutter-filled .gn-header-end::after,
+.gn-gutter-filled:not(.gn-has-right) .gn-pane-center > .gn-row::after,
+.gn-gutter-filled .gn-pane-right > .gn-row::after,
+.gn-gutter-filled:not(.gn-has-right) .gn-footer .gn-pane-center::after,
+.gn-gutter-filled .gn-footer .gn-pane-right::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: var(--gn-gutter);
+  background: inherit;
+  border-bottom: 1px solid var(--gn-grid-line);
+  pointer-events: none;
+}
+
+.gn-gutter-filled .gn-header-end::after {
+  /* the cell's own lines are outside the box this is placed in */
+  bottom: -1px;
+  left: calc(100% + 1px);
+  border-bottom-color: var(--gn-border);
+}
+
+.gn-rtl.gn-gutter-filled .gn-header-end::after {
+  right: 100%;
+  left: auto;
+}
+
+.gn-gutter-filled:not(.gn-has-right) .gn-footer .gn-pane-center::after,
+.gn-gutter-filled .gn-footer .gn-pane-right::after {
+  /* over the line of the last cell */
+  left: calc(100% - 1px);
+  width: calc(var(--gn-gutter) + 1px);
+  border-top: 1px solid var(--gn-border);
+  border-bottom: 0;
+}
+
 .gn-scroller::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -3320,6 +3375,11 @@
 }
 
 .gn-pinned-rows .gn-pane {
+  background: var(--gn-pinned-row-bg, var(--gn-bg-alt));
+}
+
+/* the colour is the pane's, so the row has none to go on with over the scrollbar's room */
+.gn-gutter-filled:not(.gn-has-right) .gn-pinned-rows .gn-pane-center > .gn-row::after {
   background: var(--gn-pinned-row-bg, var(--gn-bg-alt));
 }
 
