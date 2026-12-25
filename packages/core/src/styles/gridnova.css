@@ -194,6 +194,7 @@
  * cell and the footer goes on over it to the grid's edge, without the last column's line.
  */
 .gn-gutter-filled > .gn-scroller {
+  overflow-y: hidden;
   scrollbar-gutter: auto;
 }
 

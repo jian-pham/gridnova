@@ -1123,13 +1123,18 @@ export class ColumnModel<T = RowData> {
     const fixed = this.displayed.filter((c) => !isFlex(c)).reduce((s, c) => s + c.width, 0);
     const totalFlex = flexCols.reduce((s, c) => s + (c.def.flex ?? 0), 0);
     const remaining = Math.max(0, available - fixed);
-    let changed = false;
+    const before = flexCols.map((c) => c.width);
+    // each share ends where the sum of the exact ones does, in whole pixels: rounded down one by
+    // one, they left a gap of up to a pixel for each column at the end of the grid
+    let flex = 0;
+    let given = 0;
     for (const c of flexCols) {
-      const share = Math.floor((remaining * (c.def.flex ?? 0)) / totalFlex);
-      const w = Math.max(c.minWidth, Math.min(c.maxWidth, share));
-      if (w !== c.width) changed = true;
-      c.width = w;
+      flex += c.def.flex ?? 0;
+      const end = Math.floor((remaining * flex) / totalFlex);
+      c.width = Math.max(c.minWidth, Math.min(c.maxWidth, end - given));
+      given = end;
     }
+    const changed = flexCols.some((c, i) => c.width !== before[i]);
     this.layout();
     return changed;
   }
