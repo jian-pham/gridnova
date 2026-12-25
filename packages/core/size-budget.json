@@ -29,7 +29,7 @@
     {
       "name": "gridnova/lite + modules/excel",
       "code": "import { createGrid } from 'gridnova/lite'; import { excelModule } from 'gridnova/modules/excel'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [excelModule] });",
-      "maxMinified": 708608,
+      "maxMinified": 709632,
       "maxGzip": 234496
     },
     {

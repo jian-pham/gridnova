@@ -295,7 +295,7 @@ export class Frame<T> {
 
   private closeGutter(): void {
     this.gutter = 0;
-    this.root.classList.remove('gn-gutter-filled');
+    this.root.classList.remove('gn-gutter-filled', 'gn-gutter-clipped');
   }
 
   /**
@@ -314,8 +314,13 @@ export class Frame<T> {
     // columns pinned to the right others scroll sideways, and would show in it
     if (room <= 0 || s.scrollHeight > s.clientHeight || past < -1 || (right && past > 1)) return;
     this.gutter = room;
-    this.root.style.setProperty('--gn-gutter', `${room}px`);
+    // sizes are whole pixels here and fractions on a zoomed page. Drawn a fraction too far, the
+    // room would bring a scrollbar, and that one the other: so nothing scrolls, and a pixel more
+    // is drawn and cut off, or a gap could stay
+    const clip = past <= 1;
+    this.root.style.setProperty('--gn-gutter', `${clip ? room + 1 : room}px`);
     this.root.classList.add('gn-gutter-filled');
+    this.root.classList.toggle('gn-gutter-clipped', clip);
   }
 
   /**

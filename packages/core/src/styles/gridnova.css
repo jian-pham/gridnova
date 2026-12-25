@@ -197,6 +197,10 @@
   scrollbar-gutter: auto;
 }
 
+.gn-gutter-clipped > .gn-scroller {
+  overflow: hidden;
+}
+
 .gn-gutter-filled .gn-header-end {
   overflow: visible;
 }
