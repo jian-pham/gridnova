@@ -14,17 +14,6 @@ export type { GridPlugin } from './core/plugin';
 export type { CellHook, HeaderHook, CellRendererFn } from './core/Registry';
 export { DEFAULT_LOCALE_TEXT } from './core/locale';
 export type { LocaleText } from './core/locale';
-export type {
-  RangeChartData,
-  RangeChartHandle,
-  RangeChartOptions,
-  RangeChartType,
-  RangeChartSeriesOptions,
-  ChartFormat,
-  PivotChartOptions,
-  PivotChartHandle,
-} from './ui/RangeChart';
-export type { ChartOptions, ChartHandle, ChartSeries, ChartPoint } from './ui/Chart';
 export { Column } from './model/ColumnModel';
 export { builtinEditors } from './editing/editors';
 

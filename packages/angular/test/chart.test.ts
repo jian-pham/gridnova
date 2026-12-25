@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { createApplication } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GnChartComponent, type GnChartMarkClick, type RangeChartType } from '../src';
+import { GnChartComponent, type GnChartMarkClick, type RangeChartType } from '../chart/src';
 
 interface Sale {
   month: string;

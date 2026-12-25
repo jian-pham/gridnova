@@ -70,11 +70,13 @@ Each component is drawn once, its markup kept and copied wherever the grid shows
 
 ## Charts without a grid
 
-`<GridNovaChart>` draws one of the grid's charts from rows of your own (`createChart` of the core): any of its kinds, themes and texts, hover tips and a legend that hides series.
+`gridnova-svelte/chart` is an entry of its own and needs the package `gridnova-charts`, installed at the version of `gridnova`, with its style sheet (`import 'gridnova-charts/style.css'`, after `gridnova/style.css`). For the charts of a grid (`openChart`), call `registerModules(chartsModule)` once.
+
+`<GridNovaChart>` draws one of the grid's charts from rows of your own (`createChart` of `gridnova-charts`): any of its kinds, themes and texts, hover tips and a legend that hides series.
 
 ```svelte
 <script lang="ts">
-  import { GridNovaChart, type ChartHandle } from 'gridnova-svelte';
+  import { GridNovaChart, type ChartHandle } from 'gridnova-svelte/chart';
 
   interface Sale {
     month: string;

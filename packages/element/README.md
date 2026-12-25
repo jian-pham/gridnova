@@ -34,7 +34,7 @@ npm install gridnova gridnova-element
 
 ## From a script tag (no bundler)
 
-`dist/gridnova-element.global.js` holds gridnova, the element and the grid's CSS in one file. Loading it registers `<gridnova-grid>` and adds the CSS to the page (a `<style data-gridnova>` first in `<head>`, so the page's own rules win). The core API is on `window.GridNova` as well (`GridNova.createGrid`, `GridNova.GridNovaElement`, `GridNova.define`), so do not load `gridnova.global.js` next to it.
+`dist/gridnova-element.global.js` holds gridnova, its charts, the elements and their CSS in one file. Loading it registers `<gridnova-grid>` and adds the CSS to the page (a `<style data-gridnova>` first in `<head>`, so the page's own rules win). The core API is on `window.GridNova` as well (`GridNova.createGrid`, `GridNova.GridNovaElement`, `GridNova.define`), so do not load `gridnova.global.js` next to it.
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/gridnova-element/dist/gridnova-element.global.js"></script>
@@ -78,7 +78,9 @@ The `gn-` prefix keeps grid events apart from native DOM events of the same name
 
 ## Charts without a grid
 
-`<gridnova-chart>` draws one of the grid's charts from rows of your own (`createChart` of the core): any of its kinds, themes and texts, hover tips and a legend that hides series. `gridnova-element/define` and the script build register it next to `<gridnova-grid>`; `defineChart('my-chart')` registers it under another tag.
+With a bundler, `gridnova-element/chart` and `gridnova-element/define-chart` need the package `gridnova-charts`, installed at the version of `gridnova`, with its style sheet (`import 'gridnova-charts/style.css'`, after `gridnova/style.css`). The script build holds it already.
+
+`<gridnova-chart>` draws one of the grid's charts from rows of your own (`createChart` of `gridnova-charts`): any of its kinds, themes and texts, hover tips and a legend that hides series. `gridnova-element/define-chart` and the script build register it; `defineChart('my-chart')` registers it under another tag.
 
 ```html
 <gridnova-chart id="sales" type="combo" chart-title="Sales by month" height="300"></gridnova-chart>

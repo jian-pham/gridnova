@@ -1,5 +1,4 @@
 export * from 'gridnova';
-export { GnChartComponent, type GnChartMarkClick } from './chart.component';
 export { GnGridComponent, outputName, type GnGridOutputs } from './grid.component';
 export {
   ngCell,

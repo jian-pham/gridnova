@@ -6,9 +6,9 @@ import {
   type ExportChart,
   type Grid,
   type GridOptions,
-} from '../src';
-import { packageProblems, zipParts } from './helpers/xlsxParts';
-import { chartOrderProblems } from './helpers/chartSchema';
+} from 'gridnova';
+import { packageProblems, zipParts } from '../../core/test/helpers/xlsxParts';
+import { chartOrderProblems } from '../../core/test/helpers/chartSchema';
 
 interface Row {
   id: number;

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGrid, type Grid } from '../src';
-import { drawChart, svgDocument, type RangeChartData } from '../src/ui/RangeChart';
-import { boxStats, squarify } from '../src/ui/chartKinds';
+import { createGrid, type Grid } from 'gridnova';
+import type { RangeChartData } from '../src';
+import { drawChart, svgDocument } from '../src/RangeChart';
+import { boxStats, squarify } from '../src/kinds';
 
 interface Row {
   id: number;

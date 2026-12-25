@@ -6,7 +6,7 @@ Views of work over time or by state, on top of [gridnova](https://www.npmjs.com/
 npm install gridnova gridnova-planner
 ```
 
-Install both at the same version, and import both style sheets:
+Install both at the same version, and import both style sheets. The package is ES modules only (no `require`):
 
 ```ts
 import 'gridnova/style.css';

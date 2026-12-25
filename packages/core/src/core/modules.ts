@@ -14,7 +14,16 @@ import type { NamedRenderer } from '../ui/sparkline';
 import type { Column } from '../model/ColumnModel';
 import type { CellRendererResult } from '../types/column';
 import type { DrawnCell } from '../export/drawnCells';
-import type { SchedulerEvent, SchedulerOptions } from '../types';
+import type {
+  CellRange,
+  PivotChartHandle,
+  PivotChartOptions,
+  RangeChartData,
+  RangeChartHandle,
+  RangeChartOptions,
+  SchedulerEvent,
+  SchedulerOptions,
+} from '../types';
 import type { FormulaFunction } from '../formula/formula';
 import type { LazyContext } from '../formula/functions';
 
@@ -185,9 +194,9 @@ export interface GridModuleParts {
   };
   word: { buildDocx: typeof import('../export/docx').buildDocx };
   charts: {
-    openRangeChart: typeof import('../ui/RangeChart').openRangeChart;
-    openPivotChart: typeof import('../ui/RangeChart').openPivotChart;
-    rangeChartData: typeof import('../ui/RangeChart').rangeChartData;
+    openRangeChart<T>(g: GridCore<T>, options?: RangeChartOptions): RangeChartHandle | null;
+    openPivotChart<T>(g: GridCore<T>, options?: PivotChartOptions<T>): PivotChartHandle<T> | null;
+    rangeChartData<T>(g: GridCore<T>, range: CellRange): RangeChartData;
   };
   pivot: {
     buildPivot: typeof import('../model/pivot').buildPivot;
@@ -224,7 +233,8 @@ export interface GridModuleParts {
  * A feature module, from `gridnova/modules/<name>` (all of them: `gridnova/modules`): pass
  * it in `modules` (one grid) or to `registerModules` (every grid made afterwards). Only
  * `gridnova/lite` needs those of this package, the `gridnova` entry registers them all. The
- * timeline and the scheduler come from `gridnova-planner`, for either entry.
+ * charts come from `gridnova-charts`, the timeline and the scheduler from `gridnova-planner`, for
+ * either entry.
  */
 export interface GridModule<N extends GridModuleName = GridModuleName> {
   /** The module's name (`excel`, `pdf`…); registering a module of the same name replaces it. */
@@ -248,7 +258,7 @@ const IMPORT: Record<GridModuleName, [string, string]> = {
   excel: ['excelModule', 'excel'],
   pdf: ['pdfModule', 'pdf'],
   word: ['wordModule', 'word'],
-  charts: ['chartsModule', 'charts'],
+  charts: ['chartsModule', 'gridnova-charts'],
   pivot: ['pivotModule', 'pivot'],
   formulas: ['formulaModule', 'formulas'],
   formulaEngine: ['formulaEngineModule', 'formula-engine'],
@@ -316,7 +326,8 @@ const FEATURE: Record<GridModuleName, string> = {
   scheduler: "the resource scheduler column (renderer: 'scheduler')",
 };
 
-const entryOf = (path: string) => (path.includes('/') ? path : `gridnova/modules/${path}`);
+const entryOf = (path: string) =>
+  path.startsWith('gridnova-') ? path : `gridnova/modules/${path}`;
 
 /** The error thrown when a feature's module is not registered. It names the import to add. */
 export function missingModule(name: GridModuleName): Error {
@@ -325,7 +336,7 @@ export function missingModule(name: GridModuleName): Error {
     `gridnova: the ${name} module (${FEATURE[name]}) is not registered for this grid. Add ` +
       `\`import { ${id} } from '${entryOf(path)}'\` and pass \`modules: [${id}]\` to ` +
       `createGrid (or call registerModules(${id}) once). ` +
-      (path.includes('/')
+      (path.startsWith('gridnova-')
         ? 'It is a package of its own.'
         : "The 'gridnova' entry registers every module."),
   );

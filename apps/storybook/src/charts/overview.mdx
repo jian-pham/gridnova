@@ -4,13 +4,18 @@ import { Meta } from '@storybook/addon-docs/blocks';
 
 # Charts
 
-The charts module draws charts of a grid's cells: a range of cells (range charts) or a pivot
+The package `gridnova-charts` draws charts of a grid's cells: a range of cells (range charts) or a pivot
 (pivot charts); and charts of rows of your own, without a grid (`createChart`). Charts are SVG
 drawn by the grid itself, with no chart library. They follow edits of the cells until closed, can
 filter the grid when clicked, and go into Excel and PDF exports.
 
 ```ts
-import { createGrid } from 'gridnova';
+import { createGrid, registerModules } from 'gridnova'; // or 'gridnova/lite'
+import { chartsModule } from 'gridnova-charts';
+import 'gridnova/style.css';
+import 'gridnova-charts/style.css';
+
+registerModules(chartsModule); // once, at the start of the app
 
 const grid = createGrid(el, { columns, rowData });
 const chart = grid.openChart({
@@ -19,18 +24,13 @@ const chart = grid.openChart({
 });
 ```
 
-| Module | Entry                     | In `gridnova` | In `gridnova/lite`                  |
-| ------ | ------------------------- | ------------- | ----------------------------------- |
-| charts | `gridnova/modules/charts` | yes           | no: add `chartsModule` to `modules` |
+| Module | Entry             | In `gridnova`                       | In `gridnova/lite`                  |
+| ------ | ----------------- | ----------------------------------- | ----------------------------------- |
+| charts | `gridnova-charts` | no: add `chartsModule` to `modules` | no: add `chartsModule` to `modules` |
 
-With `gridnova/lite`:
-
-```ts
-import { createGrid } from 'gridnova/lite';
-import { chartsModule } from 'gridnova/modules/charts';
-
-const grid = createGrid(el, { modules: [chartsModule], columns, rowData });
-```
+Charts are a package of their own, `gridnova-charts`, installed at the version of `gridnova`.
+Instead of `registerModules`, one grid can take the module in its options:
+`modules: [chartsModule]`.
 
 ## Pages
 

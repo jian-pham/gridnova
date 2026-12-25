@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGrid, type Grid } from '../src';
+import { createGrid, type Grid } from 'gridnova';
 
 interface Row {
   id: number;

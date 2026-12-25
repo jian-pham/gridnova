@@ -4,7 +4,7 @@ import {
   GridNovaChartElement,
   type GridNovaMarkClickDetail,
   type GridNovaTypeChangeDetail,
-} from '../src';
+} from '../src/chart';
 
 interface Sale {
   month: string;

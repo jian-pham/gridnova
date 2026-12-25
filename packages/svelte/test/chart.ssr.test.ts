@@ -1,6 +1,6 @@
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
-import { GridNovaChart } from '../src';
+import { GridNovaChart } from '../src/chart';
 
 describe('server rendering of <GridNovaChart>', () => {
   it('renders an empty element on Node: the chart is drawn in the browser', () => {

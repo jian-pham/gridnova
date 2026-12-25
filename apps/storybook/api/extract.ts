@@ -1,6 +1,6 @@
 /**
  * Reads the API reference out of the core's sources: every type, function and class that
- * `gridnova` and `gridnova-planner` export, with the JSDoc of each member. The Storybook's reference tables are drawn
+ * `gridnova`, `gridnova-charts` and `gridnova-planner` export, with the JSDoc of each member. The Storybook's reference tables are drawn
  * from it, so a property is described in one place only: the comment above it in the source.
  *
  * Conventions read from the comments:
@@ -35,15 +35,16 @@ export interface ApiType {
   /** Type aliases and functions: the text after `=` or the signature. */
   type?: string;
   members: ApiMember[];
-  /** Source file, from `packages/core/src`; one of the planner starts with `packages/`. */
+  /** Source file, from `packages/core/src`; one of another package starts with `packages/`. */
   file: string;
 }
 
 export type ApiModel = Record<string, ApiType>;
 
 const CORE_SRC = fileURLToPath(new URL('../../../packages/core/src/', import.meta.url));
+const CHARTS_SRC = fileURLToPath(new URL('../../../packages/charts/src/', import.meta.url));
 const PLANNER_SRC = fileURLToPath(new URL('../../../packages/planner/src/', import.meta.url));
-const ENTRIES = [`${CORE_SRC}index.ts`, `${PLANNER_SRC}index.ts`];
+const ENTRIES = [`${CORE_SRC}index.ts`, `${CHARTS_SRC}index.ts`, `${PLANNER_SRC}index.ts`];
 
 const SECTION = /^\/\/\s*[-=]{3,}\s*(.*?)\s*[-=]*\s*$/;
 // "Default `x`." as a sentence of its own, or "(default `x`)"; not "Default `x` for …", which
@@ -174,7 +175,7 @@ function membersOf(
   return out;
 }
 
-/** Reads every export of `gridnova` and `gridnova-planner` (their src/index.ts). */
+/** Reads every export of `gridnova`, `gridnova-charts` and `gridnova-planner` (their src/index.ts). */
 export function extractApi(): ApiModel {
   const program = ts.createProgram(ENTRIES, {
     target: ts.ScriptTarget.ES2022,
@@ -263,4 +264,4 @@ export function extractApi(): ApiModel {
 }
 
 /** The folders whose `.ts` files the model is read from, for the dev server to watch. */
-export const API_SOURCES = [CORE_SRC, PLANNER_SRC];
+export const API_SOURCES = [CORE_SRC, CHARTS_SRC, PLANNER_SRC];

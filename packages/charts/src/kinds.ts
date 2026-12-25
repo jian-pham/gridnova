@@ -7,6 +7,12 @@
  * one of several series also carry `data-s` (the series' index), for the arrow keys. A mark
  * is anything with a `<title>`: the keyboard visits those and reads the title out.
  */
+import type {
+  ChartFormat,
+  RangeChartData,
+  RangeChartType,
+  RangeChartSeriesOptions,
+} from 'gridnova/internal';
 import {
   type Area,
   type LegendItem,
@@ -21,81 +27,7 @@ import {
   tickText,
   ticks,
   tip,
-} from './chartParts';
-
-/** Numbers of a cell range, ready to chart: one category per row, one series per column. */
-export interface RangeChartData {
-  /**
-   * The category names, one per data row of the range (group rows left out): the range's
-   * first column when it holds text or dates, else the row numbers.
-   */
-  categories: string[];
-  /**
-   * One series per number column: its column id, its name (the header) and a value per
-   * category (null where the cell is empty or not a number).
-   */
-  series: Array<{ colId: string; name: string; values: Array<number | null> }>;
-}
-
-/**
- * Chart kinds. `bar`, `line`, `area` draw each series side by side or over each other;
- * `stackedBar` / `percentBar` / `stackedArea` stack the series (the percent kind scales every
- * category to 100%); `combo` draws the first series as bars and the others as lines (or as
- * `series` says); `scatter` plots the first series as x against the others; `pie` and
- * `doughnut` the first series; `histogram` counts the first series' values in bins;
- * `waterfall` adds up the first series step by step to a total; `treemap` sizes a box per
- * category by the first series; `heatmap` colors every value (categories down, series
- * across); `radar` draws each series round the categories; `boxPlot` the spread of each
- * series (quartiles, whiskers at 1.5 IQR, outliers).
- */
-export type RangeChartType =
-  | 'bar'
-  | 'line'
-  | 'pie'
-  | 'area'
-  | 'scatter'
-  | 'stackedBar'
-  | 'percentBar'
-  | 'stackedArea'
-  | 'combo'
-  | 'doughnut'
-  | 'histogram'
-  | 'waterfall'
-  | 'treemap'
-  | 'heatmap'
-  | 'radar'
-  | 'boxPlot';
-
-/** How one series is drawn in `bar`, `line`, `area` and `combo` charts. */
-export interface RangeChartSeriesOptions {
-  /** Draw this series as bars, a line or an area, whatever the chart type. */
-  type?: 'bar' | 'line' | 'area';
-  /** `'secondary'` puts the series on a second value axis at the right. */
-  axis?: 'primary' | 'secondary';
-}
-
-/** How a chart looks: what the format panel edits, and `setFormat` sets. */
-export interface ChartFormat {
-  /** Series (by column id) left out of the chart. */
-  hidden?: string[];
-  /**
-   * Colors by series column id; in a pie, doughnut or treemap by category name; in a waterfall
-   * by `increase`, `decrease` and `total`; in a heatmap by `heat`. Any CSS color.
-   */
-  colors?: Record<string, string>;
-  /** Where the legend goes. Default `top` (`right` for pies), and none with one series. */
-  legend?: 'top' | 'right' | 'bottom' | 'none';
-  /** Writes the values on the marks. */
-  dataLabels?: boolean;
-  /** The category (x) axis title, in charts with axes. */
-  xTitle?: string;
-  /** The value (y) axis title, in charts with axes. */
-  yTitle?: string;
-  /** Fixes the bottom of the value axis (charts with a value axis, not the 100% one). */
-  yMin?: number;
-  /** Fixes the top of the value axis (charts with a value axis, not the 100% one). */
-  yMax?: number;
-}
+} from './parts';
 
 /** Texts the kinds write, from the grid's locale. */
 export interface ChartTexts {

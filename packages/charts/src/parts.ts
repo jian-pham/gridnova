@@ -1,12 +1,13 @@
 /**
  * Pieces every chart kind draws with: SVG elements, axis steps and labels, the color slots and
- * the legend. Kept apart from the panel (RangeChart.ts) and the kinds (chartKinds.ts).
+ * the legend. Kept apart from the panel (RangeChart.ts) and the kinds (kinds.ts).
  */
+import { CHART_SLOTS } from 'gridnova/internal';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Categorical slots in fixed order (see --gn-chart-1…8). More categories fold into "Other". */
-export const SLOTS = 8;
+export const SLOTS = CHART_SLOTS;
 
 /** The color of slot `i`, as a CSS variable of the theme. */
 export const slotColor = (i: number) => `var(--gn-chart-${(i % SLOTS) + 1})`;

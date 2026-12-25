@@ -40,7 +40,6 @@ Pass these in `modules` (or `registerModules`) when using `gridnova/lite`.
 | `excelModule`         | `gridnova/modules/excel`          | Excel export and workbooks, `.xlsx` import                     | [Excel export](?path=/docs/data-grid-import-export-excel-export--docs) |
 | `pdfModule`           | `gridnova/modules/pdf`            | PDF export                                                     | [PDF export](?path=/docs/data-grid-import-export-pdf-export--docs)     |
 | `wordModule`          | `gridnova/modules/word`           | Word export                                                    | [Word export](?path=/docs/data-grid-import-export-word-export--docs)   |
-| `chartsModule`        | `gridnova/modules/charts`         | Range charts and pivot charts                                  | [Charts](?path=/docs/charts-overview--docs)                            |
 | `pivotModule`         | `gridnova/modules/pivot`          | Pivot mode, server pivot, drill-down                           | [Pivot](?path=/docs/pivot-overview--docs)                              |
 | `formulaModule`       | `gridnova/modules/formulas`       | The built-in functions (SUM, IF, VLOOKUP, …)                   | [Formulas](?path=/docs/spreadsheet-formulas--docs)                     |
 | `clipboardHtmlModule` | `gridnova/modules/clipboard-html` | Copy and paste of HTML tables with their formats               | [Clipboard](?path=/docs/data-grid-selection-clipboard-clipboard--docs) |
@@ -88,24 +87,26 @@ section of their own in these docs:
 | Product   | Status                                                                                  |
 | --------- | --------------------------------------------------------------------------------------- |
 | Pivot     | Built: `pivotModule`                                                                    |
-| Charts    | Built: `chartsModule`                                                                   |
+| Charts    | Built: `chartsModule` and `createChart` (`gridnova-charts`)                             |
 | Gantt     | First step built: `timelineModule` (`gridnova-planner/timeline`)                        |
 | Scheduler | First step built: `schedulerModule` (`gridnova-planner/scheduler`)                      |
 | Kanban    | Built: `createKanban` (`gridnova-planner/kanban`), a Kanban board without a grid        |
 | Event     | Built: `createCalendar` (`gridnova-planner/calendar`), an event calendar without a grid |
 
-Gantt, Scheduler, Kanban and Event are in a package of their own, `gridnova-planner`, which
-neither `gridnova` nor `gridnova/lite` includes. Install it at the version of `gridnova`, import
-its CSS, and register the two modules that draw columns:
+Charts are in a package of their own, `gridnova-charts`, and Gantt, Scheduler, Kanban and Event in
+another, `gridnova-planner`. Neither `gridnova` nor `gridnova/lite` includes them. Install them at
+the version of `gridnova`, import their CSS, and register the modules that work in a grid:
 
 ```ts
 import { registerModules } from 'gridnova';
+import { chartsModule } from 'gridnova-charts';
 import { timelineModule } from 'gridnova-planner/timeline';
 import { schedulerModule } from 'gridnova-planner/scheduler';
 import 'gridnova/style.css';
+import 'gridnova-charts/style.css';
 import 'gridnova-planner/style.css';
 
-registerModules(timelineModule, schedulerModule); // once, at the start of the app
+registerModules(chartsModule, timelineModule, schedulerModule); // once, at the start of the app
 ```
 
 See the [Roadmap](?path=/docs/introduction-roadmap--docs).

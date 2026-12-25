@@ -4,7 +4,7 @@ import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { bootstrapApplication, type BootstrapContext } from '@angular/platform-browser';
 import { provideServerRendering, renderApplication } from '@angular/platform-server';
 import { describe, expect, it } from 'vitest';
-import { GnChartComponent } from '../src';
+import { GnChartComponent } from '../chart/src';
 
 @Component({
   selector: 'app-root',

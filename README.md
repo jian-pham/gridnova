@@ -12,6 +12,7 @@ It handles large, editable business sheets: virtual scrolling over 100k+ rows, E
 | [`gridnova-angular`](packages/angular) | Angular component                                                   |
 | [`gridnova-svelte`](packages/svelte)   | Svelte 5 component                                                  |
 | [`gridnova-element`](packages/element) | `<gridnova-grid>` custom element                                    |
+| [`gridnova-charts`](packages/charts)   | Charts of a range, of a pivot, or without a grid                    |
 | [`gridnova-planner`](packages/planner) | Gantt timeline, resource scheduler, event calendar and Kanban board |
 
 ## Install

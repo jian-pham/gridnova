@@ -15,19 +15,6 @@ export type { GridPlugin } from './core/plugin';
 export type { CellHook, HeaderHook, CellRendererFn } from './core/Registry';
 export { DEFAULT_LOCALE_TEXT } from './core/locale';
 export type { LocaleText } from './core/locale';
-export type {
-  RangeChartData,
-  RangeChartHandle,
-  RangeChartOptions,
-  RangeChartType,
-  RangeChartSeriesOptions,
-  ChartFormat,
-  PivotChartOptions,
-  PivotChartHandle,
-} from './ui/RangeChart';
-export { pivotChartData } from './ui/RangeChart';
-export { createChart } from './ui/Chart';
-export type { ChartOptions, ChartHandle, ChartSeries, ChartPoint } from './ui/Chart';
 export { agentToolsAs } from './services/AgentTools';
 export { Column } from './model/ColumnModel';
 export { builtinEditors } from './editing/editors';
@@ -152,7 +139,6 @@ export {
   excelModule,
   pdfModule,
   wordModule,
-  chartsModule,
   pivotModule,
   formulaEngineModule,
   formulaModule,

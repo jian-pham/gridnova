@@ -4,7 +4,6 @@ import type { GridModule } from '../core/modules';
 import { excelModule } from './excel';
 import { pdfModule } from './pdf';
 import { wordModule } from './word';
-import { chartsModule } from './charts';
 import { pivotModule } from './pivot';
 import { formulaModule } from './formulas';
 import { formulaEngineModule } from './formula-engine';
@@ -35,7 +34,6 @@ import { renderersModule } from './renderers';
 export * from './excel';
 export * from './pdf';
 export * from './word';
-export * from './charts';
 export * from './pivot';
 export * from './formulas';
 export * from './formula-engine';
@@ -68,7 +66,6 @@ export const allModules: readonly GridModule[] = [
   excelModule,
   pdfModule,
   wordModule,
-  chartsModule,
   pivotModule,
   formulaEngineModule,
   formulaModule,

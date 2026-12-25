@@ -41,12 +41,14 @@ function save() {
 
 ## Charts without a grid
 
+`gridnova-vue/chart` is an entry of its own and needs the package `gridnova-charts`, installed at the version of `gridnova`, with its style sheet (`import 'gridnova-charts/style.css'`, after `gridnova/style.css`). For the charts of a grid (`openChart`), call `registerModules(chartsModule)` once.
+
 `GridNovaChart` draws a chart from rows of data, with no grid around it: the same 16 kinds, themes and texts as the grid's charts.
 
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue';
-import { GridNovaChart } from 'gridnova-vue';
+import { GridNovaChart } from 'gridnova-vue/chart';
 
 const chart = ref();
 const rows = ref([

@@ -6,18 +6,27 @@ export default defineConfig([
     format: ['esm', 'cjs'],
     dts: true,
     sourcemap: true,
-    clean: true,
     // define.js reuses the class from index.js instead of bundling a second copy
     splitting: true,
     target: 'es2020',
-    external: ['gridnova'],
+    external: ['gridnova', 'gridnova-charts'],
   },
   {
-    // <script> build for CDN use: gridnova, the element and its CSS in one file, window.GridNova
+    // ES modules only, as gridnova-charts
+    entry: ['src/chart.ts', 'src/define-chart.ts'],
+    format: ['esm'],
+    dts: true,
+    sourcemap: true,
+    splitting: true,
+    target: 'es2020',
+    external: ['gridnova', 'gridnova-charts'],
+  },
+  {
+    // <script> build for CDN use: gridnova with its charts, the elements and the CSS in one file, window.GridNova
     entry: { 'gridnova-element.global': 'src/cdn.ts' },
     format: ['iife'],
     globalName: 'GridNova',
-    noExternal: ['gridnova'],
+    noExternal: ['gridnova', 'gridnova-charts'],
     loader: { '.css': 'text' },
     minify: true,
     sourcemap: true,

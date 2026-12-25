@@ -3,7 +3,11 @@
   "compilerOptions": {
     "noEmit": true,
     "types": ["node", "vite/client"],
-    "paths": { "gridnova": ["../../packages/core/src/index.ts"] }
+    "paths": {
+      "gridnova": ["../../packages/core/src/index.ts"],
+      "gridnova/internal": ["../../packages/core/src/internal.ts"],
+      "gridnova-charts": ["../../packages/charts/src/index.ts"]
+    }
   },
   "include": ["src", "vite.config.ts"]
 }

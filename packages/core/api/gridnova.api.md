@@ -362,70 +362,6 @@ export interface ChartFormat {
 }
 
 // @public
-export interface ChartHandle<R = Record<string, unknown>> {
-    destroy(): void;
-    download(format?: 'png' | 'svg', fileName?: string): Promise<void>;
-    readonly element: HTMLElement;
-    getData(): RangeChartData;
-    getFormat(): ChartFormat;
-    resize(): void;
-    setData(data: R[]): void;
-    setFormat(format: ChartFormat): void;
-    setOptions(options: Partial<Omit<ChartOptions<R>, 'data'>>): void;
-    setType(type: RangeChartType): void;
-    toCanvas(scale?: number): Promise<HTMLCanvasElement>;
-    toPng(scale?: number): Promise<Blob>;
-    toSvg(): string;
-    readonly type: RangeChartType;
-}
-
-// @public
-export interface ChartOptions<R = Record<string, unknown>> {
-    animate?: boolean;
-    category?: string | ((row: R, index: number) => string);
-    components?: GridComponents;
-    data: R[];
-    format?: ChartFormat;
-    height?: number | string;
-    legendToggle?: boolean;
-    locale?: string;
-    localeText?: Partial<LocaleText>;
-    onMarkClick?: (point: ChartPoint, event: Event) => void;
-    onTypeChange?: (type: RangeChartType) => void;
-    series?: ChartSeries<R>[];
-    theme?: string;
-    title?: string;
-    tools?: boolean;
-    tooltip?: boolean | ((point: ChartPoint) => string | null);
-    type?: RangeChartType;
-    types?: RangeChartType[];
-}
-
-// @public
-export interface ChartPoint {
-    category: string;
-    field?: string;
-    index: number;
-    row: unknown;
-    series?: string;
-    text: string;
-    value?: number | null;
-}
-
-// @public
-export interface ChartSeries<R = Record<string, unknown>> {
-    axis?: 'primary' | 'secondary';
-    color?: string;
-    field: string;
-    name?: string;
-    type?: 'bar' | 'line' | 'area';
-    value?: (row: R, index: number) => number | null | undefined;
-}
-
-// @public
-export const chartsModule: GridModule<'charts'>;
-
-// @public
 export interface CheckboxControl {
     checked: boolean;
     destroy?(): void;
@@ -678,9 +614,6 @@ export interface ConditionalFormat<T = RowData> {
     style?: CellStyle;
     when?: (params: CellParams<T>) => boolean;
 }
-
-// @public
-export function createChart<R = Record<string, unknown>>(container: HTMLElement, options: ChartOptions<R>): ChartHandle<R>;
 
 // @public
 export function createGrid<T = RowData>(container: HTMLElement, options: GridOptions<T>): Grid<T>;
@@ -2691,9 +2624,6 @@ export interface PivotCacheOptions {
 export function pivotCellId(valueIndex: number, keys: unknown[] | null): string;
 
 // @public
-export function pivotChartData(result: PivotResult, locale?: string): RangeChartData;
-
-// @public
 export interface PivotChartHandle<T = unknown> extends Omit<RangeChartHandle, 'setRange'> {
     setPivot(config: PivotConfig<T> | null): void;
 }
@@ -2860,7 +2790,7 @@ export interface RangeChartHandle {
     readonly type: RangeChartType;
 }
 
-// @public (undocumented)
+// @public
 export interface RangeChartOptions {
     container?: HTMLElement;
     crossFilter?: boolean;

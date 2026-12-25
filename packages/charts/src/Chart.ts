@@ -3,19 +3,21 @@
  * drawn into an element of the page from rows of data, with hover tips, a legend that hides and
  * shows series, mark events, redraws on resize and an entrance animation.
  */
-import { DEFAULT_LOCALE_TEXT, fillText, type LocaleText } from '../core/locale';
-import type { GridComponents } from '../types/controls';
-import { createCheckbox } from './checkboxControl';
-import { createInput } from './inputControl';
-import { createNumber } from './numberControl';
-import { downloadBlob } from './elements';
-import { toNumber } from '../utils/value';
-import type {
-  ChartFormat,
-  RangeChartData,
-  RangeChartSeriesOptions,
-  RangeChartType,
-} from './chartKinds';
+import {
+  createCheckbox,
+  createInput,
+  createNumber,
+  DEFAULT_LOCALE_TEXT,
+  downloadBlob,
+  fillText,
+  toNumber,
+  type ChartFormat,
+  type GridComponents,
+  type LocaleText,
+  type RangeChartData,
+  type RangeChartSeriesOptions,
+  type RangeChartType,
+} from 'gridnova/internal';
 import { openPanel, type ChartHost } from './RangeChart';
 
 /** One series of a standalone chart: a field of the rows, drawn as the chart's type says. */

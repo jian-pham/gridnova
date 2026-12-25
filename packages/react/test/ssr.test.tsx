@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { GridNova, GridNovaChart, type ReactColumnDef } from '../src';
+import { GridNova, type ReactColumnDef } from '../src';
+import { GridNovaChart } from '../src/chart';
 
 interface Row {
   id: number;

@@ -1,30 +1,36 @@
-import type { CellRange, PivotConfig, PivotResult, RowData, RowNode } from '../types';
-import type { ColumnDef } from '../types';
-import type { LocaleText } from '../core/locale';
-import type { GridCore } from '../core/GridCore';
-import type {
-  CheckboxControl,
-  CheckboxParams,
-  InputControl,
-  InputParams,
-  NumberControl,
-  NumberParams,
-} from '../types/controls';
-import { Column } from '../model/ColumnModel';
-import { downloadBlob, el } from './elements';
-import { toNumber } from '../utils/value';
-import { valueKey } from '../model/filter';
-import { PIVOT_META, type PivotMeta } from '../model/pivot';
 import {
+  chartSources,
+  Column,
+  downloadBlob,
+  el,
+  PIVOT_META,
+  toNumber,
+  valueKey,
+  type CellRange,
   type ChartFormat,
-  type ChartTexts,
-  type KindContext,
+  type ChartSource,
+  type CheckboxControl,
+  type CheckboxParams,
+  type ColumnDef,
+  type GridCore,
+  type InputControl,
+  type InputParams,
+  type LocaleText,
+  type NumberControl,
+  type NumberParams,
+  type PivotChartHandle,
+  type PivotChartOptions,
+  type PivotConfig,
+  type PivotMeta,
+  type PivotResult,
   type RangeChartData,
+  type RangeChartHandle,
+  type RangeChartOptions,
   type RangeChartSeriesOptions,
   type RangeChartType,
-  DEFAULT_TEXTS,
-  KINDS,
-} from './chartKinds';
+  type RowNode,
+} from 'gridnova/internal';
+import { type ChartTexts, type KindContext, DEFAULT_TEXTS, KINDS } from './kinds';
 import {
   type Area,
   LEGEND_ROW,
@@ -35,95 +41,7 @@ import {
   slotColor,
   svg,
   textWidth,
-} from './chartParts';
-
-export type { ChartFormat, RangeChartData, RangeChartSeriesOptions, RangeChartType };
-
-export interface RangeChartOptions {
-  /**
-   * The chart kind shown first; the type buttons switch it.
-   * @defaultValue 'bar'
-   */
-  type?: RangeChartType;
-  /** Cells to chart. Default the selected range. */
-  range?: CellRange;
-  /** Draw into this element instead of a panel over the grid. */
-  container?: HTMLElement;
-  /** The chart's title. Default: the series names joined by commas. */
-  title?: string;
-  /** Per series (by column id): bars, line or area, and which value axis. */
-  series?: Record<string, RangeChartSeriesOptions>;
-  /**
-   * The type buttons in the chart's head. Default bar, line and pie (a pivot chart adds
-   * stacked bar and area).
-   */
-  types?: RangeChartType[];
-  /** How the chart looks (legend, colors, labels, axes); the format panel edits it. */
-  format?: ChartFormat;
-  /**
-   * A click on a bar, slice, point or box of a category filters the grid to that category's
-   * value (in the range's first, text column); a second click, or a click on another
-   * category, changes or clears it. Enter or Space on the mark focused with the arrow keys
-   * does the same. The chart keeps the rows it was opened on, so it still shows every
-   * category while the grid is filtered.
-   */
-  crossFilter?: boolean;
-  /**
-   * The format panel and download buttons in the head.
-   * @defaultValue true
-   */
-  tools?: boolean;
-}
-
-/** Options of `openPivotChart`: a chart of a pivot's rows (categories) and columns (series). */
-export interface PivotChartOptions<T = unknown> extends Omit<
-  RangeChartOptions,
-  'range' | 'crossFilter'
-> {
-  /** The pivot to chart. Default the grid's own pivot (pivot mode), followed as it changes. */
-  pivot?: PivotConfig<T>;
-  /**
-   * A click (or Enter) on a category's mark filters the grid on every row field the category
-   * is made of (region and city: an `in` filter on each); a second click clears them. In
-   * pivot mode the pivot's rows are filtered; with `pivot` the grid's own rows are, on the
-   * row fields that are columns of the grid (a date interval is not one, and is left out).
-   */
-  crossFilter?: boolean;
-}
-
-/** An open chart: it follows edits of its cells until closed. */
-export interface RangeChartHandle {
-  /** The chart's panel, or the element it draws into (`container`). */
-  readonly element: HTMLElement;
-  /** The chart kind shown now. */
-  readonly type: RangeChartType;
-  /** Changes the chart kind and draws it again. */
-  setType(type: RangeChartType): void;
-  /** Charts another range (default the selected one). */
-  setRange(range?: CellRange): void;
-  /** Changes how series are drawn (see `RangeChartOptions.series`). */
-  setSeries(series: Record<string, RangeChartSeriesOptions>): void;
-  /** Changes how the chart looks; merged into the current format. */
-  setFormat(format: ChartFormat): void;
-  /** A copy of the format now. */
-  getFormat(): ChartFormat;
-  /** The chart's categories and series, as charted now. */
-  getData(): RangeChartData;
-  /** The chart as a standalone SVG document, with its colors and fonts written in. */
-  toSvg(): string;
-  /** The chart as a PNG, at `scale` times its size on screen (default 2). */
-  toPng(scale?: number): Promise<Blob>;
-  /** The chart drawn on a canvas, at `scale` times its size on screen (default 2). */
-  toCanvas(scale?: number): Promise<HTMLCanvasElement>;
-  /** Removes the chart and stops it following the grid. */
-  close(): void;
-}
-
-/** An open pivot chart: it follows the rows and the pivot until closed. */
-export interface PivotChartHandle<T = unknown> extends Omit<RangeChartHandle, 'setRange'> {
-  /** Charts another pivot; null goes back to the grid's own. */
-  setPivot(config: PivotConfig<T> | null): void;
-}
+} from './parts';
 
 const TYPE_TEXT: Record<RangeChartType, keyof LocaleText> = {
   bar: 'chartBar',
@@ -1232,34 +1150,6 @@ export function openRangeChart<T>(
   panel.draw();
   return handle;
 }
-
-/** A range chart as an Excel chart needs it (see `chartSources`). */
-export interface ChartSource<T = RowData> {
-  grid: GridCore<T>;
-  type: RangeChartType;
-  title: string;
-  /** The data rows charted, in order. */
-  rows: RowNode<T>[];
-  /** The column naming the categories, or null when they are numbered. */
-  label: Column<T> | null;
-  /** The series columns, hidden ones included (they keep their color slots). */
-  values: Column<T>[];
-  /** The category texts as the chart shows them. */
-  categories: string[];
-  /** The numbers charted, every series (hidden ones too). */
-  data: RangeChartData;
-  series: Record<string, RangeChartSeriesOptions>;
-  format: ChartFormat;
-  size: { width: number; height: number };
-  slotColor(i: number): string | undefined;
-}
-
-/**
- * The cells behind each open range chart, by its handle: the Excel export turns a chart into
- * a native chart over the exported cells with it. Pivot charts have none (their values are
- * not cells of the grid).
- */
-export const chartSources = new WeakMap<object, () => ChartSource>();
 
 /**
  * Opens a chart of a pivot: of `options.pivot`, else of the grid's pivot mode (followed as it

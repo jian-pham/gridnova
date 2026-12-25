@@ -60,8 +60,7 @@ import { columnLetter } from '../../formula/a1';
 import { columnRange } from '../../ui/sparkline';
 import { rowSpanRuns, type SpanRuns } from '../../model/rowspan';
 import { adjacentSpan } from '../../services/SheetService';
-import { chartSources, type ChartSource } from '../../ui/RangeChart';
-import { SLOTS } from '../../ui/chartParts';
+import { CHART_SLOTS, chartSources, type ChartSource } from '../../export/chartSource';
 import { cellImages } from '../../export/cellLook';
 import { cellLink, linkable } from '../../export/links';
 import { BAR_COLOR, drawnCells } from '../../export/drawnCells';
@@ -96,8 +95,8 @@ const STACKED: Partial<Record<string, XlsxChart['grouping']>> = {
   stackedArea: 'stacked',
 };
 
-/** The slices a pie or doughnut draws at most, the last one "Other" (`SLOTS` of the charts). */
-const PIE_SLICES = SLOTS;
+/** The slices a pie or doughnut draws at most, the last one "Other" (as in the page). */
+const PIE_SLICES = CHART_SLOTS;
 
 /** Excel's SUBTOTAL function numbers of the built-in aggregates (count: COUNTA). */
 /** A link cell without a format of its own: Excel's Hyperlink style, blue and underlined. */

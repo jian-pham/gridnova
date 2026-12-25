@@ -84,7 +84,7 @@ import type {
   RangeChartData,
   RangeChartHandle,
   RangeChartOptions,
-} from '../ui/RangeChart';
+} from '../types';
 import { missingModule, setupModule } from '../core/modules';
 import type { FormulaFunction } from '../formula/formula';
 import type { GridPlugin } from '../core/plugin';

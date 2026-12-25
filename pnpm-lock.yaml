@@ -275,6 +275,9 @@ importers:
       gridnova:
         specifier: workspace:^
         version: link:../core
+      gridnova-charts:
+        specifier: workspace:^
+        version: link:../charts
       ng-packagr:
         specifier: ^22.3.0
         version: 22.3.0(@angular/compiler-cli@22.3.3(@angular/compiler@22.3.3)(typescript@6.0.3))(oxc-resolver@11.21.2)(supports-color@8.1.1)(tslib@2.9.1)(typescript@6.0.3)
@@ -292,6 +295,12 @@ importers:
         version: 0.16.4
     publishDirectory: dist
 
+  packages/charts:
+    devDependencies:
+      gridnova:
+        specifier: workspace:^
+        version: link:../core
+
   packages/core:
     devDependencies:
       '@microsoft/api-extractor':
@@ -306,6 +315,9 @@ importers:
       gridnova:
         specifier: workspace:^
         version: link:../core
+      gridnova-charts:
+        specifier: workspace:^
+        version: link:../charts
 
   packages/planner:
     devDependencies:
@@ -324,6 +336,9 @@ importers:
       gridnova:
         specifier: workspace:^
         version: link:../core
+      gridnova-charts:
+        specifier: workspace:^
+        version: link:../charts
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -342,6 +357,9 @@ importers:
       gridnova:
         specifier: workspace:^
         version: link:../core
+      gridnova-charts:
+        specifier: workspace:^
+        version: link:../charts
       svelte:
         specifier: ^5.61.1
         version: 5.61.1(@typescript-eslint/types@8.76.0)
@@ -357,6 +375,9 @@ importers:
       gridnova:
         specifier: workspace:^
         version: link:../core
+      gridnova-charts:
+        specifier: workspace:^
+        version: link:../charts
       vue:
         specifier: ^3.5.47
         version: 3.5.47(typescript@5.9.3)

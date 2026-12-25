@@ -1,0 +1,58 @@
+{
+  "name": "gridnova-charts",
+  "version": "1.0.0",
+  "description": "Charts for the gridnova data grid: of a cell range, of a pivot, or on their own without a grid.",
+  "keywords": [
+    "chart",
+    "charts",
+    "svg",
+    "pivot-chart",
+    "datagrid",
+    "gridnova"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jian-pham/gridnova.git",
+    "directory": "packages/charts"
+  },
+  "homepage": "https://github.com/jian-pham/gridnova/tree/main/packages/charts#readme",
+  "bugs": {
+    "url": "https://github.com/jian-pham/gridnova/issues"
+  },
+  "type": "module",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./style.css": "./dist/style.css",
+    "./package.json": "./package.json"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "api": "node ../core/scripts/check-api.mjs",
+    "api:update": "node ../core/scripts/check-api.mjs --write"
+  },
+  "peerDependencies": {
+    "gridnova": "workspace:^"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "gridnova": "workspace:^"
+  }
+}

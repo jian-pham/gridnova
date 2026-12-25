@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import type { ChartOptions, RangeChartType } from 'gridnova';
+import type { ChartOptions, RangeChartType } from 'gridnova-charts';
 import { controlsFor } from '../docs/controls';
 import { mount, params, type Row, type Scope } from '../support';
 import { SALES } from './chart-data';

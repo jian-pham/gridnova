@@ -5,8 +5,8 @@
     {
       "name": "gridnova",
       "code": "import { createGrid } from 'gridnova'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 868352,
-      "maxGzip": 290816
+      "maxMinified": 828416,
+      "maxGzip": 276480
     },
     {
       "name": "gridnova/lite",
@@ -45,14 +45,14 @@
       "maxGzip": 214016
     },
     {
-      "name": "gridnova/lite + modules/charts",
-      "code": "import { createGrid } from 'gridnova/lite'; import { chartsModule } from 'gridnova/modules/charts'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [chartsModule] });",
+      "name": "gridnova/lite + gridnova-charts",
+      "code": "import { createGrid } from 'gridnova/lite'; import { chartsModule } from 'gridnova-charts'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [chartsModule] });",
       "maxMinified": 678912,
       "maxGzip": 223232
     },
     {
-      "name": "modules/charts createChart (no grid)",
-      "code": "import { createChart } from 'gridnova/modules/charts'; createChart(document.body, { data: [{ a: 'x', b: 1 }] });",
+      "name": "gridnova-charts createChart (no grid)",
+      "code": "import { createChart } from 'gridnova-charts'; createChart(document.body, { data: [{ a: 'x', b: 1 }] });",
       "maxMinified": 64512,
       "maxGzip": 23552
     },
@@ -101,8 +101,8 @@
     {
       "name": "gridnova/lite + gridnova/modules (all)",
       "code": "import { createGrid, registerModules } from 'gridnova/lite'; import { allModules } from 'gridnova/modules'; registerModules(...allModules); createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 868352,
-      "maxGzip": 292864
+      "maxMinified": 828416,
+      "maxGzip": 278528
     }
   ]
 }

@@ -3,12 +3,9 @@
  * goes away, small toolbar and log widgets, and demo data. Stories stay self-contained otherwise.
  */
 import {
-  createChart,
   createGrid,
   createWorkbook,
   registerModules,
-  type ChartHandle,
-  type ChartOptions,
   type Workbook,
   type WorkbookOptions,
   type ColumnDef,
@@ -16,6 +13,7 @@ import {
   type GridOptions,
   type RowData,
 } from 'gridnova';
+import { chartsModule, createChart, type ChartHandle, type ChartOptions } from 'gridnova-charts';
 import {
   createCalendar,
   createKanban,
@@ -28,8 +26,8 @@ import {
   type KanbanOptions,
 } from 'gridnova-planner';
 
-// the Gantt and Scheduler stories: `gridnova` registers its own modules only
-registerModules(timelineModule, schedulerModule);
+// for the Charts, Gantt and Scheduler stories: `gridnova` registers its own modules only
+registerModules(chartsModule, timelineModule, schedulerModule);
 
 /** The parts of Storybook's story context the helpers read. Tests pass a plain object. */
 export interface StoryCtx {

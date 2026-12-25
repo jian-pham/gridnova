@@ -58,10 +58,6 @@
       "types": "./dist/modules/word.d.ts",
       "import": "./dist/modules/word.js"
     },
-    "./modules/charts": {
-      "types": "./dist/modules/charts.d.ts",
-      "import": "./dist/modules/charts.js"
-    },
     "./modules/pivot": {
       "types": "./dist/modules/pivot.d.ts",
       "import": "./dist/modules/pivot.js"

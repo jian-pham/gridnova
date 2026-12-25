@@ -432,25 +432,32 @@ must keep working across releases without being touched.
   (CONTRIBUTING.md, "Public API"). A removed or changed line in a report needs a major
   changeset.
 
-## Other products (Gantt, scheduler, event calendar, kanban)
+## Other products (charts, Gantt, scheduler, event calendar, kanban)
 
-They live in `packages/planner` (`gridnova-planner`), released with the grid at the same version.
-They began as modules of the core and moved out so that the core holds the grid only. Paths below
-are from `packages/planner/src`.
+The charts live in `packages/charts` (`gridnova-charts`), the others in `packages/planner`
+(`gridnova-planner`), released with the grid at the same version. They began as modules of the
+core and moved out so that the core holds the grid only. Paths below are from
+`packages/planner/src`.
 
-- **`gridnova/internal`** (`packages/core/src/internal.ts`) is what the package imports beyond the
+- **`gridnova/internal`** (`packages/core/src/internal.ts`) is what they import beyond the
   public API: DOM helpers, value reading, the types of the module contract. It is an entry point so
-  that both packages share one copy of the core, and it is not public: it has no API report and
-  changes without notice. Add to it only what the planner uses.
-- **The core never imports the planner.** It knows the names `timeline` and `scheduler` only, so
-  that a column without its module throws an error naming the package. A module gives the exports
+  that the packages share one copy of the core, and it is not public: it has no API report and
+  changes without notice. Add to it only what they use.
+- **The core never imports them.** It knows the names `charts`, `timeline` and `scheduler` only, so
+  that a grid without the module throws an error naming the package. A module gives the exports
   what its cells hold through `contributes.exportCells` (`export/drawnCells.ts` in the core reads
   it): text for CSV and Word, a bar for Excel, PDF and print.
 - **What stayed in the core:** the option types (`TimelineOptions`, `SchedulerOptions`), since
   `ColumnDef` names them; `Grid.getSchedulerEvents`, `setSchedulerEvents` and
   `updateSchedulerEvent`; and the texts in `LocaleText`, since a translation is one object.
-- **Neither `gridnova` nor `gridnova/lite` registers its modules**: the app passes them in
-  `modules` or calls `registerModules` once. The CSS is `gridnova-planner/style.css`.
+- **What stayed for the charts:** `Grid.openChart`, `openPivotChart` and `getChartData` with their
+  types (`types/chart.ts`), the colour slots `--gn-chart-1` … `--gn-chart-8` (the themes set them),
+  and the Excel charts, which are the Excel export's: it finds the cells behind an open chart in
+  `chartSources` (`export/chartSource.ts`), which the charts fill.
+- **The chart components of the framework packages** are an entry of their own
+  (`gridnova-react/chart`, …), so that `gridnova-charts` is an optional peer dependency.
+- **Neither `gridnova` nor `gridnova/lite` registers their modules**: the app passes them in
+  `modules` or calls `registerModules` once. Each has its CSS in `style.css`.
 
 ### Gantt timeline
 

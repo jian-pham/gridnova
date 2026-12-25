@@ -10,5 +10,5 @@
     "strictTemplates": true,
     "strictInjectionParameters": true
   },
-  "include": ["src"]
+  "include": ["src", "chart/src"]
 }

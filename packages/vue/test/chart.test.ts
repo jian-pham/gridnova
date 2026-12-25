@@ -1,6 +1,11 @@
 import { createApp, h, nextTick, ref, type App } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GridNovaChart, type ChartExtraOptions, type ChartHandle, type ChartPoint } from '../src';
+import {
+  GridNovaChart,
+  type ChartExtraOptions,
+  type ChartHandle,
+  type ChartPoint,
+} from '../src/chart';
 
 interface Sale {
   month: string;

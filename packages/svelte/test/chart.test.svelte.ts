@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ChartHandle, GridNovaChartProps } from '../src';
+import type { ChartHandle, GridNovaChartProps } from '../src/chart';
 import ChartPage from './ChartPage.svelte';
 
 interface Sale {

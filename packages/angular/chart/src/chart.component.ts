@@ -19,7 +19,7 @@ import {
   type ChartOptions,
   type ChartPoint,
   type RangeChartType,
-} from 'gridnova';
+} from 'gridnova-charts';
 
 /** What `(markClick)` emits: the point the mark stands for and the click or key press. */
 export interface GnChartMarkClick {

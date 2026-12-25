@@ -1,0 +1,4 @@
+{
+  "extends": "./packages/planner/tsconfig.json",
+  "include": ["packages/core/src", "packages/charts/src", "packages/planner/src"]
+}

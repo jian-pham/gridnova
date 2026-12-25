@@ -17,7 +17,6 @@ const lightEntry = {
   'modules/excel': 'src/modules/excel.ts',
   'modules/pdf': 'src/modules/pdf.ts',
   'modules/word': 'src/modules/word.ts',
-  'modules/charts': 'src/modules/charts.ts',
   'modules/pivot': 'src/modules/pivot.ts',
   'modules/formulas': 'src/modules/formulas.ts',
   'modules/formula-engine': 'src/modules/formula-engine.ts',

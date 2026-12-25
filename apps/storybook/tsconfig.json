@@ -7,6 +7,7 @@
     "paths": {
       "gridnova": ["../../packages/core/src/index.ts"],
       "gridnova/internal": ["../../packages/core/src/internal.ts"],
+      "gridnova-charts": ["../../packages/charts/src/index.ts"],
       "gridnova-planner": ["../../packages/planner/src/index.ts"],
       "gridnova/adapters": ["../../packages/core/src/adapters/index.ts"]
     }

@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "stripInternal": true,
+    "types": ["vitest/globals"],
+    "paths": {
+      "gridnova": ["../core/src/index.ts"],
+      "gridnova/internal": ["../core/src/internal.ts"],
+      "gridnova/lite": ["../core/src/lite.ts"]
+    }
+  },
+  "include": ["src", "test", "../core/test/libreoffice"]
+}

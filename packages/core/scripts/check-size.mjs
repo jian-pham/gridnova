@@ -26,6 +26,7 @@ const SOURCES = {
   'gridnova/display': 'src/display.ts',
   'gridnova/modules': 'src/modules/index.ts',
   'gridnova/internal': 'src/internal.ts',
+  'gridnova-charts': '../charts/src/index.ts',
 };
 const sourceOf = (path) =>
   SOURCES[path] ??
@@ -38,7 +39,7 @@ const sourceOf = (path) =>
 const resolveGridnova = {
   name: 'gridnova',
   setup(b) {
-    b.onResolve({ filter: /^gridnova(-planner)?(\/|$)/ }, (args) => {
+    b.onResolve({ filter: /^gridnova(-planner|-charts)?(\/|$)/ }, (args) => {
       const src = sourceOf(args.path);
       if (!src) return { errors: [{ text: `no entry point ${args.path}` }] };
       return { path: join(root, src) };

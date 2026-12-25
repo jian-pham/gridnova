@@ -1,7 +1,7 @@
 <script lang="ts" generics="R = Record<string, unknown>">
   import { onMount } from 'svelte';
-  import { createChart, type ChartHandle, type ChartOptions } from 'gridnova';
-  import type { GridNovaChartProps } from './types';
+  import { createChart, type ChartHandle, type ChartOptions } from 'gridnova-charts';
+  import type { GridNovaChartProps } from './chartTypes';
 
   let {
     chart = $bindable(null),
