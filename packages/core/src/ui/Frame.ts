@@ -137,6 +137,7 @@ export class Frame<T> {
     this.root.classList.toggle('gn-own-sort-desc', !!o.icons?.sortDesc);
     // the browser draws check boxes and radio buttons too (see the CSS)
     this.root.classList.toggle('gn-native-controls', useNative(o));
+    this.root.classList.toggle('gn-stable-gutter', o.scrollbarGutter === 'stable');
     updateSelectionCursors(this.root);
   }
 

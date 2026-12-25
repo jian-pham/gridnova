@@ -367,6 +367,13 @@ export interface GridOptions<T = RowData> {
    */
   autoSizeFill?: boolean;
   /**
+   * Room for the vertical scrollbar. `'auto'`: it takes its room from the columns when there are
+   * more rows than fit, so columns that fill the grid get narrower as rows are added. `'stable'`:
+   * its room is always kept, so the columns have the same width with few rows and with many.
+   * @defaultValue 'auto'
+   */
+  scrollbarGutter?: 'auto' | 'stable';
+  /**
    * Height of a row, when rows differ. Return nothing for the default `rowHeight`.
    * Called again when the data changes.
    */

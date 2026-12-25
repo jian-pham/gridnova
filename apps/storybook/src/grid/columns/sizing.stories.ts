@@ -8,7 +8,7 @@ export default meta;
 
 // the options on this page, as controls described from the core's comments
 const tryControls = mergeControls(
-  controlsFor('GridOptions', ['fitColumns', 'autoSizeFill']),
+  controlsFor('GridOptions', ['fitColumns', 'autoSizeFill', 'scrollbarGutter']),
   controlsFor('ColumnDef', ['width', 'minWidth', 'maxWidth', 'flex', 'resizable'], {
     prefix: 'customer.',
     category: 'Customer column',
@@ -93,6 +93,31 @@ export const Flex: StoryObj = {
         rowData: makeOrders(100),
         getRowId: (r) => r.id,
       });
+    }),
+};
+
+export const ScrollbarGutter: StoryObj = {
+  name: 'Room for the scrollbar',
+  parameters: params(
+    "Add rows until they no longer fit. With scrollbarGutter: 'stable' the columns keep their width when the scrollbar appears; with 'auto', the default, they get narrower to make room for it.",
+  ),
+  render: (_args, ctx) =>
+    mount(ctx, (s) => {
+      const bar = s.toolbar();
+      const rows = makeOrders(200);
+      let next = 6;
+      const grid = s.grid<Row>({
+        columns: orderColumns.slice(0, 4),
+        rowData: rows.slice(0, next),
+        getRowId: (r) => r.id,
+        scrollbarGutter: 'stable',
+      });
+      s.button(bar, '+ Add 5 rows', () => {
+        grid.addRows(rows.slice(next, next + 5), { focus: false });
+        next += 5;
+      });
+      s.button(bar, 'stable', () => grid.setOptions({ scrollbarGutter: 'stable' }));
+      s.button(bar, 'auto', () => grid.setOptions({ scrollbarGutter: 'auto' }));
     }),
 };
 

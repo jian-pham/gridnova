@@ -69,6 +69,16 @@ columns: [
 ];
 ```
 
+## Room for the scrollbar
+
+Columns that fill the grid share what the vertical scrollbar leaves them. With
+`scrollbarGutter: 'auto'` (the default) they get narrower the moment there are more rows than
+fit, which looks like a jump in a grid that rows are added to. `'stable'` keeps the scrollbar's
+room at all times, so the widths stay as they are. Where the system draws its scrollbars over the
+content, neither takes any room.
+
+<Canvas of={Stories.ScrollbarGutter} />
+
 ## Autosize
 
 `autoSizeColumns(colIds?)` fits columns (all when `colIds` is left out) to their header, their
@@ -126,7 +136,7 @@ grid.on('columnResized', (e) => console.log(e.colId, e.width));
 
 ### Grid options
 
-<ApiTable of="GridOptions" pick={['fitColumns', 'autoSizeFill']} />
+<ApiTable of="GridOptions" pick={['fitColumns', 'autoSizeFill', 'scrollbarGutter']} />
 
 ### Methods
 
