@@ -133,6 +133,22 @@ test.describe('column sizing', () => {
     }
   });
 
+  test('scrollbarGutter keeps the widths when added rows make the grid scroll', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, 'data-grid-columns-sizing--scrollbar-gutter');
+    const scrolls = () =>
+      grid.locator('.gn-scroller').evaluate((s) => s.scrollHeight > s.clientHeight);
+    const width = async () => (await box(header(grid, 'Customer'))).width;
+    const before = await width();
+    expect(await scrolls()).toBe(false);
+    while (!(await scrolls())) await page.getByRole('button', { name: '+ Add 5 rows' }).click();
+    expect(await width()).toBe(before);
+    // a full grid scrolls either way, so without the option its room is the same
+    await page.getByRole('button', { name: 'auto', exact: true }).click();
+    expect(await width()).toBeCloseTo(before, 0);
+  });
+
   test('dragging a header edge resizes the column and its cells', async ({ page }) => {
     const grid = await openStory(page, 'grid--playground');
     const customer = header(grid, 'Customer');

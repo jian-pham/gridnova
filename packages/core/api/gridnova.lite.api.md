@@ -2203,6 +2203,7 @@ export interface GridOptions<T = RowData> {
     rowStyle?: (node: RowNode<T>) => CellStyle | undefined;
     rowValidator?: (row: T) => Record<string, string> | void;
     rtl?: boolean;
+    scrollbarGutter?: 'auto' | 'stable';
     serverBlockSize?: number;
     serverMaxBlocks?: number;
     serverMaxRequests?: number;

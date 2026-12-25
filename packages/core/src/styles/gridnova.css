@@ -176,8 +176,10 @@
 /*
  * Aligned grids (alignedGrids): every one keeps the vertical scrollbar's room, so a grid with
  * few rows has the same column area as one that scrolls, and their columns line up.
+ * `scrollbarGutter: 'stable'` does it for one grid, whose columns then keep their width as rows come.
  */
-.gn-aligned > .gn-scroller {
+.gn-aligned > .gn-scroller,
+.gn-stable-gutter > .gn-scroller {
   scrollbar-gutter: stable;
 }
 
