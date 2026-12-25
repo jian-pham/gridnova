@@ -101,7 +101,7 @@
     {
       "name": "gridnova/lite + gridnova/modules (all)",
       "code": "import { createGrid, registerModules } from 'gridnova/lite'; import { allModules } from 'gridnova/modules'; registerModules(...allModules); createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }] });",
-      "maxMinified": 908288,
+      "maxMinified": 909312,
       "maxGzip": 306176
     },
     {

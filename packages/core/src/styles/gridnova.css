@@ -183,6 +183,12 @@
   scrollbar-gutter: stable;
 }
 
+/* the kept room is empty, so without this the header would end before the grid does */
+.gn-stable-gutter > .gn-scroller {
+  background: linear-gradient(var(--gn-header-bg), var(--gn-header-bg)) top / 100%
+    var(--gn-header-total) no-repeat;
+}
+
 .gn-scroller::-webkit-scrollbar {
   width: 10px;
   height: 10px;
