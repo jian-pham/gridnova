@@ -1,6 +1,6 @@
 import type { CellEditor, CellParams, EditorFactory, EditorParams, RowData } from '../types';
 import { textOf } from '../ui/texts';
-import { placeFixed } from '../ui/elements';
+import { placePopup } from '../ui/elements';
 import { isSame } from '../utils/value';
 
 /** One node of a tree select. */
@@ -160,10 +160,7 @@ class TreePopup {
     }
     const r = anchor.getBoundingClientRect();
     this.el.style.minWidth = `${Math.max(r.width, 220)}px`;
-    const h = this.el.getBoundingClientRect().height;
-    const below = window.innerHeight - r.bottom;
-    const above = below < Math.min(h, 260) + 4 && r.top > below;
-    placeFixed(this.el, r.left, above ? r.top - 2 - h : r.bottom + 2);
+    placePopup(this.el, r, r.left);
   }
 
   /** A scroll that moves the box (the grid, the page) closes it, as with `PopupList`. */
@@ -356,6 +353,8 @@ export function treeSelectEditor<T extends RowData = RowData>(
         empty.textContent = textOf(p.api, 'treeSelectEmpty', 'No matches');
         popup.el.replaceChildren(empty);
       } else popup.el.replaceChildren(...lines.map(lineEl));
+      // a branch that opened or a search changed the height: placed anew, still in the window
+      if (popup.open) popup.show(wrap);
       setActive(active);
     };
 

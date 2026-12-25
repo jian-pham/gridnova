@@ -5,7 +5,7 @@ import type {
   SelectItem,
   SelectParams,
 } from '../types';
-import { placeFixed } from './elements';
+import { placePopup } from './elements';
 import { DEFAULT_LOCALE_TEXT } from '../core/locale';
 
 let listSeq = 0;
@@ -93,7 +93,7 @@ export class PopupList {
     else this.owner.removeAttribute('aria-activedescendant');
   }
 
-  /** Shows the list under `anchor` (over it when there is no room below). */
+  /** Shows the list under `anchor`, or over it, always inside the window (`placePopup`). */
   show(anchor: HTMLElement): void {
     this.el.hidden = !this.count;
     this.owner.setAttribute('aria-expanded', String(!this.el.hidden));
@@ -108,10 +108,7 @@ export class PopupList {
     }
     const r = anchor.getBoundingClientRect();
     this.el.style.minWidth = `${r.width}px`;
-    const below = window.innerHeight - r.bottom;
-    const above = below < 200 && r.top > below;
-    const h = this.el.getBoundingClientRect().height;
-    placeFixed(this.el, r.left, above ? r.top - 2 - h : r.bottom + 2);
+    placePopup(this.el, r, r.left);
     // a long list: the active line in view
     this.setActive(this.active);
   }
