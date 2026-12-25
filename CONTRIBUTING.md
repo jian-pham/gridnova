@@ -149,8 +149,8 @@ export const FromCode: StoryObj = {
 `s.grid` creates the grid in a box and destroys it when the story unmounts or its args change;
 options left `undefined` are dropped, so the grid's defaults apply. Register other cleanups
 (timers, channels, listeners) with `s.onCleanup` or `s.every`, and explain a mode with `s.note`.
-The smoke test renders every story with its default args, with each of its `variants`, and in
-Vietnamese, right to left and dark. Keep stories self-contained: data from `src/support.ts` and
+The smoke test renders every story with its default args, with each of its `variants`, and
+right to left and dark. Keep stories self-contained: data from `src/support.ts` and
 helpers from `src/demos`, no imports from the playground. A new feature gets a
 page, or a section in the page of its area.
 

@@ -30,9 +30,7 @@ const sourceOf = (path) =>
   SOURCES[path] ??
   (path.startsWith('gridnova/modules/')
     ? `src/modules/${path.slice('gridnova/modules/'.length)}.ts`
-    : path.startsWith('gridnova/locales/')
-      ? `src/locales/${path.slice('gridnova/locales/'.length)}.ts`
-      : null);
+    : null);
 
 const resolveGridnova = {
   name: 'gridnova',

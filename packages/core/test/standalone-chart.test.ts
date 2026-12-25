@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createChart, type ChartHandle } from '../src';
-import { vi as viText } from '../src/locales/vi';
+import { vi as viText } from './fixtures/vi';
 
 interface Sale {
   month: string;

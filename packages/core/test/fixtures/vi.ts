@@ -1,8 +1,8 @@
-import type { LocaleText } from '../core/locale';
+import type { LocaleText } from '../../src/core/locale';
 
 /**
- * Vietnamese texts: `createGrid(el, { localeText: vi, locale })`.
- * `locale` formats numbers and dates the Vietnamese way (1.234,5 and 16/12/2026).
+ * A whole translation, as an app writes its own: the package ships English only.
+ * `locales.test.ts` keeps it complete, so the other tests can count on every text.
  */
 export const vi: LocaleText = {
   noRows: 'Không có dòng nào',

@@ -33,7 +33,7 @@ const REGIONS = [
   { field: 'east', name: 'East' },
 ];
 
-/** A chart in a box under the story's controls, with the toolbar's theme and language. */
+/** A chart in a box under the story's controls, with the toolbar's theme. */
 const chartIn = (s: Scope, options: ChartOptions<Row>, height = 320) =>
   s.chart<Row>(options, { height });
 

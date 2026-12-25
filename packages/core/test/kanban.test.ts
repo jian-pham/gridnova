@@ -10,7 +10,7 @@ import {
   placeRow,
   sortByOrder,
 } from '../src/features/kanban/board';
-import { vi as viText } from '../src/locales/vi';
+import { vi as viText } from './fixtures/vi';
 
 interface Task {
   id: number;

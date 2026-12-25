@@ -739,7 +739,7 @@ export interface GridOptions<T = RowData> {
   nativeControls?: boolean | 'touch';
   /**
    * Overrides for the texts the grid shows (translations): `noRows`, `total`, `loading`, … .
-   * Unset: English. Translations ship as `gridnova/locales/<code>`.
+   * Unset: English, the only language in the package. `DEFAULT_LOCALE_TEXT` has every key.
    */
   localeText?: Partial<LocaleText>;
   /**

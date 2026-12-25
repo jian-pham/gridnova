@@ -65,7 +65,7 @@ function teamEvents(): Meeting[] {
   return out;
 }
 
-/** A calendar in the story's box with the toolbar's theme and language. */
+/** A calendar in the story's box with the toolbar's theme. */
 const calendarIn = (s: Scope, options: EventCalendarOptions<Meeting>, height = 560) =>
   s.calendar<Meeting>(options, { height });
 

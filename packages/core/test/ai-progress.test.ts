@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGrid, type AiServerFillRequest, type Grid, type GridOptions } from '../src';
-import { vi as viText } from '../src/locales/vi';
+import { vi as viText } from './fixtures/vi';
 import { headerMenuItems } from '../src/ui/headerMenu';
 
 interface Row {

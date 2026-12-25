@@ -2,7 +2,7 @@
  * Smoke test: every story renders a grid without throwing, and tears it down on cleanup.
  * It calls each story's render with its args, as Storybook does, in jsdom: once with its
  * default args and once for each of its `parameters.variants` (the modes the defaults do not
- * show), plus the toolbar's language and direction.
+ * show), plus the toolbar's theme and direction.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanupStory, gridSource, mountedCount, type StoryCtx } from '../src/support';
@@ -46,9 +46,9 @@ const cases = stories.flatMap((c) => {
     })),
     {
       ...c,
-      label: `${c.title} / ${c.name} in Vietnamese, right to left, dark`,
+      label: `${c.title} / ${c.name} right to left, dark`,
       args: base,
-      globals: { gridTheme: 'gn-theme-dark', gridLocale: 'vi', gridDir: 'rtl' },
+      globals: { gridTheme: 'gn-theme-dark', gridDir: 'rtl' },
     },
   ];
 });

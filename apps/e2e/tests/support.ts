@@ -49,7 +49,7 @@ export async function openContent(
 
 /**
  * Opens a story alone (no Storybook UI) and waits for its first grid to have cells. `args`
- * overrides the story's args, as Controls would; `globals` the toolbar's (gridTheme, gridLocale,
+ * overrides the story's args, as Controls would; `globals` the toolbar's (gridTheme,
  * gridDir).
  */
 export async function openStory(

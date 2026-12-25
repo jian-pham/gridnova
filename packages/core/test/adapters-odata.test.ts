@@ -11,7 +11,7 @@ import {
   type ODataSourceOptions,
 } from '../src/adapters';
 import { Fields } from '../src/adapters/fields';
-import { vi as viText } from '../src/locales/vi';
+import { vi as viText } from './fixtures/vi';
 import { mockFetch, queryOf, request } from './helpers/mockFetch';
 
 interface Order {

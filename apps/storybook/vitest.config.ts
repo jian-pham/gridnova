@@ -10,7 +10,6 @@ export default defineConfig({
   resolve: {
     alias: {
       'gridnova/style.css': core('src/styles/gridnova.css'),
-      'gridnova/locales': core('src/locales'),
       'gridnova/adapters': core('src/adapters/index.ts'),
       gridnova: core('src/index.ts'),
     },

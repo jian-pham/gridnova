@@ -4,7 +4,7 @@ import 'gridnova/themes/ledger.css';
 import 'gridnova/themes/paper.css';
 import 'gridnova/themes/ticker.css';
 import '../src/stories.css';
-import { cleanupStory, gridSource, LOCALES } from '../src/support';
+import { cleanupStory, gridSource } from '../src/support';
 
 const preview: Preview = {
   // no generated docs pages: each feature has a written guide (an .mdx beside its stories),
@@ -93,15 +93,6 @@ const preview: Preview = {
         ],
       },
     },
-    gridLocale: {
-      description: 'Built-in translation (localeText and locale) of every grid',
-      toolbar: {
-        title: 'Language',
-        icon: 'globe',
-        dynamicTitle: true,
-        items: Object.entries(LOCALES).map(([value, l]) => ({ value, title: l.name })),
-      },
-    },
     gridDir: {
       description: 'Text direction of every story (rtl: true on the grids)',
       toolbar: {
@@ -115,7 +106,7 @@ const preview: Preview = {
       },
     },
   },
-  initialGlobals: { gridTheme: '', gridLocale: 'en', gridDir: 'ltr' },
+  initialGlobals: { gridTheme: '', gridDir: 'ltr' },
   // grids, timers and channels of a story are torn down when it unmounts
   beforeEach:
     ({ canvasElement }) =>

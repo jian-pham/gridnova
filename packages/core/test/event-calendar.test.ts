@@ -18,7 +18,7 @@ import {
   type Item,
 } from '../src/features/calendar/dates';
 import { placeDay, rowSegments } from '../src/features/calendar/layout';
-import { vi as viText } from '../src/locales/vi';
+import { vi as viText } from './fixtures/vi';
 
 interface Meeting extends CalendarEvent {
   room?: string;

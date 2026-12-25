@@ -2,12 +2,10 @@
 import { describe, expect, it } from 'vitest';
 
 describe('on the server', () => {
-  it('imports on Node without a DOM, with its translations', async () => {
+  it('imports on Node without a DOM', async () => {
     expect(typeof document).toBe('undefined');
     const core = await import('../src');
     expect(typeof core.createGrid).toBe('function');
-    const vi = await import('../src/locales/vi');
-    expect(Object.keys(vi.vi).length).toBeGreaterThan(50);
     // the first import transforms the whole source: over 5 s while the other files run
   }, 30_000);
 

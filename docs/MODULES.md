@@ -250,7 +250,7 @@ moves from ExportService (27.7 KB today) to `shared/`.
 
 ### Already modules
 
-ai, locales.
+ai.
 
 ### Presets
 
