@@ -269,6 +269,30 @@ test.describe('column sizing', () => {
       expect(await wrong(true)).toEqual([]);
     });
 
+  test('the header of the focused column keeps its colour while rows are added', async ({
+    page,
+  }) => {
+    const grid = await openStory(page, 'data-grid-columns-sizing--scrollbar-gutter');
+    await cell(grid, 0, 1).click();
+    const active = grid.locator('.gn-header-leaf.gn-header-active');
+    await expect(active).toHaveCount(1);
+    await active.evaluate((h) => Promise.all(h.getAnimations().map((a) => a.finished)));
+    const add = page.getByRole('button', { name: '+ Add 5 rows' });
+    const colours = await add.evaluate(async (button: HTMLElement) => {
+      const colour = () =>
+        getComputedStyle(document.querySelector('.gn-header-leaf.gn-header-active')!)
+          .backgroundColor;
+      const seen = [colour()];
+      button.click();
+      for (let i = 0; i < 15; i++) {
+        seen.push(colour());
+        await new Promise(requestAnimationFrame);
+      }
+      return [...new Set(seen)];
+    });
+    expect(colours).toHaveLength(1);
+  });
+
   test('dragging a header edge resizes the column and its cells', async ({ page }) => {
     const grid = await openStory(page, 'grid--playground');
     const customer = header(grid, 'Customer');
