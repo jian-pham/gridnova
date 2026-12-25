@@ -299,28 +299,37 @@ export class Frame<T> {
   }
 
   /**
-   * `scrollbarGutter: 'stable'` without a scrollbar: the kept room at the end would look like an
+   * `scrollbarGutter: 'stable'` while the rows fit: the kept room at the end would look like an
    * empty column, so the rows, the header and the footer are drawn on over it. The columns
    * keep their width, so nothing moves when the scrollbar comes.
+   *
+   * Worked out from the rows and columns, not read from what scrolls now: rows still drawn for
+   * wider columns bring a horizontal scrollbar for a moment, and the height it takes made these
+   * rows look too many. Both scrollbars are switched here too, or on a zoomed page, where sizes
+   * are fractions, a fraction too much brings one, and that one the other.
    */
   fillGutter(): void {
     this.closeGutter();
     if (this.g.opts.scrollbarGutter !== 'stable') return;
-    const s = this.scroller;
+    const { scroller: s, root } = this;
     const room = s.offsetWidth - s.clientWidth;
     const { left, center, right } = this.g.columns.widths;
-    const past = left + center + right - s.clientWidth;
-    // rows that scroll, and columns that end before the edge, leave the room as it is; under
-    // columns pinned to the right others scroll sideways, and would show in it
-    if (room <= 0 || s.scrollHeight > s.clientHeight || past < -1 || (right && past > 1)) return;
+    const total = left + center + right;
+    // a border is never thinner than a pixel of the screen: far zoomed out it takes from the rows
+    const slack = 1 + 2 * Math.max(0, root.clientTop - 1);
+    const wide = total > s.offsetWidth + 1;
+    // zoomed, a scrollbar can count as a pixel less in height than in width
+    const bar = wide ? s.offsetHeight - s.clientHeight || room : 0;
+    const rows = this.g.heights.total + this.bodyTop + this.bodyBottom + bar;
+    // rows that scroll, and columns that end before the edge, leave the room as it is
+    if (room <= 0 || rows > s.offsetHeight + slack || total < s.clientWidth - 1) return;
     this.gutter = room;
-    // sizes are whole pixels here and fractions on a zoomed page. Drawn a fraction too far, the
-    // room would bring a scrollbar, and that one the other: so nothing scrolls, and a pixel more
-    // is drawn and cut off, or a gap could stay
-    const clip = past <= 1;
-    this.root.style.setProperty('--gn-gutter', `${clip ? room + 1 : room}px`);
-    this.root.classList.add('gn-gutter-filled');
-    this.root.classList.toggle('gn-gutter-clipped', clip);
+    // a few pixels more than the rest are drawn and cut off, not to leave a gap
+    const rest = wide ? 0 : Math.max(0, s.offsetWidth - total) + 4;
+    root.style.setProperty('--gn-gutter', `${rest}px`);
+    root.classList.add('gn-gutter-filled');
+    root.classList.toggle('gn-gutter-clipped', !wide);
+    this.sizeBody(); // to the height without that scrollbar
   }
 
   /**

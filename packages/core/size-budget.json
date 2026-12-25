@@ -30,7 +30,7 @@
       "name": "gridnova/lite + modules/excel",
       "code": "import { createGrid } from 'gridnova/lite'; import { excelModule } from 'gridnova/modules/excel'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [excelModule] });",
       "maxMinified": 709632,
-      "maxGzip": 234496
+      "maxGzip": 235520
     },
     {
       "name": "gridnova/lite + modules/pdf",
@@ -65,7 +65,7 @@
     {
       "name": "gridnova/lite + modules/pivot",
       "code": "import { createGrid } from 'gridnova/lite'; import { pivotModule } from 'gridnova/modules/pivot'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [pivotModule] });",
-      "maxMinified": 658432,
+      "maxMinified": 659456,
       "maxGzip": 216064
     },
     {
@@ -83,8 +83,8 @@
     {
       "name": "gridnova/lite + modules/ai",
       "code": "import { createGrid } from 'gridnova/lite'; import { aiModule } from 'gridnova/modules/ai'; createGrid(document.body, { columns: [{ field: 'a' }], rowData: [{ a: 1 }], modules: [aiModule] });",
-      "maxMinified": 668672,
-      "maxGzip": 217088
+      "maxMinified": 669696,
+      "maxGzip": 218112
     },
     {
       "name": "gridnova/lite + modules/scheduler",

@@ -267,11 +267,22 @@ test.describe('column sizing', () => {
         document.body.style.setProperty('zoom', String(zoom));
         const s = root.querySelector<HTMLElement>('.gn-scroller')!;
         const found: string[] = [];
+        // scrollbars that lie over the content take no room, so there is none to fill
+        const probe = document.createElement('div');
+        probe.style.cssText = 'width: 50px; height: 50px; overflow: scroll; position: absolute';
+        document.body.append(probe);
+        const takesRoom = probe.offsetWidth > probe.clientWidth;
+        probe.remove();
         for (const width of [700, 700.4, 701.7, 733.3]) {
           root.style.width = `${width}px`;
           // the grid follows its size in the next frame
           for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
-          if (s.offsetWidth > s.clientWidth || s.offsetHeight > s.clientHeight)
+          // filled: no scrollbar, and no empty room for one either
+          if (
+            root.classList.contains('gn-gutter-filled') !== takesRoom ||
+            s.offsetWidth > s.clientWidth ||
+            s.offsetHeight > s.clientHeight
+          )
             found.push(`${width} at ${zoom}`);
         }
         return found;

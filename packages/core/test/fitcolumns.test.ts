@@ -52,6 +52,23 @@ function make(options: Partial<GridOptions<Row>> = {}): Grid<Row> {
 const widths = (g: Grid<Row>) => g.getColumns().map((c) => c.width);
 const total = (g: Grid<Row>) => widths(g).reduce((s, w) => s + w, 0);
 
+describe('flex', () => {
+  it('fills the grid to the pixel, whatever the shares round to', () => {
+    const flex = (...shares: number[]) => shares.map((n, i) => ({ colId: `c${i}`, flex: n }));
+    for (const shares of [
+      [1, 1, 1],
+      [1, 1, 1, 1, 1, 1, 1],
+      [2, 1, 3, 0.5],
+    ]) {
+      for (viewport of [1000, 1001, 997, 731]) {
+        const g = make({ columns: [{ field: 'a', width: 90 }, ...flex(...shares)] });
+        expect(total(g)).toBe(viewport);
+        g.destroy();
+      }
+    }
+  });
+});
+
 describe('fitColumns', () => {
   it('grows the columns to the grid width by default, in proportion', () => {
     const g = make();
