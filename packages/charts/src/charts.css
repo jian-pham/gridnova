@@ -1,0 +1,554 @@
+/*
+ * gridnova-charts: import it after `gridnova/style.css`, whose tokens (`--gn-*`, the series colours
+ * `--gn-chart-1` … `--gn-chart-8` too) it uses.
+ */
+
+/* the page's own button styles (height, borders) must not reach the chart's buttons */
+.gn-chart-type,
+.gn-chart-close {
+  height: auto;
+  min-height: 0;
+}
+
+/* the Angular chart's host: a block the chart takes the width of */
+gn-chart {
+  display: block;
+  min-width: 0;
+}
+
+.gn-chart {
+  position: absolute;
+  top: 48px;
+  right: 16px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  width: 440px;
+  height: 300px;
+  min-width: 260px;
+  min-height: 180px;
+  overflow: hidden;
+  resize: both;
+  border-radius: var(--gn-radius);
+  background: var(--gn-bg);
+  box-shadow: var(--gn-shadow-lg);
+  color: var(--gn-fg);
+  font-size: 12px;
+}
+
+.gn-chart-inline {
+  position: relative;
+  top: auto;
+  right: auto;
+  width: 100%;
+  height: 100%;
+  box-shadow: none;
+  resize: none;
+}
+
+.gn-chart-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid var(--gn-border);
+  cursor: move;
+  user-select: none;
+}
+
+.gn-chart-inline .gn-chart-head {
+  cursor: default;
+}
+
+.gn-chart-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.gn-chart-types {
+  display: flex;
+  gap: 2px;
+}
+
+.gn-chart-type,
+.gn-chart-close {
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 8px;
+  background: transparent;
+  color: var(--gn-fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.gn-chart-type.gn-active,
+.gn-chart-type:hover,
+.gn-chart-close:hover {
+  background: var(--gn-accent-soft);
+  color: var(--gn-accent);
+}
+
+.gn-chart-plot {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 8px 8px;
+}
+
+.gn-chart-svg {
+  display: block;
+  overflow: visible;
+  /* the plot is drawn left to right, and a right-to-left page mirrors it (mirrorChart): left
+     to the page, text-anchor start / end would turn round as well and put legend and axis
+     texts over their marks. The head (title, buttons) follows the page. */
+  direction: ltr;
+}
+
+.gn-chart-grid {
+  stroke: var(--gn-grid-line);
+}
+
+.gn-chart-zero {
+  stroke: var(--gn-border-strong);
+}
+
+.gn-chart-tick,
+.gn-chart-legend-text,
+.gn-chart-empty {
+  fill: var(--gn-fg-muted);
+  font-size: 11px;
+  dominant-baseline: middle;
+}
+
+.gn-chart-tick-y {
+  text-anchor: end;
+}
+
+.gn-chart-tick-x,
+.gn-chart-empty {
+  text-anchor: middle;
+}
+
+.gn-chart-legend-text {
+  fill: var(--gn-fg);
+}
+
+.gn-chart-mark {
+  stroke: var(--gn-bg);
+  stroke-width: 1;
+}
+
+/* :not(svg): a line or area chart's own SVG carries the type as a class (gn-chart-line,
+   gn-chart-area) and must not take a mark's look, which its texts would inherit */
+.gn-chart-line:not(svg) {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.gn-chart-dot {
+  stroke: var(--gn-bg);
+  stroke-width: 2;
+}
+
+.gn-chart-mark:hover,
+.gn-chart-dot:hover {
+  opacity: 0.8;
+}
+
+/* =============================================================== filter builder */
+
+.gn-filter-builder {
+  width: min(720px, calc(100vw - 32px));
+}
+
+/* ---------- richer charts: areas, a second axis, more type buttons ---------- */
+.gn-chart-area:not(svg) {
+  fill-opacity: 0.22;
+  stroke: none;
+}
+
+.gn-chart-stackedArea .gn-chart-area {
+  fill-opacity: 0.55;
+}
+
+.gn-chart-tick-y2 {
+  text-anchor: start;
+}
+
+.gn-chart-secondary {
+  stroke-dasharray: 6 3;
+}
+
+.gn-chart-types {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.gn-chart-point {
+  fill-opacity: 0.85;
+}
+
+/* ---------- chart kinds, format panel, downloads, cross-filter ---------- */
+.gn-chart-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.gn-chart-body > .gn-chart-plot {
+  flex: 1;
+  min-width: 0;
+}
+
+.gn-chart-tool {
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 8px;
+  background: transparent;
+  color: var(--gn-fg-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.gn-chart-tool:hover,
+.gn-chart-tool[aria-expanded='true'] {
+  background: var(--gn-accent-soft);
+  color: var(--gn-accent);
+}
+
+.gn-chart-head {
+  position: relative;
+}
+
+.gn-chart-download-menu {
+  position: absolute;
+  top: 100%;
+  right: 8px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+  padding: 4px;
+  border: 1px solid var(--gn-border);
+  border-radius: var(--gn-radius-sm);
+  background: var(--gn-bg);
+  box-shadow: var(--gn-shadow-lg);
+  cursor: default;
+}
+
+.gn-chart-download-item {
+  border: 0;
+  border-radius: 4px;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--gn-fg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.gn-chart-download-item:hover,
+.gn-chart-download-item:focus-visible {
+  background: var(--gn-hover-strong, var(--gn-accent-soft));
+}
+
+.gn-chart-side {
+  flex: none;
+  width: 200px;
+  overflow: auto;
+  padding: 6px 10px;
+  border-inline-start: 1px solid var(--gn-border);
+}
+
+.gn-chart-side-section {
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+}
+
+.gn-chart-side-title {
+  padding: 0;
+  margin-bottom: 4px;
+  color: var(--gn-fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.gn-chart-side-field,
+.gn-chart-side-series {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.gn-chart-side-field input[type='text'],
+.gn-chart-side-field input[type='number'],
+.gn-chart-side-field select {
+  width: 96px;
+  min-width: 0;
+  font: inherit;
+}
+
+.gn-chart-side-check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-chart-side-color {
+  flex: none;
+  width: 28px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--gn-border);
+  border-radius: 4px;
+  background: none;
+}
+
+.gn-chart-label {
+  fill: var(--gn-fg);
+  font-size: 10px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.gn-chart-label-in,
+.gn-chart-tile-label {
+  fill: #fff;
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 2.5px;
+  paint-order: stroke;
+}
+
+.gn-chart-label-start {
+  text-anchor: start;
+}
+
+.gn-chart-axis-title {
+  fill: var(--gn-fg-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.gn-chart-center-label,
+.gn-chart-center-value {
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.gn-chart-center-label {
+  fill: var(--gn-fg-muted);
+  font-size: 11px;
+}
+
+.gn-chart-center-value {
+  fill: var(--gn-fg);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.gn-chart-connector {
+  stroke: var(--gn-border-strong);
+  stroke-dasharray: 3 2;
+}
+
+.gn-chart-tile-label {
+  font-size: 11px;
+  dominant-baseline: middle;
+  pointer-events: none;
+}
+
+.gn-chart-tile-value {
+  font-weight: 600;
+}
+
+.gn-chart-heat-empty {
+  fill: var(--gn-grid-line);
+}
+
+.gn-chart-ring {
+  fill: none;
+}
+
+.gn-chart-tick-r {
+  font-size: 10px;
+  text-anchor: start;
+}
+
+.gn-chart-radar-area {
+  fill-opacity: 0.18;
+}
+
+.gn-chart-whisker,
+.gn-chart-median {
+  stroke: var(--gn-fg-muted);
+  stroke-width: 1.5;
+}
+
+.gn-chart-median {
+  stroke: var(--gn-fg);
+  stroke-width: 2;
+}
+
+.gn-chart-box-body {
+  fill-opacity: 0.55;
+}
+
+.gn-chart-outlier {
+  fill: var(--gn-bg);
+  stroke-width: 1.5;
+}
+
+.gn-chart-cross-filter [data-i] {
+  cursor: pointer;
+}
+
+.gn-chart-dim {
+  opacity: 0.25;
+}
+
+/* the keyboard: the plot is one Tab stop, the arrow keys outline one mark at a time */
+.gn-chart-plot:focus-visible {
+  outline: 2px solid var(--gn-accent);
+  outline-offset: -2px;
+}
+
+.gn-chart-svg .gn-chart-focus {
+  stroke: var(--gn-fg);
+  stroke-width: 2.5px;
+  opacity: 1;
+}
+
+/* read out, not shown */
+.gn-chart-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gn-chart-picked [data-i] {
+    transition: opacity 0.15s;
+  }
+}
+
+/* ---------- a chart without a grid (createChart) ---------- */
+/* a chart of its own has no frame: the page puts it in its own card */
+.gn-chart.gn-chart-standalone {
+  border: 0;
+  border-radius: 0;
+}
+
+/* the plot takes the element's size; the SVG drawn to it gives the page none back (in a grid
+   or flex layout it would otherwise widen its own track at every redraw) */
+.gn-chart-standalone .gn-chart-plot {
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.gn-chart-standalone .gn-chart-plot > .gn-chart-svg {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
+.gn-chart-standalone .gn-chart-head {
+  border-bottom: 0;
+  padding-inline-start: 8px;
+}
+
+/* its own hover tip, beside the pointer */
+.gn-chart-tooltip {
+  position: absolute;
+  z-index: 2;
+  max-width: 260px;
+  padding: 6px 9px;
+  border: 1px solid var(--gn-border);
+  border-radius: 6px;
+  background: var(--gn-bg);
+  box-shadow: var(--gn-shadow-lg);
+  color: var(--gn-fg);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-line;
+  pointer-events: none;
+}
+
+.gn-chart-tooltip[hidden] {
+  display: none;
+}
+
+/* a legend that hides and shows series */
+.gn-chart-legend-hit {
+  fill: transparent;
+}
+
+.gn-chart-legend-item[role='button'] {
+  cursor: pointer;
+  outline: none;
+}
+
+.gn-chart-legend-item[role='button']:hover .gn-chart-legend-text {
+  fill: var(--gn-fg);
+}
+
+.gn-chart-legend-item[role='button']:focus-visible .gn-chart-legend-hit {
+  stroke: var(--gn-accent);
+  stroke-width: 1.5px;
+  rx: 4px;
+}
+
+.gn-chart-legend-off {
+  opacity: 0.4;
+}
+
+.gn-chart-legend-off .gn-chart-legend-text {
+  text-decoration: line-through;
+}
+
+/* marks grow in when first drawn */
+@media (prefers-reduced-motion: no-preference) {
+  .gn-chart-enter .gn-chart-svg [data-i],
+  .gn-chart-enter .gn-chart-svg .gn-chart-line,
+  .gn-chart-enter .gn-chart-svg .gn-chart-area {
+    animation: gn-chart-in 0.45s ease-out both;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .gn-chart-enter .gn-chart-svg .gn-chart-label {
+    animation: gn-chart-fade 0.45s 0.2s ease-out both;
+  }
+}
+
+@keyframes gn-chart-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes gn-chart-fade {
+  from {
+    opacity: 0;
+  }
+}

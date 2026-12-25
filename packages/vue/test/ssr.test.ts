@@ -2,7 +2,8 @@
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { describe, expect, it } from 'vitest';
-import { GridNova, GridNovaChart, type VueColumnDef } from '../src';
+import { GridNova, type VueColumnDef } from '../src';
+import { GridNovaChart } from '../src/chart';
 
 interface Row {
   id: number;

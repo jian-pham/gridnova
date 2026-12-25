@@ -6,13 +6,9 @@ import * as Stories from './localization.stories';
 
 # Localization
 
-The grid's own texts (menus, filters, the status bar, messages) are in English. Fifteen
-translations ship with the package, each as its own entry point, so an app loads only the
-language it imports. `locale` picks how numbers and dates are written, separately from the texts.
-
-| Module | Entry                     | In `gridnova` | In `gridnova/lite` |
-| ------ | ------------------------- | ------------- | ------------------ |
-| core   | `gridnova/locales/<code>` | yes           | yes                |
+The grid's own texts (menus, filters, the status bar, messages) are in English, the only language
+in the package. For another one, pass your texts as `localeText`. `locale` picks how numbers and
+dates are written, separately from the texts.
 
 Column headers, options and messages of your own are your texts: the grid does not translate
 them.
@@ -26,40 +22,21 @@ them.
 
 ## Basic
 
-Each translation exports its texts under the language code and a `locale` for numbers and dates.
+Give the texts you need in your language. Those you leave out stay English.
 
 <Canvas of={Stories.Basic} />
 
 ```ts
-import { createGrid } from 'gridnova';
-import { vi, locale } from 'gridnova/locales/vi';
+import { createGrid, type LocaleText } from 'gridnova';
 
-createGrid(el, { columns, rowData, localeText: vi, locale });
+const texts: Partial<LocaleText> = { noRows: 'Keine Zeilen', toolbarSearch: 'Suchen…' };
+
+createGrid(el, { columns, rowData, localeText: texts, locale: 'de-DE' });
 ```
 
-| Import                   | Language              | Export | `locale` |
-| ------------------------ | --------------------- | ------ | -------- |
-| `gridnova/locales/vi`    | Vietnamese            | `vi`   | `vi-VN`  |
-| `gridnova/locales/ja`    | Japanese              | `ja`   | `ja-JP`  |
-| `gridnova/locales/zh`    | Chinese (simplified)  | `zh`   | `zh-CN`  |
-| `gridnova/locales/ko`    | Korean                | `ko`   | `ko-KR`  |
-| `gridnova/locales/fr`    | French                | `fr`   | `fr-FR`  |
-| `gridnova/locales/de`    | German                | `de`   | `de-DE`  |
-| `gridnova/locales/es`    | Spanish               | `es`   | `es-ES`  |
-| `gridnova/locales/pt-BR` | Portuguese (Brazil) ¹ | `ptBR` | `pt-BR`  |
-| `gridnova/locales/it`    | Italian ¹             | `it`   | `it-IT`  |
-| `gridnova/locales/nl`    | Dutch ¹               | `nl`   | `nl-NL`  |
-| `gridnova/locales/pl`    | Polish ¹              | `pl`   | `pl-PL`  |
-| `gridnova/locales/ru`    | Russian ¹             | `ru`   | `ru-RU`  |
-| `gridnova/locales/tr`    | Turkish ¹             | `tr`   | `tr-TR`  |
-| `gridnova/locales/id`    | Indonesian ¹          | `id`   | `id-ID`  |
-| `gridnova/locales/th`    | Thai ¹                | `th`   | `th-TH`  |
-
-¹ Not yet reviewed by a native speaker. Counted texts are worded so they read for any number
-(Polish and Russian have several plural forms, which `{count}` cannot choose between).
-Corrections are welcome.
-
-The **Language** picker in the Storybook toolbar applies a translation to every story.
+For a whole translation, type the object as `LocaleText`: TypeScript then names every text that is
+missing, also after an update that adds one. `DEFAULT_LOCALE_TEXT` has all of them in English, to
+start from.
 
 ## Switching at run time
 
@@ -68,25 +45,21 @@ The **Language** picker in the Storybook toolbar applies a translation to every 
 ```ts
 import { DEFAULT_LOCALE_TEXT } from 'gridnova';
 
-grid.setOptions({ localeText: ja, locale: 'ja-JP' });
+grid.setOptions({ localeText: texts, locale: 'de-DE' });
 grid.setOptions({ localeText: DEFAULT_LOCALE_TEXT, locale: 'en-US' }); // back to English
 ```
 
 ## Changing a few texts
 
-A translation is a full `LocaleText`. Spread it and change the texts you want; `localeText` also
-takes a partial object over the English texts.
+`localeText` takes a partial object over the English texts, so it also rewords a single one.
 
 <Canvas of={Stories.Override} />
 
 ```ts
-createGrid(el, { localeText: { ...vi, noRows: 'Chưa có đơn hàng' }, locale });
 createGrid(el, { localeText: { noRows: 'No orders yet' } }); // English, one text changed
 ```
 
-Texts with `{placeholders}` keep the same names in every language. The package's tests check
-that each translation has exactly the English keys and the same placeholders, so a new English
-text cannot ship without its translations.
+Keep the `{placeholders}` of the English text: the grid fills them in by name.
 
 ## Numbers and dates
 
@@ -114,7 +87,7 @@ Nothing on this page is part of `getState()`.
 
 ### Exports
 
-`DEFAULT_LOCALE_TEXT` holds the English texts, every key a translation has.
+`DEFAULT_LOCALE_TEXT` holds the English texts, every key a translation can have.
 
 <ApiType name="LocaleText" />
 

@@ -48,12 +48,21 @@
         "default": "./dist/define.cjs"
       }
     },
+    "./chart": {
+      "types": "./dist/chart.d.ts",
+      "import": "./dist/chart.js"
+    },
+    "./define-chart": {
+      "types": "./dist/define-chart.d.ts",
+      "import": "./dist/define-chart.js"
+    },
     "./global": "./dist/gridnova-element.global.js",
     "./package.json": "./package.json"
   },
   "sideEffects": [
     "./dist/define.js",
     "./dist/define.cjs",
+    "./dist/define-chart.js",
     "./dist/gridnova-element.global.js"
   ],
   "files": [
@@ -62,17 +71,24 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "peerDependencies": {
-    "gridnova": "workspace:^"
+    "gridnova": "workspace:^",
+    "gridnova-charts": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "gridnova-charts": {
+      "optional": true
+    }
   },
   "publishConfig": {
     "access": "public"
   },
   "devDependencies": {
-    "gridnova": "workspace:^"
+    "gridnova": "workspace:^",
+    "gridnova-charts": "workspace:^"
   }
 }

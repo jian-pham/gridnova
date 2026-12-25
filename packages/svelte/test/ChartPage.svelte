@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { GridNovaChart, type GridNovaChartProps } from '../src';
+  import { GridNovaChart, type GridNovaChartProps } from '../src/chart';
 
   interface Sale {
     month: string;

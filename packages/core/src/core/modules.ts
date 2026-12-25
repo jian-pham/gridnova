@@ -4,14 +4,26 @@
 // - a feature: a service of its own (`create`), made only for grids that have the module,
 //   reached with `feature(name)`. Its files live in src/features/<name>/, which the core
 //   never imports: the service's type reaches the core through `FeatureServices`, which
-//   the feature fills in with a `declare module` of this file.
-// The `gridnova` entry registers every module; `gridnova/lite` registers those it has
-// always held (the row form); the display grid (src/display.ts) registers none.
+//   the feature fills in with a `declare module` of this file. The timeline and the
+//   scheduler live in a package of their own (packages/planner), so theirs are written here.
+// The `gridnova` entry registers every module of this package; `gridnova/lite` registers those
+// it has always held (the row form); the display grid (src/display.ts) registers none.
 import type { GridCore } from './GridCore';
 import type { DateFactory, EditorFactory, RowData, RowNode } from '../types';
 import type { NamedRenderer } from '../ui/sparkline';
 import type { Column } from '../model/ColumnModel';
 import type { CellRendererResult } from '../types/column';
+import type { DrawnCell } from '../export/drawnCells';
+import type {
+  CellRange,
+  PivotChartHandle,
+  PivotChartOptions,
+  RangeChartData,
+  RangeChartHandle,
+  RangeChartOptions,
+  SchedulerEvent,
+  SchedulerOptions,
+} from '../types';
 import type { FormulaFunction } from '../formula/formula';
 import type { LazyContext } from '../formula/functions';
 
@@ -98,6 +110,11 @@ export interface ModuleContributions {
    * when what they read changes.
    */
   rowHeights?: Readonly<Record<string, NamedRowHeight>>;
+  /**
+   * What exports write for the columns of these renderers, which have no value of their own:
+   * a text, and a bar where the file can draw.
+   */
+  exportCells?: Readonly<Record<string, NamedExportCell>>;
 }
 
 /**
@@ -110,6 +127,13 @@ export type NamedRowHeight = <T>(
   node: RowNode<T>,
 ) => number | undefined;
 
+/** Gives a column's cell in an export, for each of the rows exported (`rows`). */
+export type NamedExportCell = <T>(
+  g: GridCore<T>,
+  col: Column<T>,
+  rows: readonly RowNode<T>[],
+) => ((node: RowNode<T>) => DrawnCell) | undefined;
+
 /** A header that a module draws for the columns of one of its renderers. */
 export type NamedHeader = <T>(g: GridCore<T>, col: Column<T>) => CellRendererResult;
 
@@ -117,12 +141,31 @@ export type NamedHeader = <T>(g: GridCore<T>, col: Column<T>) => CellRendererRes
 export type FeatureHook = keyof FeatureService;
 
 /**
- * The service of each feature module, by module name. Empty here: each feature adds itself
+ * The service of each feature module, by module name. Each feature of this package adds itself
  * with `declare module '../../core/modules' { interface FeatureServices<T> { … } }`, so the
  * core knows the type without importing the feature's files.
  */
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unused-vars
-export interface FeatureServices<T = RowData> {}
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export interface FeatureServices<T = RowData> {
+  /** Of the package `gridnova-planner`: what the grid's own methods call. */
+  scheduler: SchedulerFeature;
+  timeline: FeatureService;
+}
+
+/** What `getSchedulerEvents`, `setSchedulerEvents` and `updateSchedulerEvent` ask of the module. */
+export interface SchedulerFeature extends FeatureService {
+  getEvents(colId: string): readonly SchedulerEvent[];
+  setEvents(colId: string, events: SchedulerOptions['events']): void;
+  update(
+    colId: string,
+    event: SchedulerEvent,
+    changes: {
+      start?: Date | string | number;
+      end?: Date | string | number;
+      resourceId?: string | number;
+    },
+  ): boolean;
+}
 
 /** The services the AI module adds to a grid. */
 export interface AiServices<T = RowData> {
@@ -151,9 +194,9 @@ export interface GridModuleParts {
   };
   word: { buildDocx: typeof import('../export/docx').buildDocx };
   charts: {
-    openRangeChart: typeof import('../ui/RangeChart').openRangeChart;
-    openPivotChart: typeof import('../ui/RangeChart').openPivotChart;
-    rangeChartData: typeof import('../ui/RangeChart').rangeChartData;
+    openRangeChart<T>(g: GridCore<T>, options?: RangeChartOptions): RangeChartHandle | null;
+    openPivotChart<T>(g: GridCore<T>, options?: PivotChartOptions<T>): PivotChartHandle<T> | null;
+    rangeChartData<T>(g: GridCore<T>, range: CellRange): RangeChartData;
   };
   pivot: {
     buildPivot: typeof import('../model/pivot').buildPivot;
@@ -189,7 +232,9 @@ export interface GridModuleParts {
 /**
  * A feature module, from `gridnova/modules/<name>` (all of them: `gridnova/modules`): pass
  * it in `modules` (one grid) or to `registerModules` (every grid made afterwards). Only
- * `gridnova/lite` needs them; the `gridnova` entry registers them all.
+ * `gridnova/lite` needs those of this package, the `gridnova` entry registers them all. The
+ * charts come from `gridnova-charts`, the timeline and the scheduler from `gridnova-planner`, for
+ * either entry.
  */
 export interface GridModule<N extends GridModuleName = GridModuleName> {
   /** The module's name (`excel`, `pdf`…); registering a module of the same name replaces it. */
@@ -208,12 +253,12 @@ export interface GridModule<N extends GridModuleName = GridModuleName> {
   readonly setup?: () => void;
 }
 
-/** The export name and entry point (`gridnova/modules/<path>`) of each module. */
+/** The export name and entry point of each module: `gridnova/modules/<path>`, or a package's. */
 const IMPORT: Record<GridModuleName, [string, string]> = {
   excel: ['excelModule', 'excel'],
   pdf: ['pdfModule', 'pdf'],
   word: ['wordModule', 'word'],
-  charts: ['chartsModule', 'charts'],
+  charts: ['chartsModule', 'gridnova-charts'],
   pivot: ['pivotModule', 'pivot'],
   formulas: ['formulaModule', 'formulas'],
   formulaEngine: ['formulaEngineModule', 'formula-engine'],
@@ -240,8 +285,8 @@ const IMPORT: Record<GridModuleName, [string, string]> = {
   filterMenu: ['filterMenuModule', 'filter-menu'],
   editors: ['editorsModule', 'editors'],
   renderers: ['renderersModule', 'renderers'],
-  timeline: ['timelineModule', 'timeline'],
-  scheduler: ['schedulerModule', 'scheduler'],
+  timeline: ['timelineModule', 'gridnova-planner/timeline'],
+  scheduler: ['schedulerModule', 'gridnova-planner/scheduler'],
 };
 
 /** What each module does, for error messages. */
@@ -281,13 +326,19 @@ const FEATURE: Record<GridModuleName, string> = {
   scheduler: "the resource scheduler column (renderer: 'scheduler')",
 };
 
+const entryOf = (path: string) =>
+  path.startsWith('gridnova-') ? path : `gridnova/modules/${path}`;
+
 /** The error thrown when a feature's module is not registered. It names the import to add. */
 export function missingModule(name: GridModuleName): Error {
   const [id, path] = IMPORT[name];
   return new Error(
     `gridnova: the ${name} module (${FEATURE[name]}) is not registered for this grid. Add ` +
-      `\`import { ${id} } from 'gridnova/modules/${path}'\` and pass \`modules: [${id}]\` to ` +
-      `createGrid (or call registerModules(${id}) once). The 'gridnova' entry registers every module.`,
+      `\`import { ${id} } from '${entryOf(path)}'\` and pass \`modules: [${id}]\` to ` +
+      `createGrid (or call registerModules(${id}) once). ` +
+      (path.startsWith('gridnova-')
+        ? 'It is a package of its own.'
+        : "The 'gridnova' entry registers every module."),
   );
 }
 
@@ -340,7 +391,7 @@ export function resolveModules(
         const [id, path] = IMPORT[need];
         throw new Error(
           `gridnova: the ${m.name} module needs the ${need} module (${FEATURE[need]}). Add ` +
-            `\`import { ${id} } from 'gridnova/modules/${path}'\` and pass it with the other.`,
+            `\`import { ${id} } from '${entryOf(path)}'\` and pass it with the other.`,
         );
       }
   return out;

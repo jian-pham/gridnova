@@ -9,6 +9,8 @@ packages/vue      gridnova-vue
 packages/angular  gridnova-angular (built with ng-packagr)
 packages/svelte   gridnova-svelte (built with svelte-package)
 packages/element  gridnova-element (custom element)
+packages/charts   gridnova-charts (range charts, pivot charts, createChart)
+packages/planner  gridnova-planner (Gantt timeline, scheduler, event calendar, Kanban)
 apps/playground   Vite demo that runs the core from source
 apps/storybook    Storybook: the user guide, a page with demos for every feature, by module
 apps/e2e          Playwright browser tests run against the Storybook build
@@ -40,7 +42,7 @@ Run the bench before and after changes to sorting, filtering, grouping or editin
 
 ### Public API
 
-What users can import is recorded in `packages/core/api/*.api.md`, one report per entry point, written by [API Extractor](https://api-extractor.com/) from the built declarations. CI runs `pnpm api:check` after `pnpm build` and fails when a report no longer matches. After a deliberate change, run `pnpm build && pnpm api:update` and commit the reports with the change, so the diff shows what changed for users.
+What users can import is recorded in `packages/core/api/*.api.md` (also in `packages/charts` and `packages/planner`), one report per entry point, written by [API Extractor](https://api-extractor.com/) from the built declarations. CI runs `pnpm api:check` after `pnpm build` and fails when a report no longer matches. After a deliberate change, run `pnpm build && pnpm api:update` and commit the reports with the change, so the diff shows what changed for users.
 
 - Adding is a minor change. Removing, renaming or changing the type of anything in a report breaks apps: deprecate it (`@deprecated`, pointing at what replaces it) and remove it in the next major version.
 - Code that only the grid uses is kept out of the reports: classes and functions that no entry point exports stay out by themselves; a member of a public type that exposes the grid's insides (`GridCore`, the services, the models) gets `/** @internal */`, and `stripInternal` drops it from the declarations. Mark members, not whole internal classes: the build fails when one file's declarations refer to a type another file stripped.
@@ -114,7 +116,7 @@ Other products have a top-level folder (`src/pivot`, `src/charts`, `src/spreadsh
 6. **Related**: links to other guides and the API Reference.
 
 The reference tables and the controls (`controlsFor` in `src/docs/controls.ts`) are drawn from
-the JSDoc in `packages/core/src`, read at build time by `api/extract.ts`: never write an
+the JSDoc in `packages/core/src`, `packages/charts/src` and `packages/planner/src`, read at build time by `api/extract.ts`: never write an
 option's type, default or description in a page. Document it in the source instead: a comment
 above every public member, `@defaultValue x` for its default, and `// ---- name` lines to split
 a long interface into sections. `test/api-docs.test.ts` fails when a block names a member that
@@ -149,8 +151,8 @@ export const FromCode: StoryObj = {
 `s.grid` creates the grid in a box and destroys it when the story unmounts or its args change;
 options left `undefined` are dropped, so the grid's defaults apply. Register other cleanups
 (timers, channels, listeners) with `s.onCleanup` or `s.every`, and explain a mode with `s.note`.
-The smoke test renders every story with its default args, with each of its `variants`, and in
-Vietnamese, right to left and dark. Keep stories self-contained: data from `src/support.ts` and
+The smoke test renders every story with its default args, with each of its `variants`, and
+right to left and dark. Keep stories self-contained: data from `src/support.ts` and
 helpers from `src/demos`, no imports from the playground. A new feature gets a
 page, or a section in the page of its area.
 

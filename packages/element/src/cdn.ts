@@ -1,10 +1,14 @@
-// The <script> build (dist/gridnova-element.global.js): gridnova, the element and the CSS in one
-// file. Loading it registers <gridnova-grid> and <gridnova-chart> and adds the grid's styles to
+// The <script> build (dist/gridnova-element.global.js): gridnova, gridnova-charts, the elements and the
+// CSS in one file. Loading it registers <gridnova-grid> and <gridnova-chart> and adds the grid's styles to
 // the page.
+import { registerModules } from 'gridnova';
 import css from 'gridnova/style.css';
-import { define, defineChart } from './index';
+import chartsCss from 'gridnova-charts/style.css';
+import { chartsModule, defineChart } from './chart';
+import { define } from './index';
 
 export * from './index';
+export * from './chart';
 
 /**
  * Adds the grid's CSS once, first in <head> so the page's own rules win. Under a Content
@@ -20,7 +24,7 @@ export function injectStyles(
   const style = doc.createElement('style');
   style.setAttribute('data-gridnova', '');
   if (nonce) style.nonce = nonce;
-  style.textContent = css;
+  style.textContent = `${css}\n${chartsCss}`;
   doc.head.prepend(style);
 }
 
@@ -31,5 +35,6 @@ function scriptNonce(doc: Document | undefined): string | undefined {
 }
 
 injectStyles();
+registerModules(chartsModule);
 define();
 defineChart();

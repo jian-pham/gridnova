@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGrid, type Grid, type GridOptions } from '../src';
-import { vi as viText } from '../src/locales/vi';
+import { vi as viText } from './fixtures/vi';
 
 interface Row {
   id: number;

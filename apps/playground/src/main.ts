@@ -1,18 +1,23 @@
 import {
   createGrid,
   exportWorkbook,
+  registerModules,
   type ColumnDef,
   type Grid,
   type GridOptions,
   type GridPlugin,
   type PresenceUser,
 } from 'gridnova';
+import { chartsModule } from 'gridnova-charts';
 import 'gridnova/style.css';
+import 'gridnova-charts/style.css';
 import './style.css';
 import { customColumns, iconSets, makeRows } from './custom';
 import { widgetsDemo } from './widgets';
 import { fakeServer } from './server';
 import { mountEventPanel } from './events';
+
+registerModules(chartsModule);
 
 type Row = Record<string, any>;
 

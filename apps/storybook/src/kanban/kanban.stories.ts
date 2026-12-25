@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import type { KanbanLane, KanbanOptions } from 'gridnova';
+import type { KanbanLane, KanbanOptions } from 'gridnova-planner';
 import { controlsFor } from '../docs/controls';
 import { mount, params } from '../support';
 

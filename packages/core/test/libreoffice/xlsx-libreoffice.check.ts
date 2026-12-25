@@ -22,12 +22,16 @@ import {
   getWorkbookBytes,
   getWorkbookBytesAsync,
   linkSheets,
+  registerModules,
   readXlsxSheet,
   readXlsxSheetNames,
   type ExportChart,
 } from '../../src';
+import { chartsModule } from '../../../charts/src';
 import { zip } from '../../src/export/zip';
 import { cleanup, make, type Row } from '../helpers/roundtrip';
+
+registerModules(chartsModule);
 
 // ------------------------------------------------------------------ soffice
 

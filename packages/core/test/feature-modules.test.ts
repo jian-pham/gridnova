@@ -126,20 +126,9 @@ describe('feature modules', () => {
         columns: [{ field: 'name' }, { header: 'G', children: [timeline] }],
         rowData: [],
       }),
-    ).toThrow("import { timelineModule } from 'gridnova/modules/timeline'");
+    ).toThrow("import { timelineModule } from 'gridnova-planner/timeline'");
     const grid = make();
-    expect(() => grid.setColumns([timeline])).toThrow("from 'gridnova/modules/timeline'");
-    const h2 = document.createElement('div');
-    hosts.push(h2);
-    document.body.appendChild(h2);
-    const ok = display.createGrid<Row>(h2, {
-      columns: [{ field: 'name' }, timeline],
-      rowData: [{ id: 1, name: '2026-03-02' }],
-      modules: [mods.timelineModule],
-    });
-    grids.push(ok);
-    expect(h2.querySelectorAll('.gn-body .gn-timeline-milestone')).toHaveLength(1);
-    expect(h2.querySelector('.gn-header-cell .gn-timeline-scale')).not.toBeNull();
+    expect(() => grid.setColumns([timeline])).toThrow("from 'gridnova-planner/timeline'");
   });
 
   it('a scheduler column asks for the scheduler module', () => {
@@ -152,22 +141,10 @@ describe('feature modules', () => {
     hosts.push(h);
     expect(() =>
       display.createGrid<Row>(h, { columns: [{ field: 'name' }, scheduler], rowData: [] }),
-    ).toThrow("import { schedulerModule } from 'gridnova/modules/scheduler'");
+    ).toThrow("import { schedulerModule } from 'gridnova-planner/scheduler'");
     const grid = make();
-    expect(() => grid.setColumns([scheduler])).toThrow("from 'gridnova/modules/scheduler'");
-    expect(() => grid.getSchedulerEvents('plan')).toThrow("from 'gridnova/modules/scheduler'");
-    const h2 = document.createElement('div');
-    hosts.push(h2);
-    document.body.appendChild(h2);
-    const ok = display.createGrid<Row>(h2, {
-      columns: [{ field: 'name' }, scheduler],
-      rowData: [{ id: 1, name: 'Ann' }],
-      getRowId: (r) => r.id,
-      modules: [mods.schedulerModule],
-    });
-    grids.push(ok);
-    expect(h2.querySelectorAll('.gn-body .gn-sched-event')).toHaveLength(1);
-    expect(h2.querySelector('.gn-header-cell .gn-sched-scale')).not.toBeNull();
+    expect(() => grid.setColumns([scheduler])).toThrow("from 'gridnova-planner/scheduler'");
+    expect(() => grid.getSchedulerEvents('plan')).toThrow("from 'gridnova-planner/scheduler'");
   });
 
   it('spreadsheet mode asks for the sheet module', () => {

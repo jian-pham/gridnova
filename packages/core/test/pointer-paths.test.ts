@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGrid, type Grid, type GridOptions } from '../src';
-import { vi as viText } from '../src/locales/vi';
+import { vi as viText } from './fixtures/vi';
 
 /* Single-pointer alternatives to drags (roadmap item 98, WCAG 2.5.7): moving rows from a
    menu, moving columns and setting their width from the header menu. */

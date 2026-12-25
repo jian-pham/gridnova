@@ -5,6 +5,8 @@
   "fixed": [
     [
       "gridnova",
+      "gridnova-charts",
+      "gridnova-planner",
       "gridnova-react",
       "gridnova-vue",
       "gridnova-element",

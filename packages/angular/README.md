@@ -88,11 +88,13 @@ Each component is created once (with the DI of `<gn-grid>`), rendered, and its m
 
 ## Charts without a grid
 
-`<gn-chart>` (`GnChartComponent`) draws one of the grid's charts from rows of your own (`createChart` of the core): any of its kinds, themes and texts, hover tips and a legend that hides series.
+`gridnova-angular/chart` is an entry of its own and needs the package `gridnova-charts`, installed at the version of `gridnova`, with its style sheet (`import 'gridnova-charts/style.css'`, after `gridnova/style.css`). For the charts of a grid (`openChart`), call `registerModules(chartsModule)` once.
+
+`<gn-chart>` (`GnChartComponent`) draws one of the grid's charts from rows of your own (`createChart` of `gridnova-charts`): any of its kinds, themes and texts, hover tips and a legend that hides series.
 
 ```ts
 import { Component } from '@angular/core';
-import { GnChartComponent, type ChartSeries, type GnChartMarkClick } from 'gridnova-angular';
+import { GnChartComponent, type ChartSeries, type GnChartMarkClick } from 'gridnova-angular/chart';
 
 interface Sale {
   month: string;

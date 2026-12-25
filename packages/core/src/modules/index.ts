@@ -4,7 +4,6 @@ import type { GridModule } from '../core/modules';
 import { excelModule } from './excel';
 import { pdfModule } from './pdf';
 import { wordModule } from './word';
-import { chartsModule } from './charts';
 import { pivotModule } from './pivot';
 import { formulaModule } from './formulas';
 import { formulaEngineModule } from './formula-engine';
@@ -31,13 +30,10 @@ import { liveViewportModule } from './live-viewport';
 import { filterMenuModule } from './filter-menu';
 import { editorsModule } from './editors';
 import { renderersModule } from './renderers';
-import { timelineModule } from './timeline';
-import { schedulerModule } from './scheduler';
 
 export * from './excel';
 export * from './pdf';
 export * from './word';
-export * from './charts';
 export * from './pivot';
 export * from './formulas';
 export * from './formula-engine';
@@ -64,19 +60,12 @@ export * from './live-viewport';
 export * from './filter-menu';
 export * from './editors';
 export * from './renderers';
-export * from './timeline';
-// not a grid module: an event calendar of its own (createCalendar)
-export * from './calendar';
-export * from './scheduler';
-// a Kanban board without a grid (no module to register)
-export * from './kanban';
 
 /** Every feature module: what the `gridnova` entry registers. */
 export const allModules: readonly GridModule[] = [
   excelModule,
   pdfModule,
   wordModule,
-  chartsModule,
   pivotModule,
   formulaEngineModule,
   formulaModule,
@@ -103,6 +92,4 @@ export const allModules: readonly GridModule[] = [
   filterMenuModule,
   editorsModule,
   renderersModule,
-  timelineModule,
-  schedulerModule,
 ];

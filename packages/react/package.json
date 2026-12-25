@@ -35,6 +35,10 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./chart": {
+      "types": "./dist/chart.d.ts",
+      "import": "./dist/chart.js"
+    },
     "./package.json": "./package.json"
   },
   "sideEffects": false,
@@ -44,14 +48,20 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsup src/index.tsx --format esm,cjs --dts --sourcemap --clean --external react --external gridnova",
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "peerDependencies": {
     "gridnova": "workspace:^",
+    "gridnova-charts": "workspace:^",
     "react": ">=17",
     "react-dom": ">=17"
+  },
+  "peerDependenciesMeta": {
+    "gridnova-charts": {
+      "optional": true
+    }
   },
   "publishConfig": {
     "access": "public"
@@ -60,6 +70,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "gridnova": "workspace:^",
+    "gridnova-charts": "workspace:^",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

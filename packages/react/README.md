@@ -40,10 +40,12 @@ Every grid option is a prop, and every event is an `on…` prop. `ref` gives the
 
 ## Charts without a grid
 
+`gridnova-react/chart` is an entry of its own and needs the package `gridnova-charts`, installed at the version of `gridnova`, with its style sheet (`import 'gridnova-charts/style.css'`, after `gridnova/style.css`). For the charts of a grid (`openChart`), call `registerModules(chartsModule)` once.
+
 `GridNovaChart` draws a chart from rows of data, with no grid around it: the same 16 kinds, themes and texts as the grid's charts.
 
 ```tsx
-import { GridNovaChart, type ChartHandle } from 'gridnova-react';
+import { GridNovaChart, type ChartHandle } from 'gridnova-react/chart';
 
 const rows = [
   { month: 'Jan', sales: 120, cost: 80 },

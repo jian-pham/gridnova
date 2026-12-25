@@ -60,11 +60,10 @@ import { columnLetter } from '../../formula/a1';
 import { columnRange } from '../../ui/sparkline';
 import { rowSpanRuns, type SpanRuns } from '../../model/rowspan';
 import { adjacentSpan } from '../../services/SheetService';
-import { chartSources, type ChartSource } from '../../ui/RangeChart';
-import { SLOTS } from '../../ui/chartParts';
+import { CHART_SLOTS, chartSources, type ChartSource } from '../../export/chartSource';
 import { cellImages } from '../../export/cellLook';
 import { cellLink, linkable } from '../../export/links';
-import { TIMELINE_COLOR, timelineCells } from '../../export/timelineCells';
+import { BAR_COLOR, drawnCells } from '../../export/drawnCells';
 
 /** The defined names of an exported sheet: one by its name, and all the file can hold. */
 interface ExportNames {
@@ -96,8 +95,8 @@ const STACKED: Partial<Record<string, XlsxChart['grouping']>> = {
   stackedArea: 'stacked',
 };
 
-/** The slices a pie or doughnut draws at most, the last one "Other" (`SLOTS` of the charts). */
-const PIE_SLICES = SLOTS;
+/** The slices a pie or doughnut draws at most, the last one "Other" (as in the page). */
+const PIE_SLICES = CHART_SLOTS;
 
 /** Excel's SUBTOTAL function numbers of the built-in aggregates (count: COUNTA). */
 /** A link cell without a format of its own: Excel's Hyperlink style, blue and underlined. */
@@ -200,7 +199,7 @@ export class ExportService<T> {
     const lines: string[][] = [cols.map((c) => c.header)];
     const rows = this.rows(o);
     const spans = this.rowSpans(cols, rows);
-    const timelines = timelineCells(cols, rows, this.g.opts.locale);
+    const timelines = drawnCells(this.g, cols, rows);
     rows.forEach((node, i) => {
       lines.push(
         cols.map((c) => {
@@ -738,7 +737,7 @@ export class ExportService<T> {
     const anyLinked = linked.some(Boolean);
     const hyperlinks: NonNullable<XlsxSheet['hyperlinks']> = [];
     // timeline columns: each row's dates, as text
-    const timelines = timelineCells(cols, list, g.opts.locale);
+    const timelines = drawnCells(g, cols, list);
     const drawBars = o.timelineBars !== false && timelines.size > 0;
     const shapes: NonNullable<XlsxSheet['shapes']> = [];
     const cell = (c: Column<T>, node: RowNode<T>): XlsxCell => {
@@ -821,7 +820,7 @@ export class ExportService<T> {
             from: bar.from,
             to: bar.to,
             kind: bar.milestone ? 'milestone' : bar.summary ? 'summary' : 'bar',
-            color: bar.summary ? '#404040' : (hexOf(bar.color) ?? TIMELINE_COLOR),
+            color: bar.summary ? '#404040' : (hexOf(bar.color) ?? BAR_COLOR),
             description: name ? `${name}: ${text}` : text,
           });
         });
@@ -1143,7 +1142,7 @@ export class ExportService<T> {
     // link cells: the PDF and Word files link them, the printed page too
     const linked = cols.map((c) => linkable(g, c));
     // timeline columns: the dates, and the bar for the PDF and the printed page to draw
-    const timelines = timelineCells(cols, list, g.opts.locale);
+    const timelines = drawnCells(g, cols, list);
     for (const [i, node] of list.entries()) {
       if (node.group) {
         const grp = node.group;
@@ -1273,8 +1272,8 @@ ${css}</style></head><body>${body}</body></html>`;
     const barHtml = (b: NonNullable<PrintCell['bar']>, text: string) => {
       const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
       const css = b.milestone
-        ? `left: ${pct(b.from)}; background: ${b.color ?? TIMELINE_COLOR};`
-        : `left: ${pct(b.from)}; width: ${pct(b.to - b.from)};${b.summary ? '' : ` background: ${b.color ?? TIMELINE_COLOR};`}`;
+        ? `left: ${pct(b.from)}; background: ${b.color ?? BAR_COLOR};`
+        : `left: ${pct(b.from)}; width: ${pct(b.to - b.from)};${b.summary ? '' : ` background: ${b.color ?? BAR_COLOR};`}`;
       let n = bars.get(css);
       if (n === undefined) bars.set(css, (n = bars.size));
       const kind = b.milestone ? ' tl-milestone' : b.summary ? ' tl-summary' : '';

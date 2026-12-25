@@ -101,6 +101,7 @@ import {
   type FeatureService,
   type FeatureServices,
   type NamedHeader,
+  type NamedExportCell,
   type NamedRowHeight,
 } from './modules';
 import { FUNCTIONS as FORMULA_LIBRARY } from '../formula/library';
@@ -233,6 +234,8 @@ export class GridCore<T = RowData> {
   readonly namedHeaders = new Map<string, NamedHeader>();
   /** Row heights the modules ask for the columns of their renderers (the scheduler's lanes). */
   readonly namedRowHeights = new Map<string, NamedRowHeight>();
+  /** What the modules write to files for the columns of their renderers (dates, bars). */
+  readonly namedExportCells = new Map<string, NamedExportCell>();
   /** The grid's own controls that modules bring (the calendar date box): see `ui/controls.ts`. */
   readonly controls: { date?: DateFactory } = {};
   /** The services of the feature modules that have one (`feature(name)`). */
@@ -257,6 +260,8 @@ export class GridCore<T = RowData> {
         this.namedHeaders.set(name, h);
       for (const [name, h] of Object.entries(m.contributes?.rowHeights ?? {}))
         this.namedRowHeights.set(name, h);
+      for (const [name, c] of Object.entries(m.contributes?.exportCells ?? {}))
+        this.namedExportCells.set(name, c);
       Object.assign(this.controls, m.contributes?.controls);
     }
     this.history = new History(this.opts.undoLimit);

@@ -29,7 +29,13 @@
   },
   "peerDependencies": {
     "@angular/core": ">=20.0.0",
-    "gridnova": "workspace:^"
+    "gridnova": "workspace:^",
+    "gridnova-charts": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "gridnova-charts": {
+      "optional": true
+    }
   },
   "publishConfig": {
     "access": "public",
@@ -43,6 +49,7 @@
     "@angular/platform-browser": "^22.3.3",
     "@angular/platform-server": "22.3.3",
     "gridnova": "workspace:^",
+    "gridnova-charts": "workspace:^",
     "ng-packagr": "^22.3.0",
     "rxjs": "^7.8.2",
     "tslib": "^2.9.1",

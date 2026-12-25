@@ -120,8 +120,8 @@ export interface AdapterOptions<T> {
   /** Fields never sent in a save (computed or read-only ones), by column id. */
   readOnlyFields?: string[];
   /**
-   * Texts of a save error that the server sent no message for: pass the grid's `localeText`
-   * (`gridnova/locales/vi`, say). Default English.
+   * Texts of a save error that the server sent no message for: pass the grid's `localeText`.
+   * Default English.
    */
   localeText?: LocaleTextLike;
 }

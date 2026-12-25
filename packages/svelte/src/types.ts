@@ -2,8 +2,6 @@ import type { Component } from 'svelte';
 import type {
   CellParams,
   CellRendererResult,
-  ChartHandle,
-  ChartOptions,
   Column,
   ColumnDef,
   DetailParams,
@@ -69,10 +67,3 @@ export type GridNovaProps<T = RowData> = Omit<
     class?: string;
     style?: string;
   };
-
-export type GridNovaChartProps<R = Record<string, unknown>> = ChartOptions<R> & {
-  /** The chart's handle, once mounted: `<GridNovaChart bind:chart />`. */
-  chart?: ChartHandle<R> | null;
-  class?: string;
-  style?: string;
-};

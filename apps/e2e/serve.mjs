@@ -1,8 +1,8 @@
 // A static file server for the Storybook build, with no dependencies. Playwright starts it
 // (see playwright.config.ts): node serve.mjs <dir> <port>
 //
-// Two more folders are served for the strict-CSP page (tests/csp.spec.ts): /__core/ is the
-// core package's build (packages/core/dist), /__csp/ the page itself, sent with a
+// More folders are served for the strict-CSP page (tests/csp.spec.ts): /__core/, /__charts/ and
+// /__element/ are the builds of those packages (packages/*/dist), /__csp/ the page itself, sent with a
 // Content-Security-Policy that has no 'unsafe-inline'.
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -15,6 +15,8 @@ const port = Number(process.argv[3] ?? 6107);
 const here = fileURLToPath(new URL('.', import.meta.url));
 const mounts = {
   '/__core/': resolve(here, '../../packages/core/dist'),
+  '/__charts/': resolve(here, '../../packages/charts/dist'),
+  '/__element/': resolve(here, '../../packages/element/dist'),
   '/__csp/': resolve(here, 'csp'),
   '/__bench/': resolve(here, 'bench/page'),
 };

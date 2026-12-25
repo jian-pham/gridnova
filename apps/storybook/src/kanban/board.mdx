@@ -10,7 +10,9 @@ import * as Stories from './kanban.stories';
 in the lane its `laneField` names. It needs no grid; it takes the grid's themes and texts.
 
 ```ts
-import { createKanban } from 'gridnova'; // or 'gridnova/modules/kanban'
+import { createKanban } from 'gridnova-planner/kanban';
+import 'gridnova/style.css';
+import 'gridnova-planner/style.css';
 
 const board = createKanban(document.querySelector('#sprint'), {
   data: tasks,
@@ -28,7 +30,7 @@ const board = createKanban(document.querySelector('#sprint'), {
 
 | Function       | Entry                     | In `gridnova` | In `gridnova/lite` |
 | -------------- | ------------------------- | ------------- | ------------------ |
-| `createKanban` | `gridnova/modules/kanban` | yes           | no                 |
+| `createKanban` | `gridnova-planner/kanban` | no            | no                 |
 
 ## Try it
 

@@ -25,19 +25,21 @@ const SOURCES = {
   // not published yet: the future gridnova/core (src/display.ts)
   'gridnova/display': 'src/display.ts',
   'gridnova/modules': 'src/modules/index.ts',
+  'gridnova/internal': 'src/internal.ts',
+  'gridnova-charts': '../charts/src/index.ts',
 };
 const sourceOf = (path) =>
   SOURCES[path] ??
   (path.startsWith('gridnova/modules/')
     ? `src/modules/${path.slice('gridnova/modules/'.length)}.ts`
-    : path.startsWith('gridnova/locales/')
-      ? `src/locales/${path.slice('gridnova/locales/'.length)}.ts`
+    : path.startsWith('gridnova-planner/')
+      ? `../planner/src/${path.slice('gridnova-planner/'.length)}.ts`
       : null);
 
 const resolveGridnova = {
   name: 'gridnova',
   setup(b) {
-    b.onResolve({ filter: /^gridnova(\/|$)/ }, (args) => {
+    b.onResolve({ filter: /^gridnova(-planner|-charts)?(\/|$)/ }, (args) => {
       const src = sourceOf(args.path);
       if (!src) return { errors: [{ text: `no entry point ${args.path}` }] };
       return { path: join(root, src) };

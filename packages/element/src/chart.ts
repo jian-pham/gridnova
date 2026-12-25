@@ -1,10 +1,14 @@
+// gridnova-element/chart: `<gridnova-chart>`. An entry of its own, so that a page without charts
+// does not need gridnova-charts.
 import {
   createChart,
   type ChartHandle,
   type ChartOptions,
   type ChartPoint,
   type RangeChartType,
-} from 'gridnova';
+} from 'gridnova-charts';
+
+export * from 'gridnova-charts';
 
 /** Chart options other than `data`, which has its own property. */
 export type GridNovaChartElementOptions<R = Record<string, unknown>> = Partial<
@@ -56,7 +60,8 @@ const Base = (typeof HTMLElement === 'undefined' ? class {} : HTMLElement) as ty
 
 /**
  * `<gridnova-chart>`: a chart without a grid as a custom element, for plain pages and any
- * framework. Rendered in the light DOM, so `gridnova/style.css` and the theme classes apply.
+ * framework. Rendered in the light DOM, so `gridnova/style.css`,
+ * `gridnova-charts/style.css` and the theme classes apply.
  */
 export class GridNovaChartElement<R = Record<string, unknown>> extends Base {
   static get observedAttributes(): string[] {

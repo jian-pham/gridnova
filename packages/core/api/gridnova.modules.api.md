@@ -27,121 +27,6 @@ export function buildWorkbook(sheets: XlsxSheet[]): Uint8Array;
 export function buildXlsx(sheet: XlsxSheet): Uint8Array;
 
 // @public
-export type CalendarDateInput = Date | string | number;
-
-// @public
-export interface CalendarEvent {
-    allDay?: boolean;
-    color?: string;
-    editable?: boolean;
-    end?: CalendarDateInput;
-    id: string | number;
-    start: CalendarDateInput;
-    title: string;
-}
-
-// @public
-export interface CalendarEventChange<E extends CalendarEvent = CalendarEvent> {
-    end: Date;
-    event: E;
-    kind: 'move' | 'resize';
-    oldEvent: E;
-    source: 'pointer' | 'keyboard' | 'popover';
-    start: Date;
-}
-
-// @public
-export interface CalendarRange {
-    end: Date;
-    start: Date;
-}
-
-// @public
-export interface CalendarRangeInfo extends CalendarRange {
-    title: string;
-    view: CalendarView;
-}
-
-// @public
-export interface CalendarSelection extends CalendarRange {
-    allDay: boolean;
-    end: Date;
-    view: CalendarView;
-}
-
-// @public
-export type CalendarView = 'month' | 'week' | 'day' | 'agenda';
-
-// @public
-export interface ChartHandle<R = Record<string, unknown>> {
-    destroy(): void;
-    download(format?: 'png' | 'svg', fileName?: string): Promise<void>;
-    readonly element: HTMLElement;
-    // Warning: (ae-forgotten-export) The symbol "RangeChartData" needs to be exported by the entry point modules.d.ts
-    getData(): RangeChartData;
-    getFormat(): ChartFormat;
-    resize(): void;
-    setData(data: R[]): void;
-    // Warning: (ae-forgotten-export) The symbol "ChartFormat" needs to be exported by the entry point modules.d.ts
-    setFormat(format: ChartFormat): void;
-    setOptions(options: Partial<Omit<ChartOptions<R>, 'data'>>): void;
-    setType(type: RangeChartType): void;
-    toCanvas(scale?: number): Promise<HTMLCanvasElement>;
-    toPng(scale?: number): Promise<Blob>;
-    toSvg(): string;
-    // Warning: (ae-forgotten-export) The symbol "RangeChartType" needs to be exported by the entry point modules.d.ts
-    readonly type: RangeChartType;
-}
-
-// @public
-export interface ChartOptions<R = Record<string, unknown>> {
-    animate?: boolean;
-    category?: string | ((row: R, index: number) => string);
-    // Warning: (ae-forgotten-export) The symbol "GridComponents" needs to be exported by the entry point modules.d.ts
-    components?: GridComponents;
-    data: R[];
-    format?: ChartFormat;
-    height?: number | string;
-    legendToggle?: boolean;
-    locale?: string;
-    // Warning: (ae-forgotten-export) The symbol "LocaleText" needs to be exported by the entry point modules.d.ts
-    localeText?: Partial<LocaleText>;
-    onMarkClick?: (point: ChartPoint, event: Event) => void;
-    onTypeChange?: (type: RangeChartType) => void;
-    series?: ChartSeries<R>[];
-    theme?: string;
-    title?: string;
-    tools?: boolean;
-    tooltip?: boolean | ((point: ChartPoint) => string | null);
-    type?: RangeChartType;
-    types?: RangeChartType[];
-}
-
-// @public
-export interface ChartPoint {
-    category: string;
-    field?: string;
-    index: number;
-    row: unknown;
-    series?: string;
-    text: string;
-    value?: number | null;
-}
-
-// @public
-export interface ChartSeries<R = Record<string, unknown>> {
-    axis?: 'primary' | 'secondary';
-    color?: string;
-    field: string;
-    name?: string;
-    type?: 'bar' | 'line' | 'area';
-    value?: (row: R, index: number) => number | null | undefined;
-}
-
-// @public
-export const chartsModule: GridModule<'charts'>;
-
-// @public
 export interface ClipboardHtml {
     // Warning: (ae-forgotten-export) The symbol "CellFormat" needs to be exported by the entry point modules.d.ts
     formats: (CellFormat | null)[][];
@@ -175,78 +60,7 @@ export const clipboardHtmlModule: GridModule<'clipboardHtml'>;
 export const columnWidthModule: GridModule<'columnWidth'>;
 
 // @public
-export function createCalendar<E extends CalendarEvent = CalendarEvent>(container: HTMLElement, options?: EventCalendarOptions<E>): EventCalendarHandle<E>;
-
-// @public
-export function createChart<R = Record<string, unknown>>(container: HTMLElement, options: ChartOptions<R>): ChartHandle<R>;
-
-// @public
-export function createKanban<R = Record<string, unknown>>(container: HTMLElement, options: KanbanOptions<R>): KanbanHandle<R>;
-
-// @public
 export const editorsModule: GridModule<'editors'>;
-
-// @public
-export interface EventCalendarHandle<E extends CalendarEvent = CalendarEvent> {
-    addEvent(event: E): void;
-    readonly date: Date;
-    destroy(): void;
-    readonly element: HTMLElement;
-    getEvent(id: string | number): E | undefined;
-    getEvents(): E[];
-    next(): void;
-    prev(): void;
-    readonly range: CalendarRangeInfo;
-    refetch(): Promise<void>;
-    removeEvent(id: string | number): boolean;
-    setDate(date: CalendarDateInput): void;
-    setEvents(events: E[]): void;
-    setOptions(options: Partial<EventCalendarOptions<E>>): void;
-    setView(view: CalendarView): void;
-    today(): void;
-    updateEvent(id: string | number, patch: Partial<E>): E | undefined;
-    readonly view: CalendarView;
-}
-
-// @public
-export interface EventCalendarOptions<E extends CalendarEvent = CalendarEvent> {
-    agendaDays?: number;
-    businessHours?: {
-        start: number;
-        end: number;
-        days?: number[];
-    } | false;
-    date?: CalendarDateInput;
-    dayEndHour?: number;
-    dayMaxEvents?: number;
-    dayStartHour?: number;
-    defaultDuration?: number;
-    editable?: boolean;
-    eventClass?: (event: E) => string | undefined;
-    eventPopover?: boolean;
-    events?: E[];
-    firstDay?: number;
-    fixedWeeks?: boolean;
-    header?: boolean;
-    height?: number | string;
-    loadEvents?: (range: CalendarRange) => Promise<E[]> | E[];
-    locale?: string;
-    localeText?: Partial<LocaleText>;
-    nowIndicator?: boolean;
-    onEventChange?: (change: CalendarEventChange<E>) => boolean | void;
-    onEventClick?: (event: E, domEvent: Event) => void;
-    onLoadError?: (error: unknown) => void;
-    onRangeChange?: (info: CalendarRangeInfo) => void;
-    onSelect?: (selection: CalendarSelection) => void;
-    rtl?: boolean;
-    scrollToHour?: number;
-    selectable?: boolean;
-    slotHeight?: number;
-    slotMinutes?: number;
-    theme?: string;
-    view?: CalendarView;
-    views?: CalendarView[];
-}
 
 // @public
 export const excelModule: GridModule<'excel'>;
@@ -296,106 +110,6 @@ export const importModule: GridModule<'import'>;
 export function importWorkbook(data: Uint8Array | ArrayBuffer | Blob, target: WorkbookImportTarget, options?: WorkbookImportOptions): Promise<WorkbookImportResult>;
 
 // @public
-export interface KanbanCardContext {
-    index: number;
-    lane: KanbanKey;
-    swimlane?: KanbanKey;
-}
-
-// @public
-export interface KanbanField<R = Record<string, unknown>> {
-    field: string;
-    format?: (value: unknown, row: R) => string;
-    label?: string;
-}
-
-// @public
-export interface KanbanHandle<R = Record<string, unknown>> {
-    addCard(row: R, lane?: KanbanKey, index?: number): void;
-    destroy(): void;
-    readonly element: HTMLElement;
-    focusCard(id: KanbanKey): boolean;
-    getData(): R[];
-    getLanes(): KanbanLaneState[];
-    moveCard(id: KanbanKey, lane: KanbanKey, index?: number, swimlane?: KanbanKey): boolean;
-    refresh(): void;
-    removeCard(id: KanbanKey): boolean;
-    setData(data: R[]): void;
-    setFilter(filter: string | ((row: R) => boolean) | null): void;
-    setOptions(options: Partial<Omit<KanbanOptions<R>, 'data'>>): void;
-    toggleLane(id: KanbanKey, collapsed?: boolean): void;
-    toggleSwimlane(id: KanbanKey, collapsed?: boolean): void;
-}
-
-// @public
-export type KanbanKey = string | number;
-
-// @public
-export interface KanbanLane {
-    collapsed?: boolean;
-    id: KanbanKey;
-    limit?: number;
-    title?: string;
-}
-
-// @public
-export interface KanbanLaneState {
-    collapsed: boolean;
-    count: number;
-    id: KanbanKey;
-    limit?: number;
-    overLimit: boolean;
-    title: string;
-}
-
-// @public
-export interface KanbanMove<R = Record<string, unknown>> {
-    card: R;
-    from: KanbanKey;
-    fromIndex: number;
-    fromSwimlane?: KanbanKey;
-    index: number;
-    source: 'pointer' | 'keyboard' | 'api';
-    to: KanbanKey;
-    toSwimlane?: KanbanKey;
-}
-
-// @public
-export interface KanbanOptions<R = Record<string, unknown>> {
-    canMove?: (row: R) => boolean;
-    cardClass?: (row: R) => string | undefined;
-    cardRenderer?: (row: R, context: KanbanCardContext) => HTMLElement | string;
-    data: R[];
-    draggable?: boolean;
-    enforceLimits?: boolean;
-    fields?: Array<string | KanbanField<R>>;
-    filter?: string | ((row: R) => boolean) | null;
-    getId?: (row: R) => KanbanKey;
-    height?: number | string;
-    label?: string;
-    laneField: string;
-    lanes?: KanbanLane[];
-    locale?: string;
-    localeText?: Partial<LocaleText>;
-    onCardClick?: (card: R, event: Event) => void;
-    onCardMove?: (move: KanbanMove<R>) => boolean | void;
-    onChange?: (data: R[]) => void;
-    orderField?: string;
-    rtl?: boolean;
-    swimlaneField?: string;
-    swimlanes?: KanbanSwimlane[];
-    theme?: string;
-    titleField?: string;
-}
-
-// @public
-export interface KanbanSwimlane {
-    collapsed?: boolean;
-    id: KanbanKey;
-    title?: string;
-}
-
-// @public
 export const lazyTreeModule: GridModule<'lazyTree'>;
 
 // @public
@@ -428,11 +142,6 @@ export interface PivotCacheOptions {
 // @public
 export function pivotCellId(valueIndex: number, keys: unknown[] | null): string;
 
-// Warning: (ae-forgotten-export) The symbol "PivotResult" needs to be exported by the entry point modules.d.ts
-//
-// @public
-export function pivotChartData(result: PivotResult, locale?: string): RangeChartData;
-
 // @public
 export const pivotModule: GridModule<'pivot'>;
 
@@ -456,9 +165,6 @@ export const rowFormModule: GridModule<'rowForm'>;
 
 // @public
 export type RunLook = Omit<RichTextRun, 'text'>;
-
-// @public
-export const schedulerModule: GridModule<'scheduler'>;
 
 // Warning: (ae-forgotten-export) The symbol "RowData" needs to be exported by the entry point modules.d.ts
 // Warning: (ae-forgotten-export) The symbol "DataSourceParams" needs to be exported by the entry point modules.d.ts
@@ -489,9 +195,6 @@ export const sidePanelModule: GridModule<'sidePanel'>;
 
 // @public
 export const statusBarModule: GridModule<'statusBar'>;
-
-// @public
-export const timelineModule: GridModule<'timeline'>;
 
 // @public
 export function toClipboardHtml(rows: ClipboardHtmlCell[][]): string;
@@ -774,8 +477,8 @@ export interface XlsxSheet {
 
 // Warnings were encountered during analysis:
 //
-// dist/modules/excel.d.ts:215:9 - (ae-forgotten-export) The symbol "AnyGrid" needs to be exported by the entry point modules.d.ts
-// dist/modules/excel.d.ts:216:9 - (ae-forgotten-export) The symbol "ImportResult" needs to be exported by the entry point modules.d.ts
+// dist/modules/excel.d.ts:36:9 - (ae-forgotten-export) The symbol "AnyGrid" needs to be exported by the entry point modules.d.ts
+// dist/modules/excel.d.ts:37:9 - (ae-forgotten-export) The symbol "ImportResult" needs to be exported by the entry point modules.d.ts
 
 // (No @packageDocumentation comment for this package)
 

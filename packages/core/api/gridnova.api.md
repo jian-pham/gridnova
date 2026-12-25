@@ -189,30 +189,6 @@ export class Calendar {
 }
 
 // @public
-export type CalendarDateInput = Date | string | number;
-
-// @public
-export interface CalendarEvent {
-    allDay?: boolean;
-    color?: string;
-    editable?: boolean;
-    end?: CalendarDateInput;
-    id: string | number;
-    start: CalendarDateInput;
-    title: string;
-}
-
-// @public
-export interface CalendarEventChange<E extends CalendarEvent = CalendarEvent> {
-    end: Date;
-    event: E;
-    kind: 'move' | 'resize';
-    oldEvent: E;
-    source: 'pointer' | 'keyboard' | 'popover';
-    start: Date;
-}
-
-// @public
 export interface CalendarOptions {
     // Warning: (ae-forgotten-export) The symbol "TextSource" needs to be exported by the entry point index.d.ts
     api?: TextSource;
@@ -234,28 +210,6 @@ export interface CalendarOptions {
     rtl?: boolean;
     time?: boolean;
 }
-
-// @public
-export interface CalendarRange {
-    end: Date;
-    start: Date;
-}
-
-// @public
-export interface CalendarRangeInfo extends CalendarRange {
-    title: string;
-    view: CalendarView;
-}
-
-// @public
-export interface CalendarSelection extends CalendarRange {
-    allDay: boolean;
-    end: Date;
-    view: CalendarView;
-}
-
-// @public
-export type CalendarView = 'month' | 'week' | 'day' | 'agenda';
 
 // @public
 export interface Cancelable {
@@ -406,70 +360,6 @@ export interface ChartFormat {
     yMin?: number;
     yTitle?: string;
 }
-
-// @public
-export interface ChartHandle<R = Record<string, unknown>> {
-    destroy(): void;
-    download(format?: 'png' | 'svg', fileName?: string): Promise<void>;
-    readonly element: HTMLElement;
-    getData(): RangeChartData;
-    getFormat(): ChartFormat;
-    resize(): void;
-    setData(data: R[]): void;
-    setFormat(format: ChartFormat): void;
-    setOptions(options: Partial<Omit<ChartOptions<R>, 'data'>>): void;
-    setType(type: RangeChartType): void;
-    toCanvas(scale?: number): Promise<HTMLCanvasElement>;
-    toPng(scale?: number): Promise<Blob>;
-    toSvg(): string;
-    readonly type: RangeChartType;
-}
-
-// @public
-export interface ChartOptions<R = Record<string, unknown>> {
-    animate?: boolean;
-    category?: string | ((row: R, index: number) => string);
-    components?: GridComponents;
-    data: R[];
-    format?: ChartFormat;
-    height?: number | string;
-    legendToggle?: boolean;
-    locale?: string;
-    localeText?: Partial<LocaleText>;
-    onMarkClick?: (point: ChartPoint, event: Event) => void;
-    onTypeChange?: (type: RangeChartType) => void;
-    series?: ChartSeries<R>[];
-    theme?: string;
-    title?: string;
-    tools?: boolean;
-    tooltip?: boolean | ((point: ChartPoint) => string | null);
-    type?: RangeChartType;
-    types?: RangeChartType[];
-}
-
-// @public
-export interface ChartPoint {
-    category: string;
-    field?: string;
-    index: number;
-    row: unknown;
-    series?: string;
-    text: string;
-    value?: number | null;
-}
-
-// @public
-export interface ChartSeries<R = Record<string, unknown>> {
-    axis?: 'primary' | 'secondary';
-    color?: string;
-    field: string;
-    name?: string;
-    type?: 'bar' | 'line' | 'area';
-    value?: (row: R, index: number) => number | null | undefined;
-}
-
-// @public
-export const chartsModule: GridModule<'charts'>;
 
 // @public
 export interface CheckboxControl {
@@ -726,16 +616,7 @@ export interface ConditionalFormat<T = RowData> {
 }
 
 // @public
-export function createCalendar<E extends CalendarEvent = CalendarEvent>(container: HTMLElement, options?: EventCalendarOptions<E>): EventCalendarHandle<E>;
-
-// @public
-export function createChart<R = Record<string, unknown>>(container: HTMLElement, options: ChartOptions<R>): ChartHandle<R>;
-
-// @public
 export function createGrid<T = RowData>(container: HTMLElement, options: GridOptions<T>): Grid<T>;
-
-// @public
-export function createKanban<R = Record<string, unknown>>(container: HTMLElement, options: KanbanOptions<R>): KanbanHandle<R>;
 
 // @public
 export function createWorkbook(container: HTMLElement, options: WorkbookOptions): Workbook;
@@ -1361,68 +1242,6 @@ export interface EventBase<T = RowData> {
     api: GridApi<T>;
     origin: 'user' | 'api';
     type: GridEventName;
-}
-
-// @public
-export interface EventCalendarHandle<E extends CalendarEvent = CalendarEvent> {
-    addEvent(event: E): void;
-    readonly date: Date;
-    destroy(): void;
-    readonly element: HTMLElement;
-    getEvent(id: string | number): E | undefined;
-    getEvents(): E[];
-    next(): void;
-    prev(): void;
-    readonly range: CalendarRangeInfo;
-    refetch(): Promise<void>;
-    removeEvent(id: string | number): boolean;
-    setDate(date: CalendarDateInput): void;
-    setEvents(events: E[]): void;
-    setOptions(options: Partial<EventCalendarOptions<E>>): void;
-    setView(view: CalendarView): void;
-    today(): void;
-    updateEvent(id: string | number, patch: Partial<E>): E | undefined;
-    readonly view: CalendarView;
-}
-
-// @public
-export interface EventCalendarOptions<E extends CalendarEvent = CalendarEvent> {
-    agendaDays?: number;
-    businessHours?: {
-        start: number;
-        end: number;
-        days?: number[];
-    } | false;
-    date?: CalendarDateInput;
-    dayEndHour?: number;
-    dayMaxEvents?: number;
-    dayStartHour?: number;
-    defaultDuration?: number;
-    editable?: boolean;
-    eventClass?: (event: E) => string | undefined;
-    eventPopover?: boolean;
-    events?: E[];
-    firstDay?: number;
-    fixedWeeks?: boolean;
-    header?: boolean;
-    height?: number | string;
-    loadEvents?: (range: CalendarRange) => Promise<E[]> | E[];
-    locale?: string;
-    localeText?: Partial<LocaleText>;
-    nowIndicator?: boolean;
-    onEventChange?: (change: CalendarEventChange<E>) => boolean | void;
-    onEventClick?: (event: E, domEvent: Event) => void;
-    onLoadError?: (error: unknown) => void;
-    onRangeChange?: (info: CalendarRangeInfo) => void;
-    onSelect?: (selection: CalendarSelection) => void;
-    rtl?: boolean;
-    scrollToHour?: number;
-    selectable?: boolean;
-    slotHeight?: number;
-    slotMinutes?: number;
-    theme?: string;
-    view?: CalendarView;
-    views?: CalendarView[];
 }
 
 // @public
@@ -2602,106 +2421,6 @@ export type JsonSchema = {
 };
 
 // @public
-export interface KanbanCardContext {
-    index: number;
-    lane: KanbanKey;
-    swimlane?: KanbanKey;
-}
-
-// @public
-export interface KanbanField<R = Record<string, unknown>> {
-    field: string;
-    format?: (value: unknown, row: R) => string;
-    label?: string;
-}
-
-// @public
-export interface KanbanHandle<R = Record<string, unknown>> {
-    addCard(row: R, lane?: KanbanKey, index?: number): void;
-    destroy(): void;
-    readonly element: HTMLElement;
-    focusCard(id: KanbanKey): boolean;
-    getData(): R[];
-    getLanes(): KanbanLaneState[];
-    moveCard(id: KanbanKey, lane: KanbanKey, index?: number, swimlane?: KanbanKey): boolean;
-    refresh(): void;
-    removeCard(id: KanbanKey): boolean;
-    setData(data: R[]): void;
-    setFilter(filter: string | ((row: R) => boolean) | null): void;
-    setOptions(options: Partial<Omit<KanbanOptions<R>, 'data'>>): void;
-    toggleLane(id: KanbanKey, collapsed?: boolean): void;
-    toggleSwimlane(id: KanbanKey, collapsed?: boolean): void;
-}
-
-// @public
-export type KanbanKey = string | number;
-
-// @public
-export interface KanbanLane {
-    collapsed?: boolean;
-    id: KanbanKey;
-    limit?: number;
-    title?: string;
-}
-
-// @public
-export interface KanbanLaneState {
-    collapsed: boolean;
-    count: number;
-    id: KanbanKey;
-    limit?: number;
-    overLimit: boolean;
-    title: string;
-}
-
-// @public
-export interface KanbanMove<R = Record<string, unknown>> {
-    card: R;
-    from: KanbanKey;
-    fromIndex: number;
-    fromSwimlane?: KanbanKey;
-    index: number;
-    source: 'pointer' | 'keyboard' | 'api';
-    to: KanbanKey;
-    toSwimlane?: KanbanKey;
-}
-
-// @public
-export interface KanbanOptions<R = Record<string, unknown>> {
-    canMove?: (row: R) => boolean;
-    cardClass?: (row: R) => string | undefined;
-    cardRenderer?: (row: R, context: KanbanCardContext) => HTMLElement | string;
-    data: R[];
-    draggable?: boolean;
-    enforceLimits?: boolean;
-    fields?: Array<string | KanbanField<R>>;
-    filter?: string | ((row: R) => boolean) | null;
-    getId?: (row: R) => KanbanKey;
-    height?: number | string;
-    label?: string;
-    laneField: string;
-    lanes?: KanbanLane[];
-    locale?: string;
-    localeText?: Partial<LocaleText>;
-    onCardClick?: (card: R, event: Event) => void;
-    onCardMove?: (move: KanbanMove<R>) => boolean | void;
-    onChange?: (data: R[]) => void;
-    orderField?: string;
-    rtl?: boolean;
-    swimlaneField?: string;
-    swimlanes?: KanbanSwimlane[];
-    theme?: string;
-    titleField?: string;
-}
-
-// @public
-export interface KanbanSwimlane {
-    collapsed?: boolean;
-    id: KanbanKey;
-    title?: string;
-}
-
-// @public
 export type KeyAction = 'undo' | 'redo' | 'selectAll' | 'find' | 'replace' | 'copy' | 'cut' | 'paste' | 'clear' | 'edit' | 'smartPaste' | 'widenColumn' | 'narrowColumn' | 'fillDown' | 'fillRight' | 'fillSeries' | 'moveRowsUp' | 'moveRowsDown' | 'openLink' | 'groupEarlier' | 'groupLater' | 'ungroup';
 
 // @public
@@ -2905,9 +2624,6 @@ export interface PivotCacheOptions {
 export function pivotCellId(valueIndex: number, keys: unknown[] | null): string;
 
 // @public
-export function pivotChartData(result: PivotResult, locale?: string): RangeChartData;
-
-// @public
 export interface PivotChartHandle<T = unknown> extends Omit<RangeChartHandle, 'setRange'> {
     setPivot(config: PivotConfig<T> | null): void;
 }
@@ -3074,7 +2790,7 @@ export interface RangeChartHandle {
     readonly type: RangeChartType;
 }
 
-// @public (undocumented)
+// @public
 export interface RangeChartOptions {
     container?: HTMLElement;
     crossFilter?: boolean;

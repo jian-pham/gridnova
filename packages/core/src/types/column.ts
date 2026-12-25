@@ -118,7 +118,7 @@ export interface CellParams<T = RowData> {
 }
 
 /**
- * Options of `renderer: 'timeline'` (`gridnova/modules/timeline`): each row is a bar from its
+ * Options of `renderer: 'timeline'` (`gridnova-planner/timeline`): each row is a bar from its
  * `start` to its `end` on a time axis that fills the column, with a date scale in the header.
  * Dates are `Date` objects, timestamps or text (`'2026-03-01'`); a drag writes them back in the
  * form they were read.
@@ -279,7 +279,7 @@ export interface SchedulerWorkingHours {
 }
 
 /**
- * Options of `renderer: 'scheduler'` (`gridnova/modules/scheduler`): each row of the grid is
+ * Options of `renderer: 'scheduler'` (`gridnova-planner/scheduler`): each row of the grid is
  * a resource (a person, a room, a machine) and many events sit on its row, on a time axis that
  * fills the column, with a two-tier time scale in the header. Events that overlap on one row
  * are stacked in lanes and the row grows to fit them. Dates are `Date` objects, timestamps or

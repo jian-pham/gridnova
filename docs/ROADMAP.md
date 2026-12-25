@@ -320,6 +320,8 @@ expandable row detail ("+" button in a new special column, keyboard accessible).
 
 ## 18. Built-in translations
 
+**Removed on 2026-12-25:** the package ships English only. An app passes its own `localeText`.
+
 `gridnova/locales/{vi,ja,zh,ko,fr,de,es}` export a complete `LocaleText` each (every key of the
 English text, checked by a test that compares key sets), plus number/date locale hints. Usage:
 `localeText: vi`. Core stays English by default; locales are separate entry points so they are

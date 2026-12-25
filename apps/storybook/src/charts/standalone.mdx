@@ -7,11 +7,13 @@ import * as Stories from './standalone.stories';
 # Charts without a grid
 
 `createChart(element, options)` draws the grid's charts from rows of your own, with no grid:
-every type, the same themes, texts and exports. It comes with the charts module, so it is in
-`gridnova` and in `gridnova/modules/charts`.
+every type, the same themes, texts and exports. It is in the package `gridnova-charts`, and
+needs no module to register.
 
 ```ts
-import { createChart } from 'gridnova'; // or 'gridnova/modules/charts'
+import { createChart } from 'gridnova-charts';
+import 'gridnova/style.css';
+import 'gridnova-charts/style.css';
 
 const chart = createChart(document.querySelector('#sales'), {
   data: rows,
@@ -26,9 +28,9 @@ chart.setData(nextRows);
 chart.destroy();
 ```
 
-| Module | Entry                     | In `gridnova` | In `gridnova/lite`                  |
-| ------ | ------------------------- | ------------- | ----------------------------------- |
-| charts | `gridnova/modules/charts` | yes           | no: add `chartsModule` to `modules` |
+| Module | Entry             | In `gridnova`                       | In `gridnova/lite`                  |
+| ------ | ----------------- | ----------------------------------- | ----------------------------------- |
+| charts | `gridnova-charts` | no: add `chartsModule` to `modules` | no: add `chartsModule` to `modules` |
 
 ## Try it
 
@@ -107,7 +109,8 @@ have it.
 ## Frameworks
 
 The framework packages wrap it: `GridNovaChart` in React, Vue and Svelte, `<gn-chart>` in
-Angular (`GnChartComponent`), and the `<gridnova-chart>` custom element.
+Angular (`GnChartComponent`), and the `<gridnova-chart>` custom element. Each is an entry of its
+own, such as `gridnova-react/chart`, and needs `gridnova-charts` installed.
 
 ## State
 

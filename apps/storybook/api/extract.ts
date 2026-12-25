@@ -1,6 +1,6 @@
 /**
  * Reads the API reference out of the core's sources: every type, function and class that
- * `gridnova` exports, with the JSDoc of each member. The Storybook's reference tables are drawn
+ * `gridnova`, `gridnova-charts` and `gridnova-planner` export, with the JSDoc of each member. The Storybook's reference tables are drawn
  * from it, so a property is described in one place only: the comment above it in the source.
  *
  * Conventions read from the comments:
@@ -35,14 +35,16 @@ export interface ApiType {
   /** Type aliases and functions: the text after `=` or the signature. */
   type?: string;
   members: ApiMember[];
-  /** Source file, from `packages/core/src`. */
+  /** Source file, from `packages/core/src`; one of another package starts with `packages/`. */
   file: string;
 }
 
 export type ApiModel = Record<string, ApiType>;
 
 const CORE_SRC = fileURLToPath(new URL('../../../packages/core/src/', import.meta.url));
-const ENTRY = `${CORE_SRC}index.ts`;
+const CHARTS_SRC = fileURLToPath(new URL('../../../packages/charts/src/', import.meta.url));
+const PLANNER_SRC = fileURLToPath(new URL('../../../packages/planner/src/', import.meta.url));
+const ENTRIES = [`${CORE_SRC}index.ts`, `${CHARTS_SRC}index.ts`, `${PLANNER_SRC}index.ts`];
 
 const SECTION = /^\/\/\s*[-=]{3,}\s*(.*?)\s*[-=]*\s*$/;
 // "Default `x`." as a sentence of its own, or "(default `x`)"; not "Default `x` for …", which
@@ -173,9 +175,9 @@ function membersOf(
   return out;
 }
 
-/** Reads every export of `gridnova` (packages/core/src/index.ts). */
+/** Reads every export of `gridnova`, `gridnova-charts` and `gridnova-planner` (their src/index.ts). */
 export function extractApi(): ApiModel {
-  const program = ts.createProgram([ENTRY], {
+  const program = ts.createProgram(ENTRIES, {
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -184,15 +186,19 @@ export function extractApi(): ApiModel {
     skipLibCheck: true,
     lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
     types: [],
+    paths: { 'gridnova/internal': [`${CORE_SRC}internal.ts`] },
   });
   const checker = program.getTypeChecker();
-  const entry = program.getSourceFile(ENTRY);
-  if (!entry) throw new Error(`api: ${ENTRY} not found`);
-  const moduleSymbol = checker.getSymbolAtLocation(entry);
-  if (!moduleSymbol) throw new Error('api: no module symbol for the entry');
+  const exports = ENTRIES.flatMap((path) => {
+    const entry = program.getSourceFile(path);
+    if (!entry) throw new Error(`api: ${path} not found`);
+    const moduleSymbol = checker.getSymbolAtLocation(entry);
+    if (!moduleSymbol) throw new Error(`api: no module symbol for ${path}`);
+    return checker.getExportsOfModule(moduleSymbol);
+  });
 
   const model: ApiModel = {};
-  for (const exported of checker.getExportsOfModule(moduleSymbol)) {
+  for (const exported of exports) {
     const symbol =
       exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
     const name = exported.getName();
@@ -201,7 +207,8 @@ export function extractApi(): ApiModel {
     const sf = decl.getSourceFile();
     if (sf.isDeclarationFile) continue;
     if (isHidden(decl, symbol, checker)) continue;
-    const file = sf.fileName.replace(/\\/g, '/').split('/packages/core/src/')[1] ?? sf.fileName;
+    const path = sf.fileName.replace(/\\/g, '/');
+    const file = path.split('/packages/core/src/')[1] ?? path.replace(/^.*(?=\/packages\/)\//, '');
     const doc = docOf(symbol, checker);
     if (ts.isInterfaceDeclaration(decl)) {
       // merged declarations (`declare module` additions) add their members
@@ -256,5 +263,5 @@ export function extractApi(): ApiModel {
   return Object.fromEntries(Object.entries(model).sort(([a], [b]) => a.localeCompare(b)));
 }
 
-/** The folder whose `.ts` files the model is read from, for the dev server to watch. */
-export const API_SOURCES = CORE_SRC;
+/** The folders whose `.ts` files the model is read from, for the dev server to watch. */
+export const API_SOURCES = [CORE_SRC, CHARTS_SRC, PLANNER_SRC];

@@ -1,24 +1,7 @@
 import { defineConfig } from 'tsup';
 
-// Each translation is its own entry point, so an app pays only for
-// the language it imports: gridnova/locales/<code>.
 const entry = {
   index: 'src/index.ts',
-  'locales/vi': 'src/locales/vi.ts',
-  'locales/ja': 'src/locales/ja.ts',
-  'locales/zh': 'src/locales/zh.ts',
-  'locales/ko': 'src/locales/ko.ts',
-  'locales/fr': 'src/locales/fr.ts',
-  'locales/de': 'src/locales/de.ts',
-  'locales/es': 'src/locales/es.ts',
-  'locales/pt-BR': 'src/locales/pt-BR.ts',
-  'locales/it': 'src/locales/it.ts',
-  'locales/nl': 'src/locales/nl.ts',
-  'locales/pl': 'src/locales/pl.ts',
-  'locales/ru': 'src/locales/ru.ts',
-  'locales/tr': 'src/locales/tr.ts',
-  'locales/id': 'src/locales/id.ts',
-  'locales/th': 'src/locales/th.ts',
   // data sources over OData, REST and GraphQL: gridnova/adapters
   adapters: 'src/adapters/index.ts',
 };
@@ -34,7 +17,6 @@ const lightEntry = {
   'modules/excel': 'src/modules/excel.ts',
   'modules/pdf': 'src/modules/pdf.ts',
   'modules/word': 'src/modules/word.ts',
-  'modules/charts': 'src/modules/charts.ts',
   'modules/pivot': 'src/modules/pivot.ts',
   'modules/formulas': 'src/modules/formulas.ts',
   'modules/formula-engine': 'src/modules/formula-engine.ts',
@@ -61,10 +43,8 @@ const lightEntry = {
   'modules/filter-menu': 'src/modules/filter-menu.ts',
   'modules/editors': 'src/modules/editors.ts',
   'modules/renderers': 'src/modules/renderers.ts',
-  'modules/timeline': 'src/modules/timeline.ts',
-  'modules/calendar': 'src/modules/calendar.ts',
-  'modules/scheduler': 'src/modules/scheduler.ts',
-  'modules/kanban': 'src/modules/kanban.ts',
+  // for the other packages of this repository only
+  internal: 'src/internal.ts',
 };
 
 export default defineConfig([

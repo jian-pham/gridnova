@@ -5,29 +5,31 @@
 //   node scripts/check-api.mjs           check: fails when a report is out of date (CI)
 //   node scripts/check-api.mjs --write   rewrite the reports after a deliberate change
 //
-// Needs `pnpm build` first. Removing or changing anything in a report breaks apps that use it:
+// Works on the package it is run in (`pnpm api` of gridnova and gridnova-planner). Needs
+// `pnpm build` first. Removing or changing anything in a report breaks apps that use it:
 // that needs a major changeset, or a deprecation instead (see docs/MODULES.md, "Versions").
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Extractor, ExtractorConfig } from '@microsoft/api-extractor';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const root = process.cwd();
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const write = process.argv.includes('--write');
 const reportFolder = join(root, 'api');
-const tempFolder = join(tmpdir(), 'gridnova-api-report');
+const tempFolder = join(tmpdir(), `${pkg.name}-api-report`);
 rmSync(tempFolder, { recursive: true, force: true });
 mkdirSync(reportFolder, { recursive: true });
 mkdirSync(tempFolder, { recursive: true });
 
 /** Every entry point with types in package.json's exports: `.` → index, `./lite` → lite… */
-const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const entries = [];
 for (const [path, target] of Object.entries(pkg.exports)) {
+  // for the other packages of this repository, not an API users can build on
+  if (path === './internal') continue;
   const types = target?.import?.types ?? target?.types;
   if (typeof types !== 'string' || !types.endsWith('.d.ts')) continue;
-  const name = path === '.' ? 'gridnova' : `gridnova${path.slice(1).replaceAll('/', '.')}`;
+  const name = path === '.' ? pkg.name : `${pkg.name}${path.slice(1).replaceAll('/', '.')}`;
   entries.push({ name, dts: join(root, types) });
 }
 

@@ -68,7 +68,7 @@ describe('gridnova/lite (101)', () => {
       [() => grid.getExcelSheet(), 'excelModule'],
       [() => grid.getPdfBytes(), "import { pdfModule } from 'gridnova/modules/pdf'"],
       [() => grid.getWordBytes(), "import { wordModule } from 'gridnova/modules/word'"],
-      [() => grid.openChart(), "import { chartsModule } from 'gridnova/modules/charts'"],
+      [() => grid.openChart(), "import { chartsModule } from 'gridnova-charts'"],
       [
         () => grid.setPivot({ rows: ['name'], values: [{ field: 'qty' }] }),
         "import { pivotModule } from 'gridnova/modules/pivot'",

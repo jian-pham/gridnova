@@ -5,7 +5,7 @@ import * as Timeline from './timeline.stories';
 
 # Gantt
 
-The Gantt view is built on the grid, as a module. Its first step is the **timeline column**: a
+The Gantt view is built on the grid, as a module of the package `gridnova-planner`. Its first step is the **timeline column**: a
 column that draws each row as a bar on a date axis, beside the grid's own columns. Tasks are
 rows, phases are tree parents, and the task's dates are ordinary columns, so sorting, filtering,
 editing, undo, change tracking and saving work as they do in the grid.
@@ -14,7 +14,7 @@ editing, undo, change tracking and saving work as they do in the grid.
 
 | Module           | Entry                       | In `gridnova` | In `gridnova/lite` |
 | ---------------- | --------------------------- | ------------- | ------------------ |
-| `timelineModule` | `gridnova/modules/timeline` | yes           | no                 |
+| `timelineModule` | `gridnova-planner/timeline` | no            | no                 |
 
 ## Pages
 
@@ -37,8 +37,8 @@ editing, undo, change tracking and saving work as they do in the grid.
 | Moving bars from the keyboard                      | built     |
 | Bars in Excel or PDF export                        | not built |
 
-The Gantt view becomes a package of its own (`@gridnova/gantt`) once it outgrows a module. See
-the [Roadmap](?path=/docs/introduction-roadmap--docs).
+It is in the package `gridnova-planner`, with the scheduler, the event calendar and the Kanban
+board. See the [Roadmap](?path=/docs/introduction-roadmap--docs).
 
 ## Related
 

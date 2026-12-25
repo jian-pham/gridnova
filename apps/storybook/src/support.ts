@@ -3,41 +3,31 @@
  * goes away, small toolbar and log widgets, and demo data. Stories stay self-contained otherwise.
  */
 import {
-  createCalendar,
-  createChart,
   createGrid,
-  createKanban,
   createWorkbook,
-  type ChartHandle,
-  type ChartOptions,
-  type CalendarEvent,
-  type EventCalendarHandle,
-  type EventCalendarOptions,
-  type KanbanHandle,
-  type KanbanOptions,
+  registerModules,
   type Workbook,
   type WorkbookOptions,
   type ColumnDef,
   type Grid,
   type GridOptions,
-  type LocaleText,
   type RowData,
 } from 'gridnova';
-import * as de from 'gridnova/locales/de';
-import * as es from 'gridnova/locales/es';
-import * as id from 'gridnova/locales/id';
-import * as itLocale from 'gridnova/locales/it';
-import * as nl from 'gridnova/locales/nl';
-import * as pl from 'gridnova/locales/pl';
-import * as ptBR from 'gridnova/locales/pt-BR';
-import * as ru from 'gridnova/locales/ru';
-import * as th from 'gridnova/locales/th';
-import * as tr from 'gridnova/locales/tr';
-import * as fr from 'gridnova/locales/fr';
-import * as ja from 'gridnova/locales/ja';
-import * as ko from 'gridnova/locales/ko';
-import * as vi from 'gridnova/locales/vi';
-import * as zh from 'gridnova/locales/zh';
+import { chartsModule, createChart, type ChartHandle, type ChartOptions } from 'gridnova-charts';
+import {
+  createCalendar,
+  createKanban,
+  schedulerModule,
+  timelineModule,
+  type CalendarEvent,
+  type EventCalendarHandle,
+  type EventCalendarOptions,
+  type KanbanHandle,
+  type KanbanOptions,
+} from 'gridnova-planner';
+
+// for the Charts, Gantt and Scheduler stories: `gridnova` registers its own modules only
+registerModules(chartsModule, timelineModule, schedulerModule);
 
 /** The parts of Storybook's story context the helpers read. Tests pass a plain object. */
 export interface StoryCtx {
@@ -60,20 +50,20 @@ export interface Scope {
   ): Grid<T>;
   /**
    * Creates a workbook (a grid per sheet, tabs under them) in a new box, with the toolbar's
-   * theme and language on every sheet, and destroys it on cleanup.
+   * theme on every sheet, and destroys it on cleanup.
    */
   workbook(options: WorkbookOptions, box?: { height?: number }): Workbook;
   /**
    * Creates a chart without a grid (`createChart`) in a new box (in `parent`, default the
-   * root), with the toolbar's theme and language, and destroys it on cleanup.
+   * root), with the toolbar's theme, and destroys it on cleanup.
    */
   chart<R = RowData>(
     options: ChartOptions<R>,
     box?: { height?: number; parent?: HTMLElement },
   ): ChartHandle<R>;
   /**
-   * Creates an event calendar (`createCalendar`) in a new box, with the toolbar's theme and
-   * language, and destroys it on cleanup. The direction comes from the story's root.
+   * Creates an event calendar (`createCalendar`) in a new box, with the toolbar's theme,
+   * and destroys it on cleanup. The direction comes from the story's root.
    */
   calendar<E extends CalendarEvent = CalendarEvent>(
     options: EventCalendarOptions<E>,
@@ -81,7 +71,7 @@ export interface Scope {
   ): EventCalendarHandle<E>;
   /**
    * Creates a Kanban board (`createKanban`) in a new box (in `parent`, default the root), with
-   * the toolbar's theme and language, and destroys it on cleanup. The direction comes from the
+   * the toolbar's theme, and destroys it on cleanup. The direction comes from the
    * story's root, which the board follows.
    */
   kanban<R = RowData>(
@@ -131,37 +121,11 @@ export function globalTheme(ctx?: StoryCtx): string {
   return typeof t === 'string' ? t : '';
 }
 
-/** The built-in translations, by the code picked in the toolbar ("Language"). */
-export const LOCALES: Record<string, { text?: LocaleText; locale: string; name: string }> = {
-  en: { locale: 'en-US', name: 'English' },
-  vi: { text: vi.vi, locale: vi.locale, name: 'Tiếng Việt' },
-  ja: { text: ja.ja, locale: ja.locale, name: '日本語' },
-  zh: { text: zh.zh, locale: zh.locale, name: '中文' },
-  ko: { text: ko.ko, locale: ko.locale, name: '한국어' },
-  fr: { text: fr.fr, locale: fr.locale, name: 'Français' },
-  de: { text: de.de, locale: de.locale, name: 'Deutsch' },
-  es: { text: es.es, locale: es.locale, name: 'Español' },
-  'pt-BR': { text: ptBR.ptBR, locale: ptBR.locale, name: 'Português (Brasil)' },
-  it: { text: itLocale.it, locale: itLocale.locale, name: 'Italiano' },
-  nl: { text: nl.nl, locale: nl.locale, name: 'Nederlands' },
-  pl: { text: pl.pl, locale: pl.locale, name: 'Polski' },
-  ru: { text: ru.ru, locale: ru.locale, name: 'Русский' },
-  tr: { text: tr.tr, locale: tr.locale, name: 'Türkçe' },
-  id: { text: id.id, locale: id.locale, name: 'Bahasa Indonesia' },
-  th: { text: th.th, locale: th.locale, name: 'ไทย' },
-};
-
 /**
- * The options the toolbar adds to every grid: the language and the direction. A story's own
- * options win, so a story about a fixed locale keeps it.
+ * The options the toolbar adds to every grid: the direction. A story's own options win.
  */
 export function globalOptions(ctx?: StoryCtx): Partial<GridOptions<any>> {
   const out: Partial<GridOptions<any>> = {};
-  const lang = LOCALES[String(ctx?.globals?.gridLocale ?? 'en')];
-  if (lang && lang.text) {
-    out.localeText = lang.text;
-    out.locale = lang.locale;
-  }
   if (ctx?.globals?.gridDir === 'rtl') out.rtl = true;
   return out;
 }
@@ -202,7 +166,7 @@ export function toSource(value: unknown, indent = '', key = '', depth = 0): stri
   if (value instanceof RegExp) return value.toString();
   if (value instanceof Date) return `new Date('${value.toISOString()}')`;
   if (key === 'rowData' && Array.isArray(value)) return `rows /* ${value.length} rows */`;
-  if (key === 'localeText') return 'localeText /* from gridnova/locales/<code> */';
+  if (key === 'localeText') return 'localeText /* your texts */';
   if (typeof value !== 'object') return String(value);
   if (depth > 6) return '/* … */';
   if (Array.isArray(value)) {
@@ -318,7 +282,7 @@ export function mount(ctx: StoryCtx | undefined, build: (s: Scope) => void): HTM
       host.style.height = `${box.height ?? 320}px`;
       (box.parent ?? root).appendChild(host);
       const themes = [theme, options.theme].filter(Boolean).join(' ');
-      // the toolbar's language and theme, under the story's own (as for grids); the direction
+      // the toolbar's theme, under the story's own (as for grids); the direction
       // comes from the story's root, which the chart's head follows
       const chart = createChart<R>(host, {
         locale: extra.locale,
