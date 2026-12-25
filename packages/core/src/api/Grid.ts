@@ -851,6 +851,15 @@ export class Grid<T = RowData> {
     if (this.core.edits.showErrors(errors, options.focus !== false)) this.focus();
   }
 
+  /**
+   * Shakes the grid for a moment, as it does itself when an action is refused
+   * (`shakeOnRefusal`): for an action that your own code refuses, such as one stopped in a
+   * `before…` event.
+   */
+  shake(): void {
+    this.core.frame.shake();
+  }
+
   /** True while `save()` waits for its handler (or for `asyncValidator` answers before it). */
   get isSaving(): boolean {
     return this.core.saver.isSaving;

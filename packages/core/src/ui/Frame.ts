@@ -9,6 +9,9 @@ export type Pane = 'left' | 'center' | 'right';
 
 export const PANES: Pane[] = ['left', 'center', 'right'];
 
+/** How long a shake takes: the animation `gn-shake` in the CSS. */
+const SHAKE_MS = 400;
+
 /** A horizontal band (header, body or footer) split into pinned-left, center and pinned-right panes. */
 export interface PaneSet {
   el: HTMLElement;
@@ -138,7 +141,30 @@ export class Frame<T> {
     // the browser draws check boxes and radio buttons too (see the CSS)
     this.root.classList.toggle('gn-native-controls', useNative(o));
     this.root.classList.toggle('gn-stable-gutter', o.scrollbarGutter === 'stable');
+    this.root.classList.toggle('gn-shake', !!this.shakeTimer);
     updateSelectionCursors(this.root);
+  }
+
+  // ------------------------------------------------------------ refused actions
+
+  private shakeTimer?: ReturnType<typeof setTimeout>;
+
+  /** Something the user did could not be completed: shakes, unless `shakeOnRefusal` is off. */
+  refused(): void {
+    if (this.g.opts.shakeOnRefusal !== false) this.shake();
+  }
+
+  /**
+   * Shakes the grid once. A shake under way is left to end: one refusal may be told from two
+   * places, and a held key would start it over and over without it ever moving.
+   */
+  shake(): void {
+    if (this.shakeTimer) return;
+    this.root.classList.add('gn-shake');
+    this.shakeTimer = setTimeout(() => {
+      this.shakeTimer = undefined;
+      this.root.classList.remove('gn-shake');
+    }, SHAKE_MS);
   }
 
   // ------------------------------------------------------------ geometry

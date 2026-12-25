@@ -145,12 +145,13 @@ export class ProtectionService<T> {
   }
 
   /**
-   * Tells the user (the live region) and the app (`protectionBlocked`) that a change to a
-   * locked cell was refused.
+   * Tells the user (the live region, and a shake) and the app (`protectionBlocked`) that a
+   * change to a locked cell was refused.
    */
   refuse(action: ProtectedAction, node: RowNode<T>, col: Column<T>): void {
     const { g } = this;
     g.announcer.announce(g.text('protectedCell'));
+    g.frame.refused();
     g.events.emit('protectionBlocked', { action, rowId: node.id, colId: col.colId });
   }
 }

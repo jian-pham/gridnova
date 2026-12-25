@@ -771,6 +771,14 @@ export interface GridOptions<T = RowData> {
    * @defaultValue false
    */
   animateRows?: boolean;
+  /**
+   * The grid shakes for a moment when something the user did cannot be completed: a value that
+   * is rejected, a save that is refused or fails, a change to a protected cell, a row dropped
+   * where it cannot go. When the system asks for reduced motion, a border shows instead. For
+   * an action your own code refuses, call `shake()`.
+   * @defaultValue true
+   */
+  shakeOnRefusal?: boolean;
 
   // ---- menus
   /**

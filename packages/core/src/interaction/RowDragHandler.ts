@@ -412,7 +412,7 @@ export class RowDragHandler<T> {
   finish(apply: boolean): void {
     const nodes = this.nodes;
     if (!nodes) return;
-    const drop = this.drop;
+    const { drop, blocked } = this;
     const over = this.over;
     const event = this.lastEvent;
     this.leave();
@@ -431,5 +431,6 @@ export class RowDragHandler<T> {
     if (!apply) return;
     if (over && event) this.dropOn(over, nodes, event);
     else if (drop) this.g.data.moveRows(nodes, drop.target, drop.position);
+    else if (blocked) this.g.frame.refused();
   }
 }

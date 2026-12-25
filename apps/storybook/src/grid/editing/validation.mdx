@@ -115,6 +115,26 @@ grid.validateRow(myFormRow); // { colId: message } for a row object of your own
 `validate()` marks the invalid cells and moves to the first one, unless called with
 `focus: false`.
 
+## Refused actions
+
+The grid shakes for a moment when something the user did cannot be completed:
+
+- the editor, full-row editing or `validationMode: 'blocking'` rejects a value;
+- `validate()` or `showErrors()` takes the user to an error;
+- `save()` finds invalid rows, or the server refuses it or cannot be reached;
+- a cell is [protected](?path=/docs/spreadsheet-sheet-protection--docs);
+- a row is dropped where it [cannot go](?path=/docs/data-grid-rows-moving-rows--docs).
+
+<Canvas of={Stories.Refused} />
+
+A write from code (`setValue`) that is rejected does not shake, nor does a save cancelled in
+`beforeSave`. For an action your own code refuses, call `grid.shake()`. `shakeOnRefusal: false`
+turns the rest off.
+
+The shake moves the grid 8 pixels at most and changes no size or scroll position. When the
+system asks for reduced motion, the grid stays still and its border takes the color of
+`--gn-invalid` instead.
+
 ## Asynchronous check
 
 `asyncValidator(value, row, { signal })` resolves to `true` or a message. It runs only when the
@@ -172,12 +192,20 @@ the values.
 
 <ApiTable
   of="GridOptions"
-  pick={['rowValidator', 'validateRowOnEdit', 'validationMode', 'asyncValidationTimeout']}
+  pick={[
+    'rowValidator',
+    'validateRowOnEdit',
+    'validationMode',
+    'asyncValidationTimeout',
+    'shakeOnRefusal',
+  ]}
 />
 
 ### Methods
 
-<ApiMethods pick={['validate', 'validateAsync', 'validateRow', 'isValidating']} />
+<ApiMethods
+  pick={['validate', 'validateAsync', 'validateRow', 'isValidating', 'showErrors', 'shake']}
+/>
 <ApiTable of="ValidationError" />
 
 ### Events

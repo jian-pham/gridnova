@@ -216,6 +216,7 @@ export class CellEditing<T> {
           value,
           rejected: true,
         });
+        g.frame.refused();
         editor.focus();
         return false;
       }
@@ -472,6 +473,7 @@ export class CellEditing<T> {
         s.editor.el.removeAttribute('aria-invalid');
       }
     });
+    g.frame.refused();
     // a message for a column without an editor, or for the row (`_row`): show it where the user is
     const target = first ?? row.active;
     const text = first ? errors[first.col.colId] : errors[blocking[0]];

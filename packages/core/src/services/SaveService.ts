@@ -115,6 +115,8 @@ export class SaveService<T> {
   }
 
   private finish(result: SaveResult): SaveResult {
+    // `beforeSave` cancelled it: the app's choice, often the user's own answer to a question
+    if (!result.ok && result.reason !== 'cancelled') this.g.frame.refused();
     this.g.events.emit('saveEnd', { result });
     return result;
   }

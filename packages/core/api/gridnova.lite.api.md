@@ -1669,6 +1669,7 @@ export class Grid<T = RowData> {
     setSortModel(sort: SortItem[]): void;
     setState(state: GridState): void;
     setValue(rowId: string | number, colId: string, value: unknown): void;
+    shake(): void;
     showErrors(errors: readonly CellError[], options?: {
         focus?: boolean;
     }): void;
@@ -2207,6 +2208,7 @@ export interface GridOptions<T = RowData> {
     serverBlockSize?: number;
     serverMaxBlocks?: number;
     serverMaxRequests?: number;
+    shakeOnRefusal?: boolean;
     sidePanel?: boolean | SidePanelOptions;
     smartPaste?: SmartPasteHandler;
     spreadsheet?: boolean | SpreadsheetOptions;
